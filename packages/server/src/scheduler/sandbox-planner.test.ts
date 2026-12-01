@@ -25,6 +25,31 @@ function node(overrides: Partial<SandboxPlannerNode> = {}): SandboxPlannerNode {
 }
 
 describe("planSandboxPlacement locality", () => {
+  test("Global breaks a final cost tie by the full agent path after pruning", () => {
+    const request = {
+      mode: "Global" as const,
+      nodes: [
+        node({
+          id: "produce",
+          candidates: [
+            { ...candidate("agent-c", "siteB"), computeCost: 3 },
+            candidate("agent-b", "siteB"),
+            { ...candidate("agent-a", "siteA"), computeCost: 2 },
+          ],
+        }),
+        node({ id: "consume", candidates: [candidate("agent-z", "siteA")] }),
+      ],
+      edges: [{ from: "produce", to: "consume", bytes: 1 }],
+    };
+    const narrow = planSandboxPlacement({ ...request, beamWidth: 1 });
+    const wide = planSandboxPlacement({ ...request, beamWidth: 2 });
+    expect(narrow.assignments.map((item) => item.agentId)).toEqual(["agent-b", "agent-z"]);
+    expect(wide.assignments.map((item) => item.agentId)).toEqual(["agent-a", "agent-z"]);
+    expect(narrow.objective.total).toBe(3);
+    expect(wide.objective.total).toBe(3);
+    expect(wide.assignments[0]?.fallbackAgentIds).toEqual(["agent-b", "agent-c"]);
+  });
+
   test("large input and small output follows the input replica", () => {
     const result = planSandboxPlacement({
       mode: "Global",

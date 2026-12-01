@@ -338,12 +338,20 @@ function planGlobal(
   const defaultNetworkCost = request.defaultNetworkCostPerByte ?? 1;
   const preferPenalty = request.preferPenalty ?? 1_000;
   const beamWidth = Math.max(1, request.beamWidth ?? 64);
-  let beam: PlannerState[] = [{ byNode: new Map(), assignments: [], objective: ZERO_OBJECTIVE }];
+  let beam: (PlannerState & { agentPath: string })[] = [
+    { byNode: new Map(), assignments: [], objective: ZERO_OBJECTIVE, agentPath: "" },
+  ];
   for (const node of ordered) {
     const incoming = edges.filter((edge) => edge.to === node.id);
-    const expanded: PlannerState[] = [];
+    const expanded: {
+      parent: PlannerState;
+      next: SandboxPlannerAssignment;
+      objective: PlacementObjective;
+      agentPath: string;
+    }[] = [];
     for (const state of beam) {
       const candidates = eligibleCandidates(node, state.byNode, incoming);
+      const prefix = state.assignments.length ? `${state.agentPath}|` : "";
       for (const candidate of candidates) {
         const nodeObjective = candidateObjective(
           node,
@@ -355,8 +363,9 @@ function planGlobal(
         );
         const next = assignment(node, candidate, nodeObjective);
         expanded.push({
-          byNode: new Map([...state.byNode, [node.id, next]]),
-          assignments: [...state.assignments, next],
+          parent: state,
+          next,
+          agentPath: prefix + candidate.agentId,
           objective: addObjective(state.objective, nodeObjective),
         });
       }
@@ -365,15 +374,17 @@ function planGlobal(
       throw new SandboxPlannerError("no candidate satisfies placement constraints", node.id);
     }
     beam = expanded
-      .toSorted(
+      .sort(
         (left, right) =>
           left.objective.total - right.objective.total ||
-          left.assignments
-            .map((item) => item.agentId)
-            .join("|")
-            .localeCompare(right.assignments.map((item) => item.agentId).join("|")),
+          left.agentPath.localeCompare(right.agentPath),
       )
-      .slice(0, beamWidth);
+      .slice(0, beamWidth)
+      .map(({ parent, next, agentPath, objective }) => {
+        const byNode = new Map(parent.byNode);
+        byNode.set(node.id, next);
+        return { byNode, assignments: [...parent.assignments, next], agentPath, objective };
+      });
   }
   const selected = beam[0];
   if (!selected) throw new SandboxPlannerError("planner produced no plan", "graph");

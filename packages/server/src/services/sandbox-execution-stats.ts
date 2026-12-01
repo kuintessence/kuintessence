@@ -1,6 +1,12 @@
 import { jobs, type PgDb, scriptExecutionStats } from "@kuintessence/db";
 import { and, eq, isNull, sql } from "drizzle-orm";
 
+type OutputHistory = Pick<
+  typeof scriptExecutionStats.$inferSelect,
+  "sampleCount" | "averageOutputBytes"
+>;
+export type SandboxOutputHistories = Map<string, Promise<OutputHistory | undefined>>;
+
 export function sandboxInputSizeBucket(inputBytes: number): string {
   if (inputBytes < 1_048_576) return "lt-1mib";
   if (inputBytes < 104_857_600) return "1-100mib";
@@ -26,21 +32,36 @@ export function correctedOutputEstimate(input: {
 export class SandboxExecutionStatsService {
   constructor(private readonly db: PgDb) {}
 
-  async estimate(input: {
-    assetRevisionId: string | null;
-    inlineScriptHash: string | null;
-    runtimeProfileId: string;
-    inputBytes: number;
-    manifestBytes: number;
-  }): Promise<number> {
-    const [row] = await this.db
-      .select({
-        sampleCount: scriptExecutionStats.sampleCount,
-        averageOutputBytes: scriptExecutionStats.averageOutputBytes,
-      })
-      .from(scriptExecutionStats)
-      .where(this.sourceCondition(input))
-      .limit(1);
+  async estimate(
+    input: {
+      assetRevisionId: string | null;
+      inlineScriptHash: string | null;
+      runtimeProfileId: string;
+      inputBytes: number;
+      manifestBytes: number;
+    },
+    histories: SandboxOutputHistories = new Map(),
+  ): Promise<number> {
+    const key = JSON.stringify([
+      input.assetRevisionId,
+      input.inlineScriptHash,
+      input.runtimeProfileId,
+      sandboxInputSizeBucket(input.inputBytes),
+    ]);
+    let history = histories.get(key);
+    if (!history) {
+      history = this.db
+        .select({
+          sampleCount: scriptExecutionStats.sampleCount,
+          averageOutputBytes: scriptExecutionStats.averageOutputBytes,
+        })
+        .from(scriptExecutionStats)
+        .where(this.sourceCondition(input))
+        .limit(1)
+        .then(([row]) => row);
+      histories.set(key, history);
+    }
+    const row = await history;
     return row
       ? correctedOutputEstimate({
           manifestBytes: input.manifestBytes,
