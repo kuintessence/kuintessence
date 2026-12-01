@@ -318,7 +318,7 @@ export function CommercialArbitrationPanel({
               <p className="break-words text-sm">
                 {t(`federation.arbitration.actions.${outcome.action}`)}
                 {outcome.action !== "resolve-without-financial-change"
-                  ? ` · ${outcome.chargedAmount} ${approval.terms.agreement.unit}`
+                  ? `, ${outcome.chargedAmount} ${approval.terms.agreement.unit}`
                   : ""}
               </p>
             ) : null}

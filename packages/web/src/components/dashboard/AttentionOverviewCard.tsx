@@ -54,7 +54,7 @@ export function AttentionOverviewCard({
   }
   return (
     <Card data-testid={testId}>
-      <CardHeader className={compact ? "p-0 pb-3" : "p-4 pb-2"}>
+      <CardHeader className={compact ? "p-0 pb-3" : undefined}>
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <Icon className="h-5 w-5 shrink-0 text-brand" />
@@ -71,7 +71,7 @@ export function AttentionOverviewCard({
           </Badge>
         </div>
       </CardHeader>
-      <CardContent className={compact ? "space-y-2 p-0" : "space-y-2 p-4 pt-2"}>
+      <CardContent className={compact ? "space-y-2 p-0" : "space-y-2"}>
         {total === 0 && !hasUnknown ? (
           <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
             <CheckCircle2 className="h-4 w-4 text-[var(--status-succeeded)]" />

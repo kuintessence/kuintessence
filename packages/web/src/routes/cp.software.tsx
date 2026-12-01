@@ -21,10 +21,10 @@ export function CpSoftwarePage() {
         className="border-b border-border"
         data-testid="cp-software-material-details"
       >
-        <summary className="cursor-pointer px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
+        <summary className="cursor-pointer py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
           {t("software.materialManagement")}
         </summary>
-        <div className="space-y-4 border-border p-4">
+        <div className="space-y-4 py-4">
           <RecipeRepositoriesPanel canManage={management.allowed} />
           <SpackMaterialsPanel canManage={management.allowed} />
         </div>

@@ -202,9 +202,9 @@ test("unknown grant response is never retried automatically and requires a fresh
 test("revocation confirms the original policy and keeps execution and market counters separate", async () => {
   rows = [policy];
   mount();
-  await screen.findByText("Execution authorizations: 1 tasks · 9007199254740993 credit.micro");
+  await screen.findByText("Execution authorizations: 1 tasks, 9007199254740993 credit.micro");
   expect(
-    screen.getByText("Market authorizations: 1 tasks · 9007199254740993 credit.micro"),
+    screen.getByText("Market authorizations: 1 tasks, 9007199254740993 credit.micro"),
   ).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Revoke authorization" }));
   const dialog = await screen.findByRole("dialog");

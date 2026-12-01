@@ -7,6 +7,7 @@ const apiGet = vi.hoisted(() => vi.fn());
 
 vi.mock("./api-client", () => ({ api: { get: apiGet } }));
 
+import { setMobileManagementPolicy } from "./mobile-management-policy";
 import { useMeCapabilities } from "./platform-capabilities";
 
 function capabilities(values: Array<"workspace.provider.manage" | "workspace.provider.view">) {
@@ -43,6 +44,19 @@ afterEach(() => {
 });
 
 describe("useMeCapabilities", () => {
+  test("a disabled observer preserves the active session policy and sign-out clears it", () => {
+    localStorage.setItem("kq_session", "cookie");
+    setMobileManagementPolicy(true);
+    const { rerender, unmount } = renderHook(() => useMeCapabilities(false), {
+      wrapper: wrapper(),
+    });
+    expect(sessionStorage.getItem("kq.mobile-management-policy")).toBe("observe-approve");
+    localStorage.removeItem("kq_session");
+    rerender();
+    expect(sessionStorage.getItem("kq.mobile-management-policy")).toBeNull();
+    unmount();
+  });
+
   test("refreshes on window return and stops checking when disabled", async () => {
     vi.useFakeTimers();
     apiGet.mockResolvedValue(capabilities(["workspace.provider.view"]));

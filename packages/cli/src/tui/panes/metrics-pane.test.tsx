@@ -23,14 +23,14 @@ describe("fleetSummary", () => {
       { id: "b", site: "s", scheduler: "slurm", status: "running", queueDepth: 3, gpus: [gpu] },
       { id: "c", site: "e", scheduler: "slurm", status: "running" },
     ];
-    expect(fleetSummary(agents)).toBe("3 nodes · queue 8 · gpus 3");
+    expect(fleetSummary(agents)).toBe("3 nodes, queue 8, gpus 3");
   });
 
   test("singular node label and omits the gpu term when there are none", async () => {
     const agents: TuiAgent[] = [
       { id: "a", site: "n", scheduler: "slurm", status: "running", queueDepth: 2 },
     ];
-    expect(fleetSummary(agents)).toBe("1 node · queue 2");
+    expect(fleetSummary(agents)).toBe("1 node, queue 2");
   });
 });
 

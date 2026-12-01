@@ -596,7 +596,7 @@ function OperationHistoryRow({
                 <span className="font-mono">{operation.requestedBy ?? "-"}</span>
                 {operation.exitCode !== null ? (
                   <>
-                    {" · "}
+                    {", "}
                     {t("cp.software.operations.exitCode")}:{" "}
                     <span className="font-mono">{operation.exitCode}</span>
                   </>

@@ -159,7 +159,7 @@ function PolicyEditor({ scope, versionId }: { scope: ApiOrganizationScope; versi
               <ul className="mt-2 space-y-2">
                 {rules.map((rule) => (
                   <li key={rule.id} className="break-words">
-                    {t(`cp.data.disclosure.subject.${rule.subjectKind}`)} ·{" "}
+                    {t(`cp.data.disclosure.subject.${rule.subjectKind}`)},{" "}
                     {t(
                       rule.effect === "allow" &&
                         rule.downloadPolicy === "allow" &&
@@ -168,7 +168,7 @@ function PolicyEditor({ scope, versionId }: { scope: ApiOrganizationScope; versi
                         ? "cp.data.disclosure.allowed"
                         : "cp.data.disclosure.restricted",
                     )}
-                    {rule.reason ? ` · ${rule.reason}` : ""}
+                    {rule.reason ? `, ${rule.reason}` : ""}
                   </li>
                 ))}
               </ul>

@@ -348,7 +348,7 @@ export function CpDataPage() {
               disabled={isImporting}
               placeholder="v1"
             />
-            <label className="space-y-1 text-sm">
+            <label className="grid gap-1 text-sm">
               {t("cp.data.importSource")}
               <NativeSelect
                 value={sourceKind}
@@ -380,7 +380,7 @@ export function CpDataPage() {
               />
             ) : sourceKind === "platform-object" ? (
               <>
-                <label className="block text-sm">
+                <label className="grid gap-1 text-sm">
                   {t("cp.data.platformFile")}
                   <Input
                     type="file"
@@ -392,7 +392,7 @@ export function CpDataPage() {
                     }}
                   />
                 </label>
-                <label className="space-y-1 text-sm">
+                <label className="grid gap-1 text-sm">
                   {t("cp.data.committedSession")}
                   <Input
                     value={uploadSessionId}
@@ -403,7 +403,7 @@ export function CpDataPage() {
               </>
             ) : (
               <>
-                <label className="space-y-1 text-sm">
+                <label className="grid gap-1 text-sm">
                   <span className="font-medium">{t("cp.data.agent")}</span>
                   <ResourceSelectField
                     resourceType="organizations"
@@ -428,7 +428,7 @@ export function CpDataPage() {
                 {!agents.isLoading && !agents.isError && (agents.data?.length ?? 0) === 0 ? (
                   <p className="text-xs text-muted-foreground">{t("cp.data.agentEmpty")}</p>
                 ) : null}
-                <label className="space-y-1 text-sm">
+                <label className="grid gap-1 text-sm">
                   <span className="font-medium">{t("cp.data.managedRoot")}</span>
                   <ResourceSelectField
                     resourceType="cluster-file-roots"
@@ -809,7 +809,7 @@ function ImportList({
           <div className=" p-2 text-xs" key={item.id}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>
-                {item.version} · {item.sourceKind}
+                {item.version}, {item.sourceKind}
               </span>
               <Badge variant={item.status === "failed" ? "failed" : "outline"}>
                 {t(statusKey)}
@@ -858,7 +858,7 @@ function AccessRequestList({
         <div className=" p-2 text-xs" key={request.id}>
           <button className="w-full text-left" onClick={() => onSelect(request.id)} type="button">
             <p>
-              {request.capability} · {request.status}
+              {request.capability}, {request.status}
             </p>
             <p className="text-muted-foreground">{request.reason ?? t("cp.data.noReason")}</p>
           </button>

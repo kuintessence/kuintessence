@@ -51,8 +51,8 @@ export function WorkflowScriptPickerDialog({
       }
       options={scripts.map((script) => ({
         value: script.id,
-        label: `${script.name} · ${script.version}`,
-        description: `${script.payload.language} · ${script.payload.entrypoint}`,
+        label: `${script.name} ${script.version}`,
+        description: `${script.payload.language}, ${script.payload.entrypoint}`,
         keywords: [...Object.keys(script.payload.inputs), ...Object.keys(script.payload.outputs)],
         language: script.payload.language,
       }))}

@@ -72,7 +72,7 @@ beforeEach(async () => {
 test("ordinary members can select their institutions and switching discards the previous draft and resource cache", async () => {
   const client = mount();
   const selector = await screen.findByLabelText("Current institution");
-  expect(screen.getByRole("option", { name: `Research center · ${orgB}` })).toBeTruthy();
+  expect(screen.getByRole("option", { name: `Research center, ${orgB}` })).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Draft"), { target: { value: "old reviewed terms" } });
   fireEvent.change(selector, { target: { value: orgB } });
   await waitFor(() => expect((screen.getByLabelText("Draft") as HTMLInputElement).value).toBe(""));
@@ -109,7 +109,7 @@ test("distinct institution names omit identifiers from the selector", async () =
   mount();
   await screen.findByLabelText("Draft");
   expect(screen.getByRole("option", { name: "Research center" })).toBeTruthy();
-  expect(screen.queryByRole("option", { name: `Research center · ${orgA}` })).toBeNull();
+  expect(screen.queryByRole("option", { name: `Research center, ${orgA}` })).toBeNull();
 });
 
 test("login identity changes remount the agreement form", async () => {

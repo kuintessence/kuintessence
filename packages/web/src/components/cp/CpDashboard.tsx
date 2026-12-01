@@ -164,10 +164,10 @@ export function CpDashboard() {
 
             <div className="grid grid-cols-1 gap-6 border-t border-border pt-4 lg:grid-cols-3">
               <Card data-testid="cp-top-users">
-                <CardHeader className="p-4 pb-2">
+                <CardHeader>
                   <CardTitle>{t("cp.dashboard.topUsers")}</CardTitle>
                 </CardHeader>
-                <CardContent className="p-4 pt-2">
+                <CardContent>
                   {!isLoading && k.topUsers.length === 0 ? (
                     <p className="text-xs text-muted-foreground">{t("cp.dashboard.noTopUsers")}</p>
                   ) : (
@@ -185,7 +185,7 @@ export function CpDashboard() {
                             <span className="block truncate text-[11px] text-muted-foreground">
                               {[u.organizationName, u.displayName ? u.email : null]
                                 .filter(Boolean)
-                                .join(" · ")}
+                                .join(", ")}
                             </span>
                           </span>
                           <span className="font-mono tabular-nums text-xs text-muted-foreground">
@@ -199,10 +199,10 @@ export function CpDashboard() {
               </Card>
 
               <Card data-testid="cp-top-apps">
-                <CardHeader className="p-4 pb-2">
+                <CardHeader>
                   <CardTitle>{t("cp.dashboard.topApps")}</CardTitle>
                 </CardHeader>
-                <CardContent className="p-4 pt-2">
+                <CardContent>
                   {!isLoading && k.topApps.length === 0 ? (
                     <p className="text-xs text-muted-foreground">{t("cp.dashboard.noTopApps")}</p>
                   ) : (
@@ -227,10 +227,10 @@ export function CpDashboard() {
               </Card>
 
               <Card data-testid="cp-agents-health">
-                <CardHeader className="p-4 pb-2">
+                <CardHeader>
                   <CardTitle>{t("cp.dashboard.agentsHealth")}</CardTitle>
                 </CardHeader>
-                <CardContent className="p-4 pt-2">
+                <CardContent>
                   <AgentsHealthBar
                     healthy={k?.agentsHealthy ?? 0}
                     sick={k?.agentsSick ?? 0}

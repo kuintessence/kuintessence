@@ -25,6 +25,51 @@ export const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = "DialogOverlay";
 
+type ModalFocusProps = Pick<
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>,
+  "onOpenAutoFocus" | "onCloseAutoFocus"
+>;
+
+export function useModalFocusReturn(
+  { onOpenAutoFocus, onCloseAutoFocus }: ModalFocusProps,
+  fallbackToMain = true,
+): ModalFocusProps {
+  const opener = React.useRef<HTMLElement | null>(null);
+  return {
+    onOpenAutoFocus(event) {
+      const active = document.activeElement;
+      opener.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      onOpenAutoFocus?.(event);
+    },
+    onCloseAutoFocus(event) {
+      onCloseAutoFocus?.(event);
+      if (event.defaultPrevented) return;
+      const content = event.currentTarget;
+      if (!(content instanceof HTMLElement)) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && !content.contains(active)) {
+        event.preventDefault();
+        return;
+      }
+      const target = opener.current;
+      if (target?.isConnected) {
+        target.focus({ preventScroll: true });
+        if (document.activeElement === target) {
+          event.preventDefault();
+          return;
+        }
+      }
+      // A declared Radix trigger owns focus restoration when it is still available.
+      const trigger = Array.from(
+        document.querySelectorAll('[aria-haspopup="dialog"][aria-controls]'),
+      ).find((element) => element.getAttribute("aria-controls") === content.id);
+      if (trigger instanceof HTMLElement && !trigger.matches(":disabled")) return;
+      if (fallbackToMain) document.getElementById("main-content")?.focus({ preventScroll: true });
+      event.preventDefault();
+    },
+  };
+}
+
 export type OverlayDismissPolicy = "always" | "never" | "when-pristine";
 
 interface DialogContentProps
@@ -42,6 +87,8 @@ export const DialogContent = React.forwardRef<
     {
       className,
       children,
+      onOpenAutoFocus,
+      onCloseAutoFocus,
       dismissible = true,
       dirty = false,
       onEscapeKeyDown,
@@ -52,6 +99,10 @@ export const DialogContent = React.forwardRef<
     ref,
   ) => {
     const { t } = useTranslation();
+    const focusReturn = useModalFocusReturn({
+      onOpenAutoFocus,
+      onCloseAutoFocus,
+    });
     const [container, setContainer] = React.useState<HTMLDivElement | null>(null);
     const contentRef = React.useCallback(
       (node: HTMLDivElement | null) => {
@@ -65,6 +116,7 @@ export const DialogContent = React.forwardRef<
       <DialogPrimitive.Portal>
         <DialogOverlay />
         <DialogPrimitive.Content
+          {...focusReturn}
           ref={contentRef}
           data-kq-surface="region"
           className={cn(

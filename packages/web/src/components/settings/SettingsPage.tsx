@@ -337,7 +337,7 @@ export function SettingsPage() {
             subtitle={t("settings.restrictedDeepLink.description")}
           />
           <section>
-            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
               <p className="text-sm text-muted-foreground">
                 {t("settings.restrictedDeepLink.guidance")}
               </p>

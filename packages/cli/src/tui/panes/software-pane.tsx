@@ -74,7 +74,7 @@ export function SoftwarePane({
   return (
     <Box flexDirection="column">
       <Text color="gray">
-        {state.softwarePage.totalCount} packages · page {state.softwarePage.page}/
+        {state.softwarePage.totalCount} packages, page {state.softwarePage.page}/
         {state.softwarePage.totalPages}
       </Text>
       <Text bold color="gray">

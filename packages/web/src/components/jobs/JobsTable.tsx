@@ -77,7 +77,7 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
               type="button"
               data-testid={`job-row-${job.id}`}
               onClick={() => onRowClick(job)}
-              className="flex w-full flex-col gap-3 border-border p-4 text-left transition-colors"
+              className="flex w-full flex-col gap-3 border-border py-4 text-left transition-colors"
             >
               <div className="min-w-0">
                 <div className="text-sm font-semibold [overflow-wrap:anywhere]" title={job.name}>

@@ -538,7 +538,7 @@ export function PolicyTerms({ payload }: { payload: GovernancePayload }) {
               {t("federation.governance.fields.maxChargedAmount")}
             </dt>
             <dd>
-              {payload.maxChargedAmount} · {payload.unit}
+              {payload.maxChargedAmount} {payload.unit}
             </dd>
           </div>
         ) : null}

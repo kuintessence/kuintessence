@@ -356,7 +356,7 @@ export function WorkflowDagView({ runId }: WorkflowDagViewProps) {
     return (
       <div className="space-y-4" data-testid="workflow-dag-view">
         <Card className=" ">
-          <CardContent className="flex items-start gap-4 p-6">
+          <CardContent className="flex items-start gap-4 py-6">
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-status-failed" />
             <div className="min-w-0 space-y-2">
               <h2 className="text-lg font-semibold">{headline}</h2>
@@ -381,7 +381,7 @@ export function WorkflowDagView({ runId }: WorkflowDagViewProps) {
   if (runQ.isPending) {
     return (
       <Card data-testid="workflow-run-loading" role="status" className=" ">
-        <CardContent className="p-6 text-sm text-muted-foreground">
+        <CardContent className="py-6 text-sm text-muted-foreground">
           {t("common.loading")}
         </CardContent>
       </Card>
@@ -511,7 +511,7 @@ export function WorkflowDagView({ runId }: WorkflowDagViewProps) {
 
       {localizedError ? (
         <Card className=" ">
-          <CardContent className="flex items-start gap-3 p-4">
+          <CardContent className="flex items-start gap-3 py-4">
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-status-failed" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -581,7 +581,7 @@ export function WorkflowDagView({ runId }: WorkflowDagViewProps) {
         </Card>
       ) : runStatus === "failed" && !localizedError ? (
         <Card className=" " data-testid="workflow-failure-details">
-          <CardContent className="flex items-start gap-3 p-4">
+          <CardContent className="flex items-start gap-3 py-4">
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-status-failed" />
             <div>
               <p className="font-medium text-status-failed">{t("workflows.run.failureDetails")}</p>
@@ -685,10 +685,10 @@ export function WorkflowDagView({ runId }: WorkflowDagViewProps) {
       )}
 
       <details className="border-b border-border" data-testid="workflow-run-configuration">
-        <summary className="cursor-pointer px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
+        <summary className="cursor-pointer py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
           {t("workflows.run.configuration")}
         </summary>
-        <div className="grid gap-3 border-border p-4 md:grid-cols-3">
+        <div className="grid gap-3 py-4 md:grid-cols-3">
           <RunConfiguration
             icon={SlidersHorizontal}
             label={t("workflows.run.parameters")}

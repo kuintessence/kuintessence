@@ -265,7 +265,7 @@ test("completed task names signature completion and links the exact original rec
   rows = [policy];
   tasks = [task];
   mount({ canBill: false, canSettle: false });
-  await screen.findByText("Bill · Both signatures received");
+  await screen.findByText("Bill, Both signatures received");
   fireEvent.click(screen.getByRole("button", { name: "View bill" }));
   expect(onOpenRecord).toHaveBeenCalledWith("bill", settlementId);
   expect(screen.queryByRole("button", { name: "Revoke authority" })).toBeNull();

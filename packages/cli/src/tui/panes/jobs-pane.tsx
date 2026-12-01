@@ -75,8 +75,8 @@ function JobDetail({
       {d?.schedulerJobId ? <Text>Scheduler ID: {d.schedulerJobId}</Text> : null}
       {d?.cpus !== undefined && d?.memoryMb !== undefined ? (
         <Text>
-          Requested: {d.cpus} CPU · {(d.memoryMb / 1024).toFixed(1)} GiB
-          {d.gpus ? ` · ${d.gpus} GPU` : ""}
+          Requested: {d.cpus} CPU, {(d.memoryMb / 1024).toFixed(1)} GiB
+          {d.gpus ? `, ${d.gpus} GPU` : ""}
         </Text>
       ) : null}
       {d?.wallTimeSec ? <Text>Time limit: {formatDuration(d.wallTimeSec)}</Text> : null}
@@ -134,7 +134,7 @@ export function JobsPane({
     <Box flexDirection="column">
       <Text color="gray">
         {summarizeStatuses(jobs.map((j) => j.status))}
-        {state.marked.size > 0 ? ` · ${state.marked.size} marked` : ""}
+        {state.marked.size > 0 ? `, ${state.marked.size} marked` : ""}
       </Text>
       <Text bold color="gray">
         {"   "}

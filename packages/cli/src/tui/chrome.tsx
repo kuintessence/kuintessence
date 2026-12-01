@@ -58,25 +58,25 @@ export function Footer({
   lastUpdatedAt?: number;
   now?: number;
 }) {
-  const cancel = pane === "jobs" ? " · x cancel" : "";
-  const mark = pane === "jobs" ? " · space mark" : "";
+  const cancel = pane === "jobs" ? "  x cancel" : "";
+  const mark = pane === "jobs" ? "  space mark" : "";
   const canSubmitHere = (pane === "jobs" && canSubmit) || (pane === "workflows" && canWorkflows);
-  const submit = canSubmitHere ? " · s submit" : "";
-  const logs = canLogs && pane === "jobs" ? " · l logs" : "";
-  const ssh = canSsh && pane === "agents" ? " · c ssh" : "";
-  const catalogPages = pane === "software" ? " · [ prev · ] next" : "";
+  const submit = canSubmitHere ? "  s submit" : "";
+  const logs = canLogs && pane === "jobs" ? "  l logs" : "";
+  const ssh = canSsh && pane === "agents" ? "  c ssh" : "";
+  const catalogPages = pane === "software" ? "  [ prev  ] next" : "";
   const sort = sortKey === "default" ? "o sort" : `o sort:${sortKey}`;
   let keys: string;
   if (view === "logs") {
-    keys = `esc back · f follow · r re-tail · q quit`;
+    keys = `esc back  f follow  r re-tail  q quit`;
   } else if (view === "detail") {
-    keys = `esc back${cancel} · q quit`;
+    keys = `esc back${cancel}  q quit`;
   } else {
-    keys = `↑/↓ select · enter detail${cancel}${mark}${submit}${logs}${ssh}${catalogPages}`;
+    keys = `↑/↓ select  enter detail${cancel}${mark}${submit}${logs}${ssh}${catalogPages}`;
   }
   const freshness =
     lastUpdatedAt !== undefined && now !== undefined
-      ? ` · updated ${ageFromMs(lastUpdatedAt, now)} ago`
+      ? `  updated ${ageFromMs(lastUpdatedAt, now)} ago`
       : "";
   return (
     <Box flexDirection="column">
@@ -87,7 +87,7 @@ export function Footer({
       </Text>
       {view === "list" ? (
         <Text color="gray">
-          {`/ filter · ${sort} · tab pane · ? help · q quit`}
+          {`/ filter  ${sort}  tab pane  ? help  q quit`}
           {freshness}
         </Text>
       ) : null}
@@ -102,7 +102,7 @@ export function FilterBar({ filter, filtering }: { filter: string; filtering: bo
     <Text color={filtering ? "cyan" : "gray"}>
       /{filter}
       {filtering ? "▌" : ""}
-      {filtering ? "  (enter apply · esc clear)" : "  (esc clear)"}
+      {filtering ? "  (enter apply  esc clear)" : "  (esc clear)"}
     </Text>
   );
 }
@@ -130,10 +130,10 @@ export function HelpOverlay({
     ["g / G", "jump to top / bottom"],
     ["PgUp/PgDn ^u/^d", "page up / down"],
     ["enter", "open detail (not metrics)"],
-    ["esc", "back · clear filter · close overlay"],
+    ["esc", "back, clear filter or close overlay"],
     ["tab", "next pane"],
     ["1–5", "jump to pane by number"],
-    ["/", "filter list · grep logs (in logs view)"],
+    ["/", "filter list or grep logs (in logs view)"],
     ["o", "cycle sort (default → name → status)"],
     ["r", "refresh (re-tail in logs view)"],
     ["[ / ]", "previous / next Software catalog page"],
@@ -159,7 +159,7 @@ export function HelpOverlay({
         </Text>
       ))}
       <Text color="gray">
-        Panes: Jobs · Workflows · Agents · Metrics · Software (Server-only panes are disabled in
+        Panes: Jobs, Workflows, Agents, Metrics and Software (Server-only panes are disabled in
         local mode). Press ? or esc to close.
       </Text>
     </Box>
@@ -184,7 +184,7 @@ export function ConfirmPrompt({
           ? `Cancel ${bulkCount} marked job${bulkCount === 1 ? "" : "s"}?`
           : `Cancel job ${jobName} (${jobId})?`}
       </Text>
-      <Text color="gray">y confirm · n / esc dismiss</Text>
+      <Text color="gray">{"y confirm  n / esc dismiss"}</Text>
     </Box>
   );
 }
@@ -208,7 +208,7 @@ export function SubmitForm({
         Path: {path}
         {submitting ? "" : "▌"}
       </Text>
-      <Text color="gray">{submitting ? "submitting…" : "enter submit · esc cancel"}</Text>
+      <Text color="gray">{submitting ? "submitting…" : "enter submit  esc cancel"}</Text>
     </Box>
   );
 }

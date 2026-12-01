@@ -81,13 +81,13 @@ export function MediaOptionPicker({
       ? query.data.kind === "agreements"
         ? query.data.data.map((value) => ({
             id: value.revisionId,
-            label: `${value.peerName} · ${compactUuid(value.revisionId)} · ${new Date(value.validUntil).toLocaleDateString(i18n.language)}`,
+            label: `${value.peerName}, ${compactUuid(value.revisionId)}, ${new Date(value.validUntil).toLocaleDateString(i18n.language)}`,
             option: { kind: "agreements", value },
           }))
         : query.data.kind === "agents"
           ? query.data.data.map((value) => ({
               id: value.agentId,
-              label: `${value.name} · ${statusLabel(value.status, i18n.language)}`,
+              label: `${value.name}, ${statusLabel(value.status, i18n.language)}`,
               option: { kind: "agents", value },
             }))
           : query.data.kind === "roots"
@@ -99,12 +99,12 @@ export function MediaOptionPicker({
             : query.data.kind === "datasets"
               ? query.data.data.map((value) => ({
                   id: value.locationId,
-                  label: `${value.name} · ${value.version} · ${value.agentName} / ${value.rootLabel}`,
+                  label: `${value.name} ${value.version}, ${value.agentName} / ${value.rootLabel}`,
                   option: { kind: "datasets", value },
                 }))
               : query.data.data.map((value) => ({
                   id: `${value.agreementRevisionId}:${value.operationId}`,
-                  label: `${value.workflowName} · ${value.invocationPath ?? compactUuid(value.operationId)}`,
+                  label: `${value.workflowName}, ${value.invocationPath ?? compactUuid(value.operationId)}`,
                   option: { kind: kind === "task-input" ? "task-input" : "task-result", value },
                 }))
       : [];
@@ -148,7 +148,7 @@ export function MediaOptionPicker({
               <option key={row.id} value={row.id}>
                 {row.label}
                 {rows.some((other) => other.id !== row.id && other.label === row.label)
-                  ? ` · ${compactUuid(row.id)}`
+                  ? `, ${compactUuid(row.id)}`
                   : ""}
               </option>
             ))}

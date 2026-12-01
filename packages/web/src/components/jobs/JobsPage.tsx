@@ -133,7 +133,7 @@ export function JobsPage({ agentId, onClearAgentFilter }: JobsPageProps = {}) {
       />
 
       <section>
-        <CardContent className="p-3 sm:p-4">
+        <CardContent className="py-3 sm:py-4">
           <JobsToolbar
             search={search}
             onSearchChange={(next) => {
@@ -171,7 +171,7 @@ export function JobsPage({ agentId, onClearAgentFilter }: JobsPageProps = {}) {
 
       {agentId ? (
         <div
-          className="flex min-w-0 items-center justify-between gap-3 px-3 py-2 text-sm"
+          className="flex min-w-0 items-center justify-between gap-3 py-2 text-sm"
           data-testid="jobs-agent-filter"
         >
           <span className="min-w-0 break-all">{t("jobs.agentFilter.active", { agentId })}</span>
@@ -233,7 +233,7 @@ export function JobsPage({ agentId, onClearAgentFilter }: JobsPageProps = {}) {
 
       {loadError || jobsQ.isLoading ? null : (
         <div
-          className="flex flex-col gap-2 border-border px-3 py-2 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-2 border-border py-2 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between"
           data-testid="jobs-pagination"
         >
           <span className="tabular-nums" data-testid="jobs-pagination-range">

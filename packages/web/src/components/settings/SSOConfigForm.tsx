@@ -324,7 +324,7 @@ export function SSOConfigForm() {
               </span>
             </label>
 
-            <div className="grid gap-4 border-border p-4">
+            <div className="grid gap-4 py-4">
               <div>
                 <div className="text-sm font-medium">{t("settings.sso.loginDisplayTitle")}</div>
                 <p className="mt-1 text-xs text-muted-foreground">

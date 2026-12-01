@@ -64,7 +64,7 @@ export function MapPreferencesPanel() {
         <label className="flex flex-col gap-2 text-sm">
           <span className="flex justify-between">
             {t("functionMaps.lineWidth")}
-            <output>{draft.appearance.lineWidth} px</output>
+            <span aria-hidden="true">{draft.appearance.lineWidth} px</span>
           </span>
           <input
             className="function-map-range w-full"
@@ -72,6 +72,7 @@ export function MapPreferencesPanel() {
             min="1"
             max="3"
             step="0.5"
+            aria-valuetext={`${draft.appearance.lineWidth} px`}
             value={draft.appearance.lineWidth}
             onChange={(event) => appearance({ lineWidth: Number(event.target.value) })}
           />
@@ -79,7 +80,7 @@ export function MapPreferencesPanel() {
         <label className="flex flex-col gap-2 text-sm">
           <span className="flex justify-between">
             {t("functionMaps.flowDuration")}
-            <output>{draft.appearance.duration} s</output>
+            <span aria-hidden="true">{draft.appearance.duration} s</span>
           </span>
           <input
             className="function-map-range w-full"
@@ -88,6 +89,7 @@ export function MapPreferencesPanel() {
             max="5"
             step="0.5"
             disabled={!draft.appearance.flow}
+            aria-valuetext={`${draft.appearance.duration} s`}
             value={draft.appearance.duration}
             onChange={(event) => appearance({ duration: Number(event.target.value) })}
           />

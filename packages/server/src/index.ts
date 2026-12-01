@@ -686,7 +686,7 @@ const notificationService = new NotificationService(
         await notificationMail.sendMail({
           from: config.NOTIFICATION_MAIL_FROM,
           to: { name: "", address: to },
-          subject: `KQ · ${notice.kind}`,
+          subject: `KQ: ${notice.kind}`,
           text: notice.message,
           messageId: `<${notice.id}@notifications.kq>`,
         });

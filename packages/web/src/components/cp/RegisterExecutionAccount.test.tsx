@@ -34,7 +34,7 @@ function setup() {
 }
 test("registers an existing Unix identity, only offers agents in this organization", async () => {
   const { unmount, client, saved } = setup();
-  await screen.findByRole("option", { hidden: true, name: "Slurm Cluster · slurm (slurm)" });
+  await screen.findByRole("option", { hidden: true, name: "Slurm Cluster, slurm (slurm)" });
   expect(screen.queryByRole("option", { hidden: true, name: /Other Cluster/ })).toBeNull();
   fireEvent.change(nativeControl(screen.getByLabelText("接入代理")), {
     target: { value: "slurm" },

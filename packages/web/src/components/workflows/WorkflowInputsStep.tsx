@@ -534,7 +534,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
           </p>
         )}
         {model.values.length > 0 && (
-          <WorkflowPanel className="rounded-md shadow-none">
+          <WorkflowPanel className="rounded-md px-4 shadow-none">
             <CardHeader>
               <div>
                 <CardTitle>{t("workflows.creation.inputs.parametersTitle")}</CardTitle>
@@ -613,7 +613,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
         )}
 
         {model.datasets.length > 0 && (
-          <WorkflowPanel className="rounded-md shadow-none">
+          <WorkflowPanel className="rounded-md px-4 shadow-none">
             <CardHeader>
               <CardTitle>{t("workflows.creation.inputs.datasetsTitle")}</CardTitle>
             </CardHeader>
@@ -661,7 +661,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
         )}
 
         {model.files.length > 0 && (
-          <WorkflowPanel className="rounded-md shadow-none">
+          <WorkflowPanel className="rounded-md px-4 shadow-none">
             <CardHeader className="flex flex-col items-start gap-3 space-y-0 sm:flex-row sm:justify-between">
               <div>
                 <CardTitle>{t("workflows.creation.inputs.filesTitle")}</CardTitle>
@@ -1355,7 +1355,8 @@ function CandidateFileRow({
           {candidate.source === "local"
             ? t("workflows.creation.inputs.localSource")
             : t("workflows.creation.inputs.cloudSource")}
-          · {fmtBytes(candidate.size)}
+          {" ("}
+          {fmtBytes(candidate.size)})
         </Badge>
       </button>
       <Button
@@ -1398,7 +1399,7 @@ function UploadOverlay({ progress }: { progress: UploadProgress }) {
               {progress.currentName}
             </span>
             <span className="shrink-0 font-mono text-xs text-muted-foreground">
-              {progress.completed}/{progress.total} · {percent}%
+              {progress.completed}/{progress.total} ({percent}%)
             </span>
           </div>
           <progress

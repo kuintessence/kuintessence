@@ -214,7 +214,7 @@ function MediaInventory({ scope, busy }: { scope: MediaScope; busy: boolean }) {
                   <ul className="space-y-2">
                     {current.devices.map(({ device }) => (
                       <li key={device.deviceId} className="text-sm break-words">
-                        {device.name} · {device.assetTag}
+                        {device.name}, {device.assetTag}
                       </li>
                     ))}
                   </ul>
@@ -320,14 +320,14 @@ function MediaInventory({ scope, busy }: { scope: MediaScope; busy: boolean }) {
                     >
                       <div className="min-w-0">
                         <p className="font-medium break-words">
-                          {device.name} · {device.assetTag}
+                          {device.name}, {device.assetTag}
                         </p>
                         <p className="text-sm text-muted-foreground">
                           {(device.capacityBytes / 2 ** 30).toLocaleString(i18n.language, {
                             maximumFractionDigits: 2,
                           })}{" "}
-                          GiB · {t(`federation.logistics.states.${device.state}`)}
-                          {activeShipmentId ? ` · ${t("federation.logistics.assigned")}` : ""}
+                          GiB, {t(`federation.logistics.states.${device.state}`)}
+                          {activeShipmentId ? `, ${t("federation.logistics.assigned")}` : ""}
                         </p>
                       </div>
                       <Button

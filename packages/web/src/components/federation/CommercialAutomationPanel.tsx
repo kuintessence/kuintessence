@@ -238,7 +238,7 @@ function AutomationPanel({ approval, scope, grants, writable, busy }: Props) {
               {flags
                 .filter((flag) => row[flag])
                 .map((flag) => t(`federation.automation.${flag}`))
-                .join(" · ") || t("federation.automation.noAutomaticSteps")}
+                .join(", ") || t("federation.automation.noAutomaticSteps")}
             </dd>
           </div>
         </>
@@ -246,7 +246,7 @@ function AutomationPanel({ approval, scope, grants, writable, busy }: Props) {
         <div>
           <dt className="text-muted-foreground">{t("federation.closing.outcomes")}</dt>
           <dd className="mt-1">
-            {row.outcomes.map((value) => t(`federation.closing.outcome.${value}`)).join(" · ")}
+            {row.outcomes.map((value) => t(`federation.closing.outcome.${value}`)).join(", ")}
           </dd>
         </div>
       )}

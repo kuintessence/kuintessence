@@ -145,7 +145,7 @@ export function Dashboard() {
                 hint={
                   jobsQ.error
                     ? t("dashboard.unavailable")
-                    : `${jobs?.length ?? 0} ${t("common.total")}`
+                    : t("common.total", { count: jobs?.length ?? 0 })
                 }
                 testId="stat-active-jobs"
               />
@@ -157,7 +157,7 @@ export function Dashboard() {
                 hint={
                   workflowsQ.error
                     ? t("dashboard.unavailable")
-                    : `${runs?.length ?? 0} ${t("common.total")}`
+                    : t("common.total", { count: runs?.length ?? 0 })
                 }
                 testId="stat-active-workflows"
               />
@@ -168,7 +168,7 @@ export function Dashboard() {
                 hint={
                   agentsQ.error
                     ? t("dashboard.unavailable")
-                    : `${agents.length} ${t("common.registered")}`
+                    : t("common.registered", { count: agents.length })
                 }
                 testId="stat-agents-online"
               />

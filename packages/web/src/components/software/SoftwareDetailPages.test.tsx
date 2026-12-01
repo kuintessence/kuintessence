@@ -266,7 +266,7 @@ describe("Software detail pages", () => {
     expect(screen.getByTestId("mock-react-flow").textContent).toContain("Mesh");
     expect(screen.getByText("demo")).toBeDefined();
     const list = screen.getByText("software.detail.nodeList").closest("details");
-    expect(list?.textContent).toContain("b · NoAction");
+    expect(list?.textContent).toContain("b, NoAction");
     fireEvent.click(screen.getByTestId("software-use-tpl-1"));
     expect(softwareClient.stashPendingTemplate).toHaveBeenCalledWith({
       yaml,

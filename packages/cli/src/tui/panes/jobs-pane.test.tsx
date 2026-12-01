@@ -149,7 +149,7 @@ describe("JobsPane detail", () => {
         mode="local"
       />,
     );
-    expect(lastFrame() ?? "").toContain("8 CPU · 16.0 GiB · 4 GPU");
+    expect(lastFrame() ?? "").toContain("8 CPU, 16.0 GiB, 4 GPU");
   });
 
   test("shows the wall-time limit when the submit spec set one", async () => {
@@ -227,6 +227,6 @@ describe("JobsPane status summary", () => {
     const state: TuiState = { ...initialState(), jobs: mixed };
     const { lastFrame } = await render(<JobsPane state={state} mode="local" viewportRows={10} />);
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("3 total · 2 running · 1 failed");
+    expect(frame).toContain("3 total, 2 running, 1 failed");
   });
 });

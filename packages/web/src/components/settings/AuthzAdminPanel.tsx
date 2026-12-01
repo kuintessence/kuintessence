@@ -347,7 +347,7 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false }: { showBreakGlass?: bo
         }}
       />
       <details className="border-b" id="authz-existing-controls">
-        <summary className="cursor-pointer p-4 text-sm font-medium">
+        <summary className="cursor-pointer py-4 text-sm font-medium">
           {t("adminAccess.advancedTitle")}
         </summary>
         <Card data-testid="authz-admin-panel" className="">

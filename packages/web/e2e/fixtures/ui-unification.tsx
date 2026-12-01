@@ -31,26 +31,26 @@ const queues = [
   {
     value: "cpu",
     label: label("通用计算队列", "General compute"),
-    description: "Slurm · cpu-standard · 64 cores",
+    description: "Slurm, cpu-standard, 64 cores",
     keywords: ["east", "华东"],
   },
   {
     value: "gpu",
     label: label("GPU 加速队列", "GPU accelerated"),
-    description: "Slurm · gpu-a100 · 8 GPUs",
+    description: "Slurm, gpu-a100, 8 GPUs",
     keywords: ["west", "华西"],
   },
   {
     value: "offline",
     label: label("维护队列", "Maintenance queue"),
-    description: "PBS · scheduled maintenance",
+    description: "PBS, scheduled maintenance",
     disabled: true,
     disabledReason: label("维护中，暂不可选", "Unavailable during maintenance"),
   },
   ...Array.from({ length: 12 }, (_, index) => ({
     value: `batch-${index + 1}`,
     label: label(`批处理队列 ${index + 1}`, `Batch queue ${index + 1}`),
-    description: `Slurm · batch-${index + 1} · CPU`,
+    description: `Slurm, batch-${index + 1}, CPU`,
   })),
 ];
 rememberSelection(
@@ -88,7 +88,7 @@ function Fixture() {
     <div className="grid min-w-0 gap-6 sm:grid-cols-2">
       <div className="min-w-0 space-y-3">
         <h2 className="text-base font-semibold">
-          {label("方案 A · 搜索下拉", "A · Search dropdown")}
+          {label("方案 A：搜索下拉", "A: Search dropdown")}
         </h2>
         <p className="text-sm text-muted-foreground">
           {label(
@@ -112,9 +112,7 @@ function Fixture() {
         </output>
       </div>
       <div className="min-w-0 space-y-3">
-        <h2 className="text-base font-semibold">
-          {label("方案 B · 遮罩选择", "B · Modal picker")}
-        </h2>
+        <h2 className="text-base font-semibold">{label("方案 B：遮罩选择", "B: Modal picker")}</h2>
         <p className="text-sm text-muted-foreground">
           {label("搜索、排序、分页，确认后回填。", "Search, sort and paginate. Confirm to apply.")}
         </p>
@@ -140,8 +138,8 @@ function Fixture() {
             <PageHeader
               title={label("统一组件与资源选择", "Unified components & resource selection")}
               subtitle={label(
-                "实际组件预览 · 全部为离线演示数据",
-                "Actual components · offline demonstration data",
+                "组件预览使用离线演示数据",
+                "Actual components, offline demonstration data",
               )}
               actions={
                 <Button variant="outline" onClick={() => setFormOpen(true)}>

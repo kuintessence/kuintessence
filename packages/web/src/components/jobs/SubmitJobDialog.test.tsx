@@ -442,6 +442,9 @@ describe("SubmitJobDialog command workdir", () => {
     ).toBeTruthy();
     expect(within(preview).getAllByText("Empty folder").length).toBeGreaterThan(0);
 
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTestId("submit-command-workdir-open")),
+    );
     fireEvent.click(screen.getByTestId("submit-command-workdir-open"));
     expect(await screen.findByTestId("command-workdir-open-dir-inputs")).toBeTruthy();
     fireEvent.click(screen.getByTestId("command-workdir-open-dir-inputs"));

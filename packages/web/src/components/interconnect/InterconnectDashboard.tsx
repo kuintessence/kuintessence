@@ -95,7 +95,7 @@ function Distribution({
   const textColor = resolved === "dark" ? "#cbd5e1" : "#4a5060";
   const gridColor = resolved === "dark" ? "#334155" : "#e2e8f0";
   return (
-    <section className="min-w-0 border-border p-4">
+    <section className="min-w-0 border-border py-4">
       <h2 className="font-semibold">{title}</h2>
       {items.length ? (
         <>
@@ -284,7 +284,7 @@ function DashboardContent({
     const status = query.isPending ? (
       <p role="status">{t("interconnect.loadingResources")}</p>
     ) : (
-      <div role="alert" className="border-border p-4">
+      <div role="alert" className="py-4">
         {toUserFacingError(query.error, t("interconnect.loadFailed"))}{" "}
         <Button variant="outline" onClick={() => void query.refetch()}>
           {t("interconnect.retry")}
@@ -492,7 +492,7 @@ function DashboardContent({
             key={card.label}
             type="button"
             onClick={() => setFilter(card.filter)}
-            className="min-w-0 border-border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand"
+            className="min-w-0 border-border py-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand"
           >
             <div className="text-sm text-muted-foreground">{card.label}</div>
             <div className="my-2 break-words text-2xl font-semibold tabular-nums">{card.value}</div>
@@ -697,7 +697,7 @@ function DashboardContent({
         ))}
       <section className=" border-border " aria-label={t("interconnect.details")}>
         {!resource && (
-          <div className="kq-fill-row border-b border-border p-4">
+          <div className="kq-fill-row border-b border-border py-4">
             <h2 className="mr-auto font-semibold">{t("interconnect.details")}</h2>
             {(
               [
@@ -721,8 +721,8 @@ function DashboardContent({
         <div
           className={
             resource
-              ? "flex flex-wrap items-center gap-2 border-b border-border p-4 text-sm"
-              : "kq-fill-row border-b border-border p-4 text-sm"
+              ? "flex flex-wrap items-center gap-2 border-b border-border py-4 text-sm"
+              : "kq-fill-row border-b border-border py-4 text-sm"
           }
         >
           {resource && (
@@ -848,7 +848,7 @@ function DashboardContent({
           </Button>
         </div>
         {selectedCenter && (
-          <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 text-sm">
+          <div className="flex flex-wrap items-center gap-3 border-b border-border py-3 text-sm">
             <strong>{selectedCenter.metadata.name}</strong>
             {status(selectedCenter.metadata.status)}
             <span>
@@ -969,7 +969,7 @@ function DashboardContent({
           >
             {pageRows(clusters).map((c) => (
               <TableRow key={c.id}>
-                <TableCell>
+                <TableCell className="min-w-32">
                   <button
                     type="button"
                     className="text-brand hover:underline"
@@ -978,7 +978,7 @@ function DashboardContent({
                     {c.metadata.name}
                   </button>
                 </TableCell>
-                <TableCell>{centerName(c.centerId)}</TableCell>
+                <TableCell className="min-w-32">{centerName(c.centerId)}</TableCell>
                 <TableCell>{status(c.metadata.status)}</TableCell>
                 <TableCell>
                   {c.metadata.cpuCores?.toLocaleString() ?? t("interconnect.missing")}
@@ -1162,7 +1162,7 @@ function DashboardContent({
         )}
         {resource && (
           <PaginationControls
-            className="justify-end border-t border-border px-4 py-3 [&>button]:flex-none [&>span]:mr-auto"
+            className="justify-end border-t border-border py-3 [&>button]:flex-none [&>span]:mr-auto"
             previous={{ disabled: currentPage <= 1, onClick: () => setPage(currentPage - 1) }}
             next={{ disabled: currentPage >= pages, onClick: () => setPage(currentPage + 1) }}
           >
@@ -1194,7 +1194,7 @@ function DashboardContent({
               {selectedCluster && (
                 <>
                   <p>
-                    {centerName(selectedCluster.centerId)} ·{" "}
+                    {centerName(selectedCluster.centerId)},{" "}
                     {status(selectedCluster.metadata.status)}
                   </p>
                   <dl className="grid grid-cols-2 gap-3">
@@ -1220,7 +1220,7 @@ function DashboardContent({
                   {selectedCluster.agents.length ? (
                     selectedCluster.agents.map((a) => (
                       <div key={a.id} className="break-words border-border p-2">
-                        {a.id} ·{" "}
+                        {a.id},{" "}
                         {isObservationStale(a.observedAt)
                           ? t("interconnect.staleHeartbeat")
                           : a.status}

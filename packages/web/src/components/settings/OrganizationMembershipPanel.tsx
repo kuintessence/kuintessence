@@ -4,8 +4,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ApiError, api } from "../../lib/api-client";
-import { isMobileHighRiskMutationBlocked } from "../../lib/mobile-management-policy";
-import { useMediaQuery } from "../../lib/use-media-query";
+import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -51,8 +50,7 @@ const PAGE_SIZE = 20;
 export function OrganizationMembershipPanel() {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const compact = useMediaQuery("(max-width: 767px)");
-  const mobileReadOnly = compact && isMobileHighRiskMutationBlocked("/admin/authz/memberships");
+  const mobileReadOnly = useMobileMutationBlocked("/admin/authz/memberships");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [editor, setEditor] = useState<{
@@ -308,7 +306,7 @@ export function OrganizationMembershipPanel() {
                     {!options.isError &&
                       options.data?.data.users.map((user) => (
                         <option key={user.id} value={user.id}>
-                          {user.displayName ? `${user.displayName} · ${user.email}` : user.email}
+                          {user.displayName ? `${user.displayName} (${user.email})` : user.email}
                         </option>
                       ))}
                   </ResourceSelectField>

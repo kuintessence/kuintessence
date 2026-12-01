@@ -388,7 +388,7 @@ function RequestsPanel({ approval, scope, grants, readOnly, busy }: Props) {
                   onClick={() => setSelected(record.reservationId)}
                 >
                   <span className="min-w-0 break-all text-sm">
-                    {t(`federation.marketRequest.${record.direction}`)} · {record.reservationId}
+                    {t(`federation.marketRequest.${record.direction}`)}, {record.reservationId}
                   </span>
                   <span className="text-sm">
                     {t(`federation.marketRequest.states.${record.state}`)}

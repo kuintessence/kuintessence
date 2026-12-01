@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../lib/utils";
-import type { OverlayDismissPolicy } from "./dialog";
+import { type OverlayDismissPolicy, useModalFocusReturn } from "./dialog";
 import { SurfaceBoundary } from "./surface";
 
 export const Sheet = DialogPrimitive.Root;
@@ -43,6 +43,8 @@ export const SheetContent = React.forwardRef<
     {
       className,
       children,
+      onOpenAutoFocus,
+      onCloseAutoFocus,
       dismissible = true,
       dirty = false,
       onEscapeKeyDown,
@@ -55,10 +57,15 @@ export const SheetContent = React.forwardRef<
     ref,
   ) => {
     const { t } = useTranslation();
+    const focusReturn = useModalFocusReturn({
+      onOpenAutoFocus,
+      onCloseAutoFocus,
+    });
     return (
       <SheetPortal>
         <SheetOverlay />
         <DialogPrimitive.Content
+          {...focusReturn}
           ref={ref}
           data-kq-surface="region"
           className={cn(

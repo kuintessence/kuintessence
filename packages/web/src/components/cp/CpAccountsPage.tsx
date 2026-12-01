@@ -5,12 +5,11 @@ import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
-import { isMobileHighRiskMutationBlocked } from "../../lib/mobile-management-policy";
 import {
   listSandboxExecutionAccounts,
   type SandboxExecutionAccount,
 } from "../../lib/sandbox-client";
-import { useMediaQuery } from "../../lib/use-media-query";
+import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
@@ -46,8 +45,7 @@ export function CpAccountsPage() {
   const [statusTarget, setStatusTarget] = useState<(typeof accounts)[number] | null>(null);
   const [registering, setRegistering] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const compact = useMediaQuery("(max-width: 767px)");
-  const mobileReadOnly = compact && isMobileHighRiskMutationBlocked("/sandbox/accounts");
+  const mobileReadOnly = useMobileMutationBlocked("/sandbox/accounts");
   const accountsQuery = useQuery({
     queryKey: [
       "sandbox-execution-accounts",

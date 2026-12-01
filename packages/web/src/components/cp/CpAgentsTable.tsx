@@ -305,7 +305,7 @@ function CpAgentClusterFileRoots({ agentId }: { agentId: string }) {
                   </Badge>
                 </div>
                 <div className="text-muted-foreground">
-                  {root.label} ·{" "}
+                  {root.label},{" "}
                   {t("cp.agents.roots.visibleOrgCount", {
                     count: root.visibleOrgIds.length,
                   })}

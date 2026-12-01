@@ -138,7 +138,7 @@ export function PlatformUsersTable() {
     },
     {
       id: "organization",
-      accessorFn: (user) => user.organizations.map((org) => org.name).join(" · ") || "—",
+      accessorFn: (user) => user.organizations.map((org) => org.name).join(", ") || "—",
       header: t("operations.resources.provider"),
       size: 155,
     },
@@ -323,7 +323,7 @@ export function PlatformUsersTable() {
                 t("operations.users.deleteHint", { email })
               ) : action?.type === "status" && !action.user.suspended ? (
                 <>
-                  {email} · {t("operations.users.revokeSessions")}
+                  {email}, {t("operations.users.revokeSessions")}
                 </>
               ) : (
                 email

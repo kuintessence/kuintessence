@@ -37,14 +37,14 @@ export function useMeCapabilities(enabled: boolean) {
   }, [enabled, query.data, query.error, auth.revision]);
 
   useEffect(() => {
-    if (!enabled) {
+    if (!auth.isAuthenticated || isLocalMode()) {
       setMobileManagementPolicy(false);
       return;
     }
-    if (query.data) {
+    if (enabled && query.data) {
       setMobileManagementPolicy(query.data.devicePolicy.mobileMode === "observe-approve");
     }
-  }, [enabled, query.data]);
+  }, [auth.isAuthenticated, enabled, query.data]);
 
   useEffect(() => {
     if (!enabled) return;

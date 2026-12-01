@@ -138,10 +138,10 @@ function Shell() {
   return (
     <>
       <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-border bg-card p-6 md:block">
-        KQ · 演示工作区
+        KQ 演示工作区
       </aside>
       <main className="min-w-0 p-4 md:ml-64 md:p-6">
-        <p className="mb-4 text-xs text-muted-foreground">页面回归夹具 · 以下均为演示数据</p>
+        <p className="mb-4 text-xs text-muted-foreground">页面回归夹具（演示数据）</p>
         <Outlet />
       </main>
     </>

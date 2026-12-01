@@ -277,22 +277,21 @@ function StageRow({
                       ) : null}
                       <span>{a.agentId}</span>
                       {typeof a.score === "number" ? (
-                        <span className="text-muted-foreground">·{a.score.toFixed(0)}</span>
+                        <span className="text-muted-foreground">{a.score.toFixed(0)}</span>
                       ) : null}
                     </button>
                     {a.scoreBreakdown && (
                       <details className="mt-1 text-xs">
                         <summary>{t("scheduler.placement.scoreDetails")}</summary>
                         <p>
-                          {t(`scheduler.placement.ranking.${a.scoreBreakdown.ranking}`)} ·{" "}
+                          {t(`scheduler.placement.ranking.${a.scoreBreakdown.ranking}`)},{" "}
                           {a.scoreBreakdown.composite.toFixed(1)}
                         </p>
                         <ul>
                           {a.scoreBreakdown.contributions.map((item) => (
                             <li key={item.name}>
-                              {item.name} · {t("scheduler.placement.rawScore")}{" "}
-                              {item.raw.toFixed(1)} · {t("scheduler.placement.weightedScore")}{" "}
-                              {item.weighted.toFixed(1)}
+                              {item.name}, {t("scheduler.placement.rawScore")} {item.raw.toFixed(1)}
+                              , {t("scheduler.placement.weightedScore")} {item.weighted.toFixed(1)}
                             </li>
                           ))}
                         </ul>

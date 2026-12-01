@@ -188,7 +188,7 @@ export function CommercialEditor({
                           {row.terms.sourceSiteId} → {row.terms.targetSiteId}
                         </span>
                         <span className="block break-all text-xs text-muted-foreground">
-                          {row.revisionId} · {t(`federation.agreements.localStates.${row.state}`)}
+                          {row.revisionId}, {t(`federation.agreements.localStates.${row.state}`)}
                         </span>
                       </button>
                     </li>
@@ -331,7 +331,7 @@ export function CommercialEditor({
             </div>
             <section className="space-y-3">
               <h3 className="text-sm font-semibold">
-                {t("federation.commercial.prices")} · {draft.agreement.unit}
+                {t("federation.commercial.prices")}, {draft.agreement.unit}
               </h3>
               {draft.prices.map((price, index) => (
                 <fieldset
@@ -381,7 +381,7 @@ export function CommercialEditor({
                     >
                       {commercialAutomaticMeters.map((m) => (
                         <option key={m.metric} value={m.metric}>
-                          {commercialMetric(t, m.metric, m.quantityUnit)} ·{" "}
+                          {commercialMetric(t, m.metric, m.quantityUnit)},{" "}
                           {commercialUnit(t, m.metric, m.quantityUnit)}
                         </option>
                       ))}

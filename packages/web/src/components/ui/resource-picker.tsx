@@ -450,7 +450,10 @@ export function ResourceSelect<T extends ResourceOption>({
       aria-haspopup="dialog"
       aria-label={label}
       disabled={disabled}
-      className={cn("w-full min-w-0 justify-between font-normal", className)}
+      className={cn(
+        "w-full min-w-0 justify-between border-input font-normal aria-invalid:border-status-failed",
+        className,
+      )}
       onClick={presentation === "dialog" ? () => setDialogOpen(true) : undefined}
       {...aria}
       aria-invalid={

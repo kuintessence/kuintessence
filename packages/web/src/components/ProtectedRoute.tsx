@@ -10,12 +10,9 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
   // reading auth state, so a locally-trusted entry isn't bounced to /login.
   ensureLocalSession();
   const auth = getAuthState();
-  const location = useRouterState({ select: (s) => s.location });
+  const redirect = useRouterState({ select: (s) => sanitizeLoginRedirect(s.location.href) });
   const [checkingCookieSession, setCheckingCookieSession] = useState(!auth.isAuthenticated);
   const [sessionAuthenticated, setSessionAuthenticated] = useState(auth.isAuthenticated);
-  const redirect = sanitizeLoginRedirect(
-    `${location.pathname}${location.searchStr}${location.hash ?? ""}`,
-  );
 
   useEffect(() => {
     if (auth.isAuthenticated) {

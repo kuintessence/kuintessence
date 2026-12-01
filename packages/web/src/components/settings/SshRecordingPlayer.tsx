@@ -251,7 +251,7 @@ export function SshRecordingPlayer() {
                     {rec.user} → {rec.agentId}
                   </span>
                   <span className="block truncate text-muted-foreground">
-                    {fmtDuration(rec.durationMs)} · {fmtBytes(rec.sizeBytes)} ·{" "}
+                    {fmtDuration(rec.durationMs)}, {fmtBytes(rec.sizeBytes)},{" "}
                     {new Date(rec.endedAt).toLocaleString()}
                   </span>
                 </span>

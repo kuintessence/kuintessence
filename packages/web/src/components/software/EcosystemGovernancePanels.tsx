@@ -4,7 +4,6 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
-import { isMobileHighRiskMutationBlocked } from "../../lib/mobile-management-policy";
 import {
   listSandboxAgentSecurityViews,
   listSandboxRuntimeProfiles,
@@ -20,7 +19,7 @@ import {
   registerLicensedMaterialMapping,
   submitLicenseEntitlementClaim,
 } from "../../lib/software-client";
-import { useMediaQuery } from "../../lib/use-media-query";
+import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -104,7 +103,7 @@ export function LicenseEntitlementPanel({
 
   if (!canSubmit && !canReview) return null;
   return (
-    <section className="space-y-3 border-border p-4" data-testid="license-entitlement-panel">
+    <section className="space-y-3 py-4" data-testid="license-entitlement-panel">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -217,7 +216,7 @@ function ClaimReviewList({
               </Badge>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              {claim.entitlement} · {claim.claimantKind}:{claim.claimantId}
+              {claim.entitlement}, {claim.claimantKind}:{claim.claimantId}
             </p>
           </div>
           {claim.status === "pending" ? (
@@ -261,9 +260,7 @@ function ClaimReviewList({
 export function RuntimeAndMaterialPanel({ canManage = false }: { canManage?: boolean }) {
   const { t } = useTranslation();
   const providerOrgId = useActiveOrganizationId();
-  const compact = useMediaQuery("(max-width: 767px)");
-  const compactReadOnly =
-    compact && isMobileHighRiskMutationBlocked("/software/runtime-contract-bindings");
+  const compactReadOnly = useMobileMutationBlocked("/software/runtime-contract-bindings");
   const writable = canManage && !compactReadOnly;
   if (!providerOrgId)
     return (
@@ -379,10 +376,10 @@ function RuntimeAndMaterialEditor({
     .filter((material) => !agentId || !material.agentId || material.agentId === agentId)
     .map(
       (material) =>
-        `${material.selector} · ${material.materialVersion} · ${material.elementSet.join(", ")}`,
+        `${material.selector}, ${material.materialVersion}, ${material.elementSet.join(", ")}`,
     );
   return (
-    <section className="space-y-4 border-border p-4" data-testid="runtime-material-panel">
+    <section className="space-y-4 py-4" data-testid="runtime-material-panel">
       <div>
         <h2 className="text-sm font-semibold">{t("software.license.runtimeMaterialTitle")}</h2>
         <p className="mt-1 text-xs text-muted-foreground">
@@ -426,7 +423,7 @@ function RuntimeAndMaterialEditor({
               <option value="">{t("cp.accounts.registration.selectAgent")}</option>
               {agents.map((item) => (
                 <option key={item.agentId} value={item.agentId}>
-                  {item.siteName} · {item.agentId} ({item.schedulerType})
+                  {item.siteName}, {item.agentId} ({item.schedulerType})
                 </option>
               ))}
             </ResourceSelectField>
@@ -470,7 +467,7 @@ function RuntimeAndMaterialEditor({
                 }}
               >
                 <h3 className="text-sm font-medium">{t("software.license.runtimeBinding")}</h3>
-                <p className="text-xs text-muted-foreground">Python 3.12 · python-3.12-stdlib-v1</p>
+                <p className="text-xs text-muted-foreground">Python 3.12 (python-3.12-stdlib-v1)</p>
                 <label className="grid gap-1 text-sm">
                   {t("software.license.runtimeProfile")}
                   <ResourceSelectField
@@ -484,7 +481,7 @@ function RuntimeAndMaterialEditor({
                     <option value="">{t("software.license.selectRuntime")}</option>
                     {profiles.map((item) => (
                       <option key={item.id} value={item.id}>
-                        {item.name} · {item.languageVersion}
+                        {item.name} {item.languageVersion}
                       </option>
                     ))}
                   </ResourceSelectField>
@@ -547,7 +544,7 @@ function RuntimeAndMaterialEditor({
                       <option value="">{t("software.license.selectMaterialSoftware")}</option>
                       {assets.map((item) => (
                         <option key={item.asset?.id} value={item.asset?.id}>
-                          {item.name} · {item.asset?.version}
+                          {item.name}, {item.asset?.version}
                         </option>
                       ))}
                     </ResourceSelectField>

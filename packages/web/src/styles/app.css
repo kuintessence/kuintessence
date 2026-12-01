@@ -28,7 +28,7 @@
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.18 0.02 260);
   --border: oklch(0.895 0.01 252);
-  --input: oklch(0.92 0.005 260);
+  --input: oklch(0.61 0.015 260);
   --ring: oklch(0.62 0.18 255);
 
   --brand: oklch(0.55 0.19 255);
@@ -58,7 +58,7 @@
   --card: oklch(0.2 0.012 260);
   --card-foreground: oklch(0.96 0.005 260);
   --border: oklch(0.27 0.015 260);
-  --input: oklch(0.27 0.015 260);
+  --input: oklch(0.53 0.016 260);
   --ring: oklch(0.62 0.18 255);
 
   --brand: oklch(0.66 0.18 255);
@@ -121,8 +121,17 @@
     "Courier New", monospace;
 }
 
-/* Opt in for controls/actions only; utilities can keep icon buttons fixed. */
 @layer components {
+  /* In the two-column file browser, both panes share header, filter, list and footer rows. */
+  .kq-file-pane {
+    @apply flex min-w-0 flex-col overflow-hidden xl:row-span-4 xl:grid xl:grid-rows-subgrid;
+  }
+
+  .kq-page-width {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 md:px-8;
+  }
+
+  /* Opt in for controls/actions only; utilities can keep icon buttons fixed. */
   .kq-fill-row {
     @apply flex min-w-0 flex-wrap items-center gap-2;
   }
@@ -135,7 +144,7 @@
 
 /* Federation workspace styles stay scoped to this module, including nested tabs. */
 .federation-content {
-  @apply flex min-w-0 flex-1 flex-col p-4 text-foreground sm:p-6;
+  @apply flex min-w-0 flex-1 flex-col py-4 text-foreground sm:py-6;
 }
 
 .federation-content > :is(div, section):only-child {
@@ -218,6 +227,10 @@
   * {
     border-color: var(--border);
   }
+}
+
+html:has(.kq-page-width) {
+  @apply scroll-pt-14;
 }
 
 html,

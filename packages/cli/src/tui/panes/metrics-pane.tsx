@@ -22,7 +22,7 @@ export function fleetSummary(agents: TuiAgent[]): string {
   const queue = agents.reduce((sum, a) => sum + (a.queueDepth ?? 0), 0);
   const gpus = agents.reduce((sum, a) => sum + (a.gpus?.length ?? 0), 0);
   const nodes = `${agents.length} ${agents.length === 1 ? "node" : "nodes"}`;
-  return gpus > 0 ? `${nodes} · queue ${queue} · gpus ${gpus}` : `${nodes} · queue ${queue}`;
+  return gpus > 0 ? `${nodes}, queue ${queue}, gpus ${gpus}` : `${nodes}, queue ${queue}`;
 }
 
 const BAR_W = 16;

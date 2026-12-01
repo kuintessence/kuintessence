@@ -146,7 +146,7 @@ export function RegisterExecutionAccount({
                 <option value="">{t("cp.accounts.registration.selectAgent")}</option>
                 {agents.map((agent) => (
                   <option key={agent.agentId} value={agent.agentId}>
-                    {agent.siteName} · {agent.agentId} ({agent.schedulerType})
+                    {agent.siteName}, {agent.agentId} ({agent.schedulerType})
                   </option>
                 ))}
               </ResourceSelectField>

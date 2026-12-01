@@ -174,7 +174,7 @@ export function MarketClaimForm({
           <option value="">{t("federation.market.chooseContract")}</option>
           {options.map((row) => (
             <option key={row.revisionId} value={row.revisionId}>
-              {row.sourceName ?? row.sourceSiteId} → {row.targetName ?? row.targetSiteId} ·{" "}
+              {row.sourceName ?? row.sourceSiteId} → {row.targetName ?? row.targetSiteId},{" "}
               {row.revisionId}
             </option>
           ))}

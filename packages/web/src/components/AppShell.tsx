@@ -137,7 +137,7 @@ export function AppShell() {
   const setExpanded = collapseSidebarOnNavigate ? setMobileExpanded : setDesktopExpanded;
   const auth = getAuthState();
   const navigate = useNavigate();
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const { theme, setTheme, resolved } = useTheme();
   const location = useRouterState({
     select: (state) => ({ pathname: state.location.pathname, hash: state.location.hash }),
@@ -224,7 +224,14 @@ export function AppShell() {
   };
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-background text-foreground">
+    <div className="min-h-screen overflow-x-clip bg-background text-foreground">
+      <button
+        type="button"
+        className="sr-only focus:fixed focus:top-2 focus:left-4 focus:z-50 focus:not-sr-only focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-medium"
+        onClick={() => document.getElementById("main-content")?.focus()}
+      >
+        {t("workspace.skipToMain")}
+      </button>
       <WorkspaceSidebar
         expanded={expanded}
         identity={activeIdentity}
@@ -266,10 +273,12 @@ export function AppShell() {
             navigate({ to: "/login" });
           }}
         />
-        <main className="flex flex-1 flex-col px-4 py-5 sm:px-6 md:px-8 md:py-6">
-          <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col">
-            <Outlet />
-          </div>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="kq-page-width flex flex-1 flex-col py-5 md:py-6"
+        >
+          <Outlet />
         </main>
       </div>
 
@@ -314,36 +323,38 @@ function Topbar({
 }: TopbarProps) {
   const { t } = useTranslation();
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border bg-background/95 px-4 md:px-8">
-      <Button
-        variant="ghost"
-        size="icon"
-        data-testid="navigate-parent"
-        aria-label={t("topbar.backToParent")}
-        title={t("topbar.backToParent")}
-        disabled={!canGoBack}
-        onClick={onBack}
-      >
-        <ArrowLeft />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="lg:hidden"
-        id="workspace-navigation-toggle"
-        aria-controls="workspace-navigation"
-        data-testid="mobile-sidebar-open"
-        aria-label={t("topbar.expandSidebar")}
-        aria-expanded={sidebarExpanded}
-        onClick={onOpenSidebar}
-      >
-        <Menu />
-      </Button>
+    <header className="sticky top-0 z-20 flex h-14 items-center border-b border-border bg-background/95">
+      <div className="kq-page-width flex items-center gap-3">
+        <Button
+          variant="ghost"
+          size="icon"
+          data-testid="navigate-parent"
+          aria-label={t("topbar.backToParent")}
+          title={t("topbar.backToParent")}
+          disabled={!canGoBack}
+          onClick={onBack}
+        >
+          <ArrowLeft />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="lg:hidden"
+          id="workspace-navigation-toggle"
+          aria-controls="workspace-navigation"
+          data-testid="mobile-sidebar-open"
+          aria-label={t("topbar.expandSidebar")}
+          aria-expanded={sidebarExpanded}
+          onClick={onOpenSidebar}
+        >
+          <Menu />
+        </Button>
 
-      <div className="ml-auto flex items-center gap-2">
-        {canCreateWorkflow ? <SubmitMenu /> : null}
-        <ThemeMenu theme={theme} onThemeChange={onThemeChange} resolved={resolved} />
-        <UserMenu auth={auth} onOpenPersonal={onOpenPersonal} onLogout={onLogout} />
+        <div className="ml-auto flex items-center gap-2">
+          {canCreateWorkflow ? <SubmitMenu /> : null}
+          <ThemeMenu theme={theme} onThemeChange={onThemeChange} resolved={resolved} />
+          <UserMenu auth={auth} onOpenPersonal={onOpenPersonal} onLogout={onLogout} />
+        </div>
       </div>
     </header>
   );

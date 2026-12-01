@@ -127,7 +127,7 @@
 - 调度与编排系统：Slurm、OpenPBS、Torque、Kubernetes、K3s。
 - 软件与协议：Spack、Apptainer、OCI、OIDC、SSH、mTLS、WebSocket、REST、gRPC。
 - 客户端形态：Web、CLI、TUI、GUI。
-- 资源单位：CPU、GPU、MiB、GiB、CPU 核·小时、GPU 小时。
+- 资源单位：CPU、GPU、MiB、GiB、CPU 核时、GPU 小时。
 - 命令与标识：`kq`、`Agent ID`、`Job ID`、`Workflow Run ID`、环境变量、API 路径和枚举值。
 
 ## 7. 中英文示例

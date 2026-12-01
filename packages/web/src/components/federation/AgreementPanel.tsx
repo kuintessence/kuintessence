@@ -250,7 +250,7 @@ export function AgreementPanel({
                           </>
                         ) : (
                           <>
-                            {t("federation.agreements.agreements")} ·{" "}
+                            {t("federation.agreements.agreements")},{" "}
                             {approval.revisionId.slice(0, 8)}
                           </>
                         )}
@@ -264,7 +264,7 @@ export function AgreementPanel({
                         {t(`federation.agreements.modes.${approval.terms.mode}`)}
                       </span>
                       <span className="block text-muted-foreground">
-                        {t(`federation.agreements.localStates.${approval.state}`)} ·{" "}
+                        {t(`federation.agreements.localStates.${approval.state}`)},{" "}
                         {t(
                           approval.counterpartyApprovalJws
                             ? "federation.agreements.bothSigned"

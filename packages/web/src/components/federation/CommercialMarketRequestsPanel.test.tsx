@@ -223,7 +223,7 @@ async function review() {
     ["Admission deadline (within 1 hour, local time)", "expiresAt"],
     ["Input snapshot", "inputs"],
     ["Environment lock", "environment-lock"],
-    ["Maximum charge · credit.micro", "maxAmount"],
+    ["Maximum charge (credit.micro)", "maxAmount"],
   ]) {
     if (!label || !name) throw new Error("Missing field fixture");
     const control = screen.getByLabelText(label, { exact: true });

@@ -835,7 +835,7 @@ function ClusterBrowser({
               ) : null}
               {agents.map((item) => (
                 <option key={item.agentId} value={item.agentId}>
-                  {item.siteName} · {item.schedulerType} {item.schedulerVersion}
+                  {item.siteName}, {item.schedulerType} {item.schedulerVersion}
                 </option>
               ))}
             </ResourceSelectField>

@@ -22,9 +22,8 @@ const sandbox = vi.hoisted(() => ({
 }));
 const scope = vi.hoisted(() => ({ org: "provider-1", mobile: false }));
 vi.mock("../../lib/active-organization", () => ({ useActiveOrganizationId: () => scope.org }));
-vi.mock("../../lib/use-media-query", () => ({ useMediaQuery: () => scope.mobile }));
-vi.mock("../../lib/mobile-management-policy", () => ({
-  isMobileHighRiskMutationBlocked: () => true,
+vi.mock("../../lib/use-mobile-mutation-blocked", () => ({
+  useMobileMutationBlocked: () => scope.mobile,
 }));
 vi.mock("../../lib/sandbox-client", () => sandbox);
 beforeEach(() => {

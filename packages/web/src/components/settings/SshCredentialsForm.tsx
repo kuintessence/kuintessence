@@ -211,12 +211,12 @@ export function SshCredentialsForm() {
                 <div className="min-w-0">
                   <div className="font-medium text-foreground">{row.agentId}</div>
                   <div className="truncate text-muted-foreground">
-                    {row.username}@{row.host}:{row.port} ·{" "}
+                    {row.username}@{row.host}:{row.port},{" "}
                     {row.hasSecret
                       ? t("settings.ssh.secretSet", { defaultValue: "secret set" })
                       : t("settings.ssh.noSecret", { defaultValue: "no secret" })}
                     {row.hostKeySha256
-                      ? ` · ${t("settings.ssh.pinned", { defaultValue: "host-key pinned" })}`
+                      ? `, ${t("settings.ssh.pinned", { defaultValue: "host-key pinned" })}`
                       : ""}
                   </div>
                 </div>
@@ -266,7 +266,7 @@ export function SshCredentialsForm() {
                   options={agents.map((agent) => ({
                     value: agent.agentId,
                     label: agent.siteName || agent.agentId,
-                    description: `${agent.agentId} · ${agent.status}`,
+                    description: `${agent.agentId}, ${agent.status}`,
                   }))}
                   loading={agentsLoading}
                   error={agentError}

@@ -254,7 +254,7 @@
         "noProvider": "No provider organization"
       },
       "cluster": {
-        "meta": "{{agents}} agents · {{installed}} installed · {{mirrors}} mirrors",
+        "meta": "{{agents}} agents, {{installed}} installed, {{mirrors}} mirrors",
         "lockedAgents": "{{count}} locked",
         "editOverride": "Edit cluster override"
       },
@@ -409,7 +409,7 @@
         "catalogRetry": "Retry",
         "catalogNoDescription": "No description.",
         "catalogNoMetadata": "No metadata",
-        "catalogMeta": "{{versions}} versions · {{variants}} variants",
+        "catalogMeta": "{{versions}} versions, {{variants}} variants",
         "catalogSelected": "Selected",
         "catalogChoose": "Select",
         "catalogSpecTitle": "Spack spec",
@@ -428,7 +428,7 @@
         "catalogUseSpec": "Use this spec",
         "catalogPrev": "Previous",
         "catalogNext": "Next",
-        "catalogPage": "Page {{page}} / {{totalPages}} · {{totalCount}} packages",
+        "catalogPage": "Page {{page}} / {{totalPages}}, {{totalCount}} packages",
         "catalogSource": {
           "all": "All",
           "upstream": "Upstream",
@@ -479,7 +479,7 @@
         "strategyDefaultAllowWithBlacklist": "Default allow + blacklist",
         "strategyWhitelist": "Whitelist / grant",
         "strategyAuthorization": "Explicit grant required",
-        "policySummary": "{{allow}} whitelist · {{deny}} blacklist",
+        "policySummary": "{{allow}} whitelist, {{deny}} blacklist",
         "listCountHint": "{{visible}} / {{total}} entries shown",
         "showAll": "Show all {{count}}",
         "showLess": "Collapse to first {{count}}"
@@ -849,7 +849,7 @@
       "disclosure": {
         "title": "Cross-institution data consent",
         "scope": "Scope",
-        "scopeValue": "Current organization · Selected version",
+        "scopeValue": "Selected version in the current organization",
         "status": "This policy",
         "allowed": "Allowed",
         "notAllowed": "Not authorized or expired",

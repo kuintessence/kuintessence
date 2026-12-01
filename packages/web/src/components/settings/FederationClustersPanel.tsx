@@ -111,7 +111,7 @@ function ClusterQueues({ orgId, authRevision }: { orgId: string; authRevision: s
                 <span className="min-w-0">
                   <span className="block break-words font-medium">{row.config.clusterName}</span>
                   <span className="text-sm text-muted-foreground">
-                    {row.partnerName} · {row.config.queueName}
+                    {row.partnerName}, {row.config.queueName}
                   </span>
                 </span>
                 <Badge variant={row.config.enabled ? "succeeded" : "outline"}>
@@ -287,8 +287,8 @@ function ClusterQueueForm({
                   <option value="">{t("common.select")}</option>
                   {agreements.data?.map((a: FederationAgreementApproval) => (
                     <option key={a.revisionId} value={a.revisionId}>
-                      {a.targetName ?? a.terms.targetSiteId} ·{" "}
-                      {t(`federation.agreements.modes.${a.terms.mode}`)} · {a.terms.unit}
+                      {a.targetName ?? a.terms.targetSiteId},{" "}
+                      {t(`federation.agreements.modes.${a.terms.mode}`)}, {a.terms.unit}
                     </option>
                   ))}
                 </NativeSelect>
@@ -309,7 +309,7 @@ function ClusterQueueForm({
                   <option value="">{t("common.select")}</option>
                   {agreement?.terms.executionTargets?.map((target) => (
                     <option key={JSON.stringify(target)} value={JSON.stringify(target)}>
-                      {target.clusterId} · {target.queueId}
+                      {target.clusterId}, {target.queueId}
                     </option>
                   ))}
                 </NativeSelect>

@@ -37,7 +37,7 @@ export function AgentSiteOperations({ value, online }: { value: unknown; online:
             <dt className="text-muted-foreground">{t(`agents.operations.${channel}`)}</dt>
             <dd>
               {t(`agents.operations.states.${report[channel].state}`)}
-              {report[channel].active ? ` · ${report[channel].active}` : ""}
+              {report[channel].active ? `, ${report[channel].active}` : ""}
             </dd>
           </div>
         ))}

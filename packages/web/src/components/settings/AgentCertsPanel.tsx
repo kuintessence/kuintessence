@@ -164,7 +164,7 @@ export function AgentCertsPanel() {
                       </Badge>
                     </div>
                     <div className="text-muted-foreground">
-                      {cert.subjectCn} · {new Date(cert.issuedAt).toLocaleString()} →{" "}
+                      {cert.subjectCn}, {new Date(cert.issuedAt).toLocaleString()} →{" "}
                       {new Date(cert.expiresAt).toLocaleString()}
                     </div>
                   </div>

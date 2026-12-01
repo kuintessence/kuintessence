@@ -240,7 +240,7 @@ export function SandboxSecurityPanel() {
                       </TableCell>
                       <TableCell className="px-3 py-2 font-mono text-xs text-muted-foreground">
                         {effective
-                          ? `${effective.limits.maxCpuCores} CPU · ${effective.limits.maxMemoryMb} MiB · ${effective.limits.maxWallTimeSec}s`
+                          ? `${effective.limits.maxCpuCores} CPU, ${effective.limits.maxMemoryMb} MiB, ${effective.limits.maxWallTimeSec}s`
                           : "—"}
                       </TableCell>
                     </TableRow>

@@ -10,10 +10,9 @@ import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
-import { isMobileHighRiskMutationBlocked } from "../../lib/mobile-management-policy";
 import { usePlatformCapability } from "../../lib/platform-capabilities";
 import { useCompactLayout } from "../../lib/use-compact-layout";
-import { useMediaQuery } from "../../lib/use-media-query";
+import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
@@ -53,8 +52,7 @@ function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
   const [editing, setEditing] = useState(false);
   const endpoint = `/compute-providers/${mode}`;
   const [measure, compactRows] = useCompactLayout(704);
-  const compact = useMediaQuery("(max-width: 767px)");
-  const mobileReadOnly = compact && isMobileHighRiskMutationBlocked(`${endpoint}/organizations`);
+  const mobileReadOnly = useMobileMutationBlocked(`${endpoint}/organizations`);
   const query = useQuery({
     queryKey: ["compute-providers", mode, orgId, getAuthState().revision, search, page],
     queryFn: () =>
