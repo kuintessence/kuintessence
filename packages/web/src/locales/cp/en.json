@@ -1,5 +1,18 @@
 {
   "cp": {
+    "modules": {
+      "native": "Submit a native Spack build using a site-approved recipe",
+      "job": "View build job",
+      "title": "Local Environment Modules",
+      "help": "Paste module -t avail output with one full module name per line. To configure a Spack external, separate its module name, spec and absolute prefix with tabs. Saving replaces the current inventory.",
+      "count": "{{count}} modules, {{external}} configured Spack externals",
+      "merge": "Merge inventory file",
+      "save": "Save inventory",
+      "reload": "Reload saved inventory",
+      "export": "Export packages.yaml",
+      "loading": "Loading module inventory…",
+      "fileLimit": "Inventory files must be at most 2 MB"
+    },
     "access": {
       "viewRequired": "Your account cannot open the Compute Center Console. Switch to an account with compute center operations or management access, or contact an organization administrator for access.",
       "manageRequired": "Your account can view this page but cannot perform management actions. Contact a compute organization owner or administrator for management access."

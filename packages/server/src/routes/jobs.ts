@@ -667,7 +667,7 @@ export function createJobRoutes(
   return routes;
 }
 
-async function submitJobSpec(input: {
+export async function submitJobSpec(input: {
   c: ContextLike;
   opts: JobRouteOptions;
   db: PgDb;
@@ -1274,7 +1274,7 @@ function boundJobActor(c: ContextLike): JobActor {
   };
 }
 
-function requireCanonicalJobActor(c: ContextLike): {
+export function requireCanonicalJobActor(c: ContextLike): {
   userId: string;
   role: RoleName;
   orgId: string | null;

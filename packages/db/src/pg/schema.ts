@@ -1,6 +1,7 @@
 import type {
   CenterMetadata,
   ClusterMetadata,
+  EnvironmentModule,
   JobSchedulerLimits,
   LinkMetadata,
   MapView,
@@ -453,6 +454,19 @@ export const agents = pgTable(
     ),
   }),
 );
+
+export const agentModuleInventories = pgTable("agent_module_inventories", {
+  agentId: varchar("agent_id", { length: 255 })
+    .primaryKey()
+    .references(() => agents.agentId, { onDelete: "cascade" }),
+  providerOrgId: uuid("provider_org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  modules: jsonb("modules").$type<EnvironmentModule[]>().notNull(),
+  revision: integer("revision").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
 
 export const agentUpdateRequests = pgTable(
   "agent_update_requests",

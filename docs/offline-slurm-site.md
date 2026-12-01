@@ -145,3 +145,46 @@ Slurm 内存请求为 `max(2048, AGENT_SPACK_MANAGED_MEMORY_MIB) + 512` MiB，�
 部署前仍须准备本站 OS/CPU/glibc、编译器与 MPI 匹配的签名 CLI/Agent、SIF、Spack 入口、site profile、lock 与完整离线材料。`module avail` 不是计算节点可运行证据；先执行 modules 小作业，再验真实软件。工具包的 `result.json` 提供版本化、脱敏的计算节点 inventory；编译器/MPI 只对明确选择的 module 做版本探测。该报告用于准备本站发行物，不证明整个异构分区或 Apptainer 隔离能力。
 
 构建恢复先确认旧 Slurm worker 已停止且不会重新排队，并私密保留失败 attempt。相同 spec、材料、profile、runtime 下可在原 record/prefix 恢复：独立只读 Slurm 验证已完成依赖的安装清单、依赖闭包与文件内容；安装前后重查摘要、权限和 mtime，未完成根包重新构建，最后另起完整验证才发布 ready。不承诺从任意编译指令继续。无法证明原 owner 停止、缺少 staging 绑定、依赖损坏或 Slurm 记账不明确时拒绝，保留现场给站点调查。更新自动下载与维护激活分开，回滚必须满足相同 stateFormat 与停止 Agent/构建的条件。
+
+## 导入集群的 Environment Modules
+
+在与作业相同的登录环境中收集可见清单。Tcl Environment Modules 5 可用下面的命令包含隐藏模块。Lmod 可用 `module --terse --show_hidden avail`。对于分层 MODULEPATH，先加载站点要求的编译器或 MPI，再分别收集各层清单。
+
+```bash
+module -t avail --all > modules.txt 2>&1
+```
+
+在 **算力中心 → 软件 → 集群策略 → 集群详情 → 本地 Environment Modules** 合并清单文件，核对数量并保存。合并按完整名称去重，名称行保留已有 external 配置，三列行更新对应配置。编辑框可直接删除已下线模块。两人并发保存时，后提交的一方需要先重新载入。每份文本支持 2 MB，每个 Agent 最多 20,000 行有效模块。
+
+需要在 Spack 中使用的软件可按下列方式加入清单。三列分别为 module 名、带版本的 Spack spec、站点确认的绝对安装前缀，以制表符分隔。页面可导出已配置条目的 `packages.yaml`。文件合并只登记模块名或显式填写的映射。要确认程序在某分区可运行，仍需在计算节点加载、运行并核对版本或链接库。
+
+```bash
+printf 'zlib/1.3_gcc\tzlib@1.3\t/opt/site/zlib/1.3\n' >> modules.txt
+```
+
+## 用站点批准的配方提交原生 Spack 构建
+
+在没有作业级 user namespace 或 cgroup 委派的 Slurm 分区，算力中心管理员可从同一详情页提交已批准的原生构建。构建以普通作业账号执行，具有该账号的文件权限。仅登记已审阅、可公开再分发的配方和源码，由站点签名发行通道交付到集群。受许可材料需要走各自的受治理安装流程。
+
+部署者在 Server 的 `SITE_RELEASES_DIR/native-builds/<providerOrgId>/<agentId>.json` 登记一个数组，每项批准一个 spec、一个队列与一组材料。该目录只供 Server 读取。以下摘要与路径均为示例，应替换为站点验收过的值。
+
+```json
+[{
+  "spec": "example@1.0",
+  "queueId": "site-cpu",
+  "manifest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "lockDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "files": ["native-build.py", "recipes.tar.gz", "spack.tar.gz", "example.tar.gz"],
+  "releaseRoot": "/shared/kq/releases",
+  "store": "/shared/kq/native-store",
+  "workRoot": "/shared/kq/jobs",
+  "resources": {"cpus": 2, "memoryMb": 4096, "wallTimeSec": 1200},
+  "modules": [{"name": "zlib/1.3_gcc", "external": {"spec": "zlib@1.3", "prefix": "/opt/site/zlib/1.3"}}]
+}]
+```
+
+登录节点先经 KQ 下载并验签，将列出的 tool 文件暂存到 `releaseRoot/<manifest>/`。在原生构建按钮提交时，Server 复核算力中心管理权限、集群软件策略、当前 module 配置及队列归属。提交人的队列权限、取消和查询沿用 KQ 作业接口。工作目录按请求隔离。构建作业复验每个输入的 SHA-256，加载列出的模块，并将选定 externals 写入 `KQ_NATIVE_PACKAGES` 指向的文件。站点的 `native-build.py` 负责离线具体化、安装到 `KQ_NATIVE_STORE`、实际运行并检查软件，以及写出 `spack.lock` 和 `result.json`。回执必须含 Slurm 的 `jobId` 和 lock 的 `lockSha256`。站点变更配方、ABI、模块或 lock 后需更新批准记录。
+
+提交后打开作业详情查看调度状态和回执。原生作业与容器式受管安装分别记账。原生作业成功不会向受管软件库存登记可用性。若提交时浏览器断线，先到作业列表按 `native-spack-` 名称核对，再决定是否重试。
+
+批准记录的 `lockDigest` 可通过 `python3 packages/server/src/services/native-spack-lock.py /path/to/spack.lock` 计算。它按键排序并固定根节点顺序，仍包含每个具体依赖、变体、DAG hash 及 external 绑定。每次作业回执中的 `lockSha256` 对应原始文件字节。

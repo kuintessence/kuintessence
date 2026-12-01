@@ -6,6 +6,7 @@ export * from "./constants/job-status";
 export * from "./constants/roles";
 export * from "./dsl-schema";
 export * from "./ecosystem-materials";
+export * from "./environment-modules";
 export * from "./interconnect";
 export * from "./netdrive-types";
 export * from "./offline-delivery";

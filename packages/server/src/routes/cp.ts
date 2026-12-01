@@ -4,15 +4,21 @@
 // on the Hono context. Handlers read `cpScope` and pass it to the
 // CpConsoleService for tenant-scoped operations.
 
+import type { PgDb } from "@kuintessence/db";
 import {
   AppError,
+  decideSpackPolicy,
   ErrorCode,
   hasRole,
+  type JobSubmit,
+  ModuleInventorySchema,
   RecipeCommitSchema,
   RecipeRepositoryIdSchema,
   type RoleName,
+  siteReleaseDigestSchema,
 } from "@kuintessence/shared";
 import { type Context, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { requirePlatformPermission } from "../authz/platform-guard";
 import type { AuthzService } from "../authz/service";
@@ -35,6 +41,12 @@ import type {
   DataAssetInput,
   DataMarketService,
 } from "../services/data-market";
+import type { ModuleInventoryService } from "../services/module-inventory";
+import {
+  nativeBuildRevision,
+  nativeBuilds,
+  prepareNativeBuild,
+} from "../services/native-spack-builds";
 import type { SoftwareAvailabilityService } from "../services/software-availability";
 import type { SoftwareOperationService, SoftwareOperationView } from "../software-governance";
 import type { SourceAuditProofs } from "../software-governance/source-audit-proofs";
@@ -46,6 +58,12 @@ import {
 } from "./data-market";
 
 export interface CpRoutesDeps {
+  nativeBuild?: {
+    db: PgDb;
+    directory?: string;
+    submit: (c: Context, job: JobSubmit) => Promise<{ id: string }>;
+  };
+  moduleInventory?: Pick<ModuleInventoryService, "snapshot">;
   preferences?: Pick<PreferenceService, "loadGlobal" | "resolveAgentCostRates">;
   consoleService: CpConsoleService;
   availability?: SoftwareAvailabilityService;
@@ -497,6 +515,86 @@ export function buildCpRouter(deps: CpRoutesDeps) {
     return c.json(overview);
   });
 
+  r.on(["GET", "POST"], "/agents/:agentId/native-builds", async (c) => {
+    const agentId = c.req.param("agentId");
+    const scope = c.get("cpScope") as CpScope;
+    const write = c.req.method === "POST";
+    await verifyCpAgentAccess(
+      deps,
+      scope,
+      c,
+      agentId,
+      write ? "manage" : "operate",
+      "cp-native-builds",
+    );
+    const view = (await deps.consoleService.getSoftwareOverview(scope)).agents.find(
+      (a) => a.agentId === agentId,
+    );
+    if (!view?.providerOrgId)
+      throw new AppError(ErrorCode.FORBIDDEN, "Agent outside provider scope", 403);
+    const backend = deps.nativeBuild;
+    const plans = await nativeBuilds(backend?.directory, view.providerOrgId, agentId);
+    if (!write)
+      return c.json({
+        items: plans.map((plan) => ({
+          spec: plan.spec,
+          revision: nativeBuildRevision(plan),
+          queueId: plan.queueId,
+        })),
+      });
+    const body = z
+      .strictObject({ spec: z.string().max(200), revision: siteReleaseDigestSchema })
+      .parse(await c.req.json());
+    const plan = plans.find(
+      (p) => p.spec === body.spec && nativeBuildRevision(p) === body.revision,
+    );
+    if (!plan || !backend?.directory || !deps.moduleInventory)
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "No matching approved native build", 409);
+    if (
+      view.effectivePolicy.installMode === "preinstalled-only" ||
+      decideSpackPolicy(plan.spec, view.effectivePolicy) !== "allow"
+    )
+      throw new AppError(ErrorCode.FORBIDDEN, "Software policy blocks native installation", 403);
+    const inventory = await deps.moduleInventory.snapshot(scope, agentId);
+    const job = await prepareNativeBuild(
+      backend.db,
+      backend.directory,
+      plan,
+      view.providerOrgId,
+      agentId,
+      inventory.modules,
+    );
+    const submitted = await backend.submit(c, job);
+    return c.json({ id: submitted.id }, 201);
+  });
+
+  const inventoryPath = "/agents/:agentId/module-inventory";
+  r.on(["GET", "PUT"], inventoryPath, bodyLimit({ maxSize: 4_000_000 }), async (c) => {
+    const scope = c.get("cpScope") as CpScope;
+    const agentId = c.req.param("agentId");
+    const write = c.req.method === "PUT";
+    await verifyCpAgentAccess(
+      deps,
+      scope,
+      c,
+      agentId,
+      write ? "manage" : "operate",
+      "cp-module-inventory",
+    );
+    if (!deps.moduleInventory)
+      throw new AppError(ErrorCode.INTERNAL_ERROR, "Module inventory unavailable");
+    const update = write
+      ? {
+          ...z
+            .object({ revision: z.number().int().nonnegative(), modules: ModuleInventorySchema })
+            .strict()
+            .parse(await c.req.json()),
+          actor: requireCanonicalCpActor(c),
+        }
+      : undefined;
+    return c.json(await deps.moduleInventory.snapshot(scope, agentId, update));
+  });
+
   r.post("/software/preinstalled-mappings/:mappingId/review", async (c) => {
     const scope = c.get("cpScope") as CpScope;
     const body = PreinstalledMappingReviewSchema.parse(await c.req.json());
@@ -938,6 +1036,8 @@ function cpResourceMutationAuthorization(
   ) {
     return "manage";
   }
+  if (method === "POST" && /^\/agents\/[^/]+\/native-builds$/.test(path)) return "manage";
+  if (method === "PUT" && /^\/agents\/[^/]+\/module-inventory$/.test(path)) return "manage";
   if (method === "POST" && /^\/software\/preinstalled-mappings\/[^/]+\/review$/.test(path)) {
     return "manage";
   }
@@ -1218,6 +1318,8 @@ function isDeferredCpAgentAuthorizationRoute(request: {
   url: string;
 }): boolean {
   const path = request.path.replace(/^\/api\/cp(?=\/|$)/, "");
+  if (["GET", "PUT"].includes(request.method) && /^\/agents\/[^/]+\/module-inventory$/.test(path))
+    return true;
   if (request.method === "GET" && path === "/agents") return true;
   if (/^\/software\/operations\/[^/]+\/source-audit-proof(?:\/revoke)?$/.test(path)) return true;
   if (/^\/agents\/[^/]+\/certs(?:\/[^/]+(?:\/revoke)?)?$/.test(path)) return true;
