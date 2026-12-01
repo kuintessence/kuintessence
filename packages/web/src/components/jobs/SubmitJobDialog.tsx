@@ -944,7 +944,10 @@ export function SubmitJobDialog({
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={() => setCommandWorkdirOpen(true)}
+                      onClick={(event) => {
+                        event.currentTarget.focus({ preventScroll: true });
+                        setCommandWorkdirOpen(true);
+                      }}
                       data-testid="submit-command-workdir-open"
                     >
                       <FilePlus2 />
