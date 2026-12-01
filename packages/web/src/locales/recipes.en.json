@@ -26,7 +26,7 @@
     "installHistory": "Recent installations using this snapshot",
     "noInstallHistory": "No matching installations in this scope.",
     "historyFailed": "Could not load installations.",
-    "migrated": "Moved · history available",
+    "migrated": "Moved (history available)",
     "readOnly": "Read-only",
     "signedOut": "Not signed in",
     "readOnlyDestination": "Read-only destination",

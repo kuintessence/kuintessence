@@ -149,7 +149,7 @@ export function WorkflowResourcesStep({
 
   return (
     <div className="space-y-4" data-testid="workflow-resources-step">
-      <WorkflowPanel className="rounded-xl shadow-none">
+      <WorkflowPanel className="rounded-xl px-4 shadow-none">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
           <CardTitle>{t("workflows.creation.resources.title")}</CardTitle>
           <Badge variant="outline">
@@ -240,7 +240,7 @@ export function WorkflowResourcesStep({
         </CardContent>
       </WorkflowPanel>
 
-      <WorkflowPanel className="rounded-xl shadow-none">
+      <WorkflowPanel className="rounded-xl px-4 shadow-none">
         <CardHeader>
           <div>
             <CardTitle>{t("workflows.creation.resources.nodeTitle")}</CardTitle>
@@ -301,7 +301,7 @@ export function WorkflowResourcesStep({
                     >
                       {selectableQueues.map((queue) => (
                         <option key={queue.queueId} value={queue.queueId}>
-                          {queueDisplayName(queue)} · {queue.queueName}
+                          {queueDisplayName(queue)}, {queue.queueName}
                         </option>
                       ))}
                     </ResourceSelectField>

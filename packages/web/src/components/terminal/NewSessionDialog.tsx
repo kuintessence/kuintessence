@@ -153,7 +153,7 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
                 >
                   {onlineAgents.map((a) => (
                     <option key={a.agentId} value={a.agentId}>
-                      {a.siteName} · {a.schedulerType} {a.schedulerVersion}
+                      {a.siteName} ({a.schedulerType} {a.schedulerVersion})
                     </option>
                   ))}
                 </ResourceSelectField>
@@ -211,8 +211,8 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
                   >
                     {approvedMappings.map(({ account, mapping }) => (
                       <option key={mapping.id} value={mapping.id}>
-                        {account.displayName} · {account.username}
-                        {account.schedulerAccount ? ` · ${account.schedulerAccount}` : ""}
+                        {account.displayName}, {account.username}
+                        {account.schedulerAccount ? `, ${account.schedulerAccount}` : ""}
                       </option>
                     ))}
                   </ResourceSelectField>

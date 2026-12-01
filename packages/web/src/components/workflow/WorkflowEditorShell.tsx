@@ -669,7 +669,7 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
               <ul className="mt-1 list-inside list-disc break-words text-xs text-muted-foreground">
                 {graphValidation.issues.map((issue) => (
                   <li key={`${issue.path.join(".")}:${issue.message}`}>
-                    {issue.path.join(".")} · {issue.message}
+                    {issue.path.join(".")}, {issue.message}
                   </li>
                 ))}
               </ul>

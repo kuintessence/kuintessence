@@ -131,10 +131,10 @@ export function OfflineDeliveryImport({
   }
   return (
     <details className="group border-b border-border" data-testid="offline-delivery-import">
-      <summary className="cursor-pointer px-4 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring">
+      <summary className="cursor-pointer py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring">
         {t("materials.offline.title")}
       </summary>
-      <div className="space-y-4 border-border p-4" aria-busy={busy}>
+      <div className="space-y-4 py-4" aria-busy={busy}>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="min-w-0 space-y-2">
             <label htmlFor={`${id}-plan`} className="block text-sm font-medium">

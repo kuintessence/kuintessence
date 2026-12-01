@@ -170,7 +170,7 @@ export function SpackOnlineImport({
       </div>
       {manifest ? (
         <p className="break-all text-xs text-muted-foreground">
-          {destination(manifest)} ·{" "}
+          {destination(manifest)},{" "}
           {t("spackOnline.files", {
             count: manifest.kind === "recipe" ? 1 : manifest.files.length,
           })}

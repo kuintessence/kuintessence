@@ -446,7 +446,7 @@ export function FilesPage() {
       />
       <FunctionMaps ids={["G03"]} />
 
-      <div className="flex flex-col gap-3 border-border p-3 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-3 border-border py-3 lg:flex-row lg:items-center">
         <div className="min-w-0 flex-1">
           <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             {t("files.selectionBar")}
@@ -520,7 +520,7 @@ export function FilesPage() {
         onRetrySummary={() => void storageSummaryQ.refetch()}
       />
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:gap-y-0">
         <CloudPane
           title={t("files.netdriveTitle")}
           emptyMessage={t("files.netdriveEmpty")}

@@ -109,13 +109,13 @@ describe("asciiBar", () => {
 describe("summarizeStatuses", () => {
   test("totals and breaks down by status in a stable order", () => {
     expect(summarizeStatuses(["running", "running", "queued", "failed"])).toBe(
-      "4 total · 2 running · 1 queued · 1 failed",
+      "4 total, 2 running, 1 queued, 1 failed",
     );
   });
 
   test("preferred statuses lead; unknown ones follow alphabetically", () => {
     expect(summarizeStatuses(["weird", "completed", "running", "alpha"])).toBe(
-      "4 total · 1 running · 1 completed · 1 alpha · 1 weird",
+      "4 total, 1 running, 1 completed, 1 alpha, 1 weird",
     );
   });
 

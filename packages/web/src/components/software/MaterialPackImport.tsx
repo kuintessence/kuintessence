@@ -241,7 +241,7 @@ export function MaterialPackImport({
       ) : null}
       {pack ? (
         <p className="break-all text-xs text-muted-foreground">
-          {manifestName} ·{" "}
+          {manifestName},{" "}
           {t("materials.packSummary", {
             releases: pack.releases.length,
             files: pack.files.length,

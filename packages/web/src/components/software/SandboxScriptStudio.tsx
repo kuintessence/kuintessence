@@ -539,7 +539,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                 >
                   {detailQuery.data.revisions.map((revision) => (
                     <option key={revision.id} value={revision.revision}>
-                      {t("sandbox.studio.revision", { count: revision.revision })} ·{" "}
+                      {t("sandbox.studio.revision", { count: revision.revision })},{" "}
                       {revision.contentSha256?.slice(0, 10)}
                     </option>
                   ))}
@@ -571,7 +571,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
           </StudioCard>
         </aside>
 
-        <main className="min-w-0">
+        <section className="min-w-0" aria-label={draft.entrypoint}>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-medium">
               <FileCode2 className="h-4 w-4" />
@@ -579,7 +579,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
             </div>
             <div className="flex items-center gap-2">
               <Badge variant="outline">{draft.language}</Badge>
-              <span className="text-[11px] text-muted-foreground">UTF-8 · LF</span>
+              <span className="text-[11px] text-muted-foreground">UTF-8 (LF)</span>
             </div>
           </div>
           <SandboxEditorPane
@@ -599,7 +599,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
               />
             </Field>
           ) : null}
-        </main>
+        </section>
 
         <aside className="grid min-w-0 content-start gap-3">
           <StudioCard title={t("sandbox.studio.runtime")}>
@@ -628,7 +628,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                 <option value="">{t("sandbox.studio.selectRuntime")}</option>
                 {activeRuntimes.map((runtime) => (
                   <option key={runtime.id} value={runtime.id}>
-                    {runtime.name} · {runtime.languageVersion}
+                    {runtime.name} {runtime.languageVersion}
                   </option>
                 ))}
               </ResourceSelectField>

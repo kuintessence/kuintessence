@@ -241,7 +241,7 @@ export function FederationTaskDetail({
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="min-w-0 break-all font-semibold">
-              {t("federation.tasks.task")} · {row.taskId.slice(0, 8)}
+              {t("federation.tasks.task")}, {row.taskId.slice(0, 8)}
             </h3>
             <span role="status" className="text-sm">
               {t(`federation.tasks.states.${state}`)}
@@ -250,7 +250,7 @@ export function FederationTaskDetail({
           <dl className="grid gap-4 text-sm sm:grid-cols-2">
             <AgreementFact label={t("federation.tasks.target")}>{row.targetSiteId}</AgreementFact>
             <AgreementFact label={t("federation.tasks.template")}>
-              {t(`federation.tasks.kinds.${row.template.kind}`)} · {row.template.id}
+              {t(`federation.tasks.kinds.${row.template.kind}`)}, {row.template.id}
             </AgreementFact>
             <AgreementFact label={t("federation.tasks.preparation")}>
               {row.remoteStatus.preparation
@@ -269,7 +269,7 @@ export function FederationTaskDetail({
           </dl>
           {row.lastError || row.remoteStatus.lastError || row.cancellation?.lastError ? (
             <p role="status" className="text-sm">
-              {t("federation.tasks.attention")} ·{" "}
+              {t("federation.tasks.attention")},{" "}
               {row.cancellation?.lastError ?? row.remoteStatus.lastError ?? row.lastError}
             </p>
           ) : null}
@@ -332,7 +332,7 @@ export function FederationTaskDetail({
             <section className="space-y-3 border-t border-border pt-5">
               <h4 className="font-semibold">{t("federation.tasks.results")}</h4>
               <p className="text-xs text-muted-foreground">
-                {t("federation.tasks.observedAt")} ·{" "}
+                {t("federation.tasks.observedAt")},{" "}
                 {new Date(results.data.verifiedAt).toLocaleString(i18n.language)}
               </p>
               <ul className="divide-y divide-border text-sm">
@@ -389,7 +389,7 @@ export function FederationTaskDetail({
                         <li key={value.id} className="space-y-3 py-4">
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <span className="text-sm">
-                              {t(`federation.tasks.importStates.${value.state}`)} ·{" "}
+                              {t(`federation.tasks.importStates.${value.state}`)},{" "}
                               {value.id.slice(0, 8)}
                             </span>
                             {!readOnly &&

@@ -929,7 +929,7 @@ export function SubmitJobDialog({
                           ? t("jobs.commandWorkdir.summary", {
                               count: commandWorkdirEntries.length,
                               size: fmtBytes(commandWorkdirSize),
-                              defaultValue: "{{count}} files · {{size}}",
+                              defaultValue: "{{count}} files ({{size}})",
                             })
                           : commandWorkdirFolderTotal > 0
                             ? t("jobs.commandWorkdir.folderSummary", {
@@ -1145,17 +1145,17 @@ export function SubmitJobDialog({
                       const status =
                         eligibility.state === "ready"
                           ? ""
-                          : ` · ${eligibility.state}${eligibility.reason ? `: ${eligibility.reason}` : ""}`;
+                          : `, ${eligibility.state}${eligibility.reason ? `: ${eligibility.reason}` : ""}`;
                       const targetDescription =
                         queueTargetMode(queue) === "default"
-                          ? `${queue.agentId} · ${queue.schedulerType} · ${queue.resolvedQueueName ?? t("jobs.queueUnresolved", { defaultValue: "unresolved" })}`
-                          : `${queue.agentId} · ${queue.schedulerType} · ${queue.queueName ?? ""}${queue.qos ? ` / ${queue.qos}` : ""}`;
+                          ? `${queue.agentId}, ${queue.schedulerType}, ${queue.resolvedQueueName ?? t("jobs.queueUnresolved", { defaultValue: "unresolved" })}`
+                          : `${queue.agentId}, ${queue.schedulerType}, ${queue.queueName ?? ""}${queue.qos ? ` / ${queue.qos}` : ""}`;
                       return (
                         <option key={queue.queueId} value={queue.queueId}>
                           {queueDisplayName(queue)}
                           {queue.federation
-                            ? ` · ${queue.queueName ?? ""}`
-                            : ` · ${targetDescription}`}
+                            ? `, ${queue.queueName ?? ""}`
+                            : `, ${targetDescription}`}
                           {status}
                         </option>
                       );

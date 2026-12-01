@@ -30,7 +30,7 @@ export function EditAccountQueues({
       <DialogContent aria-describedby={`${id}-hint`} dirty outsideDismissPolicy="never">
         <DialogHeader>
           <DialogTitle>
-            {t("cp.accounts.editQueues")} · {account.displayName}
+            {t("cp.accounts.editQueues")}, {account.displayName}
           </DialogTitle>
         </DialogHeader>
         <form

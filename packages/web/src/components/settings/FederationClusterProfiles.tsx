@@ -132,7 +132,7 @@ export function FederationClusterProfiles({
               >
                 {agreement?.terms.templates.map((ref) => (
                   <option key={`${ref.id}:${ref.revision}`} value={JSON.stringify(ref)}>
-                    {ref.kind} · {ref.id} · {ref.revision}
+                    {ref.kind}, {ref.id}, {ref.revision}
                   </option>
                 ))}
               </NativeSelect>

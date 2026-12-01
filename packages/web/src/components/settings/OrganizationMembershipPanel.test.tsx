@@ -77,7 +77,7 @@ test("adds by names and keeps an existing membership conflict visible without cl
   const { put } = setup();
   put.mockRejectedValue(new ApiError(409, "VALIDATION_ERROR", "already exists"));
   fireEvent.click(screen.getByRole("button", { name: "添加成员" }));
-  await screen.findByRole("option", { hidden: true, name: "Bob · bob@example.test" });
+  await screen.findByRole("option", { hidden: true, name: "Bob (bob@example.test)" });
   fireEvent.change(nativeControl(screen.getByLabelText("用户", { exact: true })), {
     target: { value: "user-2" },
   });

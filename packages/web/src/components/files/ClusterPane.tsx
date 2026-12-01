@@ -103,10 +103,7 @@ export function ClusterPane({
   };
 
   return (
-    <div
-      className="flex h-full flex-col overflow-hidden border-border"
-      data-testid="files-cluster-pane"
-    >
+    <div className="kq-file-pane" data-testid="files-cluster-pane">
       <div className="border-b border-border px-3 py-2">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-1">
@@ -146,7 +143,7 @@ export function ClusterPane({
                 ) : null}
                 {agents.map((a) => (
                   <option key={a.agentId} value={a.agentId}>
-                    {a.siteName} · {a.schedulerType} {a.schedulerVersion}
+                    {a.siteName} ({a.schedulerType} {a.schedulerVersion})
                   </option>
                 ))}
               </ResourceSelectField>
@@ -350,9 +347,9 @@ export function ClusterPane({
       </div>
       <div className="flex items-center justify-between border-border px-3 py-2 text-[11px] text-muted-foreground">
         <span className="font-mono tabular-nums">
-          {t("files.itemCount", { count: entries.length })} · {fmtBytes(total)}
+          {t("files.itemCount", { count: entries.length, size: fmtBytes(total) })}
         </span>
-        <span className="font-mono tabular-nums">
+        <span className="min-w-0 truncate font-mono tabular-nums" title={selected ?? undefined}>
           {selected ? t("files.selectedValue", { value: selected }) : t("files.selectedNone")}
         </span>
       </div>

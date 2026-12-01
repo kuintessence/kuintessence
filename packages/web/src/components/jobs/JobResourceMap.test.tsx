@@ -16,9 +16,9 @@ const job: JobDetail = {
 };
 test("uses persisted job resources and file paths without inventing cluster identity or usage", () => {
   const map = jobResourceMap(job);
-  expect(map.nodes.find((n) => n.id === "cluster")?.purpose.en).toBe("Not recorded · agent-a");
+  expect(map.nodes.find((n) => n.id === "cluster")?.purpose.en).toBe("Not recorded, agent-a");
   expect(map.nodes.find((n) => n.id === "resources")?.name.en).toBe("Requested resources");
-  expect(map.nodes.find((n) => n.id === "resources")?.purpose.en).toBe("4 CPU · 2048 MiB");
+  expect(map.nodes.find((n) => n.id === "resources")?.purpose.en).toBe("4 CPU, 2048 MiB");
   expect(map.nodes.find((n) => n.id === "software")?.purpose.en).toBe("samtools@1.23");
   expect(map.nodes.find((n) => n.id === "inputs")?.purpose.en).toBe("inputs/sample.bam");
   expect(map.nodes.find((n) => n.id === "outputs")?.purpose.en).toBe("summary.txt");
@@ -37,7 +37,7 @@ test("only uses the placement agent identity when it matches the recorded alloca
   ).not.toContain("Unallocated center");
   trace.finalDecision = { agentId: "agent-a", siteName: "Example center", schedulerType: "Slurm" };
   expect(jobResourceMap(job, trace).nodes.find((n) => n.id === "cluster")?.purpose.en).toBe(
-    "Example center · agent-a · Slurm",
+    "Example center, agent-a, Slurm",
   );
   expect(() =>
     jobResourceMap({

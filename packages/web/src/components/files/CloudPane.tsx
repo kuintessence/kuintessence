@@ -137,7 +137,7 @@ export function CloudPane({
 
   return (
     <section
-      className={`flex h-full flex-col overflow-hidden ${isDragging ? "text-brand" : ""}`}
+      className={cn("kq-file-pane", isDragging && "text-brand")}
       data-testid="files-cloud-pane"
       aria-label={title}
       onDragOver={(event) => {
@@ -153,111 +153,111 @@ export function CloudPane({
         if (!uploading && event.dataTransfer.files.length > 0) onUpload(event.dataTransfer.files);
       }}
     >
-      <div className="flex min-h-11 items-center justify-between gap-2 border-b border-border px-3">
-        <div className="flex min-w-0 flex-1 items-center gap-1">
-          {canGoUp ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
-              aria-label={t("files.upOneLevel")}
-              data-testid="files-cloud-up"
-              onClick={() => onPrefixChange?.(parentCloudPrefix(prefix))}
-            >
-              <ArrowUp />
-            </Button>
-          ) : null}
-          <div className="min-w-0">
-            <div className="text-sm font-medium">{title}</div>
-            <div className="truncate font-mono text-xs text-brand" title={prefix}>
-              {prefix || "/"}
-            </div>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {onUpload ? (
-            <>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                hidden
-                disabled={uploading}
-                data-testid="files-cloud-upload-input"
-                onChange={(e) => {
-                  if (!uploading && e.target.files && e.target.files.length > 0) {
-                    onUpload(e.target.files);
-                    e.target.value = "";
-                  }
-                }}
-              />
+      <div className="border-b border-border px-3 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1">
+            {canGoUp ? (
               <Button
                 variant="ghost"
                 size="icon"
                 className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
-                aria-label={t("files.uploadLocal")}
-                title={t("files.uploadLocal")}
-                data-testid="files-cloud-upload"
-                disabled={uploading}
-                onClick={() => fileInputRef.current?.click()}
+                aria-label={t("files.upOneLevel")}
+                data-testid="files-cloud-up"
+                onClick={() => onPrefixChange?.(parentCloudPrefix(prefix))}
               >
-                {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
+                <ArrowUp />
               </Button>
-            </>
+            ) : null}
+            <span className="text-sm font-medium">{title}</span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {onUpload ? (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  hidden
+                  disabled={uploading}
+                  data-testid="files-cloud-upload-input"
+                  onChange={(e) => {
+                    if (!uploading && e.target.files && e.target.files.length > 0) {
+                      onUpload(e.target.files);
+                      e.target.value = "";
+                    }
+                  }}
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
+                  aria-label={t("files.uploadLocal")}
+                  title={t("files.uploadLocal")}
+                  data-testid="files-cloud-upload"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
+                </Button>
+              </>
+            ) : null}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
+              aria-label={t("files.refreshCloud")}
+              title={t("files.refreshCloud")}
+              data-testid="files-cloud-refresh"
+              onClick={onRefresh}
+            >
+              <RefreshCw />
+            </Button>
+          </div>
+        </div>
+        <div className="mt-1 flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <span className="min-w-0 break-all font-mono text-xs text-brand" title={prefix}>
+            {prefix || "/"}
+          </span>
+          {onUpload ? (
+            <span
+              className="min-w-0 break-all font-mono text-[10px] text-muted-foreground"
+              data-testid="files-cloud-upload-target"
+            >
+              {t("files.uploadTarget", { prefix: uploadPrefix })}
+            </span>
           ) : null}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
-            aria-label={t("files.refreshCloud")}
-            title={t("files.refreshCloud")}
-            data-testid="files-cloud-refresh"
-            onClick={onRefresh}
-          >
-            <RefreshCw />
-          </Button>
         </div>
-      </div>
-      <div className="flex flex-col gap-2 border-b border-border px-3 py-2">
-        <div className="flex items-center gap-2">
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("files.searchPlaceholder")}
-            aria-label={t("files.searchPlaceholder")}
-            className="h-8 font-mono text-xs"
-            data-testid="files-cloud-search"
-          />
-          <NativeSelect
-            value={sortKey}
-            onChange={(event) => setSortKey(event.target.value as SortKey)}
-            aria-label={t("files.sortBy")}
-            className="h-8 font-mono text-[11px]"
-            data-testid="files-cloud-sort"
-          >
-            <option value="name">{t("files.sort.name")}</option>
-            <option value="modified">{t("files.sort.modified")}</option>
-            <option value="size">{t("files.sort.size")}</option>
-          </NativeSelect>
-        </div>
-        {onUpload ? (
+        {uploadStatus ? (
           <div
-            className="break-all font-mono text-[10px] text-muted-foreground"
-            data-testid="files-cloud-upload-target"
+            role="status"
+            className="mt-1 break-all text-xs text-muted-foreground"
+            data-testid="files-upload-status"
           >
-            {t("files.uploadTarget", { prefix: uploadPrefix })}
+            {uploadStatus}
           </div>
         ) : null}
       </div>
-      {uploadStatus ? (
-        <div
-          role="status"
-          className="break-all border-b border-border px-3 py-2 text-xs text-muted-foreground"
-          data-testid="files-upload-status"
+      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+        <Input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={t("files.searchPlaceholder")}
+          aria-label={t("files.searchPlaceholder")}
+          className="h-8 font-mono text-xs"
+          data-testid="files-cloud-search"
+        />
+        <NativeSelect
+          value={sortKey}
+          onChange={(event) => setSortKey(event.target.value as SortKey)}
+          aria-label={t("files.sortBy")}
+          className="h-8 font-mono text-[11px]"
+          data-testid="files-cloud-sort"
         >
-          {uploadStatus}
-        </div>
-      ) : null}
+          <option value="name">{t("files.sort.name")}</option>
+          <option value="modified">{t("files.sort.modified")}</option>
+          <option value="size">{t("files.sort.size")}</option>
+        </NativeSelect>
+      </div>
       <div className="min-h-0 max-h-[28rem] flex-1 overflow-auto">
         {visibleRows.length === 0 ? (
           <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">
@@ -477,7 +477,7 @@ export function CloudPane({
       </div>
       <div className="flex items-center justify-between border-border px-3 py-2 text-[11px] text-muted-foreground">
         <span className="font-mono tabular-nums">
-          {t("files.itemCount", { count: folderCount + fileCount })} · {fmtBytes(total)}
+          {t("files.itemCount", { count: folderCount + fileCount, size: fmtBytes(total) })}
         </span>
         {selected ? (
           <span

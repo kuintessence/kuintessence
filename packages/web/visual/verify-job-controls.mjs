@@ -84,7 +84,7 @@ try {
         await graph.locator("foreignObject button").filter({ hasText: "申请资源" }).click();
         const details = page.getByRole("dialog");
         await details.waitFor();
-        assert.ok((await details.textContent()).includes("4 CPU · 2048 MiB"));
+        assert.ok((await details.textContent()).includes("4 CPU, 2048 MiB"));
         const bounds = await details.boundingBox();
         assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= 770);
         await page.keyboard.press("Escape");

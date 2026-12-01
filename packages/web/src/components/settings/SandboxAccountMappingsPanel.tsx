@@ -119,7 +119,7 @@ export function SandboxAccountMappingsPanel() {
             <option value="">{t("sandbox.accounts.selectCandidate")}</option>
             {candidates.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
-                {candidate.siteName} · {candidate.displayName} · {candidate.schedulerType}
+                {candidate.siteName}, {candidate.displayName}, {candidate.schedulerType}
               </option>
             ))}
           </ResourceSelectField>
@@ -145,7 +145,7 @@ export function SandboxAccountMappingsPanel() {
             {toUserFacingError(candidatesQuery.error, t("sandbox.accounts.candidateLoadFailed"))}
           </div>
         ) : allCandidates.length === 0 ? (
-          <div className="flex flex-col gap-3 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 py-4 text-sm sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="font-medium">{t("sandbox.accounts.noPublishedTitle")}</div>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
@@ -174,7 +174,7 @@ export function SandboxAccountMappingsPanel() {
         ) : mappingsQuery.isLoading ? (
           <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
         ) : mappings.length === 0 ? (
-          <div className=" border-border p-4 text-sm text-muted-foreground">
+          <div className=" border-border py-4 text-sm text-muted-foreground">
             {t("sandbox.accounts.empty")}
           </div>
         ) : (
@@ -199,7 +199,7 @@ export function SandboxAccountMappingsPanel() {
                     ) : null}
                   </div>
                   <div className="mt-1 font-mono text-[11px] text-muted-foreground">
-                    {account.agentId} · {account.backendType}
+                    {account.agentId}, {account.backendType}
                   </div>
                 </div>
                 {mapping.status === "approved" && !mapping.isDefault ? (

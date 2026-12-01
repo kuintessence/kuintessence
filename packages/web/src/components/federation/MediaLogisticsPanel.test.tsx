@@ -186,9 +186,9 @@ test("picker pagination keeps selected devices and does not submit the form", as
   await screen.findByText("Daily transfer");
   fireEvent.click(screen.getByRole("button", { name: "New shipment" }));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Two-drive delivery" } });
-  fireEvent.click(await screen.findByRole("checkbox", { name: "Drive 1 · D-1" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Drive 1, D-1" }));
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
-  fireEvent.click(await screen.findByRole("checkbox", { name: "Drive 2 · D-2" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Drive 2, D-2" }));
   expect(screen.getByRole("button", { name: "Remove Drive 1" })).toBeTruthy();
   expect(api.post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("checkbox", { name: /Institute A/ }));

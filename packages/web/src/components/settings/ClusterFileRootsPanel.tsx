@@ -804,7 +804,7 @@ function RootAgentSelect({
         )}
         {choices.map((agent) => (
           <option key={agent.agentId} value={agent.agentId}>
-            {agent.siteName} · {agent.agentId}
+            {agent.siteName}, {agent.agentId}
           </option>
         ))}
       </ResourceSelectField>
@@ -835,7 +835,7 @@ function RootOrganizationSelection({
       .map((orgId) => ({ orgId, name: orgId, role: "unknown" })),
   ];
   return (
-    <details className="min-w-0 border-b border-input p-2 text-sm" data-testid={testId}>
+    <details className="min-w-0 border-b border-border p-2 text-sm" data-testid={testId}>
       <summary className="cursor-pointer break-words">
         {t("settings.clusterFileRoots.sharedWith")}:{" "}
         {selected.length

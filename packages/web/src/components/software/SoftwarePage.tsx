@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -86,8 +86,6 @@ export { suggestNextTemplateVersion } from "./software-fields";
 export { describeTemplate, type TemplateView } from "./WorkflowTemplatesPanel";
 
 const SOFTWARE_FAVORITES_KEY = "kuintessence.software.favorites";
-
-const SOFTWARE_STICKY_TOP = 0;
 
 type SoftwareTab = SoftwareSection;
 
@@ -536,10 +534,10 @@ export function SoftwarePage() {
       ) : null}
 
       <details className="border-b border-border" data-testid="software-management">
-        <summary className="cursor-pointer px-2 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
+        <summary className="cursor-pointer py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
           {t("software.management")}
         </summary>
-        <div className="kq-motion--disclosure space-y-4 border-border p-4">
+        <div className="kq-motion--disclosure space-y-4 py-4">
           <SoftwareRoleFlowPanel
             accessRequests={accessRequests}
             canRequestAccess={canRequestAccess}
@@ -564,7 +562,7 @@ export function SoftwarePage() {
       </details>
 
       {isMissing || isUnreachable ? (
-        <div className=" border-border p-4 text-sm" data-testid="software-banner-unreachable">
+        <div className=" border-border py-4 text-sm" data-testid="software-banner-unreachable">
           <div className="flex items-center gap-2 font-medium">
             <CircleAlert className="h-4 w-4 text-[var(--status-failed)]" />
             {t("software.unreachable")}
@@ -655,10 +653,10 @@ export function SoftwarePage() {
             className="mb-4 border-b border-border"
             data-testid="software-material-management"
           >
-            <summary className="cursor-pointer px-2 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
+            <summary className="cursor-pointer py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
               {t("software.materialManagement")}
             </summary>
-            <div className="kq-motion--disclosure space-y-4 border-border p-4">
+            <div className="kq-motion--disclosure space-y-4 py-4">
               <FunctionMaps ids={["G19"]} />
               <RecipeRepositoriesPanel canManage={canManageOrganization} />
               <SpackMaterialsPanel canManage={canManageOrganization} canManageBindings />
@@ -731,138 +729,76 @@ function SoftwareStickyControls({
   usecaseSearch: string;
 }) {
   const { t } = useTranslation();
-  const anchorRef = useRef<HTMLDivElement | null>(null);
-  const [fixedFrame, setFixedFrame] = useState({
-    fixed: false,
-    height: 0,
-    left: 0,
-    width: 0,
-  });
-  useEffect(() => {
-    const updateFrame = () => {
-      const anchor = anchorRef.current;
-      if (!anchor) return;
-      const rect = anchor.getBoundingClientRect();
-      setFixedFrame((current) => {
-        const next = {
-          fixed: rect.top <= SOFTWARE_STICKY_TOP,
-          height: Math.round(rect.height || current.height),
-          left: Math.round(rect.left),
-          width: Math.round(rect.width),
-        };
-        return current.fixed === next.fixed &&
-          current.height === next.height &&
-          current.left === next.left &&
-          current.width === next.width
-          ? current
-          : next;
-      });
-    };
-    updateFrame();
-    window.addEventListener("scroll", updateFrame, { passive: true });
-    window.addEventListener("resize", updateFrame);
-    return () => {
-      window.removeEventListener("scroll", updateFrame);
-      window.removeEventListener("resize", updateFrame);
-    };
-  }, []);
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => {
-      if (anchorRef.current?.dataset.activeTab === activeTab) {
-        window.dispatchEvent(new Event("resize"));
-      }
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [activeTab]);
   return (
     <div
-      ref={anchorRef}
-      style={fixedFrame.fixed ? { height: fixedFrame.height } : undefined}
-      data-active-tab={activeTab}
-      data-testid="software-sticky-anchor"
+      className="sticky top-14 z-10 space-y-3 bg-background/95 py-2 backdrop-blur"
+      data-testid="software-sticky-controls"
     >
-      <div
-        className={cn(
-          "space-y-3 py-2 backdrop-blur ",
-          fixedFrame.fixed ? "fixed z-30 border-b border-border px-0 " : "relative z-10 -mx-1 px-1",
-        )}
-        style={
-          fixedFrame.fixed
-            ? { left: fixedFrame.left, right: 0, top: SOFTWARE_STICKY_TOP }
-            : undefined
-        }
-        data-fixed={fixedFrame.fixed ? "true" : "false"}
-        data-testid="software-sticky-controls"
-      >
-        <TabsList className="flex h-auto w-full flex-wrap justify-start">
-          <TabsTrigger value="templates" data-testid="software-tab-templates">
-            <Workflow />
-            {t("software.tabs.templates")}
-          </TabsTrigger>
-          <TabsTrigger value="usecases" data-testid="software-tab-usecases">
-            <FlaskConical />
-            {t("software.tabs.usecases")}
-          </TabsTrigger>
-          <TabsTrigger value="spack" data-testid="software-tab-spack">
-            <Boxes />
-            {t("software.tabs.spack")}
-          </TabsTrigger>
-          <TabsTrigger value="scripts" data-testid="software-tab-scripts">
-            <Code2 />
-            {t("software.tabs.scripts")}
-          </TabsTrigger>
-        </TabsList>
-        {activeTab === "templates" ? (
-          <CatalogToolbar
-            activeTag={activeTag}
-            search={search}
-            searchPlaceholder={t("software.searchPlaceholder")}
-            searchTestId="software-search"
-            setActiveTag={setActiveTag}
-            setSearch={setSearch}
-            tagTestId="software-tag-filters"
-            tags={tags}
-            variant={fixedFrame.fixed ? "sticky" : "card"}
-          />
-        ) : null}
-        {activeTab === "usecases" ? (
-          <CatalogToolbar
-            activeTag={null}
-            search={usecaseSearch}
-            searchPlaceholder={t("software.usecaseSearchPlaceholder")}
-            searchTestId="software-usecase-search"
-            setActiveTag={() => undefined}
-            setSearch={setUsecaseSearch}
-            tags={[]}
-            variant={fixedFrame.fixed ? "sticky" : "card"}
-          />
-        ) : null}
-        {activeTab === "spack" ? (
-          <CatalogToolbar
-            activeTag={null}
-            search={spackCatalogSearch}
-            searchPlaceholder={t("software.manage.catalogSearch")}
-            searchTestId="software-spack-catalog-search"
-            setActiveTag={() => undefined}
-            setSearch={setSpackCatalogSearch}
-            tagTestId="software-spack-tag-filters"
-            tags={[]}
-            variant={fixedFrame.fixed ? "sticky" : "card"}
-          >
-            {(["all", "upstream", "official", "vendor"] satisfies SpackCatalogSourceFilter[]).map(
-              (item) => (
-                <TagButton
-                  key={item}
-                  active={spackCatalogSource === item}
-                  onClick={() => setSpackCatalogSource(item)}
-                >
-                  {sourceLabel(t, item)}
-                </TagButton>
-              ),
-            )}
-          </CatalogToolbar>
-        ) : null}
-      </div>
+      <TabsList className="flex h-auto w-full flex-wrap justify-start">
+        <TabsTrigger value="templates" data-testid="software-tab-templates">
+          <Workflow />
+          {t("software.tabs.templates")}
+        </TabsTrigger>
+        <TabsTrigger value="usecases" data-testid="software-tab-usecases">
+          <FlaskConical />
+          {t("software.tabs.usecases")}
+        </TabsTrigger>
+        <TabsTrigger value="spack" data-testid="software-tab-spack">
+          <Boxes />
+          {t("software.tabs.spack")}
+        </TabsTrigger>
+        <TabsTrigger value="scripts" data-testid="software-tab-scripts">
+          <Code2 />
+          {t("software.tabs.scripts")}
+        </TabsTrigger>
+      </TabsList>
+      {activeTab === "templates" ? (
+        <CatalogToolbar
+          activeTag={activeTag}
+          search={search}
+          searchPlaceholder={t("software.searchPlaceholder")}
+          searchTestId="software-search"
+          setActiveTag={setActiveTag}
+          setSearch={setSearch}
+          tagTestId="software-tag-filters"
+          tags={tags}
+        />
+      ) : null}
+      {activeTab === "usecases" ? (
+        <CatalogToolbar
+          activeTag={null}
+          search={usecaseSearch}
+          searchPlaceholder={t("software.usecaseSearchPlaceholder")}
+          searchTestId="software-usecase-search"
+          setActiveTag={() => undefined}
+          setSearch={setUsecaseSearch}
+          tags={[]}
+        />
+      ) : null}
+      {activeTab === "spack" ? (
+        <CatalogToolbar
+          activeTag={null}
+          search={spackCatalogSearch}
+          searchPlaceholder={t("software.manage.catalogSearch")}
+          searchTestId="software-spack-catalog-search"
+          setActiveTag={() => undefined}
+          setSearch={setSpackCatalogSearch}
+          tagTestId="software-spack-tag-filters"
+          tags={[]}
+        >
+          {(["all", "upstream", "official", "vendor"] satisfies SpackCatalogSourceFilter[]).map(
+            (item) => (
+              <TagButton
+                key={item}
+                active={spackCatalogSource === item}
+                onClick={() => setSpackCatalogSource(item)}
+              >
+                {sourceLabel(t, item)}
+              </TagButton>
+            ),
+          )}
+        </CatalogToolbar>
+      ) : null}
     </div>
   );
 }
@@ -871,7 +807,7 @@ function AuxiliaryErrorBanner({ error, testId }: { error: Error | null; testId: 
   const { t } = useTranslation();
   if (!error) return null;
   return (
-    <div className=" p-3 text-sm" data-testid={testId}>
+    <div className="py-3 text-sm" data-testid={testId}>
       {toUserFacingError(error, t("software.governance.actionFailed"))}
     </div>
   );
@@ -921,7 +857,7 @@ function SoftwareRoleFlowPanel({
         <p className="mt-1 text-xs text-muted-foreground">{t("software.roles.userDesc")}</p>
         {latestAccessRequest ? (
           <div className="mt-2 truncate text-xs">
-            {latestAccessRequest.asset.name} ·{" "}
+            {latestAccessRequest.asset.name},{" "}
             {t(`software.access.status.${latestAccessRequest.status}`)}
           </div>
         ) : null}
@@ -964,7 +900,7 @@ function SoftwareRoleFlowPanel({
           {pendingAccessRequest ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-border p-2">
               <span className="truncate text-xs">
-                {pendingAccessRequest.asset.name} · {pendingAccessRequest.capability}
+                {pendingAccessRequest.asset.name}, {pendingAccessRequest.capability}
               </span>
               <div className="flex gap-1">
                 <Button
@@ -1030,7 +966,7 @@ function SoftwareGovernancePanel({
   const { t } = useTranslation();
   if (!isLoading && assets.length === 0) return null;
   return (
-    <section className="space-y-3 border-border p-3" data-testid="software-governance-panel">
+    <section className="space-y-3 py-3" data-testid="software-governance-panel">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="text-sm font-semibold text-foreground">
@@ -1166,7 +1102,6 @@ function CatalogToolbar({
   setSearch,
   tagTestId,
   tags,
-  variant = "card",
 }: {
   activeTag: string | null;
   children?: ReactNode;
@@ -1177,11 +1112,10 @@ function CatalogToolbar({
   setSearch: (value: string) => void;
   tagTestId?: string;
   tags: string[];
-  variant?: "card" | "sticky";
 }) {
   const { t } = useTranslation();
   return (
-    <div className={cn("space-y-3 p-3", variant === "card" ? " border-border" : " ")}>
+    <div className="space-y-3 py-3">
       <ListToolbar
         search={{
           "aria-label": searchPlaceholder,

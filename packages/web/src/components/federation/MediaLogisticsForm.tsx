@@ -352,7 +352,7 @@ export function MediaLogisticsForm({
         <div className="grid gap-6 lg:grid-cols-2">
           <fieldset disabled={locked} className="min-w-0 space-y-3">
             <legend className="mb-3 font-medium">
-              {t("federation.logistics.devices")} · {devices.length}/100
+              {t("federation.logistics.devices")}, {devices.length}/100
             </legend>
             {devices.length ? (
               <ul className="flex flex-wrap gap-2">
@@ -404,11 +404,11 @@ export function MediaLogisticsForm({
                         }
                       />
                       <span className="break-words min-w-0">
-                        {device.name} · {device.assetTag}
+                        {device.name}, {device.assetTag}
                         {activeShipmentId
-                          ? ` · ${t("federation.logistics.assigned")}`
+                          ? `, ${t("federation.logistics.assigned")}`
                           : device.state !== "active"
-                            ? ` · ${t(`federation.logistics.states.${device.state}`)}`
+                            ? `, ${t(`federation.logistics.states.${device.state}`)}`
                             : ""}
                       </span>
                     </label>
@@ -427,7 +427,7 @@ export function MediaLogisticsForm({
           </fieldset>
           <fieldset disabled={locked} className="min-w-0 space-y-3">
             <legend className="mb-3 font-medium">
-              {t("federation.logistics.packages")} · {packages.length}/100
+              {t("federation.logistics.packages")}, {packages.length}/100
             </legend>
             {packages.length ? (
               <ul className="space-y-1">
@@ -487,7 +487,7 @@ export function MediaLogisticsForm({
                         <span className="block font-mono text-xs">{item.packageId}</span>
                         <span className="block text-muted-foreground">
                           {t(`federation.logistics.kinds.${item.subjectKind}`)}
-                          {item.revokedAt ? ` · ${t("federation.logistics.revoked")}` : ""}
+                          {item.revokedAt ? `, ${t("federation.logistics.revoked")}` : ""}
                         </span>
                       </span>
                     </label>

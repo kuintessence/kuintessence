@@ -94,7 +94,7 @@ test("a cleared quota is not silently saved as zero", async () => {
 
 test("quota assignment searches users and cannot submit a stale selection after searching again", async () => {
   const { client, unmount } = setup(null);
-  await screen.findByRole("option", { hidden: true, name: "Researcher · user@example.test" });
+  await screen.findByRole("option", { hidden: true, name: "Researcher (user@example.test)" });
   fireEvent.change(nativeControl(screen.getByLabelText("分配给")), { target: { value: "user-1" } });
   fireEvent.change(nativeControl(screen.getByLabelText("总配额（GB）")), {
     target: { value: "20" },

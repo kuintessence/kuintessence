@@ -115,7 +115,7 @@ export function TransfersTray({
       data-testid="files-transfers-tray"
       aria-label={t("files.transfers.ariaLabel")}
     >
-      <div className="flex flex-col gap-2 border-b border-border px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 border-b border-border py-2 sm:flex-row sm:items-center sm:justify-between">
         {!embedded ? (
           <span className="text-sm font-semibold">{t("files.transfers.title")}</span>
         ) : null}
@@ -238,7 +238,7 @@ export function TransfersTray({
                         variant="ghost"
                         size="icon"
                         className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
-                        aria-label={`${t("files.transfers.cancel")} · ${transfer.source} → ${transfer.target}`}
+                        aria-label={`${t("files.transfers.cancel")}, ${transfer.source} → ${transfer.target}`}
                         data-testid={`files-transfer-cancel-${transfer.id}`}
                         disabled={cancelling}
                         onClick={() =>
@@ -257,7 +257,7 @@ export function TransfersTray({
                         variant="ghost"
                         size="icon"
                         className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
-                        aria-label={`${t("files.transfers.retry")} · ${transfer.source} → ${transfer.target}`}
+                        aria-label={`${t("files.transfers.retry")}, ${transfer.source} → ${transfer.target}`}
                         data-testid={`files-transfer-retry-${transfer.id}`}
                         disabled={retrying}
                         onClick={() =>

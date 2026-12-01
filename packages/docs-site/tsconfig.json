@@ -9,7 +9,7 @@
     "noEmit": true,
     "rootDir": ".",
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": ["node", "vite/client"]
   },
   "include": ["src/.vitepress/**/*.ts"]
 }

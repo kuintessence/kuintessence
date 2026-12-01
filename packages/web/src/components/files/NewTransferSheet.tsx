@@ -205,7 +205,7 @@ export function NewTransferSheet({
   const clusterContextBlocked = clusterContextInvalidated || !executionAgentAvailable;
   const executionClusterLabel =
     clusterAgent && clusterAgent.agentId === executionAgentId
-      ? `${clusterAgent.siteName} · ${clusterAgent.schedulerType} ${clusterAgent.schedulerVersion}`
+      ? `${clusterAgent.siteName} (${clusterAgent.schedulerType} ${clusterAgent.schedulerVersion})`
       : (executionSiteId ?? executionAgentId ?? "—");
 
   useEffect(() => {

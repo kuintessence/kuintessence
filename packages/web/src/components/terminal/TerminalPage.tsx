@@ -303,7 +303,6 @@ export function TerminalPage() {
                     <span className="max-w-48 truncate font-mono" title={s.siteId}>
                       {s.siteId}
                     </span>
-                    <span>·</span>
                     <span className="font-mono">{s.remoteUser}</span>
                     <span className="text-[10px] uppercase text-muted-foreground">{s.state}</span>
                   </button>

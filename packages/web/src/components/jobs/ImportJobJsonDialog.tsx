@@ -291,8 +291,8 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
                     {t("jobs.importJson.resources", { defaultValue: "Resources" })}
                   </dt>
                   <dd data-testid="import-job-json-resources">
-                    {job.resources.cpus} CPU · {job.resources.memoryMb} MiB
-                    {job.resources.gpus ? ` · ${job.resources.gpus} GPU` : ""}
+                    {job.resources.cpus} CPU, {job.resources.memoryMb} MiB
+                    {job.resources.gpus ? `, ${job.resources.gpus} GPU` : ""}
                     {job.resources.wallTimeSec ? (
                       <div>
                         {t("jobs.importJson.wallTime", { count: job.resources.wallTimeSec })}

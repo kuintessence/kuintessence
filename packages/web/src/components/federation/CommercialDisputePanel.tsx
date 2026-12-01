@@ -691,7 +691,7 @@ function DisputeDetail({
                 </label>
                 <select
                   id={`${id}-mode`}
-                  className="h-9 w-full rounded-md border border-border bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+                  className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
                   value={mode}
                   disabled={blocked}
                   onChange={(event) => {
@@ -718,7 +718,7 @@ function DisputeDetail({
                   <select
                     id={`${id}-record`}
                     required
-                    className="h-9 w-full rounded-md border border-border bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+                    className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring"
                     value={recordId}
                     disabled={blocked || financial.isPending}
                     onChange={(event) => setRecordId(event.target.value)}

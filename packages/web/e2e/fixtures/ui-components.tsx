@@ -18,7 +18,7 @@ setLang("zh");
 
 const data = Array.from({ length: 32 }, (_, index) => ({
   name: `演示作业 ${String(index + 1).padStart(2, "0")}`,
-  queue: index % 2 === 0 ? "CPU · standard" : "GPU · accelerated",
+  queue: index % 2 === 0 ? "CPU, standard" : "GPU, accelerated",
   status: index % 2 === 0 ? "运行中" : "已完成",
 }));
 const columns: ColumnDef<(typeof data)[number]>[] = [
@@ -41,7 +41,7 @@ function Fixture() {
       <PageShell>
         <PageHeader
           title="作业"
-          subtitle="组件验证 · 以下均为演示数据"
+          subtitle="组件验证（演示数据）"
           actions={
             <Button
               variant="outline"

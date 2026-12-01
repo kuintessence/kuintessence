@@ -357,7 +357,7 @@ test("fixture browser flow preserves CP data boundaries across selection, import
   releaseImport?.();
   await page.waitForTimeout(100);
   expect(replicaRequests.some((url) => url.includes("version-import-a"))).toBe(false);
-  await page.getByText("view · pending").click();
+  await page.getByText("view, pending").click();
   await expect(page.getByTestId("cp-data-access-request-detail")).toContainText("pending");
   await page.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByTestId("cp-data-access-request-detail")).toContainText("approved");

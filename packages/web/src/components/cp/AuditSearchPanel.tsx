@@ -68,7 +68,7 @@ function auditSummary(row: AuditEntry, t: (key: string, opts?: Record<string, un
     return [t(`cp.audit.summary.${key}`, { value })];
   });
 
-  return entries.join(" · ");
+  return entries.join(", ");
 }
 
 function sanitizeAuditValue(value: unknown): unknown {

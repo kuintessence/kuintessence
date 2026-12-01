@@ -35,7 +35,7 @@ vi.mock("@xyflow/react", () => {
             "data-testid": `run-node-${n.id}`,
             "data-status": n.data.status,
           },
-          `${n.data.label} · ${n.data.kind} · ${n.data.status}`,
+          `${n.data.label}, ${n.data.kind}, ${n.data.status}`,
         ),
       ),
       (props.edges ?? []).map((edge) =>

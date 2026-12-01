@@ -216,7 +216,7 @@ export function FederationTaskCreate({
             ) : null}
             {available.map((row) => (
               <option key={row.revisionId} value={row.revisionId}>
-                {row.terms.sourceSiteId.slice(0, 8)} → {row.terms.targetSiteId.slice(0, 8)} ·{" "}
+                {row.terms.sourceSiteId.slice(0, 8)} → {row.terms.targetSiteId.slice(0, 8)},{" "}
                 {row.revisionId.slice(0, 8)}
               </option>
             ))}
@@ -254,7 +254,7 @@ export function FederationTaskCreate({
               >
                 {terms.templates.map((ref, index) => (
                   <option key={`${ref.kind}:${ref.id}:${ref.revision}`} value={index}>
-                    {t(`federation.tasks.kinds.${ref.kind}`)} · {ref.id} · {ref.revision}
+                    {t(`federation.tasks.kinds.${ref.kind}`)}, {ref.id}, {ref.revision}
                   </option>
                 ))}
               </select>
@@ -293,7 +293,7 @@ export function FederationTaskCreate({
                       ) : null}
                       {list.map((row) => (
                         <option key={row.digest} value={row.digest}>
-                          {new Date(row.createdAt).toLocaleString(i18n.language)} ·{" "}
+                          {new Date(row.createdAt).toLocaleString(i18n.language)},{" "}
                           {row.digest.slice(7, 19)}
                         </option>
                       ))}
@@ -448,7 +448,7 @@ export function FederationTaskCreate({
             </div>
             <label className="block space-y-1 text-sm" htmlFor={`${id}-amount`}>
               <span>
-                {t("federation.tasks.maxAmount")} · {terms.unit}
+                {t("federation.tasks.maxAmount")} ({terms.unit})
               </span>
               <Input
                 id={`${id}-amount`}

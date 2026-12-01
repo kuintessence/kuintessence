@@ -198,7 +198,7 @@ export function PlatformBrandingForm() {
           <fieldset disabled={mobileReadOnly || saving} className="space-y-6">
             <div className="grid gap-5 lg:grid-cols-2">
               {LANGUAGE_ROWS.map(({ code, labelKey }) => (
-                <section key={code} className="space-y-3 border-border p-4">
+                <section key={code} className="space-y-3 py-4">
                   <h3 className="text-sm font-semibold">{t(labelKey)}</h3>
                   {LOCALE_FIELDS.map(({ key, labelKey: fieldLabelKey, placeholderKey }) => (
                     <div key={key} className="space-y-1.5">
@@ -222,7 +222,7 @@ export function PlatformBrandingForm() {
               ))}
             </div>
 
-            <section className="space-y-3 border-border p-4">
+            <section className="space-y-3 py-4">
               <div>
                 <h3 className="text-sm font-semibold">{t("settings.branding.assetsTitle")}</h3>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
@@ -261,7 +261,7 @@ export function PlatformBrandingForm() {
                   />
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-4 p-3">
+              <div className="flex flex-wrap items-center gap-4 py-3">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <span className="flex h-10 w-10 items-center justify-center ">
                     <img

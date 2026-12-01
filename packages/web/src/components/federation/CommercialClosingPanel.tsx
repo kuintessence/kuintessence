@@ -224,7 +224,7 @@ function ClosingPanel({ approval, scope, canBill, canSettle, busy, onOpenRecord 
         <dd className="mt-1">
           {policy.kind === "refund"
             ? t("federation.closing.preExecutionCancellation")
-            : policy.outcomes.map((o) => t(`federation.closing.outcome.${o}`)).join(" · ")}
+            : policy.outcomes.map((o) => t(`federation.closing.outcome.${o}`)).join(", ")}
         </dd>
       </div>
       <div>
@@ -500,7 +500,7 @@ function ClosingPanel({ approval, scope, canBill, canSettle, busy, onOpenRecord 
                   <li key={`${task.kind}:${task.referenceId}`} className="space-y-2 py-4 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <span className="font-medium">
-                        {t(`federation.closing.kind.${task.kind}`)} ·{" "}
+                        {t(`federation.closing.kind.${task.kind}`)},{" "}
                         {t(`federation.closing.taskState.${task.state}`)}
                       </span>
                       <div className="flex flex-wrap gap-2">

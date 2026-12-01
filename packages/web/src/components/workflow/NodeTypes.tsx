@@ -231,7 +231,7 @@ function NodeShell({ data, selected }: NodeRenderProps) {
                   className="!pointer-events-auto !-left-1.5 !z-30 !h-3.5 !w-3.5 !border-2 !border-background !bg-brand"
                 />
                 <span className="pointer-events-none">
-                  {slot.descriptor} · {slot.type}
+                  {slot.descriptor}, {slot.type}
                 </span>
               </div>
             );
@@ -281,7 +281,7 @@ function NodeShell({ data, selected }: NodeRenderProps) {
                 }}
               >
                 <span className="pointer-events-none">
-                  {slot.descriptor} · {slot.type}
+                  {slot.descriptor}, {slot.type}
                 </span>
                 <Handle
                   id={`output:${slot.descriptor}`}

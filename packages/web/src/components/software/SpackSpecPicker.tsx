@@ -64,7 +64,7 @@ export function SpackSpecPickerField({
               {preview}
             </div>
             <div className="text-xs text-muted-foreground">
-              {[softwareVersion, compiler, moduleName, variants].filter(Boolean).join(" · ") ||
+              {[softwareVersion, compiler, moduleName, variants].filter(Boolean).join(", ") ||
                 t("software.manage.noSpecOptions")}
             </div>
             {metadata ? (

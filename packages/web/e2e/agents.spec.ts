@@ -85,7 +85,7 @@ test.describe("Agents card grid", () => {
     await expect(page.getByTestId("agent-card-agent-k8s-test")).toBeVisible();
     await expect(page.getByTestId("agent-status-agent-slurm-jx")).toBeVisible();
     await expect(page.getByTestId("agent-view-jobs-agent-slurm-jx")).toBeVisible();
-    await expect(page.getByTestId("agents-count")).toContainText("1 online · 2 total");
+    await expect(page.getByTestId("agents-count")).toContainText("1/2 online");
   });
 
   test("shows empty-state when no agents are registered", async ({ page }) => {
@@ -101,6 +101,6 @@ test.describe("Agents card grid", () => {
     await page.getByTestId("nav-agents").click();
     await expect(page).toHaveURL("/agents");
     await expect(page.getByTestId("agents-empty")).toBeVisible();
-    await expect(page.getByTestId("agents-count")).toContainText("0 online · 0 total");
+    await expect(page.getByTestId("agents-count")).toContainText("0/0 online");
   });
 });

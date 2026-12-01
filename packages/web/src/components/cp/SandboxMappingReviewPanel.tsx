@@ -34,7 +34,7 @@ export function SandboxMappingReviewPanel() {
   const rows = queueQuery.data ?? [];
 
   return (
-    <section className="grid gap-3 border-border p-4" data-testid="sandbox-mapping-review">
+    <section className="grid gap-3 border-border py-4" data-testid="sandbox-mapping-review">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="flex items-center gap-2 text-sm font-semibold">
@@ -54,7 +54,7 @@ export function SandboxMappingReviewPanel() {
       ) : queueQuery.isLoading ? (
         <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
       ) : rows.length === 0 ? (
-        <div className=" border-border p-4 text-sm text-muted-foreground">
+        <div className=" border-border py-4 text-sm text-muted-foreground">
           {t("sandbox.accounts.reviewEmpty")}
         </div>
       ) : (
@@ -74,7 +74,7 @@ export function SandboxMappingReviewPanel() {
                 ) : null}
                 <div className="mt-1 text-sm">{account.displayName}</div>
                 <div className="mt-1 font-mono text-[11px] text-muted-foreground">
-                  {account.agentId} · {account.backendType}
+                  {account.agentId}, {account.backendType}
                 </div>
               </div>
               {canReview ? (

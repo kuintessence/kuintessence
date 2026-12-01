@@ -31,7 +31,7 @@ export function ErrorState({
     <div
       role="alert"
       className={cn(
-        "flex flex-wrap items-center justify-between gap-3 border-b border-border text-status-failed p-3 text-sm",
+        "flex flex-wrap items-center justify-between gap-3 border-b border-border text-status-failed py-3 text-sm",
         className,
       )}
       {...props}

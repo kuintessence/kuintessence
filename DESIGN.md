@@ -11,7 +11,7 @@ colors:
   "muted-foreground": "oklch(0.5 0.015 260)"
   "card": "oklch(1 0 0)"
   "border": "oklch(0.895 0.01 252)"
-  "input": "oklch(0.92 0.005 260)"
+  "input": "oklch(0.61 0.015 260)"
   "ring": "oklch(0.62 0.18 255)"
   "status-warning": "oklch(0.47 0.105 65)"
   "status-pending": "oklch(0.52 0.02 260)"
@@ -154,7 +154,7 @@ components:
 
 - **画布与区域**（`background`、`card`）：全局画布及最外层容器；内部模块透明继承所在区域。
 - **正文与次要信息**（`foreground`、`muted-foreground`）：主内容与辅助文字。
-- **弱化与边界**（`muted`、`border`、`input`）：既有交互反馈、分隔线和控件边界；不用整块底色代替布局。
+- **弱化与边界**（`muted`、`border`、`input`）：分别用于交互反馈、布局分隔线和表单控件边界。输入框、选择器和多行文本框的边界与周围表面保持至少 3:1 的对比度。
 
 状态 token 只表示排队、运行、成功、失败、取消等语义，配合状态文字或图标。Badge 显示文字与语义色，不绘制圆角底色。工作流运行节点可沿用状态轮廓与轻量状态底色，内部透明继承。
 
@@ -174,7 +174,7 @@ components:
 
 PageShell 负责页面内容间距，不绘制完整边框、圆角、底色或阴影；PageHeader 用底部分隔线划分标题与操作。Card 在页面与独立区域中均保持透明平面样式，在 SurfaceBoundary 内自动降为 section。Dialog 与 Sheet 各建立自己的区域边界，内部列表、表单、统计和错误状态不再绘制外壳。
 
-间距沿用 Tailwind 的现有尺度。页面内边距为 spacing.4，sm 起为 spacing.5；主应用内容由 AppShell 限制最大宽度（80rem），按屏宽从 spacing.4 增至 spacing.8。常规控件高度使用既有按钮/输入 token，主要按钮可随操作行弹性伸展；固定图标按钮不拉长。
+间距沿用 Tailwind 的现有尺度。顶栏和正文共用 AppShell 的居中容器（最大宽度 80rem），左右留白依次为 spacing.4、sm 的 spacing.6 和 md 的 spacing.8。PageShell 和平面内容区只提供垂直间距，标题、工具栏和列表的外沿对齐。常规控件高度使用既有按钮/输入 token，主要按钮可随操作行弹性伸展；固定图标按钮不拉长。
 
 工具栏可换行，宽表只在自身横向滚动，页面不因表格变宽。普通多列表格有效数据的最小宽度沿用 DataTable（640px）；ResourcePickerDialog 的默认名称/描述紧凑表格在窄屏取消该最小宽度并允许文字换行，自定义宽列仍局部滚动；sm/md/lg 断点由 Tailwind 既有主题提供。弹层为视口留边，头尾操作固定于弹层结构，内容区独立滚动。
 

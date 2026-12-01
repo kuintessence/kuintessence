@@ -225,8 +225,8 @@ export function WorkflowsPage() {
       <FunctionMaps ids={["G02"]} />
 
       {!draftsQ.error && (draftsQ.data?.drafts.length ?? 0) > 0 ? (
-        <section className=" " data-testid="workflow-drafts">
-          <CardContent className="space-y-3 p-4">
+        <section data-testid="workflow-drafts">
+          <CardContent className="space-y-3 py-4">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold">{t("workflows.drafts.title")}</h3>
@@ -275,7 +275,7 @@ export function WorkflowsPage() {
       ) : null}
       {draftsQ.error ? (
         <div
-          className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm text-status-failed"
+          className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm text-status-failed"
           data-testid="workflow-drafts-error"
           role="alert"
         >
@@ -298,8 +298,8 @@ export function WorkflowsPage() {
         </div>
       ) : null}
 
-      <section className=" ">
-        <CardContent className="space-y-4 p-4">
+      <section>
+        <CardContent className="space-y-4 py-4">
           <ListToolbar
             search={{
               "aria-label": t("workflows.searchPlaceholder"),

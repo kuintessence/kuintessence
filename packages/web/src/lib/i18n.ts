@@ -35,6 +35,10 @@ function detectLang(): Lang {
 const enMerged = { ...en, ...cpEn, ...wfEditorEn, ...recipesEn, ...materialsEn, ...federationEn };
 const zhMerged = { ...zh, ...cpZh, ...wfEditorZh, ...recipesZh, ...materialsZh, ...federationZh };
 
+i18n.on("languageChanged", (language) => {
+  document.documentElement.lang = i18n.resolvedLanguage ?? language;
+});
+
 i18n.use(initReactI18next).init({
   resources: { zh: { translation: zhMerged }, en: { translation: enMerged } },
   lng: detectLang(),

@@ -74,7 +74,7 @@ export function AgentSoftwarePage({ agentId }: AgentSoftwarePageProps) {
           {t("agentSoftware.empty")}
         </div>
       ) : (
-        <div className="overflow-x-auto border-border px-4">
+        <div className="overflow-x-auto">
           <Table className="w-full min-w-[40rem] text-sm" data-testid="agent-software-table">
             <TableHeader className="border-b border-border text-left text-xs uppercase tracking-wider text-muted-foreground">
               <TableRow>

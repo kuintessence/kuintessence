@@ -18,10 +18,17 @@ const HIGH_RISK_PATHS = [
 ];
 const APPROVAL_PATHS = [/(?:\/|^)(?:approve|approval|review|requests?)(?:\/|$)/];
 
+export function subscribeMobileManagementPolicy(onChange: () => void): () => void {
+  window.addEventListener(POLICY_KEY, onChange);
+  return () => window.removeEventListener(POLICY_KEY, onChange);
+}
+
 export function setMobileManagementPolicy(enabled: boolean): void {
   try {
+    if (sessionStorage.getItem(POLICY_KEY) === (enabled ? "observe-approve" : null)) return;
     if (enabled) sessionStorage.setItem(POLICY_KEY, "observe-approve");
     else sessionStorage.removeItem(POLICY_KEY);
+    window.dispatchEvent(new Event(POLICY_KEY));
   } catch {
     // A blocked sessionStorage must not make the capability request fail.
   }

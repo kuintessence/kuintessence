@@ -253,8 +253,7 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
                   >
                     <span className="min-w-0">
                       <span className="block break-all text-sm font-medium">
-                        {t(`federation.tasks.kinds.${row.template.kind}`)} ·{" "}
-                        {row.taskId.slice(0, 8)}
+                        {t(`federation.tasks.kinds.${row.template.kind}`)}, {row.taskId.slice(0, 8)}
                       </span>
                       <time className="text-xs text-muted-foreground" dateTime={row.createdAt}>
                         {new Date(row.createdAt).toLocaleString(i18n.language)}

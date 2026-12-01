@@ -65,7 +65,7 @@ export function SessionPane({ session, closing, onClose }: SessionPaneProps) {
     fitRef.current = fit;
 
     term.write(
-      `\x1b[2mSession ${session.id.slice(0, 8)} · ${session.remoteUser}@${session.siteId}\x1b[0m\r\n`,
+      `\x1b[2mSession ${session.id.slice(0, 8)}, ${session.remoteUser}@${session.siteId}\x1b[0m\r\n`,
     );
 
     term.write(`[agent:${session.agentId}]$ `);

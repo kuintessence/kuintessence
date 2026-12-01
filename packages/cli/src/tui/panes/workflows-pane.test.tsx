@@ -42,7 +42,7 @@ describe("WorkflowsPane detail", () => {
     expect(frame).toContain("✓");
     expect(frame).toContain("●");
     // run-level progress summary over the step statuses
-    expect(frame).toContain("2 total · 1 running · 1 completed");
+    expect(frame).toContain("2 total, 1 running, 1 completed");
   });
 
   test("summarizes step progress, treating blank statuses as pending", async () => {
@@ -62,7 +62,7 @@ describe("WorkflowsPane detail", () => {
         })}
       />,
     );
-    expect(lastFrame() ?? "").toContain("3 total · 1 completed · 2 pending");
+    expect(lastFrame() ?? "").toContain("3 total, 1 completed, 2 pending");
   });
 
   test("shows a loading line while the detail fetch is in flight", async () => {

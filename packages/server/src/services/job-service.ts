@@ -984,7 +984,7 @@ export class JobService {
             orgId: written.orgId,
             eventKey: `job:${jobId}:${status}`,
             kind: `job.${status}`,
-            message: `${jobId} · ${status}`,
+            message: `${jobId}: ${status}`,
           },
           { inboxOnly: written.restrictedNoEgress },
         );
@@ -1047,7 +1047,7 @@ export class JobService {
             orgId: written.orgId,
             eventKey: `job:${jobId}:cancelled`,
             kind: "job.cancelled",
-            message: `${jobId} · cancelled`,
+            message: `${jobId}: cancelled`,
           },
           { inboxOnly: written.restrictedNoEgress },
         );

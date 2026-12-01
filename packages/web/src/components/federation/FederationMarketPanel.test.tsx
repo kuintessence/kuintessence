@@ -240,7 +240,7 @@ test("publishing requires independent confirmation and local acceptance never cl
   expect(within(dialog).getByText(/public to alliance members/)).toBeTruthy();
   fireEvent.click(within(dialog).getByRole("button", { name: "Confirm submission" }));
   await screen.findByText("No transaction has been prepared yet.");
-  expect(screen.getByText("Accepted locally · awaiting ledger")).toBeTruthy();
+  expect(screen.getByText("Accepted locally, awaiting ledger confirmation")).toBeTruthy();
   expect(api.post).toHaveBeenCalledTimes(1);
   expect(vi.mocked(api.get).mock.calls.some(([path]) => path.includes("/agreements/context"))).toBe(
     false,
@@ -280,7 +280,7 @@ async function prepareClaim() {
   fireEvent.click(await screen.findByRole("button", { name: /Public BWA demand/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Claim demand" }));
   const select = await screen.findByLabelText("Commercial contract");
-  await screen.findByRole("option", { name: `A → B · ${revision}` });
+  await screen.findByRole("option", { name: `A → B, ${revision}` });
   fireEvent.change(select, { target: { value: revision } });
   await waitFor(() =>
     expect(
@@ -394,7 +394,7 @@ test("a lost retry reply recovers the now-pending original transaction without a
   await within(dialog).findByText(/result is unknown/);
   fireEvent.click(within(dialog).getByRole("button", { name: "Retry original request" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  await screen.findByText("Accepted locally · awaiting ledger");
+  await screen.findByText("Accepted locally, awaiting ledger confirmation");
   expect(api.post).toHaveBeenCalledTimes(1);
 });
 
@@ -418,7 +418,7 @@ test("missing private requests cannot create arbitrary market claims", async () 
   fireEvent.click(await screen.findByRole("button", { name: /Public BWA demand/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Claim demand" }));
   const select = await screen.findByLabelText("Commercial contract");
-  await screen.findByRole("option", { name: `A → B · ${revision}` });
+  await screen.findByRole("option", { name: `A → B, ${revision}` });
   fireEvent.change(select, { target: { value: revision } });
   await screen.findByText(/Waiting for the original private request/);
   expect(

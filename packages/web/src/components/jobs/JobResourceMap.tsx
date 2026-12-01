@@ -21,7 +21,7 @@ export function jobResourceMap(job: JobDetail, placement?: PlacementTrace): Func
     selectedAgent?.siteName;
   const software = job.softwareRequirements
     ?.map((item) => `${item.name}${item.version ? `@${item.version}` : ""}`)
-    .join(" · ");
+    .join(", ");
   const inputs = job.inputStaging?.map((file) => file.stagePath).join("\n");
   const outputs = [
     ...(job.expectedOutputs?.map((file) => file.path) ?? []),
@@ -37,7 +37,7 @@ export function jobResourceMap(job: JobDetail, placement?: PlacementTrace): Func
     job.resources?.wallTimeSec === undefined ? null : `${job.resources.wallTimeSec} s`,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
   const node = (id: string, name: MapText, purpose: MapText, icon: MapNode["icon"]): MapNode => ({
     id,
     name,
@@ -61,10 +61,10 @@ export function jobResourceMap(job: JobDetail, placement?: PlacementTrace): Func
       bilingual(
         [site ?? unknown.zh, job.agentId, job.node, selectedAgent?.schedulerType]
           .filter(Boolean)
-          .join(" · "),
+          .join(", "),
         [site ?? unknown.en, job.agentId, job.node, selectedAgent?.schedulerType]
           .filter(Boolean)
-          .join(" · "),
+          .join(", "),
       ),
       "server",
     ),

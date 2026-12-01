@@ -114,8 +114,8 @@ export function SshActiveSessions() {
                   {s.user} → {s.agentId}
                 </div>
                 <div className="truncate text-muted-foreground">
-                  {s.sourceIp ? `${s.sourceIp} · ` : ""}
-                  {fmtDuration(s.durationMs)} ·{" "}
+                  {s.sourceIp ? `${s.sourceIp}, ` : ""}
+                  {fmtDuration(s.durationMs)},{" "}
                   <span className="font-mono">{s.sessionId.slice(0, 8)}</span>
                 </div>
               </div>

@@ -131,7 +131,7 @@ function OrganizationAgreements({
                   {context.data.organizations.some(
                     (other) => other.orgId !== org.orgId && other.name === org.name,
                   )
-                    ? ` · ${org.orgId}`
+                    ? `, ${org.orgId}`
                     : ""}
                 </option>
               ))}

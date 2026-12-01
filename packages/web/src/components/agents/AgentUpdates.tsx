@@ -50,7 +50,7 @@ export function AgentUpdates({ agentId }: { agentId: string }) {
       <summary className="cursor-pointer text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
         {t("agents.updater.title")}
         {data?.requests.some((entry) => entry.kind === "notice")
-          ? ` · ${t("agents.updater.notice")}`
+          ? `, ${t("agents.updater.notice")}`
           : ""}
       </summary>
       {query.isLoading ? <p role="status">{t("agents.updater.loading")}</p> : null}

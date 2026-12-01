@@ -103,7 +103,7 @@ function sendCallbackPage(response: ServerResponse, received: boolean): void {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>${heading} · Kuintessence</title>
+  <title>${heading} - Kuintessence</title>
   <style>
     body { margin: 0; font: 1rem/1.6 system-ui, sans-serif; }
     main { max-width: 32rem; margin: clamp(2rem, 14vh, 9rem) auto; padding: 0 1.5rem; }

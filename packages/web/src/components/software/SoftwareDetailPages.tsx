@@ -345,7 +345,7 @@ function WorkflowTemplateFlow({ workflow }: { workflow: ParseSuccess["workflow"]
             <li key={node.id} className="space-y-1 py-2 [overflow-wrap:anywhere]">
               <p>{node.data.label}</p>
               <p className="font-mono text-xs text-muted-foreground">
-                {node.id} · {node.data.kind}
+                {node.id}, {node.data.kind}
               </p>
             </li>
           ))}
@@ -611,7 +611,7 @@ export function SoftwareUsecaseDetailPage({ usecaseId }: { usecaseId: string }) 
                   title={t("software.detail.inputSlots")}
                   rows={pkg.spec.usecase.inputSlots.map((slot) => ({
                     name: slot.descriptor,
-                    value: `${slot.kind} · ${slot.refMaterials.map((ref) => ref.descriptor).join(", ")}`,
+                    value: `${slot.kind}, ${slot.refMaterials.map((ref) => ref.descriptor).join(", ")}`,
                   }))}
                 />
                 <SlotList
@@ -918,7 +918,7 @@ function SpackPackageHero({
   const { t } = useTranslation();
   return (
     <section className={cn("grid min-w-0 gap-3", metadata && "xl:grid-cols-[minmax(0,1fr)_360px]")}>
-      <div className="min-w-0 space-y-4 border-border p-4">
+      <div className="min-w-0 space-y-4 py-4">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="brand">{pkg.source}</Badge>
           {pkg.ownerOrgId ? <Badge variant="outline">{pkg.ownerOrgId}</Badge> : null}

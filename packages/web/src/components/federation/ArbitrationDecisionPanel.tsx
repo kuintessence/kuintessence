@@ -368,7 +368,7 @@ export function ArbitrationDecisionPanel({
               <div>
                 <dt>{t("federation.governance.disclosureFields.chargedAmount")}</dt>
                 <dd>
-                  {decision.data.payload.intent.outcome.chargedAmount} ·{" "}
+                  {decision.data.payload.intent.outcome.chargedAmount}{" "}
                   {decision.data.payload.intent.binding.unit}
                 </dd>
               </div>
@@ -497,7 +497,7 @@ export function ArbitrationDecisionPanel({
               <ul className="space-y-2 text-sm">
                 {review.evidence.map((item) => (
                   <li key={item.grantId} className="break-all">
-                    {t(`federation.governance.records.${item.recordType}`)} · {item.recordId} ·{" "}
+                    {t(`federation.governance.records.${item.recordType}`)}, {item.recordId},{" "}
                     {item.fields
                       .map((field) => t(`federation.governance.disclosureFields.${field}`))
                       .join(", ")}
@@ -552,7 +552,7 @@ export function ArbitrationDecisionPanel({
                           </NativeSelect>
                         </label>
                         <label className="grid gap-1 text-sm" htmlFor={`${id}-amount`}>
-                          {t("federation.governance.disclosureFields.chargedAmount")} ·{" "}
+                          {t("federation.governance.disclosureFields.chargedAmount")},{" "}
                           {review.context.policy.unit}
                           <Input
                             required
@@ -620,7 +620,7 @@ export function ArbitrationDecisionPanel({
                   <div>
                     <dt>{t("federation.governance.disclosureFields.chargedAmount")}</dt>
                     <dd>
-                      {intent.payload.outcome.chargedAmount} · {intent.payload.binding.unit}
+                      {intent.payload.outcome.chargedAmount} {intent.payload.binding.unit}
                     </dd>
                   </div>
                 ) : null}

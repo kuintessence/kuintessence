@@ -56,7 +56,7 @@ describe("SoftwarePane", () => {
     const { lastFrame } = await render(
       <SoftwarePane state={softwareState(items)} viewportRows={10} />,
     );
-    expect(lastFrame() ?? "").toContain("2 packages · page 1/1");
+    expect(lastFrame() ?? "").toContain("2 packages, page 1/1");
   });
 
   test("shows an empty / filtered-empty notice", async () => {

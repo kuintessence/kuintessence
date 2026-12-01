@@ -164,7 +164,7 @@ test("members can be found, edited, added and removed without entering internal 
   await panel.getByRole("button", { name: "添加成员" }).click();
   await dialog
     .getByLabel("用户", { exact: true })
-    .selectOption({ label: "Alice · alice@example.test" });
+    .selectOption({ label: "Alice (alice@example.test)" });
   await dialog.getByLabel("组织", { exact: true }).selectOption({ label: "研究中心" });
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(dialog).toHaveCount(0);

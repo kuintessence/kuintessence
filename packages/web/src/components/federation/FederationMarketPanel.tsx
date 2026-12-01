@@ -637,7 +637,7 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
                       <Badge variant="outline">
                         {t(`federation.market.states.${row.status}`)}
                         {Date.parse(row.demand.expiresAt) <= Date.now()
-                          ? ` · ${t("federation.market.expired")}`
+                          ? `, ${t("federation.market.expired")}`
                           : ""}
                       </Badge>
                     </button>
@@ -746,15 +746,15 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
                       {transaction.data.transactions.map((tx) => (
                         <li key={tx.number} className="space-y-1 py-3">
                           <p className="break-all">
-                            #{tx.number} · {tx.transactionId}
+                            #{tx.number}, {tx.transactionId}
                           </p>
                           <p>
                             {t(`federation.market.states.${tx.stage}`)}
                             {tx.blockNumber !== null
-                              ? ` · ${t("federation.market.block")}: ${tx.blockNumber}`
+                              ? `, ${t("federation.market.block")}: ${tx.blockNumber}`
                               : ""}
                             {tx.validationCode !== null
-                              ? ` · ${t("federation.market.validation")}: ${tx.validationCode}`
+                              ? `, ${t("federation.market.validation")}: ${tx.validationCode}`
                               : ""}
                           </p>
                         </li>
@@ -802,7 +802,7 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
                       }}
                     >
                       <span className="min-w-0 break-all text-sm">
-                        {t(`federation.market.actions.${row.input.operation}`)} · {row.id}
+                        {t(`federation.market.actions.${row.input.operation}`)}, {row.id}
                       </span>
                       <span className="text-sm">{t(`federation.market.states.${row.state}`)}</span>
                     </button>
@@ -875,7 +875,7 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
                   <>
                     {intent.input.operation === "publish-demand" ? (
                       <p>
-                        {intent.input.demand.title} · {intent.input.demand.platform} /{" "}
+                        {intent.input.demand.title}, {intent.input.demand.platform} /{" "}
                         {intent.input.demand.architecture}
                       </p>
                     ) : null}

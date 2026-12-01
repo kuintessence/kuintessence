@@ -335,7 +335,7 @@ test("resource pagination returns to page one on search and hides mutations with
   expect(within(table).getAllByRole("row")).toHaveLength(2);
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "可用区 0" } });
   expect(table.textContent).toContain("可用区 0");
-  expect(screen.getByText("共 1 条 · 第 1 / 1 页")).toBeTruthy();
+  expect(screen.getByText("共 1 条，第 1 / 1 页")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "新增可用区" })).toBeNull();
   expect(screen.queryByRole("button", { name: "编辑" })).toBeNull();
   unmount();

@@ -299,7 +299,7 @@ export function WorkflowSlotMappingDialog({
                     >
                       {sources.map((slot) => (
                         <option key={slot.descriptor} value={slot.descriptor}>
-                          {slot.descriptor} · {slot.type}
+                          {slot.descriptor}, {slot.type}
                         </option>
                       ))}
                     </ResourceSelectField>
@@ -315,7 +315,7 @@ export function WorkflowSlotMappingDialog({
                     >
                       {compatibleTargets.map((slot) => (
                         <option key={slot.descriptor} value={slot.descriptor}>
-                          {slot.descriptor} · {slot.type}
+                          {slot.descriptor}, {slot.type}
                         </option>
                       ))}
                     </ResourceSelectField>

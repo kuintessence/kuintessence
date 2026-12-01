@@ -245,7 +245,7 @@ test("a direct grant enables a personal recipe while migration leaves history re
   vi.mocked(client.listRecipeRepositories).mockResolvedValue([moved]);
   vi.mocked(client.getRecipeRepository).mockResolvedValue(moved);
   fireEvent.click(refresh);
-  await screen.findByText("Moved · history available");
+  await screen.findByText("Moved (history available)");
   await waitFor(() =>
     expect(screen.queryByRole("button", { name: `Activate ${newCommit}` })).toBeNull(),
   );

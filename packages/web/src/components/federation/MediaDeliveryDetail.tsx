@@ -197,7 +197,7 @@ export function MediaDeliveryDetail({
               <li key={file.path} className="space-y-1 py-3 text-sm">
                 <p className="break-all font-medium">{file.path}</p>
                 <p>
-                  {file.sizeBytes.toLocaleString(i18n.language)} B ·{" "}
+                  {file.sizeBytes.toLocaleString(i18n.language)} B,{" "}
                   {file.license ?? t("federation.delivery.missingLicense")}
                 </p>
                 <code className="block break-all text-xs">{file.sha256}</code>
@@ -245,8 +245,8 @@ export function MediaDeliveryDetail({
                     <span>
                       {t(
                         `federation.delivery.states.${item.revokedAt ? "revoked" : Date.parse(item.expiresAt) <= Date.now() ? "expired" : "approved"}`,
-                      )}{" "}
-                      · {new Date(item.expiresAt).toLocaleString(i18n.language)}
+                      )}
+                      , {new Date(item.expiresAt).toLocaleString(i18n.language)}
                     </span>
                   </button>
                 </li>
@@ -409,7 +409,7 @@ function MediaDeliveryOperation({
       <FederationRefreshNotice query={operation} onRetry={() => void operation.refetch()} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h4 className="font-medium">
-          {t("federation.delivery.operation")} ·{" "}
+          {t("federation.delivery.operation")},{" "}
           {t(`federation.delivery.states.${row?.state ?? "notStarted"}`)}
         </h4>
         {capabilities.includes(mediaActionCapability(run)) ? (
@@ -435,7 +435,7 @@ function MediaDeliveryOperation({
       ) : null}
       {row && "sha256" in row && row.sha256 ? (
         <code className="block break-all text-xs">
-          {row.sha256} · {row.sizeBytes?.toLocaleString(i18n.language)} B
+          {row.sha256}, {row.sizeBytes?.toLocaleString(i18n.language)} B
         </code>
       ) : null}
       {row?.state === "verified" ? (

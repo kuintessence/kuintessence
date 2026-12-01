@@ -100,7 +100,7 @@ export function AgreementTerms({
             ([key, ref]) => (
               <li key={key} className="space-y-1 py-3 text-sm">
                 <p className="break-all">
-                  {ref.kind} · {ref.id} · {ref.revision}
+                  {ref.kind}, {ref.id}, {ref.revision}
                 </p>
                 <p className="break-all text-xs text-muted-foreground">{ref.originSiteId}</p>
                 <code className="block break-all text-xs">{ref.digest}</code>

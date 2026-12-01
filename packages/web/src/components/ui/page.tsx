@@ -3,7 +3,7 @@ import { cn } from "../../lib/utils";
 import { Card } from "./card";
 
 export function PageShell({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <Card className={cn("min-w-0 space-y-5 p-4 sm:p-5", className)} {...props} />;
+  return <Card className={cn("min-w-0 space-y-5 py-4 sm:py-5", className)} {...props} />;
 }
 
 interface PageHeaderProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"> {

@@ -145,7 +145,7 @@ export function MarketRequestForm({
             ) : null}
             {choices.map((row) => (
               <option key={row.id} value={row.id}>
-                {row.id} · {row.maxTaskAmount} {terms.unit}
+                {row.id}, {row.maxTaskAmount} {terms.unit}
               </option>
             ))}
           </select>
@@ -216,7 +216,7 @@ export function MarketRequestForm({
           <select id={`${id}-template`} name="template" className={selectClass} required>
             {terms.templates.map((ref, index) => (
               <option key={`${ref.id}:${ref.revision}`} value={index}>
-                {t(`federation.tasks.kinds.${ref.kind}`)} · {ref.id} · {ref.revision}
+                {t(`federation.tasks.kinds.${ref.kind}`)}, {ref.id}, {ref.revision}
               </option>
             ))}
           </select>
@@ -245,7 +245,7 @@ export function MarketRequestForm({
                 ) : null}
                 {rows.map((row) => (
                   <option key={row.digest} value={row.digest}>
-                    {new Date(row.createdAt).toLocaleString(i18n.language)} ·{" "}
+                    {new Date(row.createdAt).toLocaleString(i18n.language)},{" "}
                     {row.digest.slice(7, 19)}
                   </option>
                 ))}
@@ -293,7 +293,7 @@ export function MarketRequestForm({
         ))}
         <div className="space-y-1 text-sm">
           <label htmlFor={`${id}-amount`}>
-            {t("federation.tasks.maxAmount")} · {terms.unit}
+            {t("federation.tasks.maxAmount")} ({terms.unit})
           </label>
           <Input
             id={`${id}-amount`}

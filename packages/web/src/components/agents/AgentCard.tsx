@@ -65,7 +65,7 @@ function statusDot(status: string): string {
 function memUsed(used: number | null, total: number | null): string {
   if (used == null || total == null || total === 0) return "—";
   const pct = Math.round((used / total) * 100);
-  return `${(used / 1024).toFixed(1)} / ${(total / 1024).toFixed(1)} GiB · ${pct}%`;
+  return `${(used / 1024).toFixed(1)} / ${(total / 1024).toFixed(1)} GiB (${pct}%)`;
 }
 
 export function AgentCard({ agent, canOpenSsh }: { agent: AgentRow; canOpenSsh: boolean }) {
@@ -134,7 +134,7 @@ export function AgentCard({ agent, canOpenSsh }: { agent: AgentRow; canOpenSsh: 
             </div>
             <div className="break-words font-mono tabular-nums">
               {t(`agents.healthStatus.${healthStatus}`)}
-              {healthNodes ? ` · ${healthNodes}` : ""}
+              {healthNodes ? `, ${healthNodes}` : ""}
             </div>
           </div>
           <div className="min-w-0" data-testid={`agent-queue-depth-${agent.agentId}`}>

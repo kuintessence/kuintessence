@@ -328,7 +328,7 @@ function RecipeInstallHistory({
         <ul>
           {history.data.map((op) => (
             <li key={op.id}>
-              {op.agentId} · {op.spec} · {t(`cp.software.operations.status.${op.status}`)} ·{" "}
+              {op.agentId}, {op.spec}, {t(`cp.software.operations.status.${op.status}`)},{" "}
               <time dateTime={op.updatedAt}>{new Date(op.updatedAt).toLocaleString()}</time>
             </li>
           ))}

@@ -130,7 +130,7 @@ export function WorkflowReviewStep({
 
   return (
     <div className="space-y-4" data-testid="workflow-review-step">
-      <WorkflowPanel className="rounded-md shadow-none">
+      <WorkflowPanel className="rounded-md px-4 shadow-none">
         <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
           <div>
             <CardTitle>{t("workflows.creation.review.title")}</CardTitle>
@@ -479,7 +479,7 @@ function SlotSection({
               <li key={slot.descriptor} className="min-w-0 rounded-md border border-border p-2.5">
                 <div className="flex items-center gap-2">
                   <Badge variant="outline">
-                    File{slot.batch ? ` · ${t("workflows.creation.inputs.fileBatch")}` : ""}
+                    File{slot.batch ? `, ${t("workflows.creation.inputs.fileBatch")}` : ""}
                   </Badge>
                   <span className="text-xs font-medium [overflow-wrap:anywhere]">
                     {slot.descriptor}
@@ -507,7 +507,7 @@ function SlotSection({
                             {file.source === "local"
                               ? t("workflows.creation.review.localFile")
                               : t("workflows.creation.review.cloudFile")}
-                            {` · ${fmtBytes(file.size)}`}
+                            {`, ${fmtBytes(file.size)}`}
                           </span>
                         </div>
                       );

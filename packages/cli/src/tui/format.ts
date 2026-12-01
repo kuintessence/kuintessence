@@ -180,7 +180,7 @@ export function padCell(value: string, width: number): string {
 const STATUS_ORDER: readonly string[] = ["running", "queued", "completed", "failed", "cancelled"];
 
 /**
- * A compact "N total · a running · b queued · …" summary for a list-pane
+ * A compact "N total, a running, b queued, …" summary for a list-pane
  * header — lets a user triage a long queue without counting glyphs by eye.
  * Known statuses lead in {@link STATUS_ORDER}; unknown ones follow
  * alphabetically. Only non-zero statuses are shown.
@@ -195,7 +195,7 @@ export function summarizeStatuses(statuses: string[]): string {
     return a.localeCompare(b);
   });
   const parts = ranked.map((s) => `${counts.get(s)} ${s}`);
-  return [`${statuses.length} total`, ...parts].join(" · ");
+  return [`${statuses.length} total`, ...parts].join(", ");
 }
 
 /**

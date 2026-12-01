@@ -160,7 +160,7 @@ export function InterconnectMap({
             const stale = isObservationStale(l.metadata.observedAt);
             return [
               {
-                name: `${l.metadata.name} · ${statusLabels[l.metadata.status]}${stale ? ` · ${t("interconnect.stale")}` : ""}`,
+                name: `${l.metadata.name}, ${statusLabels[l.metadata.status]}${stale ? `, ${t("interconnect.stale")}` : ""}`,
                 linkId: l.id,
                 coords: [
                   [from.metadata.longitude, from.metadata.latitude],
@@ -187,7 +187,7 @@ export function InterconnectMap({
           return {
             name: aggregate
               ? t("interconnect.centerCount", { total: group.length })
-              : `${center.metadata.name} · ${statusLabels[center.metadata.status]}`,
+              : `${center.metadata.name}, ${statusLabels[center.metadata.status]}`,
             centerIds: group.map((c) => c.id),
             value: [
               group.reduce((n, c) => n + c.metadata.longitude, 0) / group.length,
@@ -230,7 +230,7 @@ export function InterconnectMap({
   };
   return (
     <section className="overflow-hidden border-border " aria-label={t("interconnect.mapLabel")}>
-      <div className="kq-fill-row border-b border-border p-3">
+      <div className="kq-fill-row border-b border-border py-3">
         <h2 className="mr-auto font-semibold">{t("interconnect.mapTitle")}</h2>
         <NativeSelect
           aria-label={t("interconnect.mapLevel")}
@@ -346,7 +346,7 @@ export function InterconnectMap({
           }}
         />
       )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border px-4 py-3 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border py-3 text-xs text-muted-foreground">
         {Object.entries(statusLabels).map(([status, label]) => (
           <span key={status} className="flex items-center gap-1.5">
             <span

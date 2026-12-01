@@ -1,3 +1,4 @@
+import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   isMobileHighRiskMutationBlocked,
@@ -6,6 +7,34 @@ import {
 
 afterEach(() => {
   sessionStorage.clear();
+  vi.restoreAllMocks();
+});
+
+import { useMobileMutationBlocked } from "./use-mobile-mutation-blocked";
+
+test("updates mounted controls when the device policy or viewport changes", () => {
+  const media = Object.assign(new EventTarget(), { matches: true });
+  vi.spyOn(window, "matchMedia").mockReturnValue(media as MediaQueryList);
+  setMobileManagementPolicy(false);
+  const { result, unmount } = renderHook(() =>
+    useMobileMutationBlocked("/admin/authz/memberships"),
+  );
+  expect(result.current).toBe(false);
+  act(() => setMobileManagementPolicy(true));
+  expect(result.current).toBe(true);
+  act(() => {
+    media.matches = false;
+    media.dispatchEvent(new Event("change"));
+  });
+  expect(result.current).toBe(false);
+  act(() => {
+    media.matches = true;
+    media.dispatchEvent(new Event("change"));
+  });
+  expect(result.current).toBe(true);
+  act(() => setMobileManagementPolicy(false));
+  expect(result.current).toBe(false);
+  unmount();
   vi.restoreAllMocks();
 });
 

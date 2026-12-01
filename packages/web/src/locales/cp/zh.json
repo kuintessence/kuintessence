@@ -254,7 +254,7 @@
         "noProvider": "暂无算力中心组织"
       },
       "cluster": {
-        "meta": "{{agents}} 集群 · {{installed}} 已安装 · {{mirrors}} 个镜像源",
+        "meta": "{{agents}} 个集群，{{installed}} 项已安装，{{mirrors}} 个镜像源",
         "lockedAgents": "{{count}} 锁定",
         "editOverride": "编辑集群覆盖"
       },
@@ -408,7 +408,7 @@
         "catalogRetry": "重试",
         "catalogNoDescription": "暂无描述。",
         "catalogNoMetadata": "暂无元数据",
-        "catalogMeta": "{{versions}} 版本 · {{variants}} variants",
+        "catalogMeta": "{{versions}} 个版本，{{variants}} 个变体",
         "catalogSelected": "已选择",
         "catalogChoose": "选择",
         "catalogSpecTitle": "Spack spec",
@@ -427,7 +427,7 @@
         "catalogUseSpec": "使用此 spec",
         "catalogPrev": "上一页",
         "catalogNext": "下一页",
-        "catalogPage": "第 {{page}} / {{totalPages}} 页 · {{totalCount}} 个软件",
+        "catalogPage": "第 {{page}} / {{totalPages}} 页，{{totalCount}} 个软件",
         "catalogSource": {
           "all": "全部",
           "upstream": "Upstream",
@@ -478,7 +478,7 @@
         "strategyDefaultAllowWithBlacklist": "默认允许 + 黑名单",
         "strategyWhitelist": "白名单/授权",
         "strategyAuthorization": "需显式授权",
-        "policySummary": "{{allow}} 白名单 · {{deny}} 黑名单",
+        "policySummary": "白名单 {{allow}} 项，黑名单 {{deny}} 项",
         "listCountHint": "已显示 {{visible}} / {{total}} 条",
         "showAll": "显示全部 {{count}} 条",
         "showLess": "收起到前 {{count}} 条"
@@ -848,7 +848,7 @@
       "disclosure": {
         "title": "跨机构数据授权",
         "scope": "授权范围",
-        "scopeValue": "当前机构 · 所选版本",
+        "scopeValue": "当前机构的所选版本",
         "status": "本策略",
         "allowed": "允许",
         "notAllowed": "未授权或已到期",
@@ -899,9 +899,9 @@
       "exportFailed": "导出失败",
       "col": {
         "key": "分组",
-        "cpuHours": "CPU 核·小时",
+        "cpuHours": "CPU 核时",
         "gpuHours": "GPU 小时",
-        "memMbHours": "内存 MB·小时",
+        "memMbHours": "内存用量（MB 小时）",
         "jobCount": "作业数"
       },
       "period": {

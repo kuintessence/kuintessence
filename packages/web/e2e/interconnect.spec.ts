@@ -250,9 +250,9 @@ test("resource drilldown, map defaults, metadata and responsive layout", async (
   await page.getByRole("button", { name: /Agent 在线健康率/ }).click();
   await expect(details.getByRole("columnheader", { name: "在线健康 / Agent" })).toBeVisible();
   await page.getByRole("button", { name: /应用软件 1/ }).click();
-  await expect(details.getByText("1 种软件 · 3 条集群关联")).toBeVisible();
+  await expect(details.getByText("1 种软件，3 条集群关联")).toBeVisible();
   await details.getByLabel("筛选算力中心").selectOption(uuid(2));
-  await expect(details.getByText("1 种软件 · 1 条集群关联")).toBeVisible();
+  await expect(details.getByText("1 种软件，1 条集群关联")).toBeVisible();
   await page.getByRole("button", { name: /互联链路 1/ }).click();
   await details.getByRole("button", { name: "北京—上海" }).click();
   await expect(page.getByRole("dialog").getByText("1000 Mbps")).toBeVisible();

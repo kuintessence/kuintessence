@@ -156,7 +156,7 @@ test.describe("Jobs page", () => {
     await expect(page.getByTestId("job-row-j-failed")).toBeVisible();
     await expect(page.getByTestId("job-row-j-pending")).toHaveCount(0);
     await expect(page.getByTestId("job-row-j-running")).toHaveCount(0);
-    await expect(page.getByTestId("jobs-count")).toHaveText("1 visible · 3 total");
+    await expect(page.getByTestId("jobs-count")).toHaveText("1/3 visible");
   });
 
   test("clicking a row opens the JobDetailSheet", async ({ page }) => {
@@ -184,7 +184,7 @@ test.describe("Jobs page", () => {
   test("submit-from-toolbar appears in the table within one refresh", async ({ page }) => {
     await login(page);
     await page.getByTestId("nav-jobs").click();
-    await expect(page.getByTestId("jobs-count")).toHaveText("3 visible · 3 total");
+    await expect(page.getByTestId("jobs-count")).toHaveText("3/3 visible");
 
     await page.getByTestId("jobs-submit-button").click();
     await expect(page.getByTestId("submit-job-dialog")).toBeVisible();
@@ -193,7 +193,7 @@ test.describe("Jobs page", () => {
 
     // Dialog closes, list invalidates → count goes from 3 to 4.
     await expect(page.getByTestId("submit-job-dialog")).not.toBeVisible({ timeout: 7_000 });
-    await expect(page.getByTestId("jobs-count")).toHaveText("4 visible · 4 total", {
+    await expect(page.getByTestId("jobs-count")).toHaveText("4/4 visible", {
       timeout: 10_000,
     });
     await expect(page.getByTestId("job-row-j-new-4").getByText("e2e-fresh")).toBeVisible();

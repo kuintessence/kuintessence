@@ -256,7 +256,7 @@ export function CloudStorageGovernancePanel() {
           <p className="text-sm text-muted-foreground">请在电脑端修改平台配置。</p>
         )}
         <fieldset disabled={mobileReadOnly} className="space-y-4">
-          <section className="space-y-3 p-3">
+          <section className="space-y-3 py-3">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <div className="text-sm font-semibold">全局配额策略</div>
@@ -330,7 +330,7 @@ export function CloudStorageGovernancePanel() {
           </section>
 
           <section className="grid gap-4 xl:grid-cols-[1.1fr_1fr]">
-            <div className="space-y-3 p-3">
+            <div className="space-y-3 py-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-sm font-semibold">待审批申请</div>
                 <Badge variant={pendingRequests.length > 0 ? "brand" : "outline"}>
@@ -381,7 +381,7 @@ export function CloudStorageGovernancePanel() {
               )}
             </div>
 
-            <div className="space-y-3 p-3">
+            <div className="space-y-3 py-3">
               <div>
                 <div className="text-sm font-semibold">手动分配配额</div>
                 <div className="text-xs text-muted-foreground">
@@ -425,7 +425,7 @@ export function CloudStorageGovernancePanel() {
                     {usersQ.data?.data.users.map((user) => (
                       <option key={user.id} value={user.id}>
                         {user.displayName || user.email}
-                        {user.displayName ? ` · ${user.email}` : ""}
+                        {user.displayName ? ` (${user.email})` : ""}
                       </option>
                     ))}
                   </ResourceSelectField>
@@ -509,5 +509,5 @@ function formatBytes(bytes: number): string {
 }
 
 function formatByteHours(byteHours: number): string {
-  return `${(byteHours / GB).toFixed(1)} GB·h`;
+  return `${(byteHours / GB).toFixed(1)} GB h`;
 }

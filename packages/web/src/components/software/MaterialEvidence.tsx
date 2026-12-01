@@ -53,14 +53,14 @@ export function MaterialEvidence({
       {manifest.evidence.materials.map((entry) => (
         <div key={entry.subject.digest} className="break-all p-2">
           <p>
-            {entry.subject.digest} · {entry.subject.size} bytes
+            {entry.subject.digest}, {entry.subject.size} bytes
           </p>
           <p>
-            {entry.license.expression} · {entry.license.status}
+            {entry.license.expression}, {entry.license.status}
           </p>
           {entry.provenance.map((origin) => (
             <p key={`${origin.origin}:${origin.evidence.digest}:${origin.original.digest}`}>
-              {origin.origin} · {origin.original.digest} → {entry.subject.digest}
+              {origin.origin}, {origin.original.digest} → {entry.subject.digest}
             </p>
           ))}
           {entry.attachments.map((attachment) => (

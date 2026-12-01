@@ -300,15 +300,15 @@ test("provider selection scopes agents and changing provider clears the selected
   });
   const agent = screen.getByTestId("cluster-file-root-new-agent");
   expect(
-    within(agent).getByRole("option", { hidden: true, name: "Slurm A · agent-a" }),
+    within(agent).getByRole("option", { hidden: true, name: "Slurm A, agent-a" }),
   ).toBeTruthy();
-  expect(within(agent).queryByRole("option", { hidden: true, name: "PBS B · agent-b" })).toBeNull();
+  expect(within(agent).queryByRole("option", { hidden: true, name: "PBS B, agent-b" })).toBeNull();
   fireEvent.change(nativeControl(agent), { target: { value: "agent-a" } });
   fireEvent.change(nativeControl(screen.getByTestId("cluster-file-root-new-provider")), {
     target: { value: "00000000-0000-0000-0000-00000000b001" },
   });
   expect(agent).toHaveProperty("value", "");
-  expect(within(agent).getByRole("option", { hidden: true, name: "PBS B · agent-b" })).toBeTruthy();
+  expect(within(agent).getByRole("option", { hidden: true, name: "PBS B, agent-b" })).toBeTruthy();
 });
 test("unknown sharing identifiers survive an unrelated edit and invalid capacity cannot clear metadata", async () => {
   const root = { ...rootA, visibleOrgIds: ["00000000-0000-0000-0000-00000000ffff"] };

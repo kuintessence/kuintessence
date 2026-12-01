@@ -118,7 +118,7 @@ test("R reviews, drafts a large amount, and recovers the same award after respon
   await screen.findByRole("dialog");
   expect(within(screen.getByRole("dialog")).getByText("Charged amount")).toBeTruthy();
   expect(
-    within(screen.getByRole("dialog")).getByText("9007199254740993 · credit.micro"),
+    within(screen.getByRole("dialog")).getByText("9007199254740993 credit.micro"),
   ).toBeTruthy();
   expect(within(screen.getByRole("dialog")).getByText("Agreed evidence")).toBeTruthy();
   expect(vi.mocked(api.post).mock.calls[1]?.[1]).toMatchObject({

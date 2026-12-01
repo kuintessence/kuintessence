@@ -1,11 +1,13 @@
 import { EMPTY_PLATFORM_BRANDING, type PlatformBranding } from "@kuintessence/shared/browser";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { LoaderCircle, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import defaultLogoUrl from "../assets/logo.svg";
 import { resolveBrandingForLanguage, resolveImageSource } from "../lib/platform-branding";
 import type { CapabilityLoadState } from "../lib/platform-capabilities";
 import { Button } from "./ui/button";
+import { useModalFocusReturn } from "./ui/dialog";
 
 const MIN_VISIBLE_MS = 320;
 const EXIT_MS = 180;
@@ -23,63 +25,99 @@ export function CapabilityLoadingOverlay({
   const brandingLanguage = i18n?.resolvedLanguage ?? i18n?.language ?? "zh";
   const localizedBranding = resolveBrandingForLanguage(branding, brandingLanguage);
   const overlayLogo = resolveImageSource(localizedBranding.logoUrl, defaultLogoUrl);
-  const [mounted, setMounted] = useState(state.status !== "idle");
-  const [visible, setVisible] = useState(state.status !== "idle");
-  const [shownAt, setShownAt] = useState(() => Date.now());
+  const blocking = state.status === "loading" || state.status === "error";
+  const [mounted, setMounted] = useState(blocking);
+  const [visible, setVisible] = useState(blocking);
+  const shownAt = useRef(Date.now());
 
   useEffect(() => {
-    if (state.status === "loading" || state.status === "error") {
+    if (blocking) {
       setMounted(true);
       setVisible(true);
-      setShownAt(Date.now());
+      shownAt.current = Date.now();
       return;
     }
     if (!mounted) return;
-    const remaining = Math.max(0, MIN_VISIBLE_MS - (Date.now() - shownAt));
+    const remaining = Math.max(0, MIN_VISIBLE_MS - (Date.now() - shownAt.current));
     const fadeTimer = window.setTimeout(() => setVisible(false), remaining);
     const unmountTimer = window.setTimeout(() => setMounted(false), remaining + EXIT_MS);
     return () => {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(unmountTimer);
     };
-  }, [mounted, shownAt, state.status]);
+  }, [mounted, blocking]);
+
+  const failed = state.status === "error";
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const [retried, setRetried] = useState(false);
+  const focusReturn = useModalFocusReturn(
+    {
+      onOpenAutoFocus(event) {
+        event.preventDefault();
+        if (retryButton.current) retryButton.current.focus();
+        else if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+      },
+    },
+    retried,
+  );
+  useEffect(() => {
+    if (!mounted) setRetried(false);
+    if (failed) retryButton.current?.focus();
+  }, [failed, mounted]);
 
   if (!mounted) return null;
-  const failed = state.status === "error";
   return (
-    <div
-      data-testid="capability-loading-overlay"
-      role={failed ? "alert" : "status"}
-      aria-live="polite"
-      aria-busy={!failed}
-      className={`fixed inset-0 z-[100] flex items-center justify-center bg-background/95 px-6 backdrop-blur-md transition-opacity duration-200 motion-reduce:transition-none ${
-        visible ? "opacity-100" : "pointer-events-none opacity-0"
-      }`}
-    >
-      <div className="flex max-w-sm flex-col items-center text-center">
-        <div className="relative mb-5 flex h-16 w-16 items-center justify-center ">
-          <img src={overlayLogo} alt="" className="h-9 w-9" />
-          {!failed ? (
-            <span className="absolute -bottom-2 -right-2 flex h-7 w-7 items-center justify-center text-brand ">
-              <LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-            </span>
-          ) : null}
-        </div>
-        <h1 className="text-lg font-semibold">
-          {failed ? t("workspace.capabilitiesFailed") : t("workspace.preparingWorkspace")}
-        </h1>
-        {failed ? (
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            {t("workspace.capabilitiesFailedDescription")}
-          </p>
-        ) : null}
-        {failed ? (
-          <Button className="mt-5" onClick={onRetry}>
-            <RefreshCw />
-            {t("workspace.retryCapabilities")}
-          </Button>
-        ) : null}
-      </div>
-    </div>
+    <DialogPrimitive.Root open>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Content
+          {...focusReturn}
+          aria-describedby={undefined}
+          onEscapeKeyDown={(event) => event.preventDefault()}
+          onInteractOutside={(event) => event.preventDefault()}
+          data-testid="capability-loading-overlay"
+          aria-busy={!failed}
+          className={`fixed inset-0 z-[100] flex items-center justify-center bg-background/95 px-6 backdrop-blur-md transition-opacity duration-200 motion-reduce:transition-none ${
+            visible ? "opacity-100" : "pointer-events-none opacity-0"
+          }`}
+        >
+          <div
+            role={failed ? "alert" : "status"}
+            className="flex max-w-sm flex-col items-center text-center"
+          >
+            <div className="relative mb-5 flex h-16 w-16 items-center justify-center ">
+              <img src={overlayLogo} alt="" className="h-9 w-9" />
+              {!failed ? (
+                <span className="absolute -bottom-2 -right-2 flex h-7 w-7 items-center justify-center text-brand ">
+                  <LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                </span>
+              ) : null}
+            </div>
+            <DialogPrimitive.Title asChild>
+              <h1 className="text-lg font-semibold">
+                {failed ? t("workspace.capabilitiesFailed") : t("workspace.preparingWorkspace")}
+              </h1>
+            </DialogPrimitive.Title>
+            {failed ? (
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                {t("workspace.capabilitiesFailedDescription")}
+              </p>
+            ) : null}
+            {failed ? (
+              <Button
+                ref={retryButton}
+                className="mt-5"
+                onClick={() => {
+                  setRetried(true);
+                  onRetry();
+                }}
+              >
+                <RefreshCw />
+                {t("workspace.retryCapabilities")}
+              </Button>
+            ) : null}
+          </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

@@ -1,0 +1,9 @@
+@media (max-width: 767px) {
+  .vp-doc td {
+    min-width: 14em;
+  }
+
+  .vp-doc td:first-child {
+    min-width: 9em;
+  }
+}

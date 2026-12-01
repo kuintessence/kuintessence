@@ -776,7 +776,7 @@ export function AgentDetailSheet({
                               {t("cp.software.agent.mappingAudited", {
                                 at: new Date(mapping.auditedAt).toLocaleString(),
                               })}
-                              {mapping.auditedBy ? ` · ${mapping.auditedBy}` : ""}
+                              {mapping.auditedBy ? `, ${mapping.auditedBy}` : ""}
                             </span>
                           ) : canManage ? (
                             <>

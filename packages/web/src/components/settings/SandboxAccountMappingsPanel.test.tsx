@@ -112,7 +112,7 @@ describe("SandboxAccountMappingsPanel", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole("option", { hidden: true, name: "示例站点 · 科研队列账号 · slurm" }),
+        screen.getByRole("option", { hidden: true, name: "示例站点, 科研队列账号, slurm" }),
       ).toBeTruthy();
     });
     expect(screen.getByLabelText("sandbox.accounts.candidate").hasAttribute("disabled")).toBe(
@@ -148,7 +148,7 @@ describe("SandboxAccountMappingsPanel", () => {
     sandboxClient.listMappings.mockResolvedValue([]);
     sandboxClient.listCandidates.mockResolvedValue([candidate]);
     render(<SandboxAccountMappingsPanel />, { wrapper: Wrapper });
-    await screen.findByRole("option", { hidden: true, name: "示例站点 · 科研队列账号 · slurm" });
+    await screen.findByRole("option", { hidden: true, name: "示例站点, 科研队列账号, slurm" });
     fireEvent.change(nativeControl(screen.getByLabelText("sandbox.accounts.candidate")), {
       target: { value: candidate.id },
     });

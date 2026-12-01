@@ -779,7 +779,7 @@ test("dataset export selects a paired version and source replica without manual 
   await clickReady("Approve export");
   fireEvent.change(screen.getByLabelText("Material purpose"), { target: { value: "dataset" } });
   const option = await screen.findByRole("option", { name: /Climate observations/ });
-  expect(option.textContent).toContain("v1 · Research Agent / Data archive");
+  expect(option.textContent).toContain("v1, Research Agent / Data archive");
   fireEvent.change(screen.getByLabelText("Dataset / source replica"), { target: { value: id } });
   fireEvent.change(screen.getByLabelText("Cooperation agreement"), { target: { value: user } });
   fireEvent.change(screen.getByLabelText("Expires at"), { target: { value: "2099-01-01T12:00" } });

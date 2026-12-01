@@ -401,7 +401,7 @@ export function FederationAssetsPanel({
                     <li key={row.id} className="space-y-3 py-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <p className="min-w-0 break-all text-sm font-medium">
-                          {t(`federation.tasks.kinds.${row.kind}`)} · {row.originId} ·{" "}
+                          {t(`federation.tasks.kinds.${row.kind}`)}, {row.originId},{" "}
                           {row.originRevision}
                         </p>
                         <span className="text-xs">

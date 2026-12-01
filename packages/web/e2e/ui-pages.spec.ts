@@ -105,6 +105,12 @@ for (const width of [320, 768, 1280]) {
             );
           } else if (route === "workflows") {
             await expect(page.getByRole("button", { name: /演示材料计算/ })).toBeVisible();
+            const pageBox = await page.getByTestId("workflows-page").boundingBox();
+            const search = await page.getByTestId("workflows-search").boundingBox();
+            const filters = await page.getByTestId("workflows-status-filter").boundingBox();
+            if (!pageBox || !search || !filters) throw new Error("Missing workflow controls");
+            expect(Math.abs(pageBox.x - search.x)).toBeLessThan(1);
+            expect(Math.abs(pageBox.x + pageBox.width - filters.x - filters.width)).toBeLessThan(1);
           } else {
             await expect(page.getByTestId("runtime-material-readonly-summary")).toBeVisible();
             await expect(page.getByText(/demo-local-pbe/)).toBeVisible();

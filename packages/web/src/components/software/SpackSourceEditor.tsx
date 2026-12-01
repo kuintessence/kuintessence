@@ -50,7 +50,7 @@ function editableFields(source: string) {
         if (typeof value !== "string" || /[\r\n]/.test(value)) continue;
         const key = arg.prevSibling?.name === "AssignOp" ? arg.prevSibling.prevSibling : null;
         fields.push({
-          label: key ? `${directive} · ${source.slice(key.from, key.to)}` : directive,
+          label: key ? `${directive}, ${source.slice(key.from, key.to)}` : directive,
           value,
           from: arg.from,
           to: arg.to,

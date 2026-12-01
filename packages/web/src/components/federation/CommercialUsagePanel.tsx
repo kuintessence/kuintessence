@@ -381,7 +381,7 @@ export function CommercialUsagePanel({
                 <ul className="space-y-2 text-sm">
                   {detail.data.task.gaps.map((g) => (
                     <li key={g.metric}>
-                      <span className="font-medium">{g.metric}</span> ·{" "}
+                      <span className="font-medium">{g.metric}</span>,{" "}
                       {t(`federation.usage.gaps.${g.reason}`)}
                       {g.missingJobs ? ` (${g.missingJobs})` : ""}
                     </li>
@@ -513,7 +513,7 @@ export function CommercialUsagePanel({
                             ? "federation.usage.correction"
                             : "federation.usage.original",
                         )}{" "}
-                        #{record.number} · {date(record.report.reportedAt)}
+                        #{record.number}, {date(record.report.reportedAt)}
                       </summary>
                       <div className="mt-4 space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -615,7 +615,7 @@ export function CommercialUsagePanel({
                             {record.report.measurements.map((m) => (
                               <AgreementFact
                                 key={m.metric}
-                                label={`${commercialMetric(t, m.metric, m.quantityUnit)} · SHA-256`}
+                                label={`${commercialMetric(t, m.metric, m.quantityUnit)}, SHA-256`}
                               >
                                 {m.evidenceDigest}
                               </AgreementFact>

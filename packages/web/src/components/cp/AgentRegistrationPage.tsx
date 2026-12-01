@@ -462,7 +462,7 @@ export function AgentRegistrationPage() {
                       <div className="min-w-0 max-w-full break-words">
                         <div className="font-mono text-sm">{token.agentId}</div>
                         <div className="text-xs text-muted-foreground">
-                          {token.siteName} · {token.providerOrgId}
+                          {token.siteName}, {token.providerOrgId}
                         </div>
                       </div>
                       <Badge variant="default">{new Date(token.expiresAt).toLocaleString()}</Badge>
@@ -549,7 +549,7 @@ function ActiveTokenCard({
         <div className="min-w-0 max-w-full break-words">
           <div className="font-mono text-sm">{token.agentId}</div>
           <div className="text-xs text-muted-foreground">
-            {token.siteName} · {token.providerOrgId}
+            {token.siteName}, {token.providerOrgId}
           </div>
         </div>
         <Badge variant="default">{new Date(token.expiresAt).toLocaleString()}</Badge>

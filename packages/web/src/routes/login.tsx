@@ -130,7 +130,7 @@ export function Login({
   }, [branding, language]);
 
   return (
-    <div
+    <main
       className="flex min-h-screen items-center justify-center px-4 py-12"
       data-testid="login-page"
     >
@@ -304,7 +304,7 @@ export function Login({
           {platformMessage}
         </p>
       </div>
-    </div>
+    </main>
   );
 }
 

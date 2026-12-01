@@ -660,7 +660,7 @@ function QueueInventoryAgentSection({
             .map((target) => (
               <div key={target.queueId}>
                 <span className="font-mono">{target.queueId}</span>: {t("cp.queues.notDiscovered")}
-                {queueReason(t, target.reason) ? ` · ${queueReason(t, target.reason)}` : ""}
+                {queueReason(t, target.reason) ? `, ${queueReason(t, target.reason)}` : ""}
               </div>
             ))}
         </div>
@@ -957,7 +957,7 @@ export function CpQueuesPage() {
               <option value="">{t("cp.queues.allAgents")}</option>
               {agents.map((agent) => (
                 <option key={agent.id} value={agent.id}>
-                  {agent.hostname} · {agent.id}
+                  {agent.hostname}, {agent.id}
                 </option>
               ))}
             </ResourceSelectField>
@@ -1118,7 +1118,7 @@ export function CpQueuesPage() {
                   <option value="">{t("cp.queues.field.chooseAgent")}</option>
                   {formAgents.map((agent) => (
                     <option key={agent.id} value={agent.id}>
-                      {agent.hostname} · {agent.id}
+                      {agent.hostname}, {agent.id}
                     </option>
                   ))}
                 </ResourceSelectField>
@@ -1179,7 +1179,7 @@ export function CpQueuesPage() {
                     {selectedInventory?.defaultQueueName ? (
                       <>
                         <span className="font-mono">{selectedInventory.defaultQueueName}</span>
-                        {" · "}
+                        {", "}
                         <TimeValue
                           value={selectedInventory.lastSuccessfulObservedAt}
                           label={t("cp.queues.lastSuccessfulObserved", {
@@ -1217,13 +1217,13 @@ export function CpQueuesPage() {
                     <option value="">{t("cp.queues.field.chooseDiscoveredQueue")}</option>
                     {namedQueueMissing ? (
                       <option value={form.queueName}>
-                        {form.queueName} · {t("cp.queues.notDiscovered")}
+                        {form.queueName}, {t("cp.queues.notDiscovered")}
                       </option>
                     ) : null}
                     {discoveredQueues.map((fact) => (
                       <option key={fact.queueName} value={fact.queueName}>
                         {fact.queueName}
-                        {fact.isDefault ? ` · ${t("cp.queues.schedulerDefault")}` : ""}
+                        {fact.isDefault ? `, ${t("cp.queues.schedulerDefault")}` : ""}
                       </option>
                     ))}
                   </ResourceSelectField>

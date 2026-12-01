@@ -156,7 +156,7 @@ function ManifestSummary({ raw }: { raw: ScriptNode }) {
               <div key={descriptor} className="flex items-center justify-between gap-3">
                 <code>{descriptor}</code>
                 <span className="text-muted-foreground">
-                  {spec.type} ·{" "}
+                  {spec.type},{" "}
                   {spec.required
                     ? t("workflow.editor.properties.required")
                     : t("workflow.editor.properties.optional")}
@@ -176,7 +176,7 @@ function ManifestSummary({ raw }: { raw: ScriptNode }) {
               <div key={descriptor} className="flex items-center justify-between gap-3">
                 <code>{descriptor}</code>
                 <span className="text-right text-muted-foreground">
-                  {spec.type} · {t(`workflow.editor.properties.locality.${spec.locality.type}`)} ·{" "}
+                  {spec.type}, {t(`workflow.editor.properties.locality.${spec.locality.type}`)},{" "}
                   {t(`workflow.editor.properties.durability.${spec.durability}`)}
                 </span>
               </div>
@@ -571,7 +571,7 @@ function UsecaseFields({ id, raw, onPatch, usecases, catalogState }: UsecaseFiel
             disabled={namedReference}
             options={usecases.map((pkg) => ({
               value: pkg.id,
-              label: `${pkg.name} · ${pkg.version}`,
+              label: `${pkg.name} ${pkg.version}`,
               description: pkg.description ?? undefined,
               disabled: !pkg.publishedSoftwareRevisionId,
             }))}
@@ -735,7 +735,7 @@ function ScriptFields({ id, raw, onPatch, runtimes, catalogState }: ScriptFields
           ) : raw.scriptRef ? (
             <p className="font-mono text-xs">
               {raw.scriptRef.source} / {raw.scriptRef.name}@{raw.scriptRef.version}
-              {raw.scriptRef.providerOrgId ? ` · ${raw.scriptRef.providerOrgId}` : ""}
+              {raw.scriptRef.providerOrgId ? `, ${raw.scriptRef.providerOrgId}` : ""}
             </p>
           ) : inline ? (
             t("workflow.editor.properties.sourceInline")

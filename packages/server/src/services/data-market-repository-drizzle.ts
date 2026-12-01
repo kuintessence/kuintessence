@@ -396,7 +396,7 @@ export class PgDataMarketRepository implements DataMarketRepository {
         orgId: request.requesterOrgId,
         eventKey: `data-access:${request.id}:${targetStatus}`,
         kind: `data-access.${targetStatus}`,
-        message: `${request.id} · ${targetStatus}`,
+        message: `${request.id}: ${targetStatus}`,
       });
       const decidedAt = new Date();
       if (input.review.decision === "reject") {

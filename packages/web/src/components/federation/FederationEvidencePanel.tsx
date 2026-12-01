@@ -208,7 +208,7 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
                   onClick={() => setSelected(row)}
                 >
                   <span className="min-w-0 break-words font-medium">
-                    {t("federation.evidence.case")} · {row.caseId.slice(0, 8)}
+                    {t("federation.evidence.case")}, {row.caseId.slice(0, 8)}
                   </span>
                   <Badge variant="outline">
                     {t(row.closedAt ? "federation.evidence.closed" : "federation.evidence.open")}

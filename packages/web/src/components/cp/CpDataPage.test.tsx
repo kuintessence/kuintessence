@@ -697,7 +697,7 @@ describe("CpDataPage", () => {
     client.reviewCpAccessRequest.mockResolvedValue({ request: approved });
 
     render(<CpDataPage />, { wrapper });
-    fireEvent.click(await screen.findByText("view · pending"));
+    fireEvent.click(await screen.findByText("view, pending"));
     await waitFor(() => expect(client.cpAccessRequest).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: "cp.data.approve" }));
 

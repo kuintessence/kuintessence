@@ -22,7 +22,7 @@ export function SpikeApp() {
     <Box flexDirection="column" borderStyle="round" paddingX={1}>
       <Text color="green">OpenTUI × Bun spike — TUI feasibility</Text>
       <Text>
-        count: <Text color="cyan">{count}</Text> · press k/↑ inc · j/↓ dec · q quit
+        count: <Text color="cyan">{count}</Text>, press k/↑ inc, j/↓ dec, q quit
       </Text>
     </Box>
   );
