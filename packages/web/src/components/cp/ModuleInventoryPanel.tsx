@@ -2,6 +2,7 @@ import {
   type EnvironmentModule,
   type ModuleInventory,
   parseModuleList,
+  reconcileModuleInventory,
   spackModulePackages,
 } from "@kuintessence/shared/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -109,11 +110,11 @@ function Editor({
     setReading(true);
     try {
       if (file.size > 2_000_000) throw new Error(t("cp.modules.fileLimit"));
-      const merged = new Map(parseModuleList(text).map((row) => [row.name, row]));
-      for (const row of parseModuleList(await file.text())) {
-        if (row.external || !merged.has(row.name)) merged.set(row.name, row);
-      }
-      edit(lines([...merged.values()]));
+      const merged = reconcileModuleInventory(
+        parseModuleList(text),
+        parseModuleList(await file.text()),
+      );
+      edit(lines(merged.modules));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -236,7 +237,7 @@ function NativeBuilds({
       {q.data.items.map((plan) => (
         <Button
           type="button"
-          key={plan.spec}
+          key={plan.revision}
           variant="outline"
           disabled={!canManage || run.isPending}
           onClick={() => run.mutate(plan)}

@@ -61,8 +61,8 @@ export async function nativeBuilds(directory: string | undefined, orgId: string,
     .array(buildSchema)
     .max(100)
     .parse(JSON.parse(bytes.toString("utf8")));
-  if (new Set(plans.map((p) => p.spec)).size !== plans.length)
-    throw new Error("Duplicate approved native spec");
+  if (new Set(plans.map((p) => JSON.stringify([p.queueId, p.spec]))).size !== plans.length)
+    throw new Error("Duplicate approved native spec for queue");
   return plans;
 }
 

@@ -156,6 +156,21 @@ module -t avail --all > modules.txt 2>&1
 
 在 **算力中心 → 软件 → 集群策略 → 集群详情 → 本地 Environment Modules** 合并清单文件，核对数量并保存。合并按完整名称去重，名称行保留已有 external 配置，三列行更新对应配置。编辑框可直接删除已下线模块。两人并发保存时，后提交的一方需要先重新载入。每份文本支持 2 MB，每个 Agent 最多 20,000 行有效模块。
 
+也可以在已登录 KQ 的运维机上用 CLI 同步，集群登录节点只负责列出模块。以下 Bash 示例适用于 Tcl Modules。等 SSH 成功退出后再预览；分层站点应先把各层完整输出合并到同一文件。
+
+```bash
+ssh hpc-login "bash -lc 'module -t avail --all 2>&1'" > modules.txt &&
+  kq agent sync-modules "$AGENT_ID" modules.txt --org "$PROVIDER_ORG_ID"
+```
+
+预览中的 `added`、`updated`、`missing` 分别列出新增、修改 external、此次未见的模块。默认保留未见项，已有 external 在导入纯名称行时保留。核对文件和预览中的 `revision` 后，用同一文件和选项执行以下命令。相同清单重复同步不会增加修订号。
+
+```bash
+kq agent sync-modules "$AGENT_ID" modules.txt --org "$PROVIDER_ORG_ID" --apply "$REVISION"
+```
+
+若需移除已下线模块，在预览和应用时都加 `--prune`，先核对 `removed` 里的每一项。仅对覆盖所有层的完整清单使用该选项；清单为空或修订号失配时会中止。移除批准配方引用的模块会使该配方暂时无法提交。
+
 需要在 Spack 中使用的软件可按下列方式加入清单。三列分别为 module 名、带版本的 Spack spec、站点确认的绝对安装前缀，以制表符分隔。页面可导出已配置条目的 `packages.yaml`。文件合并只登记模块名或显式填写的映射。要确认程序在某分区可运行，仍需在计算节点加载、运行并核对版本或链接库。
 
 ```bash
@@ -182,6 +197,8 @@ printf 'zlib/1.3_gcc\tzlib@1.3\t/opt/site/zlib/1.3\n' >> modules.txt
   "modules": [{"name": "zlib/1.3_gcc", "external": {"spec": "zlib@1.3", "prefix": "/opt/site/zlib/1.3"}}]
 }]
 ```
+
+同一 Agent 可按队列分别批准相同 spec。每个 `(queueId, spec)` 填写一条记录，材料、资源、模块和 lock 可以随队列变化。在详情页按按钮上的队列选择目标。
 
 登录节点先经 KQ 下载并验签，将列出的 tool 文件暂存到 `releaseRoot/<manifest>/`。在原生构建按钮提交时，Server 复核算力中心管理权限、集群软件策略、当前 module 配置及队列归属。提交人的队列权限、取消和查询沿用 KQ 作业接口。工作目录按请求隔离。构建作业复验每个输入的 SHA-256，加载列出的模块，并将选定 externals 写入 `KQ_NATIVE_PACKAGES` 指向的文件。站点的 `native-build.py` 负责离线具体化、安装到 `KQ_NATIVE_STORE`、实际运行并检查软件，以及写出 `spack.lock` 和 `result.json`。回执必须含 Slurm 的 `jobId` 和 lock 的 `lockSha256`。站点变更配方、ABI、模块或 lock 后需更新批准记录。
 
