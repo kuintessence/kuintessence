@@ -40,10 +40,11 @@ export const ModuleInventorySchema = z
       ctx.addIssue({ code: "custom", message: "Duplicate module names" });
   });
 
-export interface ModuleInventory {
-  revision: number;
-  modules: EnvironmentModule[];
-}
+export const ModuleInventorySnapshotSchema = z.strictObject({
+  revision: z.number().int().nonnegative(),
+  modules: ModuleInventorySchema,
+});
+export type ModuleInventory = z.infer<typeof ModuleInventorySnapshotSchema>;
 
 /** Terse Tcl Modules/Lmod listings or tab-separated module, exact spec and prefix. */
 export function parseModuleList(text: string): EnvironmentModule[] {
@@ -80,6 +81,33 @@ export function parseModuleList(text: string): EnvironmentModule[] {
     if (!old?.external) rows.set(name, result.data);
   }
   return ModuleInventorySchema.parse([...rows.values()]);
+}
+
+/** A name-only listing preserves the administrator's existing Spack binding. */
+export function reconcileModuleInventory(
+  current: EnvironmentModule[],
+  incoming: EnvironmentModule[],
+  prune = false,
+) {
+  if (prune && !incoming.length) throw new Error("Cannot prune with an empty module listing");
+  const rows = new Map(current.map((row) => [row.name, row]));
+  const seen = new Set(incoming.map((row) => row.name));
+  const missing = current.filter((row) => !seen.has(row.name)).map((row) => row.name);
+  const added: string[] = [];
+  const updated: string[] = [];
+  for (const row of incoming) {
+    const previous = rows.get(row.name);
+    if (!previous) added.push(row.name);
+    else if (
+      row.external &&
+      (row.external.spec !== previous.external?.spec ||
+        row.external.prefix !== previous.external?.prefix)
+    )
+      updated.push(row.name);
+    if (!previous || row.external) rows.set(row.name, row);
+  }
+  if (prune) for (const name of missing) rows.delete(name);
+  return { modules: ModuleInventorySchema.parse([...rows.values()]), added, updated, missing };
 }
 
 export function spackModulePackages(modules: EnvironmentModule[]) {

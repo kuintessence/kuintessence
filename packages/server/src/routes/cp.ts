@@ -11,7 +11,7 @@ import {
   ErrorCode,
   hasRole,
   type JobSubmit,
-  ModuleInventorySchema,
+  ModuleInventorySnapshotSchema,
   RecipeCommitSchema,
   RecipeRepositoryIdSchema,
   type RoleName,
@@ -585,10 +585,7 @@ export function buildCpRouter(deps: CpRoutesDeps) {
       throw new AppError(ErrorCode.INTERNAL_ERROR, "Module inventory unavailable");
     const update = write
       ? {
-          ...z
-            .object({ revision: z.number().int().nonnegative(), modules: ModuleInventorySchema })
-            .strict()
-            .parse(await c.req.json()),
+          ...ModuleInventorySnapshotSchema.parse(await c.req.json()),
           actor: requireCanonicalCpActor(c),
         }
       : undefined;

@@ -3,7 +3,12 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type NativeBuild, nativeBuildJob } from "./native-spack-builds";
+import {
+  type NativeBuild,
+  nativeBuildJob,
+  nativeBuildRevision,
+  nativeBuilds,
+} from "./native-spack-builds";
 
 test("native jobs verify the approved inputs, lock and job receipt before reporting success", async () => {
   const root = await mkdtemp(join(tmpdir(), "kq-native-"));
@@ -67,6 +72,19 @@ json.dump({"jobId":os.environ["SLURM_JOB_ID"],"lockSha256":"${hash(lock)}"},open
     return { exit: await proc.exited, cwd };
   };
   try {
+    const org = "8b971ce6-8b94-4f28-8609-430631456c2e";
+    const planDir = join(root, "native-builds", org);
+    await mkdir(planDir, { recursive: true });
+    const config = join(planDir, "site.json");
+    const second = { ...plan, queueId: "other" };
+    await writeFile(config, JSON.stringify([plan, second]));
+    const approved = await nativeBuilds(root, org, "site");
+    expect(
+      approved.map((p) => nativeBuildJob(p, manifest, []).schedulingStrategy?.queueId),
+    ).toEqual(["test", "other"]);
+    expect(new Set(approved.map(nativeBuildRevision)).size).toBe(2);
+    await writeFile(config, JSON.stringify([plan, plan]));
+    await expect(nativeBuilds(root, org, "site")).rejects.toThrow("Duplicate");
     const dir = join(root, plan.manifest);
     await mkdir(dir);
     await writeFile(join(dir, "native-build.py"), worker);
