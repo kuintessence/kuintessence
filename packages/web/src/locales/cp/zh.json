@@ -1,5 +1,18 @@
 {
   "cp": {
+    "modules": {
+      "native": "从本站批准的配方提交原生 Spack 构建作业",
+      "job": "查看构建作业",
+      "title": "本地 Environment Modules",
+      "help": "可粘贴 module -t avail 的输出，每行保留一个完整模块名。配置 Spack external 时，用制表符分隔模块名、spec 和绝对 prefix。保存将替换当前清单。",
+      "count": "{{count}} 个模块，{{external}} 个已配置 Spack external",
+      "merge": "合并清单文件",
+      "save": "保存清单",
+      "reload": "重新载入已保存清单",
+      "export": "导出 packages.yaml",
+      "loading": "正在读取模块清单…",
+      "fileLimit": "清单文件上限为 2 MB"
+    },
     "access": {
       "viewRequired": "当前账号无法进入算力中心控制台。请切换到具备算力中心运营或管理权限的账号，或联系组织管理员开通访问权限。",
       "manageRequired": "当前账号只能查看此页面，不能执行管理操作。请联系算力组织所有者或管理员开通管理权限。"

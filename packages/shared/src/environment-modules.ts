@@ -1,0 +1,100 @@
+import { z } from "zod";
+
+const segment = /^[a-zA-Z0-9_.+@-]+$/;
+const moduleName = z
+  .string()
+  .min(1)
+  .max(500)
+  .refine(
+    (name) =>
+      !name.startsWith("-") &&
+      name.split("/").every((part) => segment.test(part) && part !== "." && part !== ".."),
+    "Invalid module name",
+  );
+const external = z
+  .object({
+    spec: z
+      .string()
+      .min(1)
+      .max(500)
+      .regex(
+        /^[a-z0-9][a-z0-9-]*@=?[a-zA-Z0-9_][a-zA-Z0-9_.-]*(?:[%~+ ][a-zA-Z0-9_+@%.=~ ,:-]+)?$/,
+      ),
+    prefix: z
+      .string()
+      .max(1024)
+      .regex(/^\/(?:[A-Za-z0-9._+-]+\/)*[A-Za-z0-9._+-]+$/)
+      .refine((p) => !p.split("/").some((s) => s === "." || s === "..")),
+  })
+  .strict();
+
+export const EnvironmentModuleSchema = z
+  .object({ name: moduleName, external: external.optional() })
+  .strict();
+export type EnvironmentModule = z.infer<typeof EnvironmentModuleSchema>;
+export const ModuleInventorySchema = z
+  .array(EnvironmentModuleSchema)
+  .max(20000)
+  .superRefine((rows, ctx) => {
+    if (new Set(rows.map((r) => r.name)).size !== rows.length)
+      ctx.addIssue({ code: "custom", message: "Duplicate module names" });
+  });
+
+export interface ModuleInventory {
+  revision: number;
+  modules: EnvironmentModule[];
+}
+
+/** Terse Tcl Modules/Lmod listings or tab-separated module, exact spec and prefix. */
+export function parseModuleList(text: string): EnvironmentModule[] {
+  if (text.length > 2_000_000) throw new Error("Module inventory exceeds 2 MB");
+  const rows = new Map<string, EnvironmentModule>();
+  for (const [i, raw] of text.split(/\r?\n/).entries()) {
+    if (raw.length > 4096) throw new Error(`Module entry too long at line ${i + 1}`);
+    const line = raw.trim();
+    if (!line.trim() || /^\/.*:$/.test(line) || /^-+\s+\/.*\s+-+$/.test(line)) continue;
+    const fields = raw.split("\t").map((field) => field.trim());
+    const name = (fields[0] ?? "").replace(/\s*(?:\((?:default|[A-Z:, ]+)\)|<L>)$/i, "");
+    if (
+      fields.length === 1 &&
+      name.endsWith("/") &&
+      moduleName.safeParse(name.slice(0, -1)).success
+    )
+      continue;
+    const result = EnvironmentModuleSchema.safeParse(
+      fields.length === 1
+        ? { name }
+        : fields.length === 3
+          ? { name, external: { spec: fields[1], prefix: fields[2] } }
+          : null,
+    );
+    if (!result.success) throw new Error(`Invalid module entry at line ${i + 1}`);
+    const old = rows.get(name);
+    if (
+      old?.external &&
+      result.data.external &&
+      (old.external.spec !== result.data.external.spec ||
+        old.external.prefix !== result.data.external.prefix)
+    )
+      throw new Error(`Conflicting module entry at line ${i + 1}`);
+    if (!old?.external) rows.set(name, result.data);
+  }
+  return ModuleInventorySchema.parse([...rows.values()]);
+}
+
+export function spackModulePackages(modules: EnvironmentModule[]) {
+  const packages: Record<
+    string,
+    { buildable: false; externals: Array<{ spec: string; prefix: string; modules: string[] }> }
+  > = Object.create(null);
+  for (const { name, external } of modules) {
+    if (!external) continue;
+    const pkg = external.spec.slice(0, external.spec.indexOf("@"));
+    packages[pkg] ??= { buildable: false, externals: [] };
+    packages[pkg].externals.push({
+      ...external,
+      modules: [name],
+    });
+  }
+  return { packages };
+}

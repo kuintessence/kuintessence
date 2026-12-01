@@ -36,6 +36,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "../ui/sheet";
+import { ModuleInventoryPanel } from "./ModuleInventoryPanel";
 import { SpecList } from "./SoftwareInstalledSpecList";
 import {
   formatSoftwareOperationFailure,
@@ -751,6 +752,9 @@ export function AgentDetailSheet({
                   onRetry={retryOperation}
                   refreshing={operations.isFetching}
                 />
+              </DetailSection>
+              <DetailSection title={t("cp.modules.title")}>
+                <ModuleInventoryPanel agentId={agent.agentId} canManage={canManage} />
               </DetailSection>
               <DetailSection title={t("cp.software.agent.mappings")}>
                 {agent.preinstalledMappings.length === 0 ? (

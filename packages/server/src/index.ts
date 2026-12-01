@@ -228,7 +228,12 @@ import { createFederationOutboundRoutes } from "./routes/federation-outbound";
 import { createFileRoutes } from "./routes/files";
 import { healthRoutes } from "./routes/health";
 import { createInterconnectRoutes } from "./routes/interconnect";
-import { assertUsecaseLicenseRequirements, createJobRoutes } from "./routes/jobs";
+import {
+  assertUsecaseLicenseRequirements,
+  createJobRoutes,
+  requireCanonicalJobActor,
+  submitJobSpec,
+} from "./routes/jobs";
 import { createMeCapabilityRoutes } from "./routes/me-capabilities";
 import { buildMeteringRouter, DrizzleWebhookRepository } from "./routes/metering";
 import { createMetricsRoutes, recordRequest } from "./routes/metrics";
@@ -304,6 +309,7 @@ import { DrizzleMeteringRepository } from "./services/metering-repository-drizzl
 import { WebhookDispatcher } from "./services/metering-webhook";
 import { MeteringWebhookEmitter } from "./services/metering-webhook-emitter";
 import { MeteringWorkflowAttributionService } from "./services/metering-workflow-attribution";
+import { ModuleInventoryService } from "./services/module-inventory";
 import { NetDriveService } from "./services/netdrive";
 import { createAuthorizedNetDriveDownloadMint } from "./services/netdrive-download-authorizer";
 import { enqueueNotification, NotificationService } from "./services/notifications";
@@ -2823,6 +2829,24 @@ protectedApi.route("/", createSandboxPolicyRoutes({ db, service: sandboxPolicySe
 protectedApi.route(
   "/cp",
   buildCpRouter({
+    nativeBuild: {
+      db,
+      directory: config.SITE_RELEASES_DIR,
+      submit: async (c, data) =>
+        (
+          await submitJobSpec({
+            c,
+            opts: { authz: authzService, governance: licenseRuntimeGovernance },
+            db,
+            jobService,
+            orchestrator,
+            data,
+            submitter: requireCanonicalJobActor(c),
+            route: "POST /cp/agents/:agentId/native-builds",
+          })
+        ).job,
+    },
+    moduleInventory: new ModuleInventoryService(db),
     consoleService: cpConsoleService,
     preferences: preferenceService,
     availability: softwareAvailability,

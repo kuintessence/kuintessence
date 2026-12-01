@@ -10,7 +10,7 @@ import type { CpConsoleService } from "../services/cp-console";
 import type { DataAccessRequest, DataMarketService } from "../services/data-market";
 import type { SoftwareOperationService, SoftwareOperationView } from "../software-governance";
 import type { CertIssuanceService } from "./admin-agents";
-import { buildCpRouter } from "./cp";
+import { buildCpRouter, type CpRoutesDeps } from "./cp";
 
 const silent = pino({ level: "silent" });
 
@@ -39,6 +39,7 @@ function makeApp(
     Partial<Pick<AgentRegistrationService, "listActive">>,
   agentCerts?: Pick<CertIssuanceService, "listCerts" | "revokeCert">,
   dataMarket?: Partial<DataMarketService>,
+  moduleInventory?: CpRoutesDeps["moduleInventory"],
 ) {
   const app = new Hono();
   const operationService = {
@@ -58,6 +59,7 @@ function makeApp(
       softwareOperations: operationService as SoftwareOperationService,
       agentRegistration: agentRegistration as AgentRegistrationService | undefined,
       agentCerts,
+      moduleInventory,
       dataMarket: dataMarket as DataMarketService | undefined,
       authz,
     }),
@@ -2440,4 +2442,49 @@ describe("interrupted software operation maintenance", () => {
     );
     expect(response.status).toBe(403);
   });
+});
+
+test("module inventory requires a managed agent for writes and validates the entire snapshot", async () => {
+  const orgId = "00000000-0000-4000-8000-000000000001";
+  const agent = {
+    id: "site-agent",
+    hostname: "site",
+    siteId: "site",
+    status: "online",
+    providerOrgId: orgId,
+  };
+  let writes = 0;
+  function app(role: string) {
+    return makeApp(
+      { requestOperation: async () => operationView("unused") },
+      { listAgents: async () => [agent] },
+      undefined,
+      { sub: "person", userId: "person", role: "user", memberships: [{ orgId, role }] },
+      undefined,
+      undefined,
+      undefined,
+      {
+        snapshot: async (_scope, _agent, update) => {
+          if (update) writes++;
+          return { modules: update?.modules ?? [], revision: update ? 1 : 0 };
+        },
+      },
+    );
+  }
+  const url = "/api/cp/agents/site-agent/module-inventory";
+  const put = (modules: unknown[]) => ({
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ revision: 0, modules }),
+  });
+  expect((await app("operator").request(url)).status).toBe(200);
+  expect((await app("operator").request(url, put([{ name: "a/1" }]))).status).toBe(403);
+  expect((await app("owner").request(url, put([{ name: "a/1" }, { name: "a/1" }]))).status).toBe(
+    400,
+  );
+  expect((await app("owner").request(url.replace("site-agent", "foreign"), put([]))).status).toBe(
+    403,
+  );
+  expect((await app("owner").request(url, put([{ name: "a/1" }]))).status).toBe(200);
+  expect(writes).toBe(1);
 });

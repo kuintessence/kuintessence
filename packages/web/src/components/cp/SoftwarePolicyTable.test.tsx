@@ -46,6 +46,9 @@ vi.mock("react-i18next", () => ({
 }));
 
 const cpClient = vi.hoisted(() => ({
+  getModuleInventory: vi.fn().mockResolvedValue({ revision: 0, modules: [] }),
+  listNativeBuilds: vi.fn().mockResolvedValue({ items: [] }),
+  saveModuleInventory: vi.fn(),
   estimateInstallation: vi.fn(),
   getSoftwareOverview: vi.fn(),
   previewSoftwareAvailability: vi.fn(),
@@ -183,6 +186,33 @@ afterEach(() => {
 });
 
 describe("SoftwarePolicyTable", () => {
+  test("saves all imported variants with the revision the operator edited", async () => {
+    cpClient.getSoftwareOverview.mockResolvedValue(overview);
+    cpClient.listSoftwareOperations.mockResolvedValue([]);
+    cpClient.getModuleInventory.mockResolvedValueOnce({
+      revision: 3,
+      modules: [{ name: "zlib/1_gcc" }],
+    });
+    cpClient.saveModuleInventory.mockResolvedValueOnce({
+      revision: 4,
+      modules: [{ name: "zlib/1_gcc" }, { name: "zlib/1_mpi" }],
+    });
+    render(<SoftwarePolicyTable />, { wrapper: makeWrapper() });
+    fireEvent.click(await screen.findByText("cp.software.agent.inspect"));
+    const editor = await screen.findByRole("textbox", { name: "cp.modules.title" });
+    expect((editor as HTMLTextAreaElement).value).toBe("zlib/1_gcc");
+    fireEvent.change(editor, {
+      target: { value: "/site/modules:\nzlib/1_gcc\nzlib/1_mpi\nzlib/1_gcc" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "cp.modules.save" }));
+    await waitFor(() =>
+      expect(cpClient.saveModuleInventory).toHaveBeenCalledWith("agent-a", {
+        revision: 3,
+        modules: [{ name: "zlib/1_gcc" }, { name: "zlib/1_mpi" }],
+      }),
+    );
+  });
+
   test("keeps cluster actions reachable in a local horizontal scroller", async () => {
     cpClient.getSoftwareOverview.mockResolvedValue(overview);
     cpClient.listSoftwareOperations.mockResolvedValue([]);

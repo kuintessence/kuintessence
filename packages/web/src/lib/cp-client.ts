@@ -10,7 +10,7 @@
  * live in `packages/server/src/services/cp-console.ts`.
  */
 
-import { ApiError } from "@kuintessence/shared/browser";
+import { ApiError, type ModuleInventory } from "@kuintessence/shared/browser";
 import { getAuthState } from "./auth";
 import { authenticatedHeaders, fetchAuthed } from "./authenticated-fetch";
 import { assertMobileMutationAllowed } from "./mobile-management-policy";
@@ -489,6 +489,14 @@ export async function previewSoftwareAvailability(
   return post<SoftwareAvailabilityPreview>("/software/availability-preview", payload);
 }
 
+export function getModuleInventory(agentId: string, signal?: AbortSignal) {
+  return get<ModuleInventory>(`/agents/${encodeURIComponent(agentId)}/module-inventory`, signal);
+}
+
+export function saveModuleInventory(agentId: string, inventory: ModuleInventory) {
+  return put<ModuleInventory>(`/agents/${encodeURIComponent(agentId)}/module-inventory`, inventory);
+}
+
 export function estimateInstallation(
   agentId: string,
   spec: string,
@@ -630,4 +638,22 @@ export async function createAgentRegistrationToken(
 
 export async function revokeAgentRegistrationToken(id: string): Promise<void> {
   await del(`/agent-registration-tokens/${encodeURIComponent(id)}`);
+}
+
+export interface CpNativeBuild {
+  spec: string;
+  revision: string;
+  queueId: string;
+}
+export function listNativeBuilds(agentId: string, signal?: AbortSignal) {
+  return get<{ items: CpNativeBuild[] }>(
+    `/agents/${encodeURIComponent(agentId)}/native-builds`,
+    signal,
+  );
+}
+export function submitNativeBuild(agentId: string, plan: CpNativeBuild) {
+  return post<{ id: string }>(`/agents/${encodeURIComponent(agentId)}/native-builds`, {
+    spec: plan.spec,
+    revision: plan.revision,
+  });
 }
