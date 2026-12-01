@@ -23,7 +23,10 @@ import type { SandboxPlannerCandidate, SandboxPlannerNode } from "../scheduler/s
 import { parseWorkflowYaml } from "../workflow/parser";
 import { sandboxRuntimeContractKey } from "./license-runtime-governance";
 import type { PlacementPlanBuilder, PlacementPlanBuildInput } from "./placement-plan";
-import { SandboxExecutionStatsService } from "./sandbox-execution-stats";
+import {
+  SandboxExecutionStatsService,
+  type SandboxOutputHistories,
+} from "./sandbox-execution-stats";
 import { hashSandboxScript } from "./sandbox-script";
 
 const SIZE_CLASS_BYTES = {
@@ -265,6 +268,7 @@ export function createWorkflowPlacementBuilder(db: PgDb): PlacementPlanBuilder {
       ]);
     }
     const identities: Record<string, ExecutionIdentity> = {};
+    const histories: SandboxOutputHistories = new Map();
     const nodes: SandboxPlannerNode[] = await Promise.all(
       localNodes.map(async (node) => {
         const identity = executionIdentity(node, config);
@@ -334,18 +338,21 @@ export function createWorkflowPlacementBuilder(db: PgDb): PlacementPlanBuilder {
         const scriptSource = node.type === "Script" ? node.source : undefined;
         const correctedOutputBytes =
           node.type === "Script" && node.runtimeProfileId && scriptSource
-            ? await executionStats.estimate({
-                assetRevisionId:
-                  scriptSource.type === "AssetRevision"
-                    ? (revisionByPin.get(`${scriptSource.assetId}:${scriptSource.revision}`) ??
-                      null)
-                    : null,
-                inlineScriptHash:
-                  scriptSource.type === "Inline" ? hashSandboxScript(scriptSource.content) : null,
-                runtimeProfileId: node.runtimeProfileId,
-                inputBytes,
-                manifestBytes: estimatedOutputBytes,
-              })
+            ? await executionStats.estimate(
+                {
+                  assetRevisionId:
+                    scriptSource.type === "AssetRevision"
+                      ? (revisionByPin.get(`${scriptSource.assetId}:${scriptSource.revision}`) ??
+                        null)
+                      : null,
+                  inlineScriptHash:
+                    scriptSource.type === "Inline" ? hashSandboxScript(scriptSource.content) : null,
+                  runtimeProfileId: node.runtimeProfileId,
+                  inputBytes,
+                  manifestBytes: estimatedOutputBytes,
+                },
+                histories,
+              )
             : estimatedOutputBytes;
         const site = targetSite(node);
         return {
