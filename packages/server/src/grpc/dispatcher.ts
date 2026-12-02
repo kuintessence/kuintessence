@@ -164,6 +164,7 @@ export interface AgentChannel {
   dataReplicaCopy?: boolean;
   replicaRangeTransfer?: boolean;
   jobSchedulerLimits?: boolean;
+  moduleScanV1?: boolean;
   agentUpdateV1?: boolean;
   push(msg: ServerMessage): void;
   close(): void;
@@ -418,6 +419,11 @@ export class AgentDispatcher {
     );
   }
 
+  moduleScanCapability(agentId: string): "available" | "upgrade" | "offline" {
+    const channel = this.getChannel(agentId);
+    if (!channel) return "offline";
+    return channel.moduleScanV1 && channel.verifiedCertFingerprint ? "available" : "upgrade";
+  }
   supportsPinnedSpack(agentId: string): boolean {
     const channel = this.getChannel(agentId);
     return channel?.spackPinnedExecutionV1 === true && !!channel.verifiedCertFingerprint;

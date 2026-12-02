@@ -85,11 +85,18 @@ export function registerAgentCommand(program: Command): void {
     .command("create")
     .description("Create a one-time Agent registration token for a compute center")
     .requiredOption("--provider-org <uuid>", "Provider organization id")
+    .requiredOption("--resource-cluster <uuid>", "Resource cluster in the provider organization")
     .requiredOption("--agent-id <id>", "Pre-allocated Agent id")
     .requiredOption("--site-name <name>", "Human-readable site name")
     .option("--ttl-sec <n>", `Token lifetime in seconds (default ${DEFAULT_AGENT_TOKEN_TTL_SEC})`)
     .action(
-      async (opts: { providerOrg: string; agentId: string; siteName: string; ttlSec?: string }) => {
+      async (opts: {
+        providerOrg: string;
+        resourceCluster: string;
+        agentId: string;
+        siteName: string;
+        ttlSec?: string;
+      }) => {
         const config = loadCliConfig();
         const client = ApiClient.fromConfig(config);
         const expiresInSec = opts.ttlSec ? parsePositiveInt(opts.ttlSec, "--ttl-sec") : undefined;
@@ -97,6 +104,7 @@ export function registerAgentCommand(program: Command): void {
           "/cp/agent-registration-tokens",
           {
             providerOrgId: opts.providerOrg,
+            resourceClusterId: z.uuid().parse(opts.resourceCluster),
             agentId: opts.agentId,
             siteName: opts.siteName,
             expiresInSec: expiresInSec ?? DEFAULT_AGENT_TOKEN_TTL_SEC,

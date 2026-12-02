@@ -1,3 +1,4 @@
+import type { ModuleScanSettings, ModuleScanView } from "@kuintessence/shared/browser";
 /**
  * CP Console API client.
  *
@@ -350,12 +351,14 @@ export interface AgentRegistrationProviderOrg {
 }
 
 export interface AgentRegistrationContext {
+  clusters?: Array<{ id: string; name: string; orgId: string; center: string }>;
   providerOrgs: AgentRegistrationProviderOrg[];
   isPlatformWide: boolean;
   schedulers: AgentRegistrationScheduler[];
 }
 
 export interface AgentRegistrationTokenCreate {
+  resourceClusterId: string;
   providerOrgId: string;
   agentId: string;
   siteName: string;
@@ -372,6 +375,7 @@ export interface AgentRegistrationToken {
 }
 
 export interface ActiveAgentRegistrationToken {
+  resourceClusterId?: string | null;
   id: string;
   agentId: string;
   siteName: string;
@@ -644,16 +648,69 @@ export interface CpNativeBuild {
   spec: string;
   revision: string;
   queueId: string;
+  lockDigest: string;
+  manifest: string;
+  modules: ModuleInventory["modules"];
+  trees: string[];
+  externalRoots: string[];
+  files: { name: string; sha256: string; size: number }[];
+}
+export interface CpNativeProfile {
+  jobId: string;
+  schedulerJobId: string | null;
+  spec: string;
+  queueId: string;
+  revision: string;
+  upstream: string | null;
+  status: string;
+  verified: boolean;
+  active: boolean;
+  queueRevision: number;
+  activation: string | null;
+}
+export function applyNativeBuild(agentId: string, profile: CpNativeProfile) {
+  return put<{ ok: boolean }>(`/agents/${encodeURIComponent(agentId)}/native-builds`, {
+    jobId: profile.jobId,
+    queueRevision: profile.queueRevision,
+  });
 }
 export function listNativeBuilds(agentId: string, signal?: AbortSignal) {
-  return get<{ items: CpNativeBuild[] }>(
+  return get<{ items: CpNativeBuild[]; history: CpNativeProfile[] }>(
     `/agents/${encodeURIComponent(agentId)}/native-builds`,
     signal,
   );
 }
-export function submitNativeBuild(agentId: string, plan: CpNativeBuild) {
+export function submitNativeBuild(
+  agentId: string,
+  plan: CpNativeBuild,
+  upstream?:
+    | { upstream: string; baseJobId: string }
+    | { externals: { name: string; probe: string }[] },
+) {
   return post<{ id: string }>(`/agents/${encodeURIComponent(agentId)}/native-builds`, {
     spec: plan.spec,
     revision: plan.revision,
+    ...upstream,
   });
+}
+
+export function bindRegistrationTarget(
+  id: string,
+  providerOrgId: string,
+  resourceClusterId: string,
+) {
+  return put<{ saved: boolean }>(`/agent-registration-tokens/${encodeURIComponent(id)}/target`, {
+    providerOrgId,
+    resourceClusterId,
+  });
+}
+
+export function getModuleScan(id: string, signal?: AbortSignal) {
+  return get<ModuleScanView>(`/agents/${encodeURIComponent(id)}/module-scan`, signal);
+}
+export function requestModuleScan(id: string) {
+  return post<ModuleScanView>(`/agents/${encodeURIComponent(id)}/module-scan`, {});
+}
+export function saveModuleScan(id: string, settings: ModuleScanSettings & { revision: number }) {
+  return put<ModuleScanView>(`/agents/${encodeURIComponent(id)}/module-scan`, settings);
 }

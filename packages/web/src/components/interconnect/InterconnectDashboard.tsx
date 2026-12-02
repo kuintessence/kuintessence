@@ -15,6 +15,7 @@ import { api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
 import { usePlatformCapability } from "../../lib/platform-capabilities";
 import { toUserFacingError } from "../../lib/user-facing-error";
+import { ModuleInventoryPanel } from "../cp/ModuleInventoryPanel";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { useTheme } from "../ThemeProvider";
 import { Button } from "../ui/button";
@@ -45,6 +46,62 @@ import {
   STATUS_COLORS,
 } from "./model";
 
+function UnboundAgents({ data, onSave }: { data: InterconnectSnapshot; onSave: () => void }) {
+  const { t } = useTranslation();
+  const [selected, setSelected] = useState<Record<string, string>>({});
+  const bind = useMutation({
+    mutationFn: ({ id, org, cluster }: { id: string; org: string; cluster: string }) =>
+      api.put(`/cp/agents/${encodeURIComponent(id)}/resource-cluster`, {
+        providerOrgId: org,
+        resourceClusterId: cluster,
+      }),
+    onSuccess: onSave,
+  });
+  const agents = data.agents.filter((a) => a.orgId && !a.clusterId);
+  if (!agents.length) return null;
+  return (
+    <details className="py-2">
+      <summary>
+        {t("cp.modules.unbound")} ({agents.length})
+      </summary>
+      {agents.map((a) => (
+        <div className="flex flex-wrap items-center gap-2" key={a.id}>
+          {a.id}
+          {data.canManage && (
+            <>
+              <NativeSelect
+                aria-label={`${t("cp.modules.binding")} ${a.id}`}
+                value={selected[a.id] ?? ""}
+                onChange={(e) => setSelected({ ...selected, [a.id]: e.target.value })}
+              >
+                <option value="">{t("cp.agentRegistration.form.selectCluster")}</option>
+                {data.clusters
+                  .filter((c) =>
+                    data.centers.some((z) => z.id === c.centerId && z.orgId === a.orgId),
+                  )
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.metadata.name}
+                    </option>
+                  ))}
+              </NativeSelect>
+              <Button
+                disabled={bind.isPending || !selected[a.id]}
+                onClick={() => {
+                  const cluster = selected[a.id];
+                  if (cluster && a.orgId) bind.mutate({ id: a.id, org: a.orgId, cluster });
+                }}
+              >
+                {t("cp.modules.binding")}
+              </Button>
+            </>
+          )}
+        </div>
+      ))}
+      {bind.error && <p role="alert">{bind.error.message}</p>}
+    </details>
+  );
+}
 function Table({
   headers,
   children,
@@ -847,6 +904,14 @@ function DashboardContent({
             {t("interconnect.clearFilters")}
           </Button>
         </div>
+        {mode === "provider" && filter.kind === "clusters" && (
+          <UnboundAgents
+            data={data}
+            onSave={() => {
+              void query.refetch();
+            }}
+          />
+        )}
         {selectedCenter && (
           <div className="flex flex-wrap items-center gap-3 border-b border-border py-3 text-sm">
             <strong>{selectedCenter.metadata.name}</strong>
@@ -1001,7 +1066,15 @@ function DashboardContent({
                         : setFilter({ ...filter, kind: "applications", clusterId: c.id })
                     }
                   >
-                    {c.software.length}
+                    {c.moduleCount != null
+                      ? t("cp.modules.count", {
+                          count: c.moduleCount,
+                          external: c.externalCount ?? 0,
+                        })
+                      : t("cp.modules.uncollected")}
+                    {" · "}
+                    {t("cp.modules.discovered")} {c.discoveredCount ?? "—"} ·{" "}
+                    {t("cp.modules.verifiedProfiles")} {c.verifiedCount ?? "—"}
                   </button>
                 </TableCell>
                 {filter.metric === "jobs" && (
@@ -1216,15 +1289,38 @@ function DashboardContent({
                     <dt>{t("interconnect.recordUpdatedAt")}</dt>
                     <dd>{time(selectedCluster.updatedAt)}</dd>
                   </dl>
+                  {mode === "provider" && data.canManage && (
+                    <a
+                      className="text-brand"
+                      href={`/cp/agent-registration?organizationId=${data.centers.find((c) => c.id === selectedCluster.centerId)?.orgId}&resourceClusterId=${selectedCluster.id}`}
+                    >
+                      {t("cp.agentRegistration.form.enroll")}
+                    </a>
+                  )}
+                  {selectedCluster.pendingAgentIds?.map((id) => (
+                    <p key={id}>
+                      {id} · {t("cp.agentRegistration.form.pending")}
+                    </p>
+                  ))}
+                  {!!selectedCluster.queueIds?.length && (
+                    <p>
+                      {t("cp.queues.title")} · {selectedCluster.queueIds.join(", ")}
+                    </p>
+                  )}
                   <h3 className="font-semibold">Agent</h3>
                   {selectedCluster.agents.length ? (
                     selectedCluster.agents.map((a) => (
                       <div key={a.id} className="break-words border-border p-2">
-                        {a.id},{" "}
+                        {a.id} · {a.schedulerType} · {a.queueIds?.join(", ")} ·{" "}
                         {isObservationStale(a.observedAt)
                           ? t("interconnect.staleHeartbeat")
                           : a.status}
-                        <p className="text-xs text-muted-foreground">{time(a.observedAt)}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {time(a.observedAt)} · {t("cp.modules.scan")} {time(a.lastScan ?? null)}
+                        </p>
+                        {mode === "provider" && (
+                          <ClusterSoftware agentId={a.id} canManage={data.canManage} />
+                        )}
                       </div>
                     ))
                   ) : (
@@ -1368,5 +1464,16 @@ function DashboardContent({
         />
       )}
     </div>
+  );
+}
+
+function ClusterSoftware({ agentId, canManage }: { agentId: string; canManage: boolean }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>{t("cp.modules.manage")}</summary>
+      {open && <ModuleInventoryPanel agentId={agentId} canManage={canManage} />}
+    </details>
   );
 }

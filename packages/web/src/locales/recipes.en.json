@@ -1,5 +1,7 @@
 {
   "spackOnline": {
+    "disabled": "Online import is disabled in Registry. Offline materials can still be imported from KQ.",
+    "unconfirmed": "Registry online import status is currently unavailable.",
     "recipeTitle": "Online recipe import",
     "materialTitle": "Online material import",
     "recipeManifest": "Choose online recipe manifest (JSON)",

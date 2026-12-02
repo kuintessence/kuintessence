@@ -102,3 +102,36 @@ json.dump({"jobId":os.environ["SLURM_JOB_ID"],"lockSha256":"${hash(lock)}"},open
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("external checks only accept configured modules, confined prefixes and relative probes", async () => {
+  const { ExternalChecks, externalVerification } = await import("./native-externals");
+  const plan: NativeBuild = {
+    spec: "example@1",
+    queueId: "cpu",
+    modules: [],
+    files: ["native-build.py"],
+    manifest: "a".repeat(64),
+    lockDigest: "b".repeat(64),
+    releaseRoot: "/site/releases",
+    workRoot: "/site/jobs",
+    store: "/site/store",
+    externalRoots: ["/opt/modules"],
+    resources: { cpus: 1, memoryMb: 256 },
+  };
+  const checks = ExternalChecks.parse([{ name: "x/1", probe: "lib/libx.so.1" }]);
+  const modules = [{ name: "x/1", external: { spec: "x@1", prefix: "/opt/modules/x" } }];
+  const result = externalVerification(plan, "org", "agent", modules, checks);
+  expect(result.profile.kind).toBe("externals");
+  expect(result.job.envVars?.KQ_EXTERNAL_PREFIX).toBe("/opt/modules/x");
+  expect(() => externalVerification(plan, "org", "agent", [], checks)).toThrow("mapping");
+  expect(() =>
+    externalVerification(
+      { ...plan, externalRoots: ["/opt/module"] },
+      "org",
+      "agent",
+      modules,
+      checks,
+    ),
+  ).toThrow("roots");
+  expect(() => ExternalChecks.parse([{ name: "x/1", probe: "bin/../bin/x" }])).toThrow();
+});

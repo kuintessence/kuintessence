@@ -116,6 +116,9 @@ async function expectError(response: Response, status: number, code?: string) {
 describe("Spack upstream import HTTP authorization", () => {
   test("authenticates disabled mode without intercepting unrelated routes", async () => {
     const root = app();
+    expect(
+      await (await root.request(`${BASE}/status`, { headers: headers(OWNER) })).json(),
+    ).toEqual({ enabled: false });
     await expectError(await root.request(BASE, { method: "POST" }), 401);
     await expectError(await root.request(BASE, request({})), 503, "UPSTREAM_IMPORT_UNAVAILABLE");
     expect((await root.request("/api/health")).status).toBe(200);

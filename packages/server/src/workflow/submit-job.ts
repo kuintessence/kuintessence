@@ -26,6 +26,7 @@ export async function submitWorkflowJob(input: {
     );
   const submission: JobSubmit = {
     name: spec.name,
+    ...(spec.nativeProfileJobId ? { nativeProfileJobId: spec.nativeProfileJobId } : {}),
     ...(spec.usecasePackageId ? { usecasePackageId: spec.usecasePackageId } : {}),
     ...(spec.dataInputs ? { dataInputs: spec.dataInputs } : {}),
     command: spec.command,

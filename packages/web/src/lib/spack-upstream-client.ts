@@ -7,6 +7,13 @@ import {
 } from "@kuintessence/shared/browser";
 import { requestSoftwareJson, SoftwareError, softwareWriteHeaders } from "./software-client";
 
+export function getSpackUpstreamStatus(signal: AbortSignal) {
+  return requestSoftwareJson<{ enabled: boolean }>("/spack/upstream-imports/status", {
+    method: "GET",
+    signal,
+  });
+}
+
 export function parseSpackUpstreamImport(input: unknown): SpackUpstreamImport {
   const parsed = SpackUpstreamImportSchema.safeParse(input);
   if (!parsed.success) {

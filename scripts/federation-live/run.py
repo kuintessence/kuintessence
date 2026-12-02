@@ -2386,7 +2386,10 @@ import {AgentRegistrationService} from './packages/server/src/services/agent-reg
 const db=createPgDb(process.env.DATABASE_URL);const userId=crypto.randomUUID(),orgId=crypto.randomUUID();
 await db.insert(orgs).values({id:orgId,name:'Isolated federation provider'});
 await db.insert(users).values({id:userId,orgId,email:'federation-lab-admin@test.invalid',role:'platform_admin'});
-const token=await new AgentRegistrationService(db,await ensureCa(process.env.SERVER_CA_DIR)).createToken({agentId:process.env.LAB_AGENT,siteName:'Isolated Kubernetes',providerOrgId:orgId,expiresInSec:600,createdBy:userId});
+const {computeCenters,computeClusters}=await import('@kuintessence/db');
+const [zone]=await db.insert(computeCenters).values({orgId:orgId,metadata:{name:'Isolated site',country:'Test',province:'',city:'',latitude:null,longitude:null,status:'unknown'}}).returning();
+const [cluster]=await db.insert(computeClusters).values({centerId:zone.id,metadata:{name:process.env.LAB_AGENT,status:'unknown',cpuCores:null,storageBytes:null,storageTypes:[],computeTypes:[],applications:[]}}).returning();
+const token=await new AgentRegistrationService(db,await ensureCa(process.env.SERVER_CA_DIR)).createToken({resourceClusterId:cluster.id,agentId:process.env.LAB_AGENT,siteName:'Isolated Kubernetes',providerOrgId:orgId,expiresInSec:600,createdBy:userId});
 await Bun.write(process.env.LAB_ROOT+'/registration.json',JSON.stringify({token:token.token,orgId,userId}));await db.$client.end();
 """
     run(["bun", "--no-env-file", "-e", seed])
@@ -3055,7 +3058,10 @@ await Bun.write(process.env.LAB_ROOT+'/registration.json',JSON.stringify({token:
      import {ensureCa} from './packages/server/src/auth/ca';
      import {AgentRegistrationService} from './packages/server/src/services/agent-registration';
      const db=createPgDb(process.env.DATABASE_URL);const actor=await Bun.file(process.env.LAB_ROOT+'/source-actor.json').json();
-     const token=await new AgentRegistrationService(db,await ensureCa(process.env.SERVER_CA_DIR)).createToken({agentId:process.env.LAB_AGENT,siteName:'Source result storage',providerOrgId:actor.orgId,expiresInSec:600,createdBy:actor.userId});
+     const {computeCenters,computeClusters}=await import('@kuintessence/db');
+     const [zone]=await db.insert(computeCenters).values({orgId:actor.orgId,metadata:{name:'Isolated site',country:'Test',province:'',city:'',latitude:null,longitude:null,status:'unknown'}}).returning();
+     const [cluster]=await db.insert(computeClusters).values({centerId:zone.id,metadata:{name:process.env.LAB_AGENT,status:'unknown',cpuCores:null,storageBytes:null,storageTypes:[],computeTypes:[],applications:[]}}).returning();
+     const token=await new AgentRegistrationService(db,await ensureCa(process.env.SERVER_CA_DIR)).createToken({resourceClusterId:cluster.id,agentId:process.env.LAB_AGENT,siteName:'Source result storage',providerOrgId:actor.orgId,expiresInSec:600,createdBy:actor.userId});
      await Bun.write(process.env.LAB_ROOT+'/source-registration.json',JSON.stringify({token:token.token}));await db.$client.end();
      """
         subprocess.run(

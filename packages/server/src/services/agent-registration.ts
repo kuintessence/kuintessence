@@ -1,11 +1,19 @@
 import { createHash, randomBytes } from "node:crypto";
-import { agentCerts, agentRegistrationIntents, agents, type PgDb } from "@kuintessence/db";
+import {
+  agentCerts,
+  agentRegistrationIntents,
+  agents,
+  computeCenters,
+  computeClusterAgents,
+  computeClusters,
+  type PgDb,
+} from "@kuintessence/db";
 import { AppError, ErrorCode, type SchedulerType } from "@kuintessence/shared";
 import { and, desc, eq, gt, inArray, isNull, lte } from "drizzle-orm";
 import type { CaMaterial } from "../auth/ca";
 import { issueAgentCert } from "../auth/cert-issuer";
 import { agentPlatformTuple, agentProviderTuple } from "../authz/projection";
-import type { AuthzService, AuthzTuple } from "../authz/service";
+import type { AuthzService } from "../authz/service";
 import { writeAudit } from "./audit-log-writer";
 
 const TOKEN_PREFIX = "kqagt-";
@@ -16,11 +24,13 @@ export interface AgentRegistrationTokenView {
   agentId: string;
   siteName: string;
   providerOrgId: string;
+  resourceClusterId: string | null;
   token: string;
   expiresAt: Date;
 }
 
 export interface AgentRegistrationMetadata {
+  resourceClusterId: string | null;
   id: string;
   agentId: string;
   siteName: string;
@@ -59,7 +69,119 @@ export class AgentRegistrationService {
     private readonly authz?: AuthzService,
   ) {}
 
+  async targets(providerOrgIds: string[]) {
+    if (!providerOrgIds.length) return [];
+    return this.db
+      .select({
+        id: computeClusters.id,
+        name: computeClusters.metadata,
+        orgId: computeCenters.orgId,
+        center: computeCenters.metadata,
+      })
+      .from(computeClusters)
+      .innerJoin(computeCenters, eq(computeCenters.id, computeClusters.centerId))
+      .where(inArray(computeCenters.orgId, providerOrgIds))
+      .then((rows) =>
+        rows.map((row) => ({
+          id: row.id,
+          name: row.name.name,
+          center: row.center.name,
+          orgId: row.orgId,
+        })),
+      );
+  }
+
+  private async checkTarget(tx: Pick<PgDb, "select">, orgId: string, clusterId: string | null) {
+    if (!clusterId)
+      throw new AppError(
+        ErrorCode.VALIDATION_ERROR,
+        "Choose a resource cluster for the registration token",
+        409,
+      );
+    const [target] = await tx
+      .select({ id: computeClusters.id })
+      .from(computeClusters)
+      .innerJoin(computeCenters, eq(computeCenters.id, computeClusters.centerId))
+      .where(and(eq(computeClusters.id, clusterId), eq(computeCenters.orgId, orgId)))
+      .for("share");
+    if (!target)
+      throw new AppError(ErrorCode.FORBIDDEN, "Cluster outside registration provider", 403);
+    return target.id;
+  }
+
+  async bindExisting(agentId: string, orgId: string, resourceClusterId: string, actor: string) {
+    await this.db.transaction(async (tx) => {
+      await this.checkTarget(tx, orgId, resourceClusterId);
+      const [agent] = await tx
+        .select({ id: agents.agentId })
+        .from(agents)
+        .where(and(eq(agents.agentId, agentId), eq(agents.providerOrgId, orgId)))
+        .for("update");
+      if (!agent) throw new AppError(ErrorCode.FORBIDDEN, "Agent outside provider", 403);
+      const [old] = await tx
+        .select({ id: computeClusterAgents.clusterId, org: computeCenters.orgId })
+        .from(computeClusterAgents)
+        .innerJoin(computeClusters, eq(computeClusters.id, computeClusterAgents.clusterId))
+        .innerJoin(computeCenters, eq(computeCenters.id, computeClusters.centerId))
+        .where(eq(computeClusterAgents.agentId, agentId));
+      if (old?.id === resourceClusterId) return;
+      if (old?.org === orgId)
+        throw new AppError(
+          ErrorCode.VALIDATION_ERROR,
+          "Agent already bound; reload the cluster",
+          409,
+        );
+      if (old)
+        await tx.delete(computeClusterAgents).where(eq(computeClusterAgents.agentId, agentId));
+      await tx.insert(computeClusterAgents).values({ agentId, clusterId: resourceClusterId });
+    });
+    await writeAudit(this.db, {
+      actor,
+      action: "agent.cluster.bind",
+      target: agentId,
+      diff: { after: { resourceClusterId, orgId } },
+    });
+  }
+
+  async bindTarget(input: {
+    id: string;
+    providerOrgId: string;
+    resourceClusterId: string;
+    actor: string;
+  }) {
+    await this.db.transaction(async (tx) => {
+      await this.checkTarget(tx, input.providerOrgId, input.resourceClusterId);
+      const [updated] = await tx
+        .update(agentRegistrationIntents)
+        .set({ resourceClusterId: input.resourceClusterId })
+        .where(
+          and(
+            eq(agentRegistrationIntents.id, input.id),
+            eq(agentRegistrationIntents.providerOrgId, input.providerOrgId),
+            isNull(agentRegistrationIntents.resourceClusterId),
+            isNull(agentRegistrationIntents.usedAt),
+            isNull(agentRegistrationIntents.revokedAt),
+            gt(agentRegistrationIntents.expiresAt, new Date()),
+          ),
+        )
+        .returning({ id: agentRegistrationIntents.id });
+      if (!updated)
+        throw new AppError(
+          ErrorCode.VALIDATION_ERROR,
+          "Token is no longer awaiting a cluster",
+          409,
+        );
+    });
+    await writeAudit(this.db, {
+      actor: input.actor,
+      action: "agent.registration_token.bind",
+      target: input.id,
+      diff: { after: { resourceClusterId: input.resourceClusterId } },
+    });
+  }
+
   async createToken(input: {
+    resourceClusterId: string;
     agentId: string;
     siteName: string;
     providerOrgId: string;
@@ -70,6 +192,7 @@ export class AgentRegistrationService {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + input.expiresInSec * 1000);
     const row = await this.db.transaction(async (tx) => {
+      await this.checkTarget(tx, input.providerOrgId, input.resourceClusterId);
       const [existingAgent] = await tx
         .select({ agentId: agents.agentId })
         .from(agents)
@@ -117,15 +240,21 @@ export class AgentRegistrationService {
           agentId: input.agentId,
           siteName: input.siteName,
           providerOrgId: input.providerOrgId,
+          resourceClusterId: input.resourceClusterId,
           tokenHash: hashToken(token),
           expiresAt,
           createdBy: input.createdBy,
         })
+        .onConflictDoNothing()
         .returning();
       return created;
     });
     if (!row) {
-      throw new AppError(ErrorCode.INTERNAL_ERROR, "Agent registration token was not created", 500);
+      throw new AppError(
+        ErrorCode.VALIDATION_ERROR,
+        "Agent id already has an active registration token",
+        409,
+      );
     }
     await writeAudit(this.db, {
       actor: input.createdBy,
@@ -135,11 +264,13 @@ export class AgentRegistrationService {
         after: {
           providerOrgId: input.providerOrgId,
           siteName: input.siteName,
+          resourceClusterId: input.resourceClusterId,
           expiresAt: expiresAt.toISOString(),
         },
       },
     });
     return {
+      resourceClusterId: row.resourceClusterId,
       id: row.id,
       agentId: row.agentId,
       siteName: row.siteName,
@@ -152,6 +283,7 @@ export class AgentRegistrationService {
   async metadata(token: string): Promise<AgentRegistrationMetadata> {
     const row = await this.requireActiveIntent(token);
     return {
+      resourceClusterId: row.resourceClusterId,
       id: row.id,
       agentId: row.agentId,
       siteName: row.siteName,
@@ -168,6 +300,7 @@ export class AgentRegistrationService {
     const now = new Date();
     const rows = await this.db
       .select({
+        resourceClusterId: agentRegistrationIntents.resourceClusterId,
         id: agentRegistrationIntents.id,
         agentId: agentRegistrationIntents.agentId,
         siteName: agentRegistrationIntents.siteName,
@@ -200,6 +333,11 @@ export class AgentRegistrationService {
 
     const now = new Date();
     const result = await this.db.transaction(async (tx) => {
+      const resourceClusterId = await this.checkTarget(
+        tx,
+        intent.providerOrgId,
+        intent.resourceClusterId,
+      );
       const [claimed] = await tx
         .update(agentRegistrationIntents)
         .set({ usedAt: now })
@@ -219,11 +357,6 @@ export class AgentRegistrationService {
         );
       }
 
-      const [existing] = await tx
-        .select({ providerOrgId: agents.providerOrgId })
-        .from(agents)
-        .where(eq(agents.agentId, intent.agentId))
-        .limit(1);
       const [agent] = await tx
         .insert(agents)
         .values({
@@ -237,24 +370,15 @@ export class AgentRegistrationService {
           schedulerVersion: input.schedulerVersion,
           status: "offline",
         })
-        .onConflictDoUpdate({
-          target: agents.agentId,
-          set: {
-            siteName: intent.siteName,
-            providerOrgId: intent.providerOrgId,
-            siteId: input.siteId ?? intent.siteName,
-            clusterId: input.clusterId ?? intent.agentId,
-            topology: input.topology ?? {},
-            schedulerType: input.schedulerType,
-            schedulerVersion: input.schedulerVersion,
-            status: "offline",
-          },
-        })
+        .onConflictDoNothing()
         .returning();
       if (!agent) {
-        throw new AppError(ErrorCode.INTERNAL_ERROR, "Agent registration upsert failed", 500);
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Agent id is already registered", 409);
       }
 
+      await tx
+        .insert(computeClusterAgents)
+        .values({ agentId: intent.agentId, clusterId: resourceClusterId });
       await tx.insert(agentCerts).values({
         agentId: intent.agentId,
         fingerprintSha256: issued.fingerprintSha256,
@@ -264,12 +388,13 @@ export class AgentRegistrationService {
         revokedAt: null,
         issuedBy: intent.createdBy,
       });
-      return { previousProviderOrgId: existing?.providerOrgId };
+      return { resourceClusterId };
     });
 
-    await this.authz?.enqueueMany(
-      agentRegistrationTuples(intent.agentId, intent.providerOrgId, result.previousProviderOrgId),
-    );
+    await this.authz?.enqueueMany([
+      agentPlatformTuple(intent.agentId),
+      agentProviderTuple({ agentId: intent.agentId, providerOrgId: intent.providerOrgId }),
+    ]);
     await writeAudit(this.db, {
       actor: intent.createdBy ?? intent.providerOrgId,
       action: "agent.registration.complete",
@@ -277,6 +402,7 @@ export class AgentRegistrationService {
       diff: {
         after: {
           providerOrgId: intent.providerOrgId,
+          resourceClusterId: result.resourceClusterId,
           fingerprint: issued.fingerprintSha256,
           schedulerType: input.schedulerType,
           schedulerVersion: input.schedulerVersion,
@@ -331,10 +457,19 @@ export class AgentRegistrationService {
       );
     }
     if (row.revokedAt) return;
-    await this.db
+    const [revoked] = await this.db
       .update(agentRegistrationIntents)
       .set({ revokedAt: new Date() })
-      .where(eq(agentRegistrationIntents.id, input.id));
+      .where(
+        and(eq(agentRegistrationIntents.id, input.id), isNull(agentRegistrationIntents.usedAt)),
+      )
+      .returning({ id: agentRegistrationIntents.id });
+    if (!revoked)
+      throw new AppError(
+        ErrorCode.VALIDATION_ERROR,
+        "Used registration tokens cannot be revoked",
+        409,
+      );
     await writeAudit(this.db, {
       actor: input.revokedBy,
       action: "agent.registration_token.revoke",
@@ -375,20 +510,4 @@ function mintToken(): string {
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
-}
-
-function agentRegistrationTuples(
-  agentId: string,
-  providerOrgId: string,
-  previousProviderOrgId: string | null | undefined,
-): AuthzTuple[] {
-  const tuples: AuthzTuple[] = [agentPlatformTuple(agentId)];
-  if (previousProviderOrgId && previousProviderOrgId !== providerOrgId) {
-    tuples.push({
-      ...agentProviderTuple({ agentId, providerOrgId: previousProviderOrgId }),
-      operation: "delete",
-    });
-  }
-  tuples.push(agentProviderTuple({ agentId, providerOrgId }));
-  return tuples;
 }

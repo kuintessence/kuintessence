@@ -1,0 +1,317 @@
+import {
+  agentModuleInventories,
+  agents,
+  computeCenters,
+  computeClusterAgents,
+  computeClusters,
+  type PgDb,
+  agentModuleScans as scans,
+} from "@kuintessence/db";
+import {
+  AppError,
+  ErrorCode,
+  type ModuleScanObservation,
+  type ModuleScanSettings,
+  ModuleScanSettingsSchema,
+  type ModuleScanView,
+  parseModuleList,
+  reconcileModuleInventory,
+} from "@kuintessence/shared";
+import { and, eq, inArray, isNull, lte, ne, or } from "drizzle-orm";
+import type { AgentDispatcher } from "../grpc/dispatcher";
+import type { CpScope } from "../middleware/cp-rbac";
+import { writeAudit } from "./audit-log-writer";
+import type { ShellExecRegistry } from "./shell-exec-registry";
+
+type Db = Pick<PgDb, "select" | "insert" | "update">;
+type Scan = typeof scans.$inferSelect;
+const marker = "KQ_MODULE_LIST_COMPLETE";
+export function moduleScanCommand(scope: string[]) {
+  ModuleScanSettingsSchema.parse({ intervalHours: 0, scopes: scope.length ? [scope] : [] });
+  return [
+    "set -eo pipefail",
+    'if ! type module >/dev/null 2>&1 && test -n "$KQ_MODULE_INIT"; then source "$KQ_MODULE_INIT"; fi',
+    "type module >/dev/null 2>&1",
+    ...(scope.length ? [`module load ${scope.map((m) => `'${m}'`).join(" ")} >/dev/null`] : []),
+    'if test -n "$LMOD_CMD"; then module --terse --show_hidden avail; else module -t avail --all; fi 2>&1 | head -c 2000001',
+    `printf '\\n%s\\n' '${marker}'`,
+  ].join("\n");
+}
+export function scannedNames(output: string) {
+  if (
+    !output.endsWith(`\n${marker}\n`) ||
+    Buffer.byteLength(output) > 2_000_000 + marker.length + 2
+  )
+    throw new Error("Incomplete or oversized module listing");
+  const rows = parseModuleList(output.slice(0, -marker.length - 2));
+  if (rows.some((row) => row.external)) throw new Error("Unexpected external in scan");
+  return rows.map((row) => row.name);
+}
+
+async function owner(tx: Db, agentId: string, scope?: CpScope) {
+  const [agent] = await tx
+    .select({ org: agents.providerOrgId })
+    .from(agents)
+    .innerJoin(computeClusterAgents, eq(computeClusterAgents.agentId, agents.agentId))
+    .innerJoin(computeClusters, eq(computeClusters.id, computeClusterAgents.clusterId))
+    .innerJoin(
+      computeCenters,
+      and(
+        eq(computeCenters.id, computeClusters.centerId),
+        eq(computeCenters.orgId, agents.providerOrgId),
+      ),
+    )
+    .where(and(eq(agents.agentId, agentId), eq(agents.schedulerType, "slurm")))
+    .for("update", { of: agents });
+  if (
+    !agent?.org ||
+    (scope?.activeOrganizationId && scope.activeOrganizationId !== agent.org) ||
+    (scope &&
+      !scope.isPlatformWide &&
+      scope.localAllowed !== false &&
+      !scope.orgIds.includes(agent.org))
+  )
+    throw new AppError(ErrorCode.FORBIDDEN, "Select a bound Slurm Agent in this organization", 403);
+  return agent.org;
+}
+function view(row?: Scan): ModuleScanView {
+  return {
+    intervalHours: row?.intervalHours ?? 24,
+    scopes: row?.scopes ?? [],
+    revision: row?.revision ?? 0,
+    pending: row?.nextRunAt ? row.nextRunAt.getTime() <= Date.now() : !row,
+    running: !!row?.leaseUntil && row.leaseUntil.getTime() > Date.now(),
+    lastAttempt: row?.lastAttempt?.toISOString() ?? null,
+    observations: row?.observations ?? [],
+  };
+}
+
+export class ModuleScanService {
+  constructor(
+    private db: PgDb,
+    private dispatcher: Pick<
+      AgentDispatcher,
+      "onlineAgentIds" | "pushShellExec" | "moduleScanCapability"
+    >,
+    private replies: ShellExecRegistry,
+  ) {}
+  private async record(tx: Db, agentId: string, org: string) {
+    const [row] = await tx.select().from(scans).where(eq(scans.agentId, agentId));
+    if (row?.providerOrgId === org) return row;
+    const [fresh] = await tx
+      .insert(scans)
+      .values({ agentId, providerOrgId: org })
+      .onConflictDoUpdate({
+        target: scans.agentId,
+        set: {
+          providerOrgId: org,
+          intervalHours: 24,
+          scopes: [],
+          observations: [],
+          revision: 0,
+          requestedBy: null,
+          lease: null,
+          leaseUntil: null,
+          lastAttempt: null,
+          nextRunAt: new Date(),
+        },
+      })
+      .returning();
+    if (!fresh) throw new Error("Missing scan state");
+    return fresh;
+  }
+
+  async control(
+    scope: CpScope,
+    agentId: string,
+    action?: "schedule" | "request",
+    actor?: string,
+    settings?: ModuleScanSettings & { revision: number },
+  ) {
+    const result = await this.db.transaction(async (tx) => {
+      const org = await owner(tx, agentId, scope);
+      if (action === "request" && this.dispatcher.moduleScanCapability(agentId) === "upgrade")
+        throw new AppError(
+          ErrorCode.VALIDATION_ERROR,
+          "Update Agent to enable authenticated module scanning",
+          409,
+        );
+      if (!action) {
+        const [row] = await tx
+          .select()
+          .from(scans)
+          .where(and(eq(scans.agentId, agentId), eq(scans.providerOrgId, org)));
+        return view(row);
+      }
+      const row = await this.record(tx, agentId, org);
+      if (view(row).running) {
+        if (action === "request") return view(row);
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Scan in progress", 409);
+      }
+      if (settings && settings.revision !== row.revision)
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Scan schedule changed", 409);
+      const [updated] = await tx
+        .update(scans)
+        .set({
+          requestedBy: actor,
+          nextRunAt: new Date(),
+          ...(settings
+            ? {
+                intervalHours: settings.intervalHours,
+                scopes: settings.scopes,
+                revision: row.revision + 1,
+                nextRunAt:
+                  settings.intervalHours ||
+                  !row.lastAttempt ||
+                  JSON.stringify(row.scopes) !== JSON.stringify(settings.scopes)
+                    ? new Date()
+                    : null,
+              }
+            : {}),
+        })
+        .where(eq(scans.agentId, agentId))
+        .returning();
+      return view(updated);
+    });
+    if (action && actor)
+      await writeAudit(this.db, {
+        actor,
+        action: `agent.module_scan.${action}`,
+        target: agentId,
+        diff: { after: { revision: result.revision } },
+      });
+    return { ...result, capability: this.dispatcher.moduleScanCapability(agentId) };
+  }
+
+  async tick() {
+    const ids = this.dispatcher
+      .onlineAgentIds()
+      .filter((id) => this.dispatcher.moduleScanCapability(id) === "available");
+    if (!ids.length) return;
+    const candidates = await this.db
+      .select({ id: agents.agentId })
+      .from(agents)
+      .innerJoin(computeClusterAgents, eq(computeClusterAgents.agentId, agents.agentId))
+      .innerJoin(computeClusters, eq(computeClusters.id, computeClusterAgents.clusterId))
+      .innerJoin(
+        computeCenters,
+        and(
+          eq(computeCenters.id, computeClusters.centerId),
+          eq(computeCenters.orgId, agents.providerOrgId),
+        ),
+      )
+      .leftJoin(scans, eq(agents.agentId, scans.agentId))
+      .where(
+        and(
+          inArray(agents.agentId, ids),
+          eq(agents.schedulerType, "slurm"),
+          or(
+            isNull(scans.agentId),
+            ne(scans.providerOrgId, agents.providerOrgId),
+            and(
+              lte(scans.nextRunAt, new Date()),
+              or(isNull(scans.leaseUntil), lte(scans.leaseUntil, new Date())),
+            ),
+          ),
+        ),
+      );
+    for (const { id } of candidates) await this.run(id);
+  }
+
+  private async run(id: string) {
+    const lease = crypto.randomUUID();
+    const row = await this.db.transaction(async (tx) => {
+      const org = await owner(tx, id);
+      const current = await this.record(tx, id, org);
+      if (!view(current).pending || view(current).running) return;
+      await tx
+        .update(scans)
+        .set({ lease, leaseUntil: new Date(Date.now() + 5 * 60_000) })
+        .where(eq(scans.agentId, id));
+      return current;
+    });
+    if (!row) return;
+    const observations: ModuleScanObservation[] = [];
+    let total = 0;
+    for (const scope of [[], ...row.scopes]) {
+      try {
+        const requestId = crypto.randomUUID();
+        const reply = this.replies.await(requestId, 24_000, id);
+        if (!this.dispatcher.pushShellExec(id, requestId, moduleScanCommand(scope), 20)) {
+          this.replies.discard(requestId);
+          throw new Error("Agent offline");
+        }
+        const result = await reply;
+        if (result.exitCode !== 0 || result.error) throw new Error("Module command failed");
+        const names = scannedNames(result.stdout);
+        if (total + names.length > 20000) throw new Error("Too many module entries across scopes");
+        total += names.length;
+        observations.push({ scope, names, observedAt: new Date().toISOString(), error: null });
+      } catch (error) {
+        const previous = row.observations.find(
+          (o) => JSON.stringify(o.scope) === JSON.stringify(scope),
+        );
+        observations.push({
+          scope,
+          names: previous?.names ?? [],
+          observedAt: previous?.observedAt ?? null,
+          error: error instanceof Error ? error.message.slice(0, 180) : "Scan failed",
+        });
+      }
+    }
+    await this.db.transaction(async (tx) => {
+      if ((await owner(tx, id)) !== row.providerOrgId) return;
+      const [current] = await tx
+        .select()
+        .from(scans)
+        .where(and(eq(scans.agentId, id), eq(scans.lease, lease)));
+      if (!current) return;
+      const [stored] = await tx
+        .select()
+        .from(agentModuleInventories)
+        .where(eq(agentModuleInventories.agentId, id));
+      const inventory = stored?.providerOrgId === row.providerOrgId ? stored : undefined;
+      const additions = observations
+        .filter((o) => !o.error)
+        .flatMap((o) => o.names.map((name) => ({ name })));
+      if (additions.length || observations.some((o) => !o.error)) {
+        try {
+          const merged = reconcileModuleInventory(inventory?.modules ?? [], additions);
+          if (!inventory || merged.added.length) {
+            const values = {
+              agentId: id,
+              providerOrgId: row.providerOrgId,
+              revision: (inventory?.revision ?? 0) + 1,
+              modules: merged.modules,
+              updatedAt: new Date(),
+              updatedBy: row.requestedBy,
+            };
+            await tx
+              .insert(agentModuleInventories)
+              .values(values)
+              .onConflictDoUpdate({ target: agentModuleInventories.agentId, set: values });
+          }
+        } catch (error) {
+          if (!(error instanceof Error) || error.name !== "ZodError") throw error;
+          for (const o of observations) o.error ??= "Combined inventory exceeds limit";
+        }
+      }
+      await tx
+        .update(scans)
+        .set({
+          observations,
+          lease: null,
+          leaseUntil: null,
+          requestedBy: null,
+          lastAttempt: new Date(),
+          nextRunAt:
+            this.dispatcher.moduleScanCapability(id) === "offline"
+              ? new Date()
+              : row.intervalHours
+                ? new Date(Date.now() + row.intervalHours * 3600_000)
+                : null,
+        })
+        .where(eq(scans.agentId, id));
+    });
+  }
+}

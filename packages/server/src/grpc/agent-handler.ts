@@ -445,6 +445,7 @@ export function registerAgentHandler(router: ConnectRouter, deps: AgentHandlerDe
         jobSchedulerLimits: false,
         dataReplicaCopy: false,
         replicaRangeTransfer: false,
+        moduleScanV1: false,
         agentUpdateV1: false,
         spackMaterialDeliveryV1: false,
         spackPinnedExecutionV1: false,
@@ -671,6 +672,7 @@ export function registerAgentHandler(router: ConnectRouter, deps: AgentHandlerDe
                 channel.dataReplicaCopy = reg.dataReplicaCopy;
                 channel.replicaRangeTransfer = reg.replicaRangeTransfer;
                 channel.jobSchedulerLimits = reg.jobSchedulerLimits;
+                channel.moduleScanV1 = reg.moduleScanV1;
                 channel.agentUpdateV1 = reg.agentUpdateV1;
                 await jobCancellations?.redeliver(registeredAgentId);
                 await dataDeliveryRevocations?.redeliver(registeredAgentId);

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type PgDb, schedulerQueues } from "@kuintessence/db";
+import { type NativeProfile, type PgDb, schedulerQueues } from "@kuintessence/db";
 import {
   AppError,
   type EnvironmentModule,
@@ -15,13 +15,23 @@ import {
 } from "@kuintessence/shared";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import pullMaterials from "./native-material-pull.py" with { type: "text" };
+import checkProfile from "./native-profile-check.py" with { type: "text" };
 import verifyLock from "./native-spack-lock.py" with { type: "text" };
 
-const sitePath = z
+export const sitePath = z
   .string()
   .max(1024)
   .regex(/^\/(?:[\w.+-]+\/)*[\w.+-]+$/)
   .refine((value) => !value.split("/").some((part) => part === "." || part === ".."));
+const profileTools = z.strictObject({
+  spack: sitePath,
+  trees: z.array(sitePath).min(1).max(20),
+  probe: z
+    .tuple([z.string().regex(/^bin\/[a-zA-Z0-9_.+-]+$/)])
+    .rest(z.string().max(128))
+    .refine((a) => a.length <= 10),
+});
 const buildSchema = z.strictObject({
   spec: z
     .string()
@@ -35,6 +45,9 @@ const buildSchema = z.strictObject({
   queueId: z.string().min(1).max(255),
   resources: ResourceRequestSchema,
   modules: ModuleInventorySchema,
+  profileTools: profileTools.optional(),
+  externalRoots: z.array(sitePath).min(1).max(32).optional(),
+  siteEnv: sitePath.optional(),
   files: z
     .array(z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/))
     .min(1)
@@ -57,11 +70,53 @@ export async function nativeBuilds(directory: string | undefined, orgId: string,
     if (error instanceof Error && "code" in error && error.code === "ENOENT") return [];
     throw error;
   }
-  const plans = z
-    .array(buildSchema)
-    .max(100)
-    .parse(JSON.parse(bytes.toString("utf8")));
-  if (new Set(plans.map((p) => JSON.stringify([p.queueId, p.spec]))).size !== plans.length)
+  const raw: unknown = JSON.parse(bytes.toString("utf8"));
+  const legacy = z.array(buildSchema).max(100);
+  const recipe = buildSchema.pick({ spec: true, lockDigest: true, modules: true, files: true });
+  const binding = buildSchema
+    .pick({
+      releaseRoot: true,
+      workRoot: true,
+      store: true,
+      resources: true,
+      queueId: true,
+      profileTools: true,
+      externalRoots: true,
+    })
+    .extend({
+      channel: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
+      siteEnv: sitePath,
+    });
+  const config = Array.isArray(raw)
+    ? { approved: legacy.parse(raw), channels: [] }
+    : z.strictObject({ approved: legacy, channels: z.array(binding).max(20) }).parse(raw);
+  const plans = [...config.approved];
+  for (const { channel, ...site } of config.channels) {
+    const digest = siteReleaseDigestSchema.parse(
+      (await readFile(join(directory, "channels", channel), "utf8")).trim(),
+    );
+    const release = join(directory, "releases", digest);
+    const { manifest } = await buildManifest(directory, { manifest: digest });
+    const file = manifest.files.find(
+      (f) => f.name === "native-recipes.json" && f.role === "tool" && f.size <= 256000,
+    );
+    if (!file) throw new Error("Native recipe catalog missing in approved channel");
+    const catalog = await readFile(join(release, file.name));
+    if (
+      catalog.length !== file.size ||
+      createHash("sha256").update(catalog).digest("hex") !== file.sha256
+    )
+      throw new Error("Native recipe catalog digest mismatch");
+    for (const input of z
+      .array(recipe)
+      .max(100)
+      .parse(JSON.parse(catalog.toString("utf8")))) {
+      plans.push(buildSchema.parse({ ...site, ...input, manifest: digest }));
+    }
+  }
+  if (
+    new Set(plans.map((p) => JSON.stringify([p.queueId, p.spec, p.manifest]))).size !== plans.length
+  )
     throw new Error("Duplicate approved native spec for queue");
   return plans;
 }
@@ -70,10 +125,50 @@ export function nativeBuildRevision(plan: NativeBuild) {
   return createHash("sha256").update(JSON.stringify(plan)).digest("hex");
 }
 
+export function profileForBuild(
+  plan: NativeBuild,
+  orgId: string,
+  agentId: string,
+  upstream: string | null,
+): NativeProfile {
+  if (upstream && (!plan.profileTools?.trees.includes(upstream) || plan.store === upstream))
+    throw new AppError(ErrorCode.VALIDATION_ERROR, "Select a separate approved upstream tree", 409);
+  const base = nativeBuildRevision(plan);
+  return {
+    spec: plan.spec,
+    queueId: plan.queueId,
+    revision: upstream
+      ? createHash("sha256")
+          .update(JSON.stringify([base, upstream]))
+          .digest("hex")
+      : base,
+    manifest: plan.manifest,
+    lockDigest: plan.lockDigest,
+    modules: plan.modules,
+    store: plan.store,
+    upstream,
+    agentId,
+    orgId,
+  };
+}
+
+export async function buildManifest(directory: string, plan: Pick<NativeBuild, "manifest">) {
+  const bytes = await readFile(join(directory, "releases", plan.manifest, "manifest.json"));
+  if (createHash("sha256").update(bytes).digest("hex") !== plan.manifest)
+    throw new Error("Native release digest mismatch");
+  return { bytes, manifest: siteReleaseSchema.parse(JSON.parse(bytes.toString("utf8"))) };
+}
+
+export function nativePullCommand(plan: NativeBuild) {
+  if (!plan.siteEnv) return null;
+  return `set -eo pipefail\nsource '${plan.siteEnv}'\npython3 -I - '${plan.releaseRoot}' '${plan.manifest}' ${plan.files.map((f) => `'${f}'`).join(" ")} <<'KQ_PULL'\n${pullMaterials}\nKQ_PULL`;
+}
+
 export function nativeBuildJob(
   plan: NativeBuild,
   manifestBytes: Buffer,
   inventory: EnvironmentModule[],
+  validation?: { profile: NativeProfile; dag?: string },
 ): JobSubmit {
   if (createHash("sha256").update(manifestBytes).digest("hex") !== plan.manifest)
     throw new Error("Native release digest mismatch");
@@ -99,19 +194,45 @@ export function nativeBuildJob(
         409,
       );
   }
+  const profile = validation?.profile;
+  const tree = profile?.upstream;
+  if (
+    tree &&
+    (!validation?.dag ||
+      !/^[a-z2-7]{32}$/.test(validation.dag) ||
+      !plan.profileTools?.trees.includes(tree))
+  )
+    throw new Error("Missing verified base DAG or upstream");
   const script = [
     "set -eo pipefail",
     "umask 077",
     'test -n "$SLURM_JOB_ID"',
-    "mkdir release",
-    ...files.map((f) => `cp -- ${plan.releaseRoot}/${plan.manifest}/${f.name} release/${f.name}`),
-    ...files.map((f) => `echo "${f.sha256}  release/${f.name}" | sha256sum -c --status`),
-    ...(plan.modules.length ? [`module load ${plan.modules.map((m) => m.name).join(" ")}`] : []),
-    'printf "%s\\n" "$KQ_NATIVE_PACKAGES_JSON" > packages.yaml',
-    'export KQ_NATIVE_PACKAGES="$PWD/packages.yaml"',
-    "python3 release/native-build.py",
-
-    `python3 -I - <<'KQ_VERIFY_LOCK'\n${verifyLock}\nKQ_VERIFY_LOCK`,
+    ...(plan.modules.length
+      ? [
+          'if ! type module >/dev/null 2>&1 && test -n "$KQ_MODULE_INIT"; then source "$KQ_MODULE_INIT"; fi',
+          `module load ${plan.modules.map((m) => m.name).join(" ")}`,
+        ]
+      : []),
+    "mkdir profile",
+    'printf "%s\\n" "$KQ_NATIVE_PACKAGES_JSON" > profile/packages.yaml',
+    'printf "%s\\n" "$KQ_NATIVE_UPSTREAMS_JSON" > profile/upstreams.yaml',
+    'export KQ_NATIVE_PACKAGES="$PWD/profile/packages.yaml"',
+    ...(tree
+      ? [
+          'mkdir -p "$PWD/profile/store"',
+          `printf '{"config":{"install_tree":{"root":"%s"}}}\\n' "$PWD/profile/store" > profile/config.yaml`,
+          'export SPACK_USER_CACHE_PATH="$PWD/cache" SPACK_DISABLE_LOCAL_CONFIG=1',
+        ]
+      : [
+          "mkdir release",
+          ...files.map(
+            (f) => `cp -- ${plan.releaseRoot}/${plan.manifest}/${f.name} release/${f.name}`,
+          ),
+          ...files.map((f) => `echo "${f.sha256}  release/${f.name}" | sha256sum -c --status`),
+          "python3 release/native-build.py",
+          `python3 -I - <<'KQ_VERIFY_LOCK'\n${verifyLock}\nKQ_VERIFY_LOCK`,
+        ]),
+    ...(profile ? [`python3 -I - <<'KQ_CHECK_PROFILE'\n${checkProfile}\nKQ_CHECK_PROFILE`] : []),
   ].join("\n");
   return {
     name: `native-spack-${plan.spec.replace("@", "-")}`,
@@ -122,12 +243,29 @@ export function nativeBuildJob(
     tags: ["native-spack", plan.manifest],
     envVars: {
       KQ_NATIVE_STORE: plan.store,
+      KQ_NATIVE_UPSTREAMS_JSON: JSON.stringify({
+        upstreams: tree ? { site: { install_tree: tree } } : {},
+      }),
+      ...(profile
+        ? { KQ_NATIVE_TREE: tree ?? plan.store, KQ_NATIVE_REVISION: profile.revision }
+        : {}),
+      ...(tree && plan.profileTools && validation?.dag
+        ? {
+            KQ_NATIVE_UPSTREAM: tree,
+            KQ_NATIVE_SPACK: plan.profileTools.spack,
+            KQ_NATIVE_PROBE: JSON.stringify(plan.profileTools.probe),
+            KQ_NATIVE_DAG: validation.dag,
+          }
+        : {}),
       KQ_NATIVE_SPEC: plan.spec,
       KQ_NATIVE_LOCK: plan.lockDigest,
       KQ_NATIVE_PACKAGES_JSON: JSON.stringify(spackModulePackages(plan.modules)),
     },
-    expectedOutputs: [{ descriptor: "result", path: "result.json", isBatch: false }],
-    fileOutputDescriptors: ["result"],
+    expectedOutputs: [
+      ...(tree ? [] : [{ descriptor: "result", path: "result.json", isBatch: false }]),
+      ...(profile ? [{ descriptor: "profile", path: "profile-result.json", isBatch: false }] : []),
+    ],
+    fileOutputDescriptors: tree ? ["profile"] : ["result"],
   };
 }
 
@@ -138,6 +276,7 @@ export async function prepareNativeBuild(
   orgId: string,
   agentId: string,
   inventory: EnvironmentModule[],
+  validation?: { profile: NativeProfile; dag?: string },
 ) {
   const [queue] = await db
     .select({ id: schedulerQueues.queueId })
@@ -157,5 +296,6 @@ export async function prepareNativeBuild(
     plan,
     await readFile(join(directory, "releases", plan.manifest, "manifest.json")),
     inventory,
+    validation,
   );
 }

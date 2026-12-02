@@ -1,5 +1,8 @@
 import {
   agentInstalledSoftware,
+  agentModuleInventories,
+  agentModuleScans,
+  agentRegistrationIntents,
   agents,
   auditLog,
   computeCenters,
@@ -10,6 +13,8 @@ import {
   jobs,
   orgs,
   type PgDb,
+  queueNativeProfiles,
+  schedulerQueues,
 } from "@kuintessence/db";
 import {
   AppError,
@@ -20,7 +25,7 @@ import {
   type LinkInput,
   type MapView,
 } from "@kuintessence/shared";
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { OrganizationResourceScope as InterconnectScope } from "../middleware/organization-resource-scope";
 
 type Db = Pick<PgDb, "select" | "insert" | "update" | "delete" | "execute">;
@@ -75,6 +80,7 @@ export class InterconnectService {
             orgId: agents.providerOrgId,
             status: agents.status,
             observedAt: agents.lastHeartbeat,
+            schedulerType: agents.schedulerType,
           })
           .from(agents)
           .where(scope.orgIds === null ? undefined : inArray(agents.providerOrgId, scope.orgIds));
@@ -94,6 +100,78 @@ export class InterconnectService {
               .select()
               .from(agentInstalledSoftware)
               .where(inArray(agentInstalledSoftware.agentId, agentIds))
+          : [];
+        const moduleLists = agentIds.length
+          ? await tx
+              .select({
+                agentId: agentModuleInventories.agentId,
+                orgId: agentModuleInventories.providerOrgId,
+                modules: agentModuleInventories.modules,
+              })
+              .from(agentModuleInventories)
+              .where(inArray(agentModuleInventories.agentId, agentIds))
+          : [];
+        const queues = agentIds.length
+          ? await tx
+              .select({
+                id: schedulerQueues.queueId,
+                agentId: schedulerQueues.agentId,
+                orgId: schedulerQueues.providerOrgId,
+              })
+              .from(schedulerQueues)
+              .where(
+                and(inArray(schedulerQueues.agentId, agentIds), eq(schedulerQueues.enabled, true)),
+              )
+          : [];
+        const scans = agentIds.length
+          ? await tx
+              .select({
+                id: agentModuleScans.agentId,
+                org: agentModuleScans.providerOrgId,
+                time: agentModuleScans.lastAttempt,
+                observations: agentModuleScans.observations,
+              })
+              .from(agentModuleScans)
+              .where(inArray(agentModuleScans.agentId, agentIds))
+          : [];
+        const applied = agentIds.length
+          ? await tx
+              .select({
+                id: schedulerQueues.agentId,
+                org: schedulerQueues.providerOrgId,
+                queue: schedulerQueues.queueId,
+                profile: jobs.nativeProfile,
+              })
+              .from(queueNativeProfiles)
+              .innerJoin(schedulerQueues, eq(schedulerQueues.queueId, queueNativeProfiles.queueId))
+              .innerJoin(
+                jobs,
+                and(
+                  eq(jobs.id, queueNativeProfiles.jobId),
+                  eq(jobs.providerOrgId, schedulerQueues.providerOrgId),
+                  eq(jobs.agentId, schedulerQueues.agentId),
+                ),
+              )
+              .where(
+                and(inArray(schedulerQueues.agentId, agentIds), eq(schedulerQueues.enabled, true)),
+              )
+          : [];
+        const pending = clusterIds.length
+          ? await tx
+              .select({
+                clusterId: agentRegistrationIntents.resourceClusterId,
+                agentId: agentRegistrationIntents.agentId,
+                orgId: agentRegistrationIntents.providerOrgId,
+              })
+              .from(agentRegistrationIntents)
+              .where(
+                and(
+                  inArray(agentRegistrationIntents.resourceClusterId, clusterIds),
+                  isNull(agentRegistrationIntents.revokedAt),
+                  isNull(agentRegistrationIntents.usedAt),
+                  gt(agentRegistrationIntents.expiresAt, new Date()),
+                ),
+              )
           : [];
         const generatedAt = new Date();
         const counts = agentIds.length
@@ -158,8 +236,38 @@ export class InterconnectService {
                 software.set(s.name, { name: s.name, source: "inventory", observedAt });
             }
             const clusterCounts = counts.filter((j) => j.agentId && ids.has(j.agentId));
+            const orgId = centerById.get(c.centerId)?.orgId;
+            const lists = moduleLists.filter((m) => ids.has(m.agentId) && m.orgId === orgId);
+            const modules = lists.flatMap((m) => m.modules);
+            const observed = scans
+              .filter((s) => ids.has(s.id) && s.org === orgId)
+              .flatMap((s) => s.observations.filter((o) => o.observedAt));
+            const verified = applied
+              .filter((q) => ids.has(q.id) && q.org === orgId && q.profile)
+              .flatMap((q) =>
+                q.profile
+                  ? [
+                      q.profile.spec,
+                      ...q.profile.modules.flatMap((m) => (m.external ? [m.external.spec] : [])),
+                    ].map((spec) => JSON.stringify([q.queue, spec]))
+                  : [],
+              );
             return {
               ...c,
+              discoveredCount: observed.length
+                ? new Set(observed.flatMap((o) => o.names)).size
+                : null,
+              verifiedCount: new Set(verified).size,
+              moduleCount: lists.length ? new Set(modules.map((m) => m.name)).size : null,
+              externalCount: lists.length
+                ? new Set(modules.filter((m) => m.external).map((m) => m.name)).size
+                : null,
+              pendingAgentIds: pending
+                .filter((i) => i.clusterId === c.id && i.orgId === orgId)
+                .map((i) => i.agentId),
+              queueIds: queues
+                .filter((q) => ids.has(q.agentId) && q.orgId === orgId)
+                .map((q) => q.id),
               updatedAt: c.updatedAt.toISOString(),
               agentIds: [...ids],
               software: [...software.values()].sort((a, b) => a.name.localeCompare(b.name)),
@@ -167,6 +275,13 @@ export class InterconnectService {
                 .filter((a) => ids.has(a.id))
                 .map((a) => ({
                   id: a.id,
+                  schedulerType: a.schedulerType,
+                  queueIds: queues
+                    .filter((q) => q.agentId === a.id && q.orgId === orgId)
+                    .map((q) => q.id),
+                  lastScan:
+                    scans.find((s) => s.id === a.id && s.org === orgId)?.time?.toISOString() ??
+                    null,
                   status: a.status,
                   observedAt: a.observedAt?.toISOString() ?? null,
                 })),
@@ -350,7 +465,11 @@ export class InterconnectService {
           if (children.length || links.length) fail("请先移除可用区下的集群和关联链路", 409);
           await tx.delete(computeCenters).where(eq(computeCenters.id, id));
         } else if (kind === "cluster") {
-          const [row] = await tx.select().from(computeClusters).where(eq(computeClusters.id, id));
+          const [row] = await tx
+            .select()
+            .from(computeClusters)
+            .where(eq(computeClusters.id, id))
+            .for("update");
           if (!row) fail("集群不存在", 404);
           await centerForScope(tx, scope, row.centerId);
           const links = await tx
@@ -360,6 +479,24 @@ export class InterconnectService {
               sql`${computeInterconnects.metadata}->>'fromClusterId' = ${id} OR ${computeInterconnects.metadata}->>'toClusterId' = ${id}`,
             );
           if (links.length) fail("请先移除集群关联的传输链路", 409);
+          const [bound] = await tx
+            .select({ id: computeClusterAgents.agentId })
+            .from(computeClusterAgents)
+            .where(eq(computeClusterAgents.clusterId, id))
+            .limit(1);
+          const [intent] = await tx
+            .select({ id: agentRegistrationIntents.id })
+            .from(agentRegistrationIntents)
+            .where(
+              and(
+                eq(agentRegistrationIntents.resourceClusterId, id),
+                isNull(agentRegistrationIntents.usedAt),
+                isNull(agentRegistrationIntents.revokedAt),
+                gt(agentRegistrationIntents.expiresAt, new Date()),
+              ),
+            )
+            .limit(1);
+          if (bound || intent) fail("请先迁移已绑定的 Agent 并撤销待接入令牌", 409);
           await tx.delete(computeClusters).where(eq(computeClusters.id, id));
         } else {
           const [row] = await tx

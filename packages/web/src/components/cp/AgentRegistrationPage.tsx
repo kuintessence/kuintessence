@@ -1,14 +1,16 @@
-import { useQueryClient } from "@tanstack/react-query";
+import type { InterconnectSnapshot } from "@kuintessence/shared/browser";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Clipboard, KeyRound, Trash2 } from "lucide-react";
 import type { FormEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError } from "../../lib/api-client";
+import { ApiError, api } from "../../lib/api-client";
 import type {
   ActiveAgentRegistrationToken,
   AgentRegistrationScheduler,
   AgentRegistrationToken,
 } from "../../lib/cp-client";
+import { bindRegistrationTarget } from "../../lib/cp-client";
 import {
   useActiveAgentRegistrationTokens,
   useAgentRegistrationContext,
@@ -16,6 +18,7 @@ import {
   useRevokeAgentRegistrationToken,
 } from "../../lib/use-cp-agent-registration";
 import { toUserFacingError } from "../../lib/user-facing-error";
+import { type EditTarget, MetadataEditor } from "../interconnect/MetadataEditor";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -73,13 +76,16 @@ function buildRegisterCommand(input: {
 }
 
 export function AgentRegistrationPage() {
+  const params = new URLSearchParams(window.location.search);
+  const [chosenCluster, setChosenCluster] = useState(params.get("resourceClusterId") ?? "");
+
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const context = useAgentRegistrationContext();
   const activeTokens = useActiveAgentRegistrationTokens();
   const createToken = useCreateAgentRegistrationToken();
   const revokeToken = useRevokeAgentRegistrationToken();
-  const [providerOrgId, setProviderOrgId] = useState("");
+  const [providerOrgId, setProviderOrgId] = useState(params.get("organizationId") ?? "");
   const [agentId, setAgentId] = useState("");
   const [siteName, setSiteName] = useState("");
   const [ttlSec, setTtlSec] = useState("86400");
@@ -91,6 +97,20 @@ export function AgentRegistrationPage() {
   const [copyError, setCopyError] = useState<string | null>(null);
 
   const providerOrgs = context.data?.providerOrgs ?? [];
+  const clusters = (context.data?.clusters ?? []).filter((c) => c.orgId === providerOrgId);
+  const clusterId =
+    clusters.find((c) => c.id === chosenCluster)?.id ??
+    (clusters.length === 1 ? clusters[0]?.id : "") ??
+    "";
+  const [creating, setCreating] = useState(false);
+  const resources = useQuery({
+    queryKey: ["interconnect", "enrollment", providerOrgId],
+    enabled: creating && !!providerOrgId,
+    queryFn: () => api.get<InterconnectSnapshot>("/interconnect/provider/snapshot"),
+    staleTime: 0,
+  });
+  const zones = resources.data?.centers.filter((c) => c.orgId === providerOrgId) ?? [];
+  const newResource: EditTarget = { kind: zones.length ? "clusters" : "centers" };
   const schedulers = context.data?.schedulers ?? DEFAULT_REGISTRATION_SCHEDULERS;
   const issuedTokenIds = useMemo(
     () => new Set(issuedTokens.map((token) => token.id)),
@@ -102,6 +122,7 @@ export function AgentRegistrationPage() {
   );
   const ttl = useMemo(() => Number(ttlSec), [ttlSec]);
   const formValid =
+    !!clusterId &&
     providerOrgId.trim() !== "" &&
     agentId.trim() !== "" &&
     siteName.trim() !== "" &&
@@ -135,6 +156,7 @@ export function AgentRegistrationPage() {
     createToken.mutate(
       {
         providerOrgId: providerOrgId.trim(),
+        resourceClusterId: clusterId,
         agentId: agentId.trim(),
         siteName: siteName.trim(),
         expiresInSec: ttl,
@@ -206,6 +228,43 @@ export function AgentRegistrationPage() {
           {copyError}
         </div>
       ) : null}
+      {creating && resources.isError && (
+        <p role="alert">
+          {registrationError(resources.error, t("cp.agentRegistration.contextLoadFailed"))}{" "}
+          <Button onClick={() => resources.refetch()}>{t("globalError.retry")}</Button>
+        </p>
+      )}
+      {creating && resources.data?.canManage && (
+        <MetadataEditor
+          key={providerOrgId + newResource.kind}
+          target={newResource}
+          snapshot={{
+            ...resources.data,
+            centers: zones,
+            organizations: providerOrgs.filter((o) => o.id === providerOrgId),
+            agents: [],
+            clusters: [],
+            links: [],
+          }}
+          onClose={() => setCreating(false)}
+          onDelete={async () => {
+            throw new Error("Expected new resource");
+          }}
+          onSave={async (body) => {
+            const { id } = await api.post<{ id: string }>(
+              `/interconnect/provider/${newResource.kind}`,
+              body,
+            );
+            if (newResource.kind === "centers") {
+              await resources.refetch({ throwOnError: true });
+              return;
+            }
+            await context.refetch({ throwOnError: true });
+            setChosenCluster(id);
+            setCreating(false);
+          }}
+        />
+      )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)]">
         <Card>
           <CardHeader>
@@ -251,6 +310,29 @@ export function AgentRegistrationPage() {
                     </code>
                   ) : null}
                 </label>
+                <label className="space-y-1 text-sm sm:col-span-4">
+                  {t("cp.agentRegistration.form.resourceCluster")}
+                  <NativeSelect
+                    required
+                    value={clusterId}
+                    onChange={(e) => setChosenCluster(e.target.value)}
+                  >
+                    <option value="">{t("cp.agentRegistration.form.selectCluster")}</option>
+                    {clusters.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.center} · {c.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!providerOrgId}
+                  onClick={() => setCreating(true)}
+                >
+                  {t("cp.agentRegistration.form.manageClusters")}
+                </Button>
                 <label className="space-y-1 text-sm sm:col-span-2" htmlFor="agent-registration-ttl">
                   <span className="text-muted-foreground">
                     {t("cp.agentRegistration.form.ttlSec")}
@@ -429,6 +511,17 @@ export function AgentRegistrationPage() {
                   <ActiveTokenCard
                     key={token.id}
                     token={token}
+                    clusterName={
+                      context.data?.clusters?.find((c) => c.id === token.resourceClusterId)?.name
+                    }
+                    bind={
+                      !token.resourceClusterId && token.providerOrgId === providerOrgId && clusterId
+                        ? async () => {
+                            await bindRegistrationTarget(token.id, providerOrgId, clusterId);
+                            await activeTokens.refetch();
+                          }
+                        : undefined
+                    }
                     onRevoke={() => revoke(token)}
                     revokeDisabled={revokeToken.isPending}
                   />
@@ -534,15 +627,21 @@ export function AgentRegistrationPage() {
 }
 
 function ActiveTokenCard({
+  clusterName,
+  bind,
   token,
   onRevoke,
   revokeDisabled,
 }: {
+  clusterName?: string;
+  bind?: () => Promise<void>;
   token: ActiveAgentRegistrationToken;
   onRevoke: () => void;
   revokeDisabled: boolean;
 }) {
   const { t } = useTranslation();
+  const [binding, setBinding] = useState(false);
+  const [error, setError] = useState("");
   return (
     <div className=" border-border p-3" data-testid={`agent-registration-active-token-${token.id}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -558,6 +657,28 @@ function ActiveTokenCard({
         {t("cp.agentRegistration.activeTokens.createdAt")}:{" "}
         {new Date(token.createdAt).toLocaleString()}
       </div>
+      <div>
+        {clusterName ?? token.resourceClusterId ?? t("cp.agentRegistration.form.selectCluster")}
+      </div>
+      {bind && (
+        <Button
+          type="button"
+          disabled={binding}
+          onClick={async () => {
+            setBinding(true);
+            try {
+              await bind();
+            } catch (e) {
+              setError(toUserFacingError(e, t("cp.agentRegistration.form.createFailed")));
+            } finally {
+              setBinding(false);
+            }
+          }}
+        >
+          {t("cp.agentRegistration.form.bindCluster")}
+        </Button>
+      )}
+      {error && <p role="alert">{error}</p>}
       <div className="mt-2 flex justify-end">
         <Button
           type="button"

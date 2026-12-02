@@ -1,0 +1,2 @@
+ALTER TABLE "agent_registration_intents" ADD COLUMN "resource_cluster_id" uuid;--> statement-breakpoint
+ALTER TABLE "agent_registration_intents" ADD CONSTRAINT "agent_registration_intents_resource_cluster_id_compute_clusters_id_fk" FOREIGN KEY ("resource_cluster_id") REFERENCES "public"."compute_clusters"("id") ON DELETE set null ON UPDATE no action;
