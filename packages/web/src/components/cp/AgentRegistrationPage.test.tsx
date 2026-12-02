@@ -119,6 +119,7 @@ describe("AgentRegistrationPage", () => {
 
   test("disables token creation after a context refetch failure", async () => {
     const context = {
+      clusters: [{ id: "cluster-1", orgId: "org-1", name: "Cluster", center: "Zone" }],
       providerOrgs: [{ id: "org-1", name: "Provider One" }],
       isPlatformWide: false,
       schedulers: ["slurm", "pbs-pro", "torque", "kubernetes"],
@@ -197,6 +198,7 @@ describe("AgentRegistrationPage", () => {
 
   test("surfaces active token authorization failures without exposing revoke actions", async () => {
     const context = {
+      clusters: [{ id: "cluster-1", orgId: "org-1", name: "Cluster", center: "Zone" }],
       providerOrgs: [{ id: "org-1", name: "Provider One" }],
       isPlatformWide: false,
       schedulers: ["slurm", "pbs-pro", "torque", "kubernetes"],
@@ -239,6 +241,7 @@ describe("AgentRegistrationPage", () => {
 
   test("creates a registration token and renders the register command", async () => {
     const context = {
+      clusters: [{ id: "cluster-1", orgId: "org-1", name: "Cluster", center: "Zone" }],
       providerOrgs: [{ id: "org-1", name: "Provider One" }],
       isPlatformWide: false,
       schedulers: ["slurm", "pbs-pro", "torque", "kubernetes"],
@@ -300,6 +303,7 @@ describe("AgentRegistrationPage", () => {
     expect(init?.body).toBe(
       JSON.stringify({
         providerOrgId: "org-1",
+        resourceClusterId: "cluster-1",
         agentId: "agent-1",
         siteName: "site-a",
         expiresInSec: 86400,
@@ -319,6 +323,7 @@ describe("AgentRegistrationPage", () => {
 
   test("renders persisted active tokens and revokes them by id", async () => {
     const context = {
+      clusters: [{ id: "cluster-1", orgId: "org-1", name: "Cluster", center: "Zone" }],
       providerOrgs: [{ id: "org-1", name: "Provider One" }],
       isPlatformWide: false,
       schedulers: ["slurm", "pbs-pro", "torque", "kubernetes"],
@@ -371,6 +376,7 @@ describe("AgentRegistrationPage", () => {
 });
 
 const reviewContext = {
+  clusters: [{ id: "cluster-1", orgId: "org-review", name: "Cluster", center: "Zone" }],
   providerOrgs: [{ id: "org-review", name: "Review Provider" }],
   isPlatformWide: false,
   schedulers: ["slurm"],

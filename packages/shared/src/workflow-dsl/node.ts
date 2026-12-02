@@ -171,6 +171,7 @@ export const WorkflowNodeSchema = z.union([
     .strictObject({
       ...nodeCommon,
       type: z.literal("SoftwareUsecaseComputing"),
+      nativeProfileJobId: UuidSchema.optional(),
       hooks: z
         .strictObject({
           pre: UsecaseHookSchema.optional(),

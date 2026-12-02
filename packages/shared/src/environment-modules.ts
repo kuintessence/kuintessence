@@ -120,9 +120,37 @@ export function spackModulePackages(modules: EnvironmentModule[]) {
     const pkg = external.spec.slice(0, external.spec.indexOf("@"));
     packages[pkg] ??= { buildable: false, externals: [] };
     packages[pkg].externals.push({
-      ...external,
+      spec: external.spec,
+      prefix: external.prefix,
       modules: [name],
     });
   }
   return { packages };
+}
+
+export const ModuleScanSettingsSchema = z.strictObject({
+  intervalHours: z.number().int().min(0).max(720),
+  // Each scope loads a compiler and optionally MPI before listing its MODULEPATH.
+  scopes: z
+    .array(z.array(moduleName).min(1).max(4))
+    .max(8)
+    .refine(
+      (rows) => new Set(rows.map((row) => JSON.stringify(row))).size === rows.length,
+      "Duplicate scan scope",
+    ),
+});
+export type ModuleScanSettings = z.infer<typeof ModuleScanSettingsSchema>;
+export interface ModuleScanObservation {
+  scope: string[];
+  names: string[];
+  observedAt: string | null;
+  error: string | null;
+}
+export interface ModuleScanView extends ModuleScanSettings {
+  capability?: "available" | "upgrade" | "offline";
+  revision: number;
+  pending: boolean;
+  running: boolean;
+  lastAttempt: string | null;
+  observations: ModuleScanObservation[];
 }

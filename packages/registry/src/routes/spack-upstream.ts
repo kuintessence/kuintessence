@@ -39,7 +39,6 @@ export function createSpackUpstreamRoutes(
           response.status as 401 | 403,
         );
       }
-      if (!service) throw unavailableSpackUpstreamImport();
       await next();
     } finally {
       const body = c.req.raw.body;
@@ -50,6 +49,7 @@ export function createSpackUpstreamRoutes(
     const safe = sanitizeSpackUpstreamError(error);
     return c.json({ error: { code: safe.code, message: safe.message } }, safe.status);
   });
+  r.get("/spack/upstream-imports/status", authenticate, (c) => c.json({ enabled: !!service }));
   r.post("/spack/upstream-imports", authenticate, async (c) => {
     if (!service) throw unavailableSpackUpstreamImport();
     const actor = c.get("principal");

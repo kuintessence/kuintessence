@@ -331,6 +331,7 @@ message RegisterRequest {
   bool data_replica_copy = 43;
   bool replica_range_transfer = 45;
   bool job_scheduler_limits = 44;
+  bool module_scan_v1 = 46;
 }
 
 message RegisterResponse {

@@ -81,7 +81,7 @@ sudo bash deploy/systemd/install-agent.sh ./kq-agent
 在已登录平台的 `kq` CLI 中，为目标算力中心签发一次性注册凭证：
 
 ```bash
-kq agent token create \
+kq agent token create --resource-cluster "<资源集群 UUID>" \
   --provider-org <provider-org-uuid> \
   --agent-id agent-site-a \
   --site-name site-a

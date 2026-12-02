@@ -1,10 +1,11 @@
+import type { ModuleScanService } from "../services/module-scan";
 // `/api/cp/*` REST surface for the Compute Center console.
 //
 // Every route here applies `cpRbac()` middleware, which sets `cpScope`
 // on the Hono context. Handlers read `cpScope` and pass it to the
 // CpConsoleService for tenant-scoped operations.
 
-import type { PgDb } from "@kuintessence/db";
+import { jobs, type NativeProfile, type PgDb } from "@kuintessence/db";
 import {
   AppError,
   decideSpackPolicy,
@@ -12,11 +13,13 @@ import {
   hasRole,
   type JobSubmit,
   ModuleInventorySnapshotSchema,
+  ModuleScanSettingsSchema,
   RecipeCommitSchema,
   RecipeRepositoryIdSchema,
   type RoleName,
   siteReleaseDigestSchema,
 } from "@kuintessence/shared";
+import { eq } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -42,10 +45,20 @@ import type {
   DataMarketService,
 } from "../services/data-market";
 import type { ModuleInventoryService } from "../services/module-inventory";
+import { ExternalChecks, externalVerification } from "../services/native-externals";
 import {
+  applyNativeProfile,
+  nativeBaseDag,
+  nativeProfileHistory,
+  requireProfileQueue,
+} from "../services/native-profiles";
+import {
+  buildManifest,
   nativeBuildRevision,
   nativeBuilds,
+  nativePullCommand,
   prepareNativeBuild,
+  profileForBuild,
 } from "../services/native-spack-builds";
 import type { SoftwareAvailabilityService } from "../services/software-availability";
 import type { SoftwareOperationService, SoftwareOperationView } from "../software-governance";
@@ -61,8 +74,10 @@ export interface CpRoutesDeps {
   nativeBuild?: {
     db: PgDb;
     directory?: string;
-    submit: (c: Context, job: JobSubmit) => Promise<{ id: string }>;
+    pull: (agentId: string, command: string) => Promise<void>;
+    submit: (c: Context, job: JobSubmit, profile: NativeProfile) => Promise<{ id: string }>;
   };
+  moduleScan?: ModuleScanService;
   moduleInventory?: Pick<ModuleInventoryService, "snapshot">;
   preferences?: Pick<PreferenceService, "loadGlobal" | "resolveAgentCostRates">;
   consoleService: CpConsoleService;
@@ -195,6 +210,7 @@ const AuditSearchSchema = z.object({
 });
 
 const AgentRegistrationTokenCreateSchema = z.object({
+  resourceClusterId: z.string().uuid(),
   providerOrgId: z.string().uuid().optional(),
   agentId: z.string().min(1).max(255),
   siteName: z.string().min(1).max(255),
@@ -515,10 +531,10 @@ export function buildCpRouter(deps: CpRoutesDeps) {
     return c.json(overview);
   });
 
-  r.on(["GET", "POST"], "/agents/:agentId/native-builds", async (c) => {
+  r.on(["GET", "POST", "PUT"], "/agents/:agentId/native-builds", async (c) => {
     const agentId = c.req.param("agentId");
     const scope = c.get("cpScope") as CpScope;
-    const write = c.req.method === "POST";
+    const write = c.req.method !== "GET";
     await verifyCpAgentAccess(
       deps,
       scope,
@@ -533,29 +549,118 @@ export function buildCpRouter(deps: CpRoutesDeps) {
     if (!view?.providerOrgId)
       throw new AppError(ErrorCode.FORBIDDEN, "Agent outside provider scope", 403);
     const backend = deps.nativeBuild;
+    if (c.req.method === "PUT") {
+      const body = z
+        .strictObject({ jobId: z.uuid(), queueRevision: z.number().int().nonnegative() })
+        .parse(await c.req.json());
+      if (!backend)
+        throw new AppError(ErrorCode.INTERNAL_ERROR, "Native build service unavailable");
+      const [row] = await backend.db
+        .select({ profile: jobs.nativeProfile })
+        .from(jobs)
+        .where(eq(jobs.id, body.jobId));
+      if (
+        !row?.profile ||
+        row.profile.orgId !== view.providerOrgId ||
+        row.profile.agentId !== agentId ||
+        row.profile.modules.some(
+          (m) => m.external && decideSpackPolicy(m.external.spec, view.effectivePolicy) !== "allow",
+        ) ||
+        decideSpackPolicy(row.profile.spec, view.effectivePolicy) !== "allow"
+      )
+        throw new AppError(
+          ErrorCode.FORBIDDEN,
+          "Software profile is outside the current policy",
+          403,
+        );
+      await applyNativeProfile(
+        backend.db,
+        view.providerOrgId,
+        agentId,
+        body.jobId,
+        body.queueRevision,
+        requireCanonicalCpActor(c),
+      );
+      return c.json({ ok: true });
+    }
     const plans = await nativeBuilds(backend?.directory, view.providerOrgId, agentId);
-    if (!write)
+    if (!write) {
+      const items = await Promise.all(
+        plans.map(async (plan) => {
+          const { manifest } = await buildManifest(backend?.directory ?? "", plan);
+          return {
+            spec: plan.spec,
+            revision: nativeBuildRevision(plan),
+            queueId: plan.queueId,
+            manifest: plan.manifest,
+            lockDigest: plan.lockDigest,
+            modules: plan.modules,
+            externalRoots: plan.externalRoots ?? [],
+            trees: plan.profileTools?.trees.filter((tree) => tree !== plan.store) ?? [],
+            files: manifest.files
+              .filter((f) => plan.files.includes(f.name))
+              .map((f) => ({ name: f.name, sha256: f.sha256, size: f.size })),
+          };
+        }),
+      );
       return c.json({
-        items: plans.map((plan) => ({
-          spec: plan.spec,
-          revision: nativeBuildRevision(plan),
-          queueId: plan.queueId,
-        })),
+        items,
+        history: backend ? await nativeProfileHistory(backend.db, view.providerOrgId, agentId) : [],
       });
+    }
     const body = z
-      .strictObject({ spec: z.string().max(200), revision: siteReleaseDigestSchema })
+      .strictObject({
+        spec: z.string().max(200),
+        revision: siteReleaseDigestSchema,
+        upstream: z.string().max(1024).optional(),
+        baseJobId: z.uuid().optional(),
+        externals: ExternalChecks.optional(),
+      })
       .parse(await c.req.json());
     const plan = plans.find(
       (p) => p.spec === body.spec && nativeBuildRevision(p) === body.revision,
     );
     if (!plan || !backend?.directory || !deps.moduleInventory)
       throw new AppError(ErrorCode.VALIDATION_ERROR, "No matching approved native build", 409);
+    if (body.externals) {
+      if (body.upstream || body.baseJobId)
+        throw new AppError(
+          ErrorCode.VALIDATION_ERROR,
+          "Submit external and upstream checks separately",
+          400,
+        );
+      const inventory = await deps.moduleInventory.snapshot(scope, agentId);
+      const { job, profile } = externalVerification(
+        plan,
+        view.providerOrgId,
+        agentId,
+        inventory.modules,
+        body.externals,
+      );
+      if (
+        profile.modules.some(
+          (m) => m.external && decideSpackPolicy(m.external.spec, view.effectivePolicy) !== "allow",
+        )
+      )
+        throw new AppError(ErrorCode.FORBIDDEN, "Software policy blocks this external", 403);
+      const submitted = await backend.submit(c, job, profile);
+      return c.json({ id: submitted.id }, 201);
+    }
     if (
       view.effectivePolicy.installMode === "preinstalled-only" ||
       decideSpackPolicy(plan.spec, view.effectivePolicy) !== "allow"
     )
       throw new AppError(ErrorCode.FORBIDDEN, "Software policy blocks native installation", 403);
     const inventory = await deps.moduleInventory.snapshot(scope, agentId);
+    const profile = profileForBuild(plan, view.providerOrgId, agentId, body.upstream ?? null);
+    await requireProfileQueue(backend.db, profile);
+    const dag = body.upstream
+      ? await nativeBaseDag(
+          backend.db,
+          profileForBuild(plan, view.providerOrgId, agentId, null),
+          z.uuid().parse(body.baseJobId),
+        )
+      : undefined;
     const job = await prepareNativeBuild(
       backend.db,
       backend.directory,
@@ -563,10 +668,49 @@ export function buildCpRouter(deps: CpRoutesDeps) {
       view.providerOrgId,
       agentId,
       inventory.modules,
+      { profile, dag },
     );
-    const submitted = await backend.submit(c, job);
+    const pull = nativePullCommand(plan);
+    if (pull && !body.upstream) await backend.pull(agentId, pull);
+    const submitted = await backend.submit(c, job, profile);
     return c.json({ id: submitted.id }, 201);
   });
+
+  r.on(
+    ["GET", "PUT", "POST"],
+    "/agents/:agentId/module-scan",
+    bodyLimit({ maxSize: 32768 }),
+    async (c) => {
+      const scope = c.get("cpScope") as CpScope;
+      const id = c.req.param("agentId");
+      const method = c.req.method;
+      await verifyCpAgentAccess(
+        deps,
+        scope,
+        c,
+        id,
+        method === "GET" ? "operate" : "manage",
+        "cp-module-scan",
+      );
+      if (!deps.moduleScan)
+        throw new AppError(ErrorCode.INTERNAL_ERROR, "Module scanning unavailable");
+      const settings =
+        method === "PUT"
+          ? ModuleScanSettingsSchema.extend({ revision: z.number().int().nonnegative() }).parse(
+              await c.req.json(),
+            )
+          : undefined;
+      return c.json(
+        await deps.moduleScan.control(
+          scope,
+          id,
+          method === "PUT" ? "schedule" : method === "POST" ? "request" : undefined,
+          method === "GET" ? undefined : requireCanonicalCpActor(c),
+          settings,
+        ),
+      );
+    },
+  );
 
   const inventoryPath = "/agents/:agentId/module-inventory";
   r.on(["GET", "PUT"], inventoryPath, bodyLimit({ maxSize: 4_000_000 }), async (c) => {
@@ -937,6 +1081,7 @@ export function buildCpRouter(deps: CpRoutesDeps) {
     const scope = c.get("cpScope") as CpScope;
     const providerOrgs = await deps.consoleService.listRegistrationProviderOrgs(scope);
     return c.json({
+      clusters: (await deps.agentRegistration?.targets(providerOrgs.map((org) => org.id))) ?? [],
       providerOrgs,
       isPlatformWide: scope.isPlatformWide,
       schedulers: AGENT_REGISTRATION_SCHEDULERS,
@@ -954,6 +1099,7 @@ export function buildCpRouter(deps: CpRoutesDeps) {
     });
     return c.json({
       items: tokens.map((token) => ({
+        resourceClusterId: token.resourceClusterId,
         id: token.id,
         agentId: token.agentId,
         siteName: token.siteName,
@@ -973,6 +1119,7 @@ export function buildCpRouter(deps: CpRoutesDeps) {
     const providerOrgId = resolveRegistrationProviderOrg(scope, body.providerOrgId);
     const actor = requireCanonicalCpActor(c);
     const token = await deps.agentRegistration.createToken({
+      resourceClusterId: body.resourceClusterId,
       agentId: body.agentId,
       siteName: body.siteName,
       providerOrgId,
@@ -981,6 +1128,7 @@ export function buildCpRouter(deps: CpRoutesDeps) {
     });
     return c.json(
       {
+        resourceClusterId: token.resourceClusterId,
         id: token.id,
         agentId: token.agentId,
         siteName: token.siteName,
@@ -990,6 +1138,40 @@ export function buildCpRouter(deps: CpRoutesDeps) {
       },
       201,
     );
+  });
+
+  r.put("/agents/:agentId/resource-cluster", async (c) => {
+    if (!deps.agentRegistration)
+      throw new AppError(ErrorCode.INTERNAL_ERROR, "Agent registration unavailable");
+    const scope = c.get("cpScope") as CpScope;
+    const id = c.req.param("agentId");
+    await verifyCpAgentAccess(deps, scope, c, id, "manage", "cp-agent-cluster");
+    const body = z
+      .strictObject({ providerOrgId: z.uuid(), resourceClusterId: z.uuid() })
+      .parse(await c.req.json());
+    await deps.agentRegistration.bindExisting(
+      id,
+      resolveRegistrationProviderOrg(scope, body.providerOrgId),
+      body.resourceClusterId,
+      requireCanonicalCpActor(c),
+    );
+    return c.json({ saved: true });
+  });
+
+  r.put("/agent-registration-tokens/:id/target", async (c) => {
+    if (!deps.agentRegistration)
+      throw new AppError(ErrorCode.INTERNAL_ERROR, "Agent registration unavailable");
+    const scope = c.get("cpScope") as CpScope;
+    const body = z
+      .strictObject({ providerOrgId: z.uuid(), resourceClusterId: z.uuid() })
+      .parse(await c.req.json());
+    await deps.agentRegistration.bindTarget({
+      id: z.uuid().parse(c.req.param("id")),
+      providerOrgId: resolveRegistrationProviderOrg(scope, body.providerOrgId),
+      resourceClusterId: body.resourceClusterId,
+      actor: requireCanonicalCpActor(c),
+    });
+    return c.json({ saved: true });
   });
 
   r.delete("/agent-registration-tokens/:id", async (c) => {
@@ -1033,7 +1215,10 @@ function cpResourceMutationAuthorization(
   ) {
     return "manage";
   }
-  if (method === "POST" && /^\/agents\/[^/]+\/native-builds$/.test(path)) return "manage";
+  if (["PUT", "POST"].includes(method) && /^\/agents\/[^/]+\/native-builds$/.test(path))
+    return "manage";
+  if (["PUT", "POST"].includes(method) && /^\/agents\/[^/]+\/module-scan$/.test(path))
+    return "manage";
   if (method === "PUT" && /^\/agents\/[^/]+\/module-inventory$/.test(path)) return "manage";
   if (method === "POST" && /^\/software\/preinstalled-mappings\/[^/]+\/review$/.test(path)) {
     return "manage";
@@ -1315,6 +1500,11 @@ function isDeferredCpAgentAuthorizationRoute(request: {
   url: string;
 }): boolean {
   const path = request.path.replace(/^\/api\/cp(?=\/|$)/, "");
+  if (
+    ["GET", "PUT", "POST"].includes(request.method) &&
+    /^\/agents\/[^/]+\/module-scan$/.test(path)
+  )
+    return true;
   if (["GET", "PUT"].includes(request.method) && /^\/agents\/[^/]+\/module-inventory$/.test(path))
     return true;
   if (request.method === "GET" && path === "/agents") return true;

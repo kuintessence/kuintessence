@@ -2438,6 +2438,7 @@ export class AgentStream {
           dataReplicaCopy: !!this.deps.replicaStore,
           replicaRangeTransfer: !!this.deps.replicaStore,
           jobSchedulerLimits: true,
+          moduleScanV1: this.deps.adapter.type === "slurm",
           agentUpdateV1: !!this.deps.receiveAgentUpdate,
           siteName: this.deps.siteName,
           schedulerType: schedulerTypeToProto(this.deps.adapter.type),

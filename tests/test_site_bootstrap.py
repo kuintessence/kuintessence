@@ -803,6 +803,14 @@ with socket.socket() as listener:
         with patch.object(module.subprocess, "run", side_effect=subprocess.TimeoutExpired("scontrol", 5)):
             self.assertEqual(module.slurm_recovery_conditions()["status"], "not-tested")
 
+    def test_native_spack_uses_ordinary_jobs_and_rejects_unknown_mode(self):
+        with patch.dict(os.environ, {"KQ_ENABLE_SPACK": "1", "KQ_SPACK_MODE": "native"}):
+            self.assertFalse(module.managed_spack_enabled())
+            self.assertIsNone(module.spack_managed_memory_mib())
+        with patch.dict(os.environ, {"KQ_ENABLE_SPACK": "1", "KQ_SPACK_MODE": "typo"}):
+            with self.assertRaisesRegex(ValueError, "KQ_SPACK_MODE"):
+                module.managed_spack_enabled()
+
     def test_embedded_script_is_exact_source(self):
         embedded = (ROOT / "examples/slurm-user-site/bootstrap.sh").read_text().split("KQ_BOOTSTRAP_PY'\n", 1)[1].rsplit("\nKQ_BOOTSTRAP_PY\n", 1)[0]
         self.assertEqual(embedded, (ROOT / "examples/slurm-user-site/onboard.py").read_text())

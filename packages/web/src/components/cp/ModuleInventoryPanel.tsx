@@ -12,7 +12,9 @@ import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { getAuthState, subscribeAuthState } from "../../lib/auth";
 import {
+  applyNativeBuild,
   type CpNativeBuild,
+  type CpNativeProfile,
   getModuleInventory,
   listNativeBuilds,
   saveModuleInventory,
@@ -20,6 +22,7 @@ import {
 } from "../../lib/cp-client";
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
+import { ModuleScanPanel } from "./ModuleScanPanel";
 
 function lines(modules: EnvironmentModule[]) {
   return modules
@@ -66,7 +69,18 @@ export function ModuleInventoryPanel({
           return result.data;
         }}
       />
-      <NativeBuilds agentId={agentId} canManage={canManage} scope={queryKey} />
+      <ModuleScanPanel
+        agentId={agentId}
+        canManage={canManage}
+        scope={queryKey}
+        inventory={q.data}
+      />
+      <NativeBuilds
+        inventory={q.data.modules}
+        agentId={agentId}
+        canManage={canManage}
+        scope={queryKey}
+      />
     </div>
   );
 }
@@ -212,6 +226,7 @@ function Editor({
 }
 
 function NativeBuilds({
+  inventory,
   agentId,
   canManage,
   scope,
@@ -219,40 +234,219 @@ function NativeBuilds({
   agentId: string;
   canManage: boolean;
   scope: readonly unknown[];
+  inventory: EnvironmentModule[];
 }) {
   const { t } = useTranslation();
   const q = useQuery({
     queryKey: [...scope, "native-builds"],
     queryFn: ({ signal }) => listNativeBuilds(agentId, signal),
+    refetchInterval: (query) =>
+      query.state.data?.history?.some(
+        (h) => !["completed", "failed", "cancelled", "canceled"].includes(h.status),
+      )
+        ? 5000
+        : false,
   });
   const run = useMutation({
-    mutationFn: (plan: CpNativeBuild) => submitNativeBuild(agentId, plan),
+    mutationFn: ({
+      plan,
+      source,
+    }: {
+      plan: CpNativeBuild;
+      source?:
+        | { upstream: string; baseJobId: string }
+        | { externals: { name: string; probe: string }[] };
+    }) => submitNativeBuild(agentId, plan, source),
     retry: false,
+    onSuccess: () => q.refetch(),
+  });
+  const apply = useMutation({
+    mutationFn: (profile: CpNativeProfile) => applyNativeBuild(agentId, profile),
+    onSuccess: () => q.refetch(),
   });
   if (q.error) return <p role="alert">{q.error.message}</p>;
-  if (!q.data?.items.length) return null;
+  const history = q.data?.history ?? [];
+  if (!q.data) return null;
+  if (!q.data.items.length && !history.length) return <p>{t("cp.modules.noRecipes")}</p>;
   return (
-    <div className="space-y-2">
-      <p>{t("cp.modules.native")}</p>
-      {q.data.items.map((plan) => (
-        <Button
-          type="button"
-          key={plan.revision}
-          variant="outline"
-          disabled={!canManage || run.isPending}
-          onClick={() => run.mutate(plan)}
-        >
-          {plan.spec} · {plan.queueId}
-        </Button>
-      ))}
-      {run.error && <p role="alert">{run.error.message}</p>}
-      {run.data && (
-        <p>
-          <Link to="/jobs/$jobId" params={{ jobId: run.data.id }}>
-            {t("cp.modules.job")} {run.data.id}
+    <section className="space-y-3">
+      <h4>{t("cp.modules.native")}</h4>
+      {q.data?.items.map((plan) => {
+        const base = history.find(
+          (h) =>
+            h.verified && !h.upstream && h.revision === plan.revision && h.queueId === plan.queueId,
+        );
+        return (
+          <details key={plan.revision}>
+            <summary>
+              {plan.spec} · {plan.queueId}
+            </summary>
+            <dl className="break-all">
+              <dt>{t("cp.modules.release")}</dt>
+              <dd>{plan.manifest}</dd>
+              <dt>{t("cp.modules.lock")}</dt>
+              <dd>{plan.lockDigest}</dd>
+              <dt>{t("cp.modules.profile")}</dt>
+              <dd>{plan.revision}</dd>
+            </dl>
+            <ul>
+              {plan.files?.map((f) => (
+                <li key={f.name} className="break-all">
+                  {f.name} · {f.size.toLocaleString()} B · {f.sha256}
+                </li>
+              ))}
+            </ul>
+            <pre className="whitespace-pre-wrap break-all">
+              {JSON.stringify(spackModulePackages(plan.modules ?? []), null, 2)}
+            </pre>
+            {canManage && (
+              <Button type="button" disabled={run.isPending} onClick={() => run.mutate({ plan })}>
+                {t("cp.modules.approve")}
+              </Button>
+            )}
+            {!!plan.externalRoots?.length && canManage && (
+              <ExternalChecksForm
+                modules={inventory.filter(
+                  (m) =>
+                    m.external &&
+                    plan.externalRoots.some((r) => m.external?.prefix.startsWith(`${r}/`)),
+                )}
+                busy={run.isPending}
+                submit={(externals) => run.mutate({ plan, source: { externals } })}
+              />
+            )}
+            {!!plan.trees?.length && (
+              <fieldset>
+                <legend>{t("cp.modules.upstream")}</legend>
+                {plan.trees.map((tree) => (
+                  <Button
+                    type="button"
+                    key={tree}
+                    disabled={!base || !canManage || run.isPending}
+                    onClick={() =>
+                      base &&
+                      run.mutate({ plan, source: { upstream: tree, baseJobId: base.jobId } })
+                    }
+                  >
+                    {tree}
+                  </Button>
+                ))}
+                {!base && <p>{t("cp.modules.baseFirst")}</p>}
+              </fieldset>
+            )}
+          </details>
+        );
+      })}
+      {history.map((h) => (
+        <div key={h.jobId} className="space-y-1 border-t py-2">
+          <Link to="/jobs/$jobId" params={{ jobId: h.jobId }}>
+            {h.spec} · {h.queueId} · {h.schedulerJobId ?? h.jobId}
           </Link>
-        </p>
+          <p>
+            {h.status} ·{" "}
+            {h.active
+              ? t("cp.modules.active")
+              : h.verified
+                ? t("cp.modules.verified")
+                : t("cp.modules.unverified")}
+          </p>
+          {h.upstream && <p>{h.upstream}</p>}
+          {h.verified && !h.active && canManage && (
+            <Button disabled={apply.isPending} onClick={() => apply.mutate(h)}>
+              {t("cp.modules.apply")}
+            </Button>
+          )}
+          {h.activation && (
+            <details>
+              <summary>{t("cp.modules.use")}</summary>
+              <pre className="whitespace-pre-wrap break-all">
+                {JSON.stringify(
+                  { nativeProfileJobId: h.jobId, schedulingStrategy: { queueId: h.queueId } },
+                  null,
+                  2,
+                )}
+              </pre>
+              <pre className="whitespace-pre-wrap break-all">{h.activation}</pre>
+            </details>
+          )}
+        </div>
+      ))}
+      {run.data && (
+        <Link to="/jobs/$jobId" params={{ jobId: run.data.id }}>
+          {t("cp.modules.job")} {run.data.id}
+        </Link>
       )}
-    </div>
+      {(run.error || apply.error) && <p role="alert">{(run.error ?? apply.error)?.message}</p>}
+    </section>
+  );
+}
+
+function ExternalChecksForm({
+  modules,
+  busy,
+  submit,
+}: {
+  modules: EnvironmentModule[];
+  busy: boolean;
+  submit: (checks: { name: string; probe: string }[]) => void;
+}) {
+  const { t } = useTranslation();
+  const [name, setName] = useState("");
+  const [probes, setProbes] = useState<Record<string, string>>({});
+  if (!modules.length) return <p>{t("cp.modules.noExternal")}</p>;
+  const checks = modules
+    .filter((m) => m.name in probes)
+    .map((m) => ({ name: m.name, probe: probes[m.name] ?? "" }));
+  return (
+    <fieldset className="space-y-2">
+      <legend>{t("cp.modules.verifyExternal")}</legend>
+      <select
+        aria-label={t("cp.modules.verifyExternal")}
+        value={name}
+        onChange={(e) => {
+          const selected = e.target.value;
+          setName(selected);
+          if (selected) setProbes({ ...probes, [selected]: probes[selected] ?? "" });
+        }}
+      >
+        <option value="">{t("cp.modules.chooseExternal")}</option>
+        {modules.map((m) => (
+          <option key={m.name} value={m.name}>
+            {m.name} · {m.external?.spec} · {m.external?.prefix}
+          </option>
+        ))}
+      </select>
+      {checks.map((c) => (
+        <div key={c.name}>
+          <label>
+            {c.name} · {t("cp.modules.probe")}
+            <Input
+              value={c.probe}
+              placeholder="bin/example"
+              onChange={(e) => setProbes({ ...probes, [c.name]: e.target.value })}
+            />
+          </label>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              const next = { ...probes };
+              delete next[c.name];
+              setProbes(next);
+              setName("");
+            }}
+          >
+            {t("cp.modules.removeCheck")}
+          </Button>
+        </div>
+      ))}
+      <Button
+        type="button"
+        disabled={busy || !checks.length || checks.some((c) => !c.probe)}
+        onClick={() => submit(checks)}
+      >
+        {t("cp.modules.verifyExternal")}
+      </Button>
+    </fieldset>
   );
 }

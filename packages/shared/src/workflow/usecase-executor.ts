@@ -52,6 +52,7 @@ export interface ResolvedPackage {
 }
 
 export interface JobSubmission {
+  nativeProfileJobId?: string;
   nodeId: string;
   invocation?: NodeInvocation;
   usecasePackageId?: string;
@@ -93,6 +94,7 @@ export interface UsecaseExecutorDeps {
   ) => Promise<void>;
   /** Production Agents activate Spack through their governed managed installation. */
   deferSpackActivation?: boolean;
+  supportsNativeProfiles?: boolean;
   resolveFileInput?(value: unknown): Promise<unknown>;
   resolvePackage(usecaseVersionId: string, softwareVersionId: string): Promise<ResolvedPackage>;
   submitJob(
@@ -184,6 +186,16 @@ export function createUsecaseExecutor(deps: UsecaseExecutorDeps): NodeExecutor {
       : spackExecution
         ? SPACK_EXECUTION_PLACEHOLDER
         : (siteJob?.command ?? usecase.wrapCommand(task));
+    if (
+      node.nativeProfileJobId &&
+      (!deps.supportsNativeProfiles ||
+        task.facility.kind !== "Bare" ||
+        pkg.siteRuntime ||
+        pkg.spackExecutionPin ||
+        pkg.licensedMaterials?.length ||
+        node.schedulingStrategy?.type !== "Manual")
+    )
+      throw new Error("Native profiles require a queue-bound Bare usecase on the platform");
     const dataInputs = collectDatasetInputs(node);
     const resources = workflowJobResources(node.requirements, pkg.resources);
     const schedulingStrategy = mapSchedulingStrategy(node.schedulingStrategy);
@@ -210,6 +222,7 @@ export function createUsecaseExecutor(deps: UsecaseExecutorDeps): NodeExecutor {
       await deps.submitJob(
         {
           nodeId: node.id,
+          ...(node.nativeProfileJobId ? { nativeProfileJobId: node.nativeProfileJobId } : {}),
           ...(invocation ? { invocation } : {}),
           ...(pkg.usecaseVersionId ? { usecaseVersionId: pkg.usecaseVersionId } : {}),
           ...(pkg.usecasePackageId ? { usecasePackageId: pkg.usecasePackageId } : {}),

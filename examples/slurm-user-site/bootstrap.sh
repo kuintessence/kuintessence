@@ -14,7 +14,7 @@ export KQ_APPTAINER_MODULE_STATUS=not-tested
 if [[ ${1:-check} != run ]] && type module >/dev/null 2>&1; then
   module load "${KQ_PYTHON_MODULE:-bio-python/3.11-2026.07.24}"
   export KQ_PYTHON_MODULE_STATUS=passed
-  if [[ ${KQ_ENABLE_SPACK:-0} == 1 ]]; then
+  if [[ ${KQ_ENABLE_SPACK:-0} == 1 && ${KQ_SPACK_MODE:-managed} == managed ]]; then
     module load "${KQ_APPTAINER_MODULE:-apptainer/1.5.3}"
     apptainer --version >/dev/null
     export KQ_APPTAINER_MODULE_STATUS=passed
@@ -350,6 +350,13 @@ def validate_server_compatibility(manifest, server):
         raise ValueError(f"Incompatible Server site protocol: release requires {supported['min']}..{supported['max']}, deployed={actual} (revision={revision})")
 
 
+def managed_spack_enabled():
+    mode = os.environ.get("KQ_SPACK_MODE", "managed")
+    if mode not in ("managed", "native"):
+        raise ValueError("KQ_SPACK_MODE must be managed or native")
+    return os.environ.get("KQ_ENABLE_SPACK") == "1" and mode == "managed"
+
+
 def validate_manifest(manifest):
     if manifest.get("version") != 1 or manifest.get("redistribution") != "unrestricted":
         raise ValueError("Unsupported site release")
@@ -373,7 +380,7 @@ def validate_manifest(manifest):
             raise ValueError("Reserved artifact name or non-executable entrypoint")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", item["name"]) or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"]) or not 0 < item["size"] <= 512 * 1024**3:
             raise ValueError("Invalid artifact metadata")
-    required_roles = ("agent", "cli", "runtime-sif", "site-profile", "spack") if os.environ.get("KQ_ENABLE_SPACK") == "1" else ("agent", "cli")
+    required_roles = ("agent", "cli", "runtime-sif", "site-profile", "spack") if managed_spack_enabled() else ("agent", "cli")
     for role in required_roles:
         if sum(item["role"] == role for item in files) != 1:
             raise ValueError(f"Missing or duplicate {role}")
@@ -477,7 +484,7 @@ def stage(local, target=None, deadline=None):
         fetch(url + "/" + item["name"], target, item["size"], item["sha256"], deadline=deadline)
         target.chmod(0o500 if item["executable"] else 0o400)
     atomic(release / "manifest.json", raw, 0o400)
-    if os.environ.get("KQ_ENABLE_SPACK") == "1":
+    if managed_spack_enabled():
         preflight_spack_release(release, Path(required("KQ_SHARED")), require_capabilities=False)
     advance_highest(local, manifest["sequence"], release_id)
     atomic(local / "staged", release_id + "\n")
@@ -732,7 +739,7 @@ def registration_config(registration_dir):
 
 
 def spack_managed_memory_mib():
-    if os.environ.get("KQ_ENABLE_SPACK") != "1":
+    if not managed_spack_enabled():
         return None
     value = os.environ.get("KQ_SPACK_MANAGED_MEMORY_MIB", "4096")
     if not re.fullmatch(r"[0-9]+", value) or not 1024 <= int(value) <= 1048576:
@@ -797,7 +804,7 @@ def managed_capability_preflight(runtime_digest, compatibility=None):
 
 
 def spack_install_timeout_ms():
-    if os.environ.get("KQ_ENABLE_SPACK") != "1":
+    if not managed_spack_enabled():
         return None
     value = os.environ.get("KQ_SPACK_INSTALL_TIMEOUT_MS", "21600000")
     if not re.fullmatch(r"[0-9]+", value) or not 60000 <= int(value) <= 86400000:
@@ -808,7 +815,7 @@ def spack_install_timeout_ms():
 def registration(local, shared, release):
     managed_memory = spack_managed_memory_mib()
     install_timeout = spack_install_timeout_ms()
-    if os.environ.get("KQ_ENABLE_SPACK") == "1":
+    if managed_spack_enabled():
         preflight_spack_release(release, shared)
     install_helpers(shared)
     registration_dir = private_dir(local / "registration")
@@ -841,7 +848,7 @@ def registration(local, shared, release):
         "AGENT_LICENSED_MATERIAL_ROOT": str(shared / "licensed-materials"), "AGENT_SANDBOX_ROOT": str(shared / "sandbox"),
         "AGENT_SPACK_CACHE_DIR": str(shared / "materials"), "AGENT_SPACK_ENABLED": "false", "AGENT_SPACK_AUDIT_ENABLED": "false", "AGENT_SPACK_INSTALL_ENABLED": "false",
         "AGENT_FILE_TRANSFER_CONNECT_TO": "", "AGENT_SSH_ENABLED": "false", "PATH": os.environ["PATH"]})
-    if os.environ.get("KQ_ENABLE_SPACK") == "1":
+    if managed_spack_enabled():
         runtime = role(release, "runtime-sif")
         # Runtime and profile must be visible on compute nodes. Copy verified, immutable artifacts.
         shared_release = private_dir(shared / "releases" / release.name)
@@ -1078,13 +1085,13 @@ def readonly_site_checks():
     print("python-runtime: passed (Python >= 3.9)")
     print("python-module: " + os.environ.get("KQ_PYTHON_MODULE_STATUS", "not-tested"))
     apptainer = os.environ.get("KQ_APPTAINER_MODULE_STATUS", "not-tested")
-    if os.environ.get("KQ_ENABLE_SPACK") == "1":
+    if managed_spack_enabled():
         executable = shutil.which("apptainer") or os.environ.get("KQ_APPTAINER_PATH")
         if not executable:
             raise ValueError("Spack requires an available Apptainer executable")
         run([executable, "--version"], capture_output=True, text=True, timeout=5)
         apptainer = "passed"
-    print("apptainer-module: " + apptainer + " (required only when Spack is enabled)")
+    print("apptainer-module: " + apptainer + " (required for managed Spack)")
     persistence = login_persistence_checks()
     print("user-systemd: " + persistence["userManager"])
     print("linger: " + persistence["linger"])

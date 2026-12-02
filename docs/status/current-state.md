@@ -1,6 +1,6 @@
 # 功能与运行要求
 
-算力中心可按接入代理导入 Environment Modules 全量清单、配置 Spack externals，并通过 CLI 预览清单差异、合并或移除下线模块。同一软件可在多个 Slurm 队列分别批准原生构建配方。站点材料与操作步骤见[离线 Slurm 站点接入](../offline-slurm-site.md)。
+Agent 注册令牌绑定算力中心和资源集群。管理员可在集群详情查看待接入代理、队列、心跳与模块，发起或定期扫描，验证并应用 external、站点只读 Spack 上游或原生离线构建。队列配置以 Slurm 验证作业为依据，可回退；普通作业和平台 Bare Workflow 可固定已应用的验证作业 ID。[离线 Slurm 站点接入](../offline-slurm-site.md#从集群详情接入并验证软件)
 
 Slurm 普通用户安装支持显式[共享 HOME 模式](../../examples/slurm-user-site/SHARED-HOME.md)：SQLite 回滚日志、单主机绑定，以及供 tmux 使用的 Agent/隧道启动器。该能力的本地检查不表示任意 NFS 站点已通过运行、重连或故障恢复验收。
 

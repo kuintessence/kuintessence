@@ -181,6 +181,8 @@ printf 'zlib/1.3_gcc\tzlib@1.3\t/opt/site/zlib/1.3\n' >> modules.txt
 
 在没有作业级 user namespace 或 cgroup 委派的 Slurm 分区，算力中心管理员可从同一详情页提交已批准的原生构建。构建以普通作业账号执行，具有该账号的文件权限。仅登记已审阅、可公开再分发的配方和源码，由站点签名发行通道交付到集群。受许可材料需要走各自的受治理安装流程。
 
+使用原生配方的站点可在新版启动器的 `site.env` 设置 `KQ_ENABLE_SPACK=1` 和 `KQ_SPACK_MODE=native`。此模式通过普通 Slurm 作业执行站点批准的配方，Agent 升级只需 Agent 和 CLI 发行。默认的 `managed` 模式继续校验计算节点隔离、SIF 和站点 profile。
+
 部署者在 Server 的 `SITE_RELEASES_DIR/native-builds/<providerOrgId>/<agentId>.json` 登记一个数组，每项批准一个 spec、一个队列与一组材料。该目录只供 Server 读取。以下摘要与路径均为示例，应替换为站点验收过的值。
 
 ```json
@@ -205,3 +207,42 @@ printf 'zlib/1.3_gcc\tzlib@1.3\t/opt/site/zlib/1.3\n' >> modules.txt
 提交后打开作业详情查看调度状态和回执。原生作业与容器式受管安装分别记账。原生作业成功不会向受管软件库存登记可用性。若提交时浏览器断线，先到作业列表按 `native-spack-` 名称核对，再决定是否重试。
 
 批准记录的 `lockDigest` 可通过 `python3 packages/server/src/services/native-spack-lock.py /path/to/spack.lock` 计算。它按键排序并固定根节点顺序，仍包含每个具体依赖、变体、DAG hash 及 external 绑定。每次作业回执中的 `lockSha256` 对应原始文件字节。
+
+## 从集群详情接入并验证软件
+
+1. 在 **算力中心 → 集群** 打开目标资源集群并选择 **接入 Agent**。也可从 Agent 注册页选择机构、可用区下的集群，或就地新建。签发后即可在集群详情看到待接入的 Agent。已有 Agent 在本机构的“待绑定的 Agent”中补选集群；旧的未兑换令牌可在注册页补选后继续使用。
+2. 按注册页命令在登录节点兑换令牌。Server 一次写入令牌使用时间、证书、机构归属和资源台账绑定。集群详情可分别核对心跳、调度器、队列与软件清单。仍有 Agent 或有效注册令牌的集群需先解除绑定或撤销令牌才能删除。
+3. 在集群详情展开 **软件扫描与配置 → 扫描软件**。支持扫描的 Slurm Agent 经 mTLS 上线后首次自动扫描；默认每 24 小时一次，间隔可设为 0 关闭周期。需要查看分层模块时，每行填一组编译器／MPI 模块，按实际加载顺序排列。离线请求会等待重连。结果列出各环境的时间、模块数和错误；扫描保留人工录入项与 external，管理员可核对“本次未发现”后编辑清单。
+4. 在清单录入或合并 external 的完整模块名、固定 spec、绝对前缀。打开目标队列的配方详情，从许可目录中的映射选择模块，填写要检验的相对路径，例如 `bin/example` 或 `lib/libexample.so`。可在同一次验证中添加多个模块。平台在 Slurm 分配中逐个加载模块、运行程序的 `--version` 或加载共享库，成功后才允许应用该配置。
+5. 原生安装先核对发行摘要、各材料的名称、大小与 SHA-256、模块映射及依赖锁，再选择 **批准材料并提交离线验证**。登录节点从 KQ 获取缺少的材料并验签。作业详情提供调度状态、日志、取消和输出。成功时记录安装树中实际存在的 DAG、前缀及配置文件摘要。
+6. 验证只读上游时，在相同配方、队列下选择站点许可的另一棵安装树。Slurm 作业使用空的本地安装目录，执行 `spack find` 与 `spack location`，核对已验证 DAG 的安装前缀并运行站点探针。此操作只访问现场共享文件系统。Registry 在线上游导入使用平台另行配置的出口代理。
+7. 验证作业成功后选择 **应用此版本**。同一队列只有一个当前版本；要回退，可对历史成功记录再次选择应用。失败或取消的作业保留原配置。已提交作业保持提交时固定的配置。保留安装树中的已验证前缀及已加载模块，直至引用它们的作业结束。
+
+普通作业可在提交 JSON 中指定 `"nativeProfileJobId": "<已应用的验证作业 UUID>"` 及 `"schedulingStrategy": {"queueId":"site-cpu"}`。平台 Workflow 的 Bare `SoftwareUsecaseComputing` 节点可填相同字段，并设 `schedulingStrategy: {type: Manual, queues: [site-cpu]}`。服务端在作业入库时固定配置，作业在自己的工作目录创建私有 Spack 配置。集群页也提供该版本的 shell 加载命令。
+
+### 为站点设置原生配方发行通道
+
+站点首次接入时，部署者可以把原批准数组放入下列对象的 `approved` 字段，旧记录保留原审核摘要和作业历史。在 `channels` 中配置站点许可的材料通道、路径和资源。日常配方通过 KQ 签名发行更新，管理员在网页上逐次审批。以下为虚构路径。
+
+```json
+{
+  "approved": [],
+  "channels": [{
+    "channel": "site-native-recipes",
+    "queueId": "site-cpu",
+    "releaseRoot": "/shared/kq/releases",
+    "workRoot": "/shared/kq/jobs",
+    "store": "/shared/kq/native-store",
+    "siteEnv": "/home/site/kq/site.env",
+    "resources": {"cpus": 2, "memoryMb": 4096, "wallTimeSec": 1200},
+    "externalRoots": ["/opt/site/software"],
+    "profileTools": {
+      "spack": "/shared/kq/runtime/spack/bin/spack",
+      "trees": ["/shared/site/spack-store"],
+      "probe": ["bin/example", "--version"]
+    }
+  }]
+}
+```
+
+发行中包含角色为 `tool` 的 `native-recipes.json`，内容为配方数组。每项包含上例批准数组中的 `spec`、`lockDigest`、`modules`、`files`；`files` 包含受信任的 `native-build.py` 和构建需要的全部 KQ tool 材料。`siteEnv` 是登录节点上站点控制的配置文件。KQ 使用该文件中的 HTTPS 入口、隧道、CA 和 Ed25519 公钥。Server 校验目录文件的发行摘要，登录节点验签并逐件校验，计算作业再次验证实际输入。应将程序和共享库探针的 `externalRoots` 限于站点维护的受信软件树。

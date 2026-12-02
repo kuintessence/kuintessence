@@ -34,7 +34,7 @@ import { PgDataPrerequisiteRepository } from "../services/data-prerequisite-repo
 import { createPgDataSelectionValidator } from "../services/data-selection-validation";
 import type { JobLogAccessAuditor, JobLogAccessScope } from "../services/job-log-access-auditor";
 import { type JobLogsService, JobLogsUnavailableError } from "../services/job-logs-service";
-import type { JobListOptions, JobService } from "../services/job-service";
+import type { JobListOptions, JobService, JobSubmitOptions } from "../services/job-service";
 import type { LicenseRuntimeGovernanceService } from "../services/license-runtime-governance";
 import type { PlacementOrchestrator } from "../services/placement-orchestrator";
 import { SelectableDatasetService } from "../services/selectable-datasets";
@@ -682,6 +682,7 @@ export async function submitJobSpec(input: {
   };
   route: string;
   trustedMaterialization?: boolean;
+  nativeProfile?: JobSubmitOptions["nativeProfile"];
 }) {
   const { c, opts, db, jobService, orchestrator, data, submitter, route, trustedMaterialization } =
     input;
@@ -691,6 +692,12 @@ export async function submitJobSpec(input: {
       data,
     );
     if (remote) {
+      if (data.nativeProfileJobId)
+        throw new AppError(
+          ErrorCode.VALIDATION_ERROR,
+          "Select the local queue that verified this profile",
+          409,
+        );
       if (!opts.federationJobs)
         throw new AppError(
           ErrorCode.JOB_DISPATCH_FAILED,
@@ -723,6 +730,7 @@ export async function submitJobSpec(input: {
   const job = await jobService.submit(data, submitter.userId, {
     orgId: submitter.orgId,
     trustedMaterialization: trustedMaterialization === true,
+    ...(input.nativeProfile ? { nativeProfile: input.nativeProfile } : {}),
   });
   const effectiveWorkingDir =
     data.workingDir ?? (opts.defaultRunBase ? `${opts.defaultRunBase}/${job.id}` : undefined);
@@ -741,7 +749,7 @@ export async function submitJobSpec(input: {
 
   const placementResult = await orchestrator.placeAndDispatch({
     jobId: job.id,
-    job: dispatchData,
+    job: data.nativeProfileJobId ? { ...dispatchData, command: job.command } : dispatchData,
     restrictedNoEgress: job.restrictedNoEgress,
     userId: submitter.userId,
     userRole: submitter.role,

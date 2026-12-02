@@ -432,6 +432,7 @@ describe("CP agent registration token routes", () => {
           return [
             {
               id: "intent-active-a",
+              resourceClusterId: providerA,
               agentId: "agent-route-active",
               siteName: "site-active",
               providerOrgId: providerA,
@@ -451,6 +452,7 @@ describe("CP agent registration token routes", () => {
     const body = (await res.json()) as {
       items: Array<{
         id: string;
+        resourceClusterId: string | null;
         agentId: string;
         siteName: string;
         providerOrgId: string;
@@ -462,6 +464,7 @@ describe("CP agent registration token routes", () => {
     expect(body.items).toEqual([
       {
         id: "intent-active-a",
+        resourceClusterId: providerA,
         agentId: "agent-route-active",
         siteName: "site-active",
         providerOrgId: providerA,
@@ -498,6 +501,7 @@ describe("CP agent registration token routes", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": "software-operation-test" },
       body: JSON.stringify({
+        resourceClusterId: providerA,
         agentId: "agent-route-a",
         siteName: "site-a",
         expiresInSec: 3600,
@@ -537,6 +541,7 @@ describe("CP agent registration token routes", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": "software-operation-test" },
       body: JSON.stringify({
+        resourceClusterId: providerA,
         agentId: "agent-route-a",
         siteName: "site-a",
         expiresInSec: 3600,
@@ -574,6 +579,7 @@ describe("CP agent registration token routes", () => {
       headers: { "Content-Type": "application/json", "Idempotency-Key": "software-operation-test" },
       body: JSON.stringify({
         providerOrgId: providerB,
+        resourceClusterId: providerA,
         agentId: "agent-route-b",
         siteName: "site-b",
         expiresInSec: 3600,
@@ -602,6 +608,7 @@ describe("CP agent registration token routes", () => {
           seen.push(input);
           return {
             id: "intent-route-a",
+            resourceClusterId: input.resourceClusterId,
             agentId: input.agentId,
             siteName: input.siteName,
             providerOrgId: input.providerOrgId,
@@ -617,6 +624,7 @@ describe("CP agent registration token routes", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": "software-operation-test" },
       body: JSON.stringify({
+        resourceClusterId: providerA,
         agentId: "agent-route-c",
         siteName: "site-c",
         expiresInSec: 3600,
@@ -626,6 +634,7 @@ describe("CP agent registration token routes", () => {
     expect(res.status).toBe(201);
     expect(seen).toEqual([
       {
+        resourceClusterId: providerA,
         agentId: "agent-route-c",
         siteName: "site-c",
         providerOrgId: providerA,
@@ -663,6 +672,7 @@ describe("CP agent registration token routes", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": "software-operation-test" },
       body: JSON.stringify({
+        resourceClusterId: providerA,
         agentId: "agent-route-no-actor",
         siteName: "site-no-actor",
         expiresInSec: 3600,
@@ -694,6 +704,7 @@ describe("CP agent registration token routes", () => {
           seen.push(input);
           return {
             id: "intent-route-b",
+            resourceClusterId: input.resourceClusterId,
             agentId: input.agentId,
             siteName: input.siteName,
             providerOrgId: input.providerOrgId,
@@ -710,6 +721,7 @@ describe("CP agent registration token routes", () => {
       headers: { "Content-Type": "application/json", "Idempotency-Key": "software-operation-test" },
       body: JSON.stringify({
         providerOrgId: providerB,
+        resourceClusterId: providerA,
         agentId: "agent-route-d",
         siteName: "site-d",
         expiresInSec: 3600,
@@ -719,6 +731,7 @@ describe("CP agent registration token routes", () => {
     expect(res.status).toBe(201);
     expect(seen).toEqual([
       {
+        resourceClusterId: providerA,
         agentId: "agent-route-d",
         siteName: "site-d",
         providerOrgId: providerB,

@@ -10,6 +10,7 @@ import {
   ecosystemReleases,
   jobDataBindings,
   jobs,
+  type NativeProfile,
   netdriveFiles,
   netdriveTransferLog,
   type PgDb,
@@ -65,6 +66,7 @@ import type { DataRequirement } from "./data-prerequisite";
 import { PgDataPrerequisiteRepository } from "./data-prerequisite-repository-drizzle";
 import { persistJobCancellations } from "./job-cancellation";
 import type { JobUsageRecord } from "./metering";
+import { loadQueueProfile, requireProfileQueue } from "./native-profiles";
 import { enqueueNotification } from "./notifications";
 import { verifyReleaseSignature } from "./release-signature";
 import { assertRestrictedNoEgressSubmission } from "./restricted-no-egress";
@@ -133,6 +135,7 @@ export interface JobMutationFence {
 }
 
 export interface JobSubmitOptions {
+  nativeProfile?: NativeProfile;
   /** Internal Workflow bridge only; never copied from a client JobSubmit payload. */
   workflowOutputPublication?: true;
   orgId?: string | null;
@@ -672,6 +675,16 @@ export class JobService {
       expectedOutputCount: data.expectedOutputs?.length ?? 0,
       fileOutputDescriptorCount: data.fileOutputDescriptors?.length ?? 0,
     });
+    if (options.nativeProfile) await requireProfileQueue(tx, options.nativeProfile);
+    if (data.nativeProfileJobId && (restrictedNoEgress || data.licensedMaterials?.length))
+      throw new AppError(
+        ErrorCode.FORBIDDEN,
+        "Restricted jobs require their signed execution environment",
+        403,
+      );
+    const activation = data.nativeProfileJobId
+      ? await loadQueueProfile(tx, data.schedulingStrategy?.queueId, data.nativeProfileJobId)
+      : undefined;
     const jobId = randomUUID();
     if (options.workflow) {
       const [linked] = await tx
@@ -696,8 +709,11 @@ export class JobService {
       .insert(jobs)
       .values({
         id: jobId,
+        nativeProfile: options.nativeProfile,
         name: data.name,
-        command: data.command,
+        agentId: activation?.agentId ?? options.nativeProfile?.agentId,
+        providerOrgId: activation?.orgId ?? options.nativeProfile?.orgId,
+        command: activation ? `${activation.command}\n${data.command}` : data.command,
         cpus: data.resources.cpus,
         memoryMb: data.resources.memoryMb,
         gpus: data.resources.gpus ?? 0,
@@ -1309,6 +1325,7 @@ export class JobService {
             eq(jobs.id, jobId),
             eq(jobs.status, JobStatus.PENDING),
             providerMatch,
+            or(isNull(jobs.agentId), eq(jobs.agentId, agentId)),
             queueSnapshot?.queueId
               ? or(isNull(jobs.queueId), eq(jobs.queueId, queueSnapshot.queueId))
               : undefined,

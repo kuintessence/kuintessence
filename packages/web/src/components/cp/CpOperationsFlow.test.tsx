@@ -72,6 +72,7 @@ describe("CP operations flow", () => {
       if (url === "/platform/api/cp/agent-registration-context" && method === "GET") {
         return Promise.resolve(
           json({
+            clusters: [{ id: "cluster-1", orgId: "org-1", name: "Cluster", center: "Zone" }],
             providerOrgs: [{ id: "org-1", name: "Provider One" }],
             isPlatformWide: false,
             schedulers: ["slurm", "pbs-pro", "torque", "kubernetes"],
@@ -176,6 +177,7 @@ describe("CP operations flow", () => {
     ).toBe(
       JSON.stringify({
         providerOrgId: "org-1",
+        resourceClusterId: "cluster-1",
         agentId: "agent-1",
         siteName: "site-a",
         expiresInSec: 86400,

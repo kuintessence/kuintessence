@@ -223,7 +223,11 @@ describe("interconnect relational inventory", () => {
         failed: 0,
       });
     } finally {
-      if (rebound) await service.remove(scopeB, "cluster", rebound);
+      if (rebound) {
+        await expect(service.remove(scopeB, "cluster", rebound)).rejects.toThrow("请先迁移");
+        await service.saveCluster(scopeB, rebound, clusterInput(centerB, []));
+        await service.remove(scopeB, "cluster", rebound);
+      }
       await db.update(agents).set({ providerOrgId: orgA }).where(eq(agents.agentId, agentIds[0]));
       await service.saveCluster(scope, clusterId, clusterInput(centerA, agentIds.slice(0, 2)));
     }

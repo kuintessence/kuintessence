@@ -44,6 +44,7 @@ vi.mock("react-i18next", () => ({
 vi.mock("../../lib/spack-upstream-client", async (original) => ({
   ...(await original<typeof import("../../lib/spack-upstream-client")>()),
   importSpackUpstream: vi.fn(),
+  getSpackUpstreamStatus: vi.fn(),
 }));
 vi.mock("../../lib/recipe-repositories-client", () => ({
   listRecipeRepositories: vi.fn(),
@@ -137,6 +138,7 @@ function start(kind: Kind) {
 
 beforeEach(async () => {
   await resetMaterials();
+  vi.mocked(upstream.getSpackUpstreamStatus).mockResolvedValue({ enabled: true });
   localStorage.setItem("kq_active_organization_id", "org-a");
   access.status = "ready";
   access.data = capabilities();

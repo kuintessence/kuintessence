@@ -118,10 +118,23 @@ export type ClusterInput = z.infer<typeof ClusterInputSchema>;
 export type LinkInput = z.infer<typeof LinkInputSchema>;
 export type InterconnectCenter = CenterInput & { id: string; updatedAt: string };
 export type InterconnectCluster = ClusterInput & {
+  discoveredCount?: number | null;
+  moduleCount?: number | null;
+  externalCount?: number | null;
+  verifiedCount?: number;
+  pendingAgentIds?: string[];
+  queueIds?: string[];
   id: string;
   updatedAt: string;
   software: { name: string; source: "inventory" | "declared"; observedAt: string | null }[];
-  agents: { id: string; status: string; observedAt: string | null }[];
+  agents: {
+    schedulerType?: string;
+    queueIds?: string[];
+    lastScan?: string | null;
+    id: string;
+    status: string;
+    observedAt: string | null;
+  }[];
   jobs24h: { succeeded: number; failed: number };
 };
 export type InterconnectLink = LinkInput & { id: string; updatedAt: string };
