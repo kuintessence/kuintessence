@@ -682,6 +682,7 @@ export async function submitJobSpec(input: {
   };
   route: string;
   trustedMaterialization?: boolean;
+  trial?: JobSubmitOptions["trial"];
   nativeProfile?: JobSubmitOptions["nativeProfile"];
 }) {
   const { c, opts, db, jobService, orchestrator, data, submitter, route, trustedMaterialization } =
@@ -730,6 +731,7 @@ export async function submitJobSpec(input: {
   const job = await jobService.submit(data, submitter.userId, {
     orgId: submitter.orgId,
     trustedMaterialization: trustedMaterialization === true,
+    trial: input.trial,
     ...(input.nativeProfile ? { nativeProfile: input.nativeProfile } : {}),
   });
   const effectiveWorkingDir =

@@ -13,7 +13,7 @@ for name in ("packages", "upstreams"):
 loaded = os.environ["LOADEDMODULES"].split(":")
 for row in json.loads(os.environ["KQ_EXTERNAL_CHECKS"]):
     root = Path(row["prefix"]).resolve(strict=True)
-    if not any(Path(p).resolve(strict=True) in root.parents for p in row["roots"]):
+    if not any(root.is_relative_to(Path(p).resolve(strict=True)) for p in row["roots"]):
         raise ValueError("External prefix outside approved roots")
     if row["name"] not in loaded:
         raise ValueError("Module not loaded")

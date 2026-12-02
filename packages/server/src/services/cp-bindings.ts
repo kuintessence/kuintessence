@@ -257,6 +257,7 @@ function makeAgentsPort(deps: CpBindingsDeps): AgentsServicePort {
         .map((a) => ({
           id: a.agentId,
           hostname: a.siteName,
+          schedulerType: a.schedulerType,
           siteId: a.siteName,
           providerOrgId: a.providerOrgId,
           status: a.status,
@@ -271,6 +272,7 @@ function makeAgentsPort(deps: CpBindingsDeps): AgentsServicePort {
         .select({
           id: agentsTable.agentId,
           hostname: agentsTable.siteName,
+          schedulerType: agentsTable.schedulerType,
           siteId: agentsTable.siteName,
           providerOrgId: agentsTable.providerOrgId,
           status: agentsTable.status,

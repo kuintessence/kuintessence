@@ -20,6 +20,7 @@ import {
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { sitePath } from "./native-spack-builds";
+import { trialPlan, trialSamples } from "./native-trial";
 
 type Job = Pick<
   typeof jobs.$inferSelect,
@@ -147,6 +148,7 @@ export async function loadQueueProfile(
   tx: Pick<PgDb, "select">,
   queueId: string | undefined,
   profileJobId: string,
+  trial?: { orgId: string; agentId: string },
 ) {
   const [row] = await tx
     .select(profileJobFields)
@@ -162,6 +164,11 @@ export async function loadQueueProfile(
       409,
     );
   await requireProfileQueue(tx, p);
+  if (trial) {
+    if (trial.orgId !== p.orgId || trial.agentId !== p.agentId)
+      throw new AppError(ErrorCode.FORBIDDEN, "Profile outside trial scope", 403);
+    return { command: activationCommand(p, evidence), agentId: p.agentId, orgId: p.orgId };
+  }
   const [active] = await tx
     .select({ id: queueNativeProfiles.jobId })
     .from(queueNativeProfiles)
@@ -176,7 +183,12 @@ export async function loadQueueProfile(
   return { command: activationCommand(p, evidence), agentId: p.agentId, orgId: p.orgId };
 }
 
-export async function nativeProfileHistory(db: PgDb, orgId: string, id: string) {
+export async function nativeProfileHistory(
+  db: PgDb,
+  orgId: string,
+  id: string,
+  plans?: import("./native-spack-builds").NativeBuild[],
+) {
   const history = await db
     .select(profileJobFields)
     .from(jobs)
@@ -213,10 +225,14 @@ export async function nativeProfileHistory(db: PgDb, orgId: string, id: string) 
     const current = revisions.get(p.queueId);
     const applied = current?.job === job.id;
     const activation = applied && evidence ? activationCommand(p, evidence) : null;
+    const plan = plans && evidence && trialPlan(p, plans);
     return [
       {
+        samples: plan ? trialSamples(p, plan).map((s) => s.label) : [],
         jobId: job.id,
         schedulerJobId: job.schedulerJobId,
+        bindings: p.modules,
+        kind: p.kind ?? (p.upstream ? "upstream" : "build"),
         spec: p.spec,
         queueId: p.queueId,
         revision: p.revision,

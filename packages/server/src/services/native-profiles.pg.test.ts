@@ -15,6 +15,7 @@ import {
   users,
 } from "@kuintessence/db";
 import { eq } from "drizzle-orm";
+import { JobService } from "./job-service";
 import { applyNativeProfile, loadQueueProfile, nativeProfileHistory } from "./native-profiles";
 
 test("queue profiles require an attributed successful receipt; activation and rollback use a queue revision", async () => {
@@ -140,6 +141,57 @@ test("queue profiles require an attributed successful receipt; activation and ro
     await expect(db.transaction((tx) => loadQueueProfile(tx, "other", second))).rejects.toThrow(
       "queue",
     );
+    const trial = await db.transaction((tx) =>
+      loadQueueProfile(tx, q, first, { orgId: org, agentId: id }),
+    );
+    expect(trial).toEqual(pinned);
+    await expect(
+      db.transaction((tx) =>
+        loadQueueProfile(tx, q, first, { orgId: crypto.randomUUID(), agentId: id }),
+      ),
+    ).rejects.toThrow("scope");
+    await expect(
+      db.transaction((tx) => loadQueueProfile(tx, q, failed, { orgId: org, agentId: id })),
+    ).rejects.toThrow();
+    expect(
+      (await nativeProfileHistory(db, org, id)).filter((p) => p.active).map((p) => p.jobId),
+    ).toEqual([second]);
+    const service = new JobService(db);
+    for (const [actual, passed] of [
+      ["6", false],
+      ["5", true],
+    ] as const) {
+      const [job] = await db
+        .insert(jobs)
+        .values({
+          name: "trial",
+          command: "true",
+          agentId: id,
+          queueId: q,
+          cpus: 1,
+          memoryMb: 512,
+          trialProfileJobId: first,
+          envVars: { KQ_TRIAL_SAMPLE: JSON.stringify({ label: "sum", expected: "5" }) },
+          status: "running",
+        })
+        .returning({ id: jobs.id });
+      if (!job) throw new Error("Missing trial job");
+      const outputs = {
+        sample: JSON.stringify({ sample: "sum", expected: "5", actual, passed, jobId: "42" }),
+      };
+      const result = await service.updateStatus(
+        job.id,
+        "completed",
+        "42",
+        id,
+        undefined,
+        0,
+        outputs,
+      );
+      expect(result.status).toBe(passed ? "completed" : "failed");
+      expect(result.exitCode).toBe(0);
+      expect(result.collectedOutputs).toEqual(outputs);
+    }
     await applyNativeProfile(db, org, id, first, 2, actor);
     expect(await db.transaction((tx) => loadQueueProfile(tx, q, first))).toEqual(pinned);
   } finally {

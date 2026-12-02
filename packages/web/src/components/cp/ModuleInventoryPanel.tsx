@@ -1,4 +1,5 @@
 import {
+  allowedExternalPrefix,
   type EnvironmentModule,
   type ModuleInventory,
   parseModuleList,
@@ -16,13 +17,16 @@ import {
   type CpNativeBuild,
   type CpNativeProfile,
   getModuleInventory,
+  inspectModule,
   listNativeBuilds,
+  runNativeTrial,
   saveModuleInventory,
   submitNativeBuild,
 } from "../../lib/cp-client";
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
 import { ModuleScanPanel } from "./ModuleScanPanel";
+import { NativeAccessForm } from "./NativeAccessForm";
 
 function lines(modules: EnvironmentModule[]) {
   return modules
@@ -241,7 +245,7 @@ function NativeBuilds({
     queryKey: [...scope, "native-builds"],
     queryFn: ({ signal }) => listNativeBuilds(agentId, signal),
     refetchInterval: (query) =>
-      query.state.data?.history?.some(
+      [...(query.state.data?.history ?? []), ...(query.state.data?.trials ?? [])].some(
         (h) => !["completed", "failed", "cancelled", "canceled"].includes(h.status),
       )
         ? 5000
@@ -259,6 +263,12 @@ function NativeBuilds({
     }) => submitNativeBuild(agentId, plan, source),
     retry: false,
     onSuccess: () => q.refetch(),
+  });
+  const trial = useMutation({
+    mutationFn: ({ id, sample }: { id: string; sample: string }) =>
+      runNativeTrial(agentId, id, sample),
+    onSuccess: () => q.refetch(),
+    retry: false,
   });
   const apply = useMutation({
     mutationFn: (profile: CpNativeProfile) => applyNativeBuild(agentId, profile),
@@ -279,7 +289,7 @@ function NativeBuilds({
         return (
           <details key={plan.revision}>
             <summary>
-              {plan.spec} · {plan.queueId}
+              {plan.spec} · {plan.queueId} {plan.grantTarget && ` · ${plan.grantTarget}`}
             </summary>
             <dl className="break-all">
               <dt>{t("cp.modules.release")}</dt>
@@ -304,12 +314,22 @@ function NativeBuilds({
                 {t("cp.modules.approve")}
               </Button>
             )}
+            {canManage && plan.acceptsRequests && (
+              <NativeAccessForm
+                agentId={agentId}
+                base={plan.revision}
+                records={(q.data.accessRequests ?? []).filter((r) => r.base === plan.revision)}
+                refresh={() => void q.refetch()}
+              />
+            )}
             {!!plan.externalRoots?.length && canManage && (
               <ExternalChecksForm
+                agentId={agentId}
+                scope={scope}
                 modules={inventory.filter(
                   (m) =>
                     m.external &&
-                    plan.externalRoots.some((r) => m.external?.prefix.startsWith(`${r}/`)),
+                    plan.externalRoots.some((r) => allowedExternalPrefix(m.external?.prefix, r)),
                 )}
                 busy={run.isPending}
                 submit={(externals) => run.mutate({ plan, source: { externals } })}
@@ -350,6 +370,53 @@ function NativeBuilds({
                 ? t("cp.modules.verified")
                 : t("cp.modules.unverified")}
           </p>
+          {h.verified && h.kind === "externals" && (
+            <p>
+              {t("cp.modules.moduleProbePassed")} · {h.bindings?.map((m) => m.name).join(", ")}
+            </p>
+          )}
+          {canManage &&
+            h.verified &&
+            h.samples?.map((label) => (
+              <Button
+                key={label}
+                disabled={trial.isPending}
+                onClick={() => trial.mutate({ id: h.jobId, sample: label })}
+              >
+                {t("cp.modules.trial")} ·{" "}
+                {label === "activation" ? t("cp.modules.activation") : label}
+              </Button>
+            ))}
+          {(q.data.trials ?? [])
+            .filter((r) => r.profile === h.jobId)
+            .map((r) => (
+              <div key={r.id}>
+                <Link to="/jobs/$jobId" params={{ jobId: r.id }}>
+                  {t("cp.modules.trial")} · {r.slurm ?? r.id} · {r.status}
+                </Link>
+                {r.sample && (
+                  <div className="whitespace-pre-wrap break-all">
+                    <strong>
+                      {r.sample.sample === "activation"
+                        ? t("cp.modules.activation")
+                        : r.sample.sample}
+                    </strong>{" "}
+                    ·{" "}
+                    {t(
+                      r.sample.passed && r.status === "completed"
+                        ? "cp.modules.passed"
+                        : "cp.modules.notPassed",
+                    )}
+                    <p>
+                      {t("cp.modules.expected")} {r.sample.expected}
+                    </p>
+                    <p>
+                      {t("cp.modules.actual")} {r.sample.actual}
+                    </p>
+                  </div>
+                )}
+              </div>
+            ))}
           {h.upstream && <p>{h.upstream}</p>}
           {h.verified && !h.active && canManage && (
             <Button disabled={apply.isPending} onClick={() => apply.mutate(h)}>
@@ -376,16 +443,21 @@ function NativeBuilds({
           {t("cp.modules.job")} {run.data.id}
         </Link>
       )}
+      {trial.error && <p role="alert">{trial.error.message}</p>}
       {(run.error || apply.error) && <p role="alert">{(run.error ?? apply.error)?.message}</p>}
     </section>
   );
 }
 
 function ExternalChecksForm({
+  agentId,
+  scope,
   modules,
   busy,
   submit,
 }: {
+  agentId: string;
+  scope: readonly unknown[];
   modules: EnvironmentModule[];
   busy: boolean;
   submit: (checks: { name: string; probe: string }[]) => void;
@@ -393,6 +465,16 @@ function ExternalChecksForm({
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [probes, setProbes] = useState<Record<string, string>>({});
+  const hints = useQuery({
+    queryKey: [...scope, "inspect", name],
+    enabled: !!name,
+    queryFn: () => inspectModule(agentId, name),
+    retry: false,
+  });
+  const suggestions =
+    hints.data?.hints.find(
+      (h) => h.prefix === modules.find((m) => m.name === name)?.external?.prefix,
+    )?.probes ?? [];
   if (!modules.length) return <p>{t("cp.modules.noExternal")}</p>;
   const checks = modules
     .filter((m) => m.name in probes)
@@ -426,6 +508,16 @@ function ExternalChecksForm({
               onChange={(e) => setProbes({ ...probes, [c.name]: e.target.value })}
             />
           </label>
+          {c.name === name &&
+            suggestions.map((probe) => (
+              <Button
+                key={probe}
+                variant="outline"
+                onClick={() => setProbes({ ...probes, [name]: probe })}
+              >
+                {probe}
+              </Button>
+            ))}
           <Button
             type="button"
             variant="ghost"

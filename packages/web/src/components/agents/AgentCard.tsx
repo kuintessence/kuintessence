@@ -183,7 +183,7 @@ export function AgentCard({ agent, canOpenSsh }: { agent: AgentRow; canOpenSsh: 
                   value={agent.siteOperations}
                   online={agent.status === "online"}
                 />
-                <AgentUpdates agentId={agent.agentId} />
+                <AgentUpdates agentId={agent.agentId} slurm={agent.schedulerType === "slurm"} />
               </div>
             </DialogBody>
           </DialogContent>

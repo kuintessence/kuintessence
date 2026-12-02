@@ -25,6 +25,7 @@ import type { AgentUpdateService } from "../services/agent-update";
 
 export interface AgentRouteOptions {
   authz?: AuthzService;
+  maintenance?: (id: string, org: string, refresh: boolean) => Promise<unknown>;
   updates?: Pick<AgentUpdateService, "list" | "request">;
   dispatcher?: Pick<AgentDispatcher, "getChannel">;
   siteReleasesDir?: string;
@@ -94,6 +95,22 @@ export function createAgentRoutes(agentManager: AgentManager, options: AgentRout
       throw new AppError(ErrorCode.FORBIDDEN, "Not authorized to view this agent", 403);
     }
     return c.json(agent);
+  });
+
+  routes.on(["GET", "POST"], "/agents/:id/maintenance-evidence", async (c) => {
+    const agent = await updateTarget(c, "manage");
+    if (!agent.providerOrgId || agent.schedulerType !== "slurm" || !options.maintenance)
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "Select a bound Slurm site", 409);
+    const evidence = await options.maintenance(
+      agent.agentId,
+      agent.providerOrgId,
+      c.req.method === "POST",
+    );
+    return c.json({
+      lastHeartbeat: agent.lastHeartbeat,
+      computeHealthObservedAt: agent.computeHealthObservedAt,
+      evidence,
+    });
   });
 
   routes.get("/agents/:id/updates", async (c) => {

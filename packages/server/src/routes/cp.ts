@@ -5,7 +5,7 @@ import type { ModuleScanService } from "../services/module-scan";
 // on the Hono context. Handlers read `cpScope` and pass it to the
 // CpConsoleService for tenant-scoped operations.
 
-import { jobs, type NativeProfile, type PgDb } from "@kuintessence/db";
+import { jobs, type NativeProfile, nativeAccessRequests, type PgDb } from "@kuintessence/db";
 import {
   AppError,
   decideSpackPolicy,
@@ -19,7 +19,7 @@ import {
   type RoleName,
   siteReleaseDigestSchema,
 } from "@kuintessence/shared";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -45,12 +45,19 @@ import type {
   DataMarketService,
 } from "../services/data-market";
 import type { ModuleInventoryService } from "../services/module-inventory";
+import {
+  accessCatalog,
+  accessScope,
+  grantPlan,
+  NativeAccessInput,
+} from "../services/native-access";
 import { ExternalChecks, externalVerification } from "../services/native-externals";
 import {
   applyNativeProfile,
   nativeBaseDag,
   nativeProfileHistory,
   requireProfileQueue,
+  verifiedNativeReceipt,
 } from "../services/native-profiles";
 import {
   buildManifest,
@@ -60,6 +67,7 @@ import {
   prepareNativeBuild,
   profileForBuild,
 } from "../services/native-spack-builds";
+import { readTrialReceipt, trialJob, trialPlan } from "../services/native-trial";
 import type { SoftwareAvailabilityService } from "../services/software-availability";
 import type { SoftwareOperationService, SoftwareOperationView } from "../software-governance";
 import type { SourceAuditProofs } from "../software-governance/source-audit-proofs";
@@ -75,7 +83,12 @@ export interface CpRoutesDeps {
     db: PgDb;
     directory?: string;
     pull: (agentId: string, command: string) => Promise<void>;
-    submit: (c: Context, job: JobSubmit, profile: NativeProfile) => Promise<{ id: string }>;
+    submit: (
+      c: Context,
+      job: JobSubmit,
+      profile?: NativeProfile,
+      trial?: { agentId: string; orgId: string },
+    ) => Promise<{ id: string }>;
   };
   moduleScan?: ModuleScanService;
   moduleInventory?: Pick<ModuleInventoryService, "snapshot">;
@@ -583,7 +596,104 @@ export function buildCpRouter(deps: CpRoutesDeps) {
       );
       return c.json({ ok: true });
     }
-    const plans = await nativeBuilds(backend?.directory, view.providerOrgId, agentId);
+    const basePlans = await nativeBuilds(backend?.directory, view.providerOrgId, agentId);
+    if (c.req.method === "POST" && c.req.query("access")) {
+      if (!backend?.directory)
+        throw new AppError(ErrorCode.INTERNAL_ERROR, "Native build service unavailable");
+      const actor = requireCanonicalCpActor(c);
+      if (c.req.query("access") === "request") {
+        const input = NativeAccessInput.parse(await c.req.json());
+        if (!basePlans.some((p) => nativeBuildRevision(p) === input.base))
+          throw new AppError(ErrorCode.VALIDATION_ERROR, "Select a current site plan", 409);
+        await backend.db
+          .insert(nativeAccessRequests)
+          .values({ ...input, orgId: view.providerOrgId, agentId, requestedBy: actor })
+          .onConflictDoNothing();
+      } else if (c.req.query("access") === "review") {
+        await requirePlatformPermission(c, deps.authz, "manage", "native-site-access-review");
+        const { id, decision } = z
+          .strictObject({ id: z.uuid(), decision: z.enum(["approved", "rejected"]) })
+          .parse(await c.req.json());
+        const condition = and(
+          accessScope(view.providerOrgId, agentId),
+          eq(nativeAccessRequests.id, id),
+          eq(nativeAccessRequests.state, "pending"),
+        );
+        const [row] = await backend.db.select().from(nativeAccessRequests).where(condition);
+        if (!row)
+          throw new AppError(
+            ErrorCode.VALIDATION_ERROR,
+            "Request already reviewed or unavailable",
+            409,
+          );
+        if (decision === "approved") {
+          const plan = basePlans.find((p) => nativeBuildRevision(p) === row.base);
+          if (!plan) throw new AppError(ErrorCode.VALIDATION_ERROR, "Site plan changed", 409);
+          await grantPlan(plan, row, backend.directory);
+        }
+        const saved = await backend.db
+          .update(nativeAccessRequests)
+          .set({ state: decision, reviewedBy: actor, reviewedAt: new Date() })
+          .where(condition)
+          .returning({ id: nativeAccessRequests.id });
+        if (!saved.length)
+          throw new AppError(ErrorCode.VALIDATION_ERROR, "Request already reviewed", 409);
+      } else throw new AppError(ErrorCode.VALIDATION_ERROR, "Unknown access action", 400);
+      return c.json({ ok: true });
+    }
+    const { plans, records, targets } = backend?.directory
+      ? await accessCatalog(backend.db, view.providerOrgId, agentId, basePlans, backend.directory)
+      : { plans: basePlans, records: [], targets: new Map<string, string>() };
+    if (write && c.req.query("trial") === "1" && backend && deps.moduleInventory) {
+      const { jobId, sample } = z
+        .strictObject({ jobId: z.uuid(), sample: z.string().min(1).max(100) })
+        .parse(await c.req.json());
+      const [j] = await backend.db
+        .select()
+        .from(jobs)
+        .where(
+          and(
+            eq(jobs.id, jobId),
+            eq(jobs.agentId, agentId),
+            eq(jobs.providerOrgId, view.providerOrgId),
+          ),
+        );
+      const p = j?.nativeProfile;
+      const evidence = j && verifiedNativeReceipt(j, view.providerOrgId, agentId);
+      const plan = p && trialPlan(p, plans);
+      if (!p || !plan || !evidence)
+        throw new AppError(
+          ErrorCode.VALIDATION_ERROR,
+          "Reverify candidate under a current site plan",
+          409,
+        );
+      const inv = await deps.moduleInventory.snapshot(scope, agentId);
+      if (
+        p.modules.some(
+          (m) =>
+            !inv.modules.some(
+              (x) =>
+                x.name === m.name &&
+                x.external?.prefix === m.external?.prefix &&
+                x.external?.spec === m.external?.spec,
+            ),
+        )
+      )
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Module inventory changed; reverify", 409);
+      if (
+        [p.spec, ...p.modules.flatMap((m) => (m.external ? [m.external.spec] : []))].some(
+          (spec) => decideSpackPolicy(spec, view.effectivePolicy) !== "allow",
+        )
+      )
+        throw new AppError(ErrorCode.FORBIDDEN, "Software policy blocks trial", 403);
+      const submitted = await backend.submit(
+        c,
+        trialJob(jobId, p, plan, evidence.prefix, sample),
+        undefined,
+        { orgId: view.providerOrgId, agentId },
+      );
+      return c.json({ id: submitted.id }, 201);
+    }
     if (!write) {
       const items = await Promise.all(
         plans.map(async (plan) => {
@@ -591,6 +701,8 @@ export function buildCpRouter(deps: CpRoutesDeps) {
           return {
             spec: plan.spec,
             revision: nativeBuildRevision(plan),
+            grantTarget: targets.get(nativeBuildRevision(plan)),
+            acceptsRequests: basePlans.includes(plan),
             queueId: plan.queueId,
             manifest: plan.manifest,
             lockDigest: plan.lockDigest,
@@ -603,9 +715,39 @@ export function buildCpRouter(deps: CpRoutesDeps) {
           };
         }),
       );
+      const trials = backend
+        ? await backend.db
+            .select({
+              id: jobs.id,
+              profile: jobs.trialProfileJobId,
+              status: jobs.status,
+              slurm: jobs.schedulerJobId,
+              sample: sql<string | null>`${jobs.collectedOutputs}->>'sample'`,
+            })
+            .from(jobs)
+            .where(
+              and(
+                eq(jobs.agentId, agentId),
+                eq(jobs.providerOrgId, view.providerOrgId),
+                isNotNull(jobs.trialProfileJobId),
+              ),
+            )
+            .orderBy(desc(jobs.submittedAt))
+            .limit(50)
+        : [];
       return c.json({
         items,
-        history: backend ? await nativeProfileHistory(backend.db, view.providerOrgId, agentId) : [],
+        trials: trials.map((r) => ({ ...r, sample: readTrialReceipt(r.sample, r.slurm) })),
+        accessRequests: records.map(({ id, kind, state, target, base }) => ({
+          id,
+          kind,
+          state,
+          target,
+          base,
+        })),
+        history: backend
+          ? await nativeProfileHistory(backend.db, view.providerOrgId, agentId, plans)
+          : [],
       });
     }
     const body = z
@@ -694,6 +836,8 @@ export function buildCpRouter(deps: CpRoutesDeps) {
       );
       if (!deps.moduleScan)
         throw new AppError(ErrorCode.INTERNAL_ERROR, "Module scanning unavailable");
+      if (method === "POST" && c.req.query("inspect") !== undefined)
+        return c.json(await deps.moduleScan.inspect(scope, id, c.req.query("inspect") ?? ""));
       const settings =
         method === "PUT"
           ? ModuleScanSettingsSchema.extend({ revision: z.number().int().nonnegative() }).parse(

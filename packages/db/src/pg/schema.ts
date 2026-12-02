@@ -469,6 +469,41 @@ export const agentModuleInventories = pgTable("agent_module_inventories", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
+export const agentMaintenanceEvidence = pgTable("agent_maintenance_evidence", {
+  agentId: varchar("agent_id", { length: 255 })
+    .primaryKey()
+    .references(() => agents.agentId, { onDelete: "cascade" }),
+  orgId: uuid("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  observedAt: timestamp("observed_at").notNull(),
+  report: jsonb("report").$type<import("@kuintessence/shared").SiteBlockers>().notNull(),
+});
+
+export const nativeAccessRequests = pgTable(
+  "native_access_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    agentId: varchar("agent_id", { length: 255 })
+      .notNull()
+      .references(() => agents.agentId, { onDelete: "cascade" }),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    base: varchar("base", { length: 64 }).notNull(),
+    kind: text("kind").$type<"directory" | "upstream" | "recipe">().notNull(),
+    target: text("target").notNull(),
+    state: text("state").$type<"pending" | "approved" | "rejected">().notNull().default("pending"),
+    requestedBy: uuid("requested_by")
+      .notNull()
+      .references(() => users.id),
+    reviewedBy: uuid("reviewed_by").references(() => users.id),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    reviewedAt: timestamp("reviewed_at"),
+  },
+  (t) => [uniqueIndex("native_access_target").on(t.orgId, t.agentId, t.base, t.kind, t.target)],
+);
+
 export const agentModuleScans = pgTable("agent_module_scans", {
   agentId: varchar("agent_id", { length: 255 })
     .primaryKey()
@@ -706,6 +741,7 @@ export const jobs = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: varchar("name", { length: 255 }).notNull(),
     command: text("command").notNull(),
+    trialProfileJobId: uuid("trial_profile_job_id"),
     nativeProfile: jsonb("native_profile").$type<NativeProfile>(),
     federationQueueId: uuid("federation_queue_id"),
     federationOutputs:

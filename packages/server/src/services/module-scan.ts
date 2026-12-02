@@ -9,6 +9,7 @@ import {
 } from "@kuintessence/db";
 import {
   AppError,
+  EnvironmentModuleSchema,
   ErrorCode,
   type ModuleScanObservation,
   type ModuleScanSettings,
@@ -18,21 +19,28 @@ import {
   reconcileModuleInventory,
 } from "@kuintessence/shared";
 import { and, eq, inArray, isNull, lte, ne, or } from "drizzle-orm";
+import { z } from "zod";
 import type { AgentDispatcher } from "../grpc/dispatcher";
 import type { CpScope } from "../middleware/cp-rbac";
 import { writeAudit } from "./audit-log-writer";
+import probes from "./module-probes.py" with { type: "text" };
 import type { ShellExecRegistry } from "./shell-exec-registry";
 
 type Db = Pick<PgDb, "select" | "insert" | "update">;
 type Scan = typeof scans.$inferSelect;
 const marker = "KQ_MODULE_LIST_COMPLETE";
-export function moduleScanCommand(scope: string[]) {
+function moduleSetup(scope: string[]) {
   ModuleScanSettingsSchema.parse({ intervalHours: 0, scopes: scope.length ? [scope] : [] });
   return [
     "set -eo pipefail",
     'if ! type module >/dev/null 2>&1 && test -n "$KQ_MODULE_INIT"; then source "$KQ_MODULE_INIT"; fi',
     "type module >/dev/null 2>&1",
     ...(scope.length ? [`module load ${scope.map((m) => `'${m}'`).join(" ")} >/dev/null`] : []),
+  ];
+}
+export function moduleScanCommand(scope: string[]) {
+  return [
+    ...moduleSetup(scope),
     'if test -n "$LMOD_CMD"; then module --terse --show_hidden avail; else module -t avail --all; fi 2>&1 | head -c 2000001',
     `printf '\\n%s\\n' '${marker}'`,
   ].join("\n");
@@ -46,6 +54,34 @@ export function scannedNames(output: string) {
   const rows = parseModuleList(output.slice(0, -marker.length - 2));
   if (rows.some((row) => row.external)) throw new Error("Unexpected external in scan");
   return rows.map((row) => row.name);
+}
+
+export function modulePrefixHints(output: string) {
+  const hints = new Map<string, string>();
+  for (const line of output.split("\n")) {
+    // Tcl Modules and Lmod render either whitespace-separated or function-style directives.
+    const m =
+      /^\s*(setenv|prepend[-_]path)[(\s]+["']?([A-Z][A-Z0-9_]*)["']?[,\s]+["']?(\/[\w.+/-]+)["']?\)?\s*$/.exec(
+        line,
+      );
+    if (!m) continue;
+    const [, operation, variable, value] = m;
+    if (!variable || !value) continue;
+    const root =
+      operation === "setenv" && /(?:_ROOT|_HOME|^EBROOT[A-Z0-9]+)$/.test(variable)
+        ? value
+        : variable === "CMAKE_PREFIX_PATH"
+          ? value
+          : /^(?:LD_LIBRARY_PATH|LIBRARY_PATH)$/.test(variable) && /\/lib(?:64)?$/.test(value)
+            ? value.replace(/\/lib(?:64)?$/, "")
+            : null;
+    if (
+      root &&
+      EnvironmentModuleSchema.shape.external.unwrap().shape.prefix.safeParse(root).success
+    )
+      hints.set(root, variable);
+  }
+  return Array.from(hints, ([prefix, evidence]) => ({ prefix, evidence })).slice(0, 16);
 }
 
 async function owner(tx: Db, agentId: string, scope?: CpScope) {
@@ -181,6 +217,50 @@ export class ModuleScanService {
         diff: { after: { revision: result.revision } },
       });
     return { ...result, capability: this.dispatcher.moduleScanCapability(agentId) };
+  }
+
+  async inspect(scope: CpScope, id: string, input: string) {
+    const name = EnvironmentModuleSchema.shape.name.parse(input);
+    const state = await this.control(scope, id);
+    const observation = state.observations.find((o) => !o.error && o.names.includes(name));
+    if (!observation || state.capability !== "available")
+      throw new AppError(
+        ErrorCode.VALIDATION_ERROR,
+        "Select a module from a successful scan on a connected Agent",
+        409,
+      );
+    // Reuse the authenticated scan environment, loading the same compiler/MPI scope.
+    const setup = moduleSetup(observation.scope);
+    const output = await this.inspectOutput(
+      id,
+      [...setup, `module show '${name}' 2>&1 | head -c 65536`].join("\n"),
+    );
+    const hints = modulePrefixHints(output);
+    if (!hints.length) return { name, hints: [] };
+    const args = hints.map((h) => `'${h.prefix}'`).join(" ");
+    const files = await this.inspectOutput(
+      id,
+      `python3 -I - ${args} <<'KQ_PROBES'\n${probes}\nKQ_PROBES`,
+    );
+    const byRoot = z
+      .record(z.string(), z.array(z.string().max(200)).max(12))
+      .parse(JSON.parse(files));
+    return { name, hints: hints.map((h) => ({ ...h, probes: byRoot[h.prefix] ?? [] })) };
+  }
+
+  private async inspectOutput(id: string, command: string) {
+    if (this.dispatcher.moduleScanCapability(id) !== "available")
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "Authenticated Agent required", 409);
+    const request = crypto.randomUUID();
+    const reply = this.replies.await(request, 24000, id);
+    if (!this.dispatcher.pushShellExec(id, request, command, 20)) {
+      this.replies.discard(request);
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "Agent offline", 409);
+    }
+    const result = await reply;
+    if (result.exitCode || result.error)
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "Module inspection failed", 409);
+    return result.stdout;
   }
 
   async tick() {

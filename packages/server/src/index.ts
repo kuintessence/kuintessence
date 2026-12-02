@@ -327,6 +327,7 @@ import { SandboxManifestSigner } from "./services/sandbox-manifest-signer";
 import { SandboxNodeExecutor } from "./services/sandbox-node-executor";
 import { SandboxPolicyService } from "./services/sandbox-policy";
 import { ShellExecRegistry } from "./services/shell-exec-registry";
+import { maintenanceEvidence } from "./services/site-blockers";
 import { createSiteDiagnosticsService } from "./services/site-diagnostics";
 import { SoftwareAvailabilityService } from "./services/software-availability";
 import { SshGateway } from "./services/ssh-gateway";
@@ -2308,6 +2309,8 @@ protectedApi.route(
   createAgentRoutes(agentManager, {
     authz: authzService,
     updates: agentUpdates,
+    maintenance: (id, org, refresh) =>
+      maintenanceEvidence(db, dispatcher, shellExecRegistry, id, org, refresh),
     dispatcher,
     siteReleasesDir: config.SITE_RELEASES_DIR,
   }),
@@ -2862,7 +2865,7 @@ protectedApi.route(
         if (result.exitCode !== 0 || result.error)
           throw new Error("Site material download or signature verification failed");
       },
-      submit: async (c, data, nativeProfile) =>
+      submit: async (c, data, nativeProfile, trial) =>
         (
           await submitJobSpec({
             c,
@@ -2873,6 +2876,7 @@ protectedApi.route(
             data,
             submitter: requireCanonicalJobActor(c),
             route: "POST /cp/agents/:agentId/native-builds",
+            trial,
             nativeProfile,
           })
         ).job,

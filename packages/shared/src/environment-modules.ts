@@ -128,6 +128,10 @@ export function spackModulePackages(modules: EnvironmentModule[]) {
   return { packages };
 }
 
+export function allowedExternalPrefix(prefix: string | undefined, root: string) {
+  return prefix === root || !!prefix?.startsWith(`${root}/`);
+}
+
 export const ModuleScanSettingsSchema = z.strictObject({
   intervalHours: z.number().int().min(0).max(720),
   // Each scope loads a compiler and optionally MPI before listing its MODULEPATH.

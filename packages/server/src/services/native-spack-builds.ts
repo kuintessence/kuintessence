@@ -45,6 +45,18 @@ const buildSchema = z.strictObject({
   queueId: z.string().min(1).max(255),
   resources: ResourceRequestSchema,
   modules: ModuleInventorySchema,
+  samples: z
+    .array(
+      z.strictObject({
+        spec: z.string().max(200),
+        label: z.string().min(1).max(100),
+        program: z.string().regex(/^bin\/[a-zA-Z0-9_.+-]+$/),
+        args: z.array(z.string().max(128)).max(12),
+        expected: z.string().min(1).max(1024),
+      }),
+    )
+    .max(16)
+    .optional(),
   profileTools: profileTools.optional(),
   externalRoots: z.array(sitePath).min(1).max(32).optional(),
   siteEnv: sitePath.optional(),
@@ -72,7 +84,6 @@ export async function nativeBuilds(directory: string | undefined, orgId: string,
   }
   const raw: unknown = JSON.parse(bytes.toString("utf8"));
   const legacy = z.array(buildSchema).max(100);
-  const recipe = buildSchema.pick({ spec: true, lockDigest: true, modules: true, files: true });
   const binding = buildSchema
     .pick({
       releaseRoot: true,
@@ -82,6 +93,7 @@ export async function nativeBuilds(directory: string | undefined, orgId: string,
       queueId: true,
       profileTools: true,
       externalRoots: true,
+      samples: true,
     })
     .extend({
       channel: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
@@ -95,22 +107,7 @@ export async function nativeBuilds(directory: string | undefined, orgId: string,
     const digest = siteReleaseDigestSchema.parse(
       (await readFile(join(directory, "channels", channel), "utf8")).trim(),
     );
-    const release = join(directory, "releases", digest);
-    const { manifest } = await buildManifest(directory, { manifest: digest });
-    const file = manifest.files.find(
-      (f) => f.name === "native-recipes.json" && f.role === "tool" && f.size <= 256000,
-    );
-    if (!file) throw new Error("Native recipe catalog missing in approved channel");
-    const catalog = await readFile(join(release, file.name));
-    if (
-      catalog.length !== file.size ||
-      createHash("sha256").update(catalog).digest("hex") !== file.sha256
-    )
-      throw new Error("Native recipe catalog digest mismatch");
-    for (const input of z
-      .array(recipe)
-      .max(100)
-      .parse(JSON.parse(catalog.toString("utf8")))) {
+    for (const input of await releasedRecipes(directory, digest)) {
       plans.push(buildSchema.parse({ ...site, ...input, manifest: digest }));
     }
   }
@@ -119,6 +116,26 @@ export async function nativeBuilds(directory: string | undefined, orgId: string,
   )
     throw new Error("Duplicate approved native spec for queue");
   return plans;
+}
+
+export async function releasedRecipes(directory: string, digest: string) {
+  siteReleaseDigestSchema.parse(digest);
+  const release = join(directory, "releases", digest);
+  const { manifest } = await buildManifest(directory, { manifest: digest });
+  const file = manifest.files.find(
+    (f) => f.name === "native-recipes.json" && f.role === "tool" && f.size <= 256000,
+  );
+  if (!file) throw new Error("Native recipe catalog missing in approved channel");
+  const catalog = await readFile(join(release, file.name));
+  if (
+    catalog.length !== file.size ||
+    createHash("sha256").update(catalog).digest("hex") !== file.sha256
+  )
+    throw new Error("Native recipe catalog digest mismatch");
+  return z
+    .array(buildSchema.pick({ spec: true, lockDigest: true, modules: true, files: true }))
+    .max(100)
+    .parse(JSON.parse(catalog.toString("utf8")));
 }
 
 export function nativeBuildRevision(plan: NativeBuild) {

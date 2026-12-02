@@ -32,3 +32,44 @@ export const AgentUpdateListSchema = z.object({
     }),
   ),
 });
+
+export const SiteBlockersSchema = z.object({
+  boundHost: z
+    .string()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/)
+    .nullable(),
+  counts: z.record(
+    z.enum([
+      "active_remote_jobs",
+      "job_cleanup_intents",
+      "inbound_dispatch_pending",
+      "outbound_job_status",
+      "outbound_software_operation_result",
+      "software_executions",
+      "queued_operations",
+      "local_jobs",
+      "local_workflow_runs",
+    ]),
+    z.number().int().nonnegative(),
+  ),
+  records: z
+    .array(
+      z.object({
+        ledger: z.string().regex(/^[a-z_]{1,64}$/),
+        id: z
+          .string()
+          .regex(/^[a-fA-F0-9-]{1,64}$/)
+          .nullable(),
+        slurm: z
+          .string()
+          .regex(/^\d+(?:_\d+)?$/)
+          .nullable(),
+        schedulerState: z
+          .string()
+          .regex(/^[A-Z_+]{1,64}$/)
+          .nullable(),
+      }),
+    )
+    .max(45),
+});
+export type SiteBlockers = z.infer<typeof SiteBlockersSchema>;
