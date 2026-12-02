@@ -613,6 +613,7 @@ describe("SlurmAdapter.submit (with mock spawner)", () => {
     ).rejects.toMatchObject({ name: "SchedulerSubmissionUnknownError" });
   });
   test.each([
+    "sbatch: error: [Policy Reject] Partition batch: please use --mem-per-cpu\nsbatch: error: Batch job submission failed: Unspecified error",
     "sbatch: error: Batch job submission failed: Invalid partition name specified",
     "sbatch: error: invalid partition specified: kq_missing_partition\nsbatch: error: Batch job submission failed: Invalid partition name specified",
   ])("reports a confirmed controller rejection as a definite sbatch failure: %s", async (stderr) => {
@@ -1946,4 +1947,27 @@ describe("ready ForEach array members", () => {
       if (result.status === "found") expect(result.schedulerJobId).toBe("100_1");
     }
   });
+});
+
+test("memory auto-detection respects the partition, CPU rounding and missing client options", async () => {
+  const { spawner, calls } = mockSpawner([
+    { exitCode: 0, stdout: "  --mem=MB\n  --mem-per-cpu=MB" },
+    {
+      exitCode: 0,
+      stdout:
+        "PartitionName=batch Default=YES State=UP DefMemPerCPU=4096\nPartitionName=big Default=NO State=UP DefMemPerNode=32768",
+    },
+    { exitCode: 0, stdout: "  --time=TIME" },
+  ]);
+  const adapter = new SlurmAdapter("23", { spawner });
+  await adapter.configureMemory("auto");
+  expect(adapter.memoryOption(undefined, 2049, 2, 1)).toBe("--mem-per-cpu=1025M");
+  expect(adapter.memoryOption("big", 4096, 4, 2)).toBe("--mem=2048M");
+  await adapter.configureMemory("auto");
+  expect(adapter.memoryOption("batch", 4096, 2, 1)).toBeUndefined();
+  expect(calls).toEqual([
+    ["sbatch", "--help"],
+    ["scontrol", "show", "partition", "-o"],
+    ["sbatch", "--help"],
+  ]);
 });

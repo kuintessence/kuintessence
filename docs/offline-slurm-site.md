@@ -246,3 +246,9 @@ printf 'zlib/1.3_gcc\tzlib@1.3\t/opt/site/zlib/1.3\n' >> modules.txt
 ```
 
 发行中包含角色为 `tool` 的 `native-recipes.json`，内容为配方数组。每项包含上例批准数组中的 `spec`、`lockDigest`、`modules`、`files`；`files` 包含受信任的 `native-build.py` 和构建需要的全部 KQ tool 材料。`siteEnv` 是登录节点上站点控制的配置文件。KQ 使用该文件中的 HTTPS 入口、隧道、CA 和 Ed25519 公钥。Server 校验目录文件的发行摘要，登录节点验签并逐件校验，计算作业再次验证实际输入。应将程序和共享库探针的 `externalRoots` 限于站点维护的受信软件树。
+
+## 站点调度器的内存请求
+
+普通 Slurm 站点保持 `KQ_SCHEDULER_MEMORY_MODE=auto` 即可。每次 Agent 启动读取 `sbatch --help`，并通过既有分区清单读取 `DefMemPerCPU`、`MaxMemPerCPU`。分区按 CPU 计费内存且客户端支持时使用 `--mem-per-cpu`，将作业总 MiB 除以总 CPU 数后向上取整。按节点请求时使用 `--mem`。客户端没有公布可用内存参数时，普通作业省略该指令，由调度器分配默认内存。探测只查询客户端和控制器，不提交探测作业。
+
+管理员可为隐藏了策略的站点指定 `per-cpu`、`per-node` 或 `omit`。直接配置 Agent 时对应 `AGENT_SCHEDULER_MEMORY_MODE`。PBS Pro 和 Torque 上线时查询 `qmgr -c "list resource mem"`，调度器明确报告资源不存在时省略内存请求。旧版本缺少查询命令时沿用该调度器原有内存语法，管理员也可指定 `omit`。内存估算仍用于平台选队列。需要显式资源预留的隔离作业及受管 Spack 在没有可用内存参数时会报告原因。已提交作业的调度资源保持原值。

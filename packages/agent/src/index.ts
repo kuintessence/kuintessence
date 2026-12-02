@@ -6,7 +6,7 @@ import { sql } from "drizzle-orm";
 import { realSpawner, type SandboxJobSpec, type Spawner } from "./adapters/base";
 import { detectScheduler } from "./adapters/detect";
 import type { PbsProAdapterDeps } from "./adapters/pbs-pro";
-import type { SlurmAdapterDeps } from "./adapters/slurm";
+import { SlurmAdapter, type SlurmAdapterDeps } from "./adapters/slurm";
 import { ContainerSpawner } from "./adapters/spawner-container";
 import type { TorqueAdapterDeps } from "./adapters/torque";
 import { AgentUpdateController, agentUpdatePath } from "./agent-update";
@@ -228,6 +228,7 @@ async function main() {
     slurmDeps,
     pbsProDeps,
     torqueDeps,
+    memoryMode: config.AGENT_SCHEDULER_MEMORY_MODE,
     k8sDeps: {
       defaultImage: config.AGENT_K8S_DEFAULT_IMAGE,
       ...(kubernetesSeccompProfileBound &&
@@ -513,6 +514,10 @@ async function main() {
     const buildProcess =
       config.AGENT_SPACK_EXECUTOR === "slurm"
         ? slurmSpackProcess(config.AGENT_SPACK_BUILD_PARTITION, undefined, {
+            memoryOption:
+              adapter instanceof SlurmAdapter
+                ? (mib) => adapter.memoryOption(config.AGENT_SPACK_BUILD_PARTITION, mib, 2, 1)
+                : undefined,
             binDir: config.AGENT_SLURM_BIN_DIR,
             account: config.AGENT_SPACK_BUILD_ACCOUNT,
             qos: config.AGENT_SPACK_BUILD_QOS,

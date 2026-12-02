@@ -833,6 +833,10 @@ def registration(local, shared, release):
         config.update({"AGENT_SPACK_ENABLED": "true", "AGENT_SPACK_AUDIT_ENABLED": "true", "AGENT_SPACK_INSTALL_ENABLED": "true", "AGENT_SPACK_MANAGED_MEMORY_MIB": managed_memory, "AGENT_SPACK_SLURM_MEMORY_LIMIT_MIB": os.environ.get("KQ_SLURM_MEMORY_LIMIT_MIB", ""), "AGENT_SPACK_INSTALL_TIMEOUT_MS": install_timeout, "AGENT_SPACK_TRUST_MODE": "single-user", "AGENT_SPACK_EXECUTOR": "slurm", "AGENT_SLURM_BIN_DIR": str(Path(shutil.which("sbatch")).parent), "AGENT_SPACK_BUILD_ACCOUNT": os.environ.get("KQ_ACCOUNT", ""), "AGENT_SPACK_BUILD_QOS": os.environ.get("KQ_QOS", ""), "AGENT_SPACK_BUILD_PARTITION": os.environ.get("KQ_PARTITION", "cn"), "AGENT_SPACK_PATH": str(shared_release / role(release, "spack").name), "AGENT_SPACK_AUDIT_APPTAINER_PATH": str(apptainer), "AGENT_SPACK_AUDIT_APPTAINER_SHA256": sha(apptainer), "AGENT_SPACK_AUDIT_SIF_PATH": str(shared_release / runtime.name), "AGENT_SPACK_AUDIT_SIF_SHA256": sha(runtime), "AGENT_SPACK_INSTALL_SITE_PROFILE_PATH": str(profile), "AGENT_SPACK_INSTALL_SITE_PROFILE_SHA256": sha(profile)})
     for key in ("KQ_TRANSPORT_MODE", "KQ_ALLOWED_ORIGINS", "KQ_FORWARD_MAP", "KQ_HTTP_PROXY_URL", "KQ_TLS_CA_FILE", "KQ_MODULE_INIT", "KQ_PYTHON_MODULE", "KQ_APPTAINER_MODULE"):
         config[key] = os.environ.get(key, "")
+    memory_mode = os.environ.get("KQ_SCHEDULER_MEMORY_MODE", "auto")
+    if memory_mode not in ("auto", "per-node", "per-cpu", "omit"):
+        raise ValueError("Invalid KQ_SCHEDULER_MEMORY_MODE")
+    config["AGENT_SCHEDULER_MEMORY_MODE"] = memory_mode
     if os.environ.get("KQ_ACCOUNT"):
         config["SBATCH_ACCOUNT"] = required("KQ_ACCOUNT")
     if os.environ.get("KQ_QOS"):

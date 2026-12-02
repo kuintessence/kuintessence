@@ -9,6 +9,8 @@ const logger = createLogger("adapter-detect");
 
 export interface DetectOptions {
   spawner?: Spawner;
+  /** Inspect native memory support even when enrollment pins the scheduler type. */
+  memoryMode?: "auto" | "per-node" | "per-cpu" | "omit";
   /** Force a specific adapter type (skip auto-detect). */
   forceType?: "slurm" | "pbs-pro" | "torque" | "kubernetes";
   /** Force a specific version string when forceType is set. */
@@ -36,16 +38,39 @@ export async function detectScheduler(options: DetectOptions = {}): Promise<Sche
   const pbsProDeps = options.pbsProDeps ?? {};
   const torqueDeps = options.torqueDeps ?? {};
 
+  async function slurm(version: string) {
+    const adapter = new SlurmAdapter(version, { spawner, ...slurmDeps });
+    if (options.memoryMode || !options.forceType)
+      await adapter.configureMemory(options.memoryMode ?? "auto");
+    return adapter;
+  }
+  async function pbs(version: string, torque: boolean) {
+    let omitMemory = options.memoryMode === "omit";
+    if (options.memoryMode === "auto" || (!options.memoryMode && !options.forceType)) {
+      // Torque releases without resource introspection still implement their native mem request.
+      try {
+        const r = await spawner.run(["qmgr", "-c", "list resource mem"], { timeoutMs: 5000 });
+        omitMemory =
+          r.exitCode !== 0 &&
+          /(?:Unknown resource(?: name)?|Resource does not exist)\b/i.test(r.stderr);
+      } catch (err) {
+        logger.debug({ err }, "PBS resource metadata unavailable");
+      }
+    }
+    return torque
+      ? new TorqueAdapter(version, { spawner, omitMemory, ...torqueDeps })
+      : new PbsProAdapter(version, { spawner, omitMemory, ...pbsProDeps });
+  }
   // ── Forced override ──────────────────────────────────────────────────────
   if (options.forceType) {
     const v = options.forceVersion ?? "0.0.0";
     switch (options.forceType) {
       case "slurm":
-        return new SlurmAdapter(v, { spawner, ...slurmDeps });
+        return slurm(v);
       case "pbs-pro":
-        return new PbsProAdapter(v, { spawner, ...pbsProDeps });
+        return pbs(v, false);
       case "torque":
-        return new TorqueAdapter(v, { spawner, ...torqueDeps });
+        return pbs(v, true);
       case "kubernetes":
         return new K8sAdapter(v, { spawner, ...options.k8sDeps });
     }
@@ -57,7 +82,7 @@ export async function detectScheduler(options: DetectOptions = {}): Promise<Sche
     if (r.exitCode === 0) {
       const version = r.stdout.trim().replace(/^slurm(?:-wlm)?\s+/i, "");
       logger.info({ version }, "Detected Slurm");
-      return new SlurmAdapter(version, { spawner, ...slurmDeps });
+      return slurm(version);
     }
   } catch {
     // sbatch not on PATH — continue
@@ -76,11 +101,11 @@ export async function detectScheduler(options: DetectOptions = {}): Promise<Sche
 
       if (out.includes("pbs_version") || out.includes("pbspro")) {
         logger.info({ version }, "Detected PBS Pro");
-        return new PbsProAdapter(version, { spawner, ...pbsProDeps });
+        return pbs(version, false);
       }
       // Torque: "Version: X" line, or just a version number
       logger.info({ version }, "Detected Torque");
-      return new TorqueAdapter(version, { spawner, ...torqueDeps });
+      return pbs(version, true);
     }
   } catch {
     // qsub not on PATH — continue

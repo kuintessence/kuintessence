@@ -205,6 +205,7 @@ function mapPbsStateName(state: string): ListedJob["status"] {
 export interface PbsProAdapterDeps {
   spawner?: Spawner;
   logDir?: string;
+  omitMemory?: boolean;
   queueInventoryRefreshMs?: number;
   queueInventoryTimeoutMs?: number;
 }
@@ -213,6 +214,7 @@ export class PbsProAdapter implements SchedulerAdapter {
   readonly type = "pbs-pro";
   private spawner: Spawner;
   private logDir: string;
+  private omitMemory: boolean;
   private queueInventoryTimeoutMs: number;
   private queueInventoryCache: SchedulerQueueInventoryCache;
 
@@ -220,6 +222,7 @@ export class PbsProAdapter implements SchedulerAdapter {
     readonly version: string,
     deps: PbsProAdapterDeps = {},
   ) {
+    this.omitMemory = deps.omitMemory ?? false;
     this.spawner = deps.spawner ?? realSpawner;
     this.logDir = deps.logDir ?? tmpdir();
     this.queueInventoryTimeoutMs = deps.queueInventoryTimeoutMs ?? COMPUTE_HEALTH_CLI_TIMEOUT_MS;
@@ -234,6 +237,8 @@ export class PbsProAdapter implements SchedulerAdapter {
     validateSchedulerLimits(spec, "pbs-pro");
     const nodes = spec.schedulerLimits?.nodeCount ?? 1;
     assertSandboxSchedulerMetadata(spec);
+    if (this.omitMemory && (spec.sandbox || spec.restrictedNoEgress))
+      throw new SchedulerSubmissionError("Isolated jobs require a scheduler memory reservation");
     const lines: string[] = ["#!/bin/bash"];
     const executionRoot = spec.workingDir || this.logDir;
     const logRoot = spec.sandbox ? join(executionRoot, ".scheduler-logs") : this.logDir;
@@ -241,7 +246,8 @@ export class PbsProAdapter implements SchedulerAdapter {
     lines.push(`#PBS -v KQ_JOB_ID=${spec.jobId}`);
     lines.push(`#PBS -o ${join(logRoot, `kq-pbs-${spec.jobId}.out`)}`);
     lines.push(`#PBS -e ${join(logRoot, `kq-pbs-${spec.jobId}.err`)}`);
-    const select = `select=${nodes}:ncpus=${spec.cpus / nodes}:mem=${spec.memoryMb / nodes}mb${
+    const memory = this.omitMemory ? "" : `:mem=${spec.memoryMb / nodes}mb`;
+    const select = `select=${nodes}:ncpus=${spec.cpus / nodes}${memory}${
       spec.gpus > 0 ? `:ngpus=${spec.gpus / nodes}` : ""
     }`;
     lines.push(
