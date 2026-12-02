@@ -67,6 +67,7 @@ import { PgDataPrerequisiteRepository } from "./data-prerequisite-repository-dri
 import { persistJobCancellations } from "./job-cancellation";
 import type { JobUsageRecord } from "./metering";
 import { loadQueueProfile, requireProfileQueue } from "./native-profiles";
+import { readTrialReceipt } from "./native-trial";
 import { enqueueNotification } from "./notifications";
 import { verifyReleaseSignature } from "./release-signature";
 import { assertRestrictedNoEgressSubmission } from "./restricted-no-egress";
@@ -135,6 +136,7 @@ export interface JobMutationFence {
 }
 
 export interface JobSubmitOptions {
+  trial?: { orgId: string; agentId: string };
   nativeProfile?: NativeProfile;
   /** Internal Workflow bridge only; never copied from a client JobSubmit payload. */
   workflowOutputPublication?: true;
@@ -683,7 +685,12 @@ export class JobService {
         403,
       );
     const activation = data.nativeProfileJobId
-      ? await loadQueueProfile(tx, data.schedulingStrategy?.queueId, data.nativeProfileJobId)
+      ? await loadQueueProfile(
+          tx,
+          data.schedulingStrategy?.queueId,
+          data.nativeProfileJobId,
+          options.trial,
+        )
       : undefined;
     const jobId = randomUUID();
     if (options.workflow) {
@@ -710,6 +717,7 @@ export class JobService {
       .values({
         id: jobId,
         nativeProfile: options.nativeProfile,
+        trialProfileJobId: options.trial ? data.nativeProfileJobId : undefined,
         name: data.name,
         agentId: activation?.agentId ?? options.nativeProfile?.agentId,
         providerOrgId: activation?.orgId ?? options.nativeProfile?.orgId,
@@ -922,6 +930,25 @@ export class JobService {
           .returning();
         if (!bound) throw new AppError(ErrorCode.NOT_FOUND, `Job ${jobId} not found`, 404);
         current = bound;
+      }
+
+      if (current.trialProfileJobId && status === JobStatus.COMPLETED) {
+        const receipt = readTrialReceipt(
+          collectedOutputs?.sample ?? null,
+          schedulerJobId ?? current.schedulerJobId,
+        );
+        const requested = JSON.parse(current.envVars?.KQ_TRIAL_SAMPLE ?? "null");
+        if (
+          !receipt ||
+          receipt.sample !== requested?.label ||
+          receipt.expected !== requested?.expected
+        ) {
+          status = JobStatus.FAILED;
+          errorMessage = "Missing or inconsistent trial receipt";
+        } else if (!receipt.passed) {
+          status = JobStatus.FAILED;
+          errorMessage = "Trial sample failed the expected result check";
+        }
       }
 
       if (agentEventId && expectedAgentId) {

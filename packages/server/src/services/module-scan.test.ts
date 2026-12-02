@@ -131,3 +131,15 @@ test("first scan coalesces and preserves absent modules and external mappings", 
     await db.$client.end();
   }
 });
+
+test("module show hints recognize Tcl and Lmod without exposing unrelated environment values", async () => {
+  const { modulePrefixHints } = await import("./module-scan");
+  expect(
+    modulePrefixHints(
+      'setenv TOOL_ROOT /opt/tool\nprepend_path("LD_LIBRARY_PATH","/apps/lib64")\nsetenv SECRET /private/path\nsetenv UNTRUSTED_HOME /etc/../etc',
+    ),
+  ).toEqual([
+    { prefix: "/opt/tool", evidence: "TOOL_ROOT" },
+    { prefix: "/apps", evidence: "LD_LIBRARY_PATH" },
+  ]);
+});

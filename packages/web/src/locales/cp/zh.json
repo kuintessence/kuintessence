@@ -45,7 +45,47 @@
       "noExternal": "此队列的站点许可目录中尚无已配置的 external。",
       "verifyExternal": "验证所选 external",
       "probe": "前缀内的程序或共享库路径",
-      "removeCheck": "移除此项"
+      "removeCheck": "移除此项",
+      "invalidMapping": "请填写版本化 spec 和安装目录。",
+      "prefix": "安装目录",
+      "registered": "已登记的 external",
+      "register": "登记为 Spack external",
+      "requestAccess": "申请站点许可",
+      "requestType": "申请类型",
+      "accessKind": {
+        "directory": "External 根目录",
+        "upstream": "Spack 上游目录",
+        "recipe": "已发布离线配方"
+      },
+      "path": "站点绝对路径",
+      "signedRecipe": "发行 SHA-256/软件名@版本",
+      "reviewState": {
+        "pending": "等待平台管理员审批",
+        "approved": "已批准",
+        "rejected": "已拒绝"
+      },
+      "decision": {
+        "approved": "批准",
+        "rejected": "拒绝"
+      },
+      "trial": "试运行",
+      "activation": "环境加载",
+      "moduleProbePassed": "模块加载及文件探针通过",
+      "passed": "通过",
+      "notPassed": "未通过",
+      "expected": "预期值",
+      "actual": "实测值",
+      "changed": "所选环境已变化，请重新选择或清除所选版本。",
+      "environment": "软件环境",
+      "noEnvironment": "使用作业自身环境",
+      "maintenance": "更新阻塞与连接诊断",
+      "heartbeat": "最后心跳",
+      "schedulerProbe": "最后调度器探测",
+      "offlineReason": "当前无已认证连接，断线原因待确认。下方为最近一次采集。",
+      "reconcile": "重新核对本地记录与 Slurm",
+      "boundHost": "绑定登录节点",
+      "noBlockers": "本次未发现待处理的本地账本记录。",
+      "recoveryHelp": "使用共享 HOME 和 tmux 的站点，在绑定节点加载 site.env 后查看会话。仅在相应会话及进程退出后恢复。"
     },
     "access": {
       "viewRequired": "当前账号无法进入算力中心控制台。请切换到具备算力中心运营或管理权限的账号，或联系组织管理员开通访问权限。",

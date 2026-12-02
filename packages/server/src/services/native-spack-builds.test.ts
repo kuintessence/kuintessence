@@ -135,3 +135,77 @@ test("external checks only accept configured modules, confined prefixes and rela
   ).toThrow("roots");
   expect(() => ExternalChecks.parse([{ name: "x/1", probe: "bin/../bin/x" }])).toThrow();
 });
+
+test("directory approval stays in its site plan; a candidate sample preserves its own expected result", async () => {
+  const { grantPlan, NativeAccessInput } = await import("./native-access");
+  const { trialJob, trialPlan } = await import("./native-trial");
+  const { externalVerification } = await import("./native-externals");
+  const root = await mkdtemp(join(tmpdir(), "kq-candidate-"));
+  try {
+    const prefix = join(root, "example");
+    const plan: NativeBuild = {
+      queueId: "cpu",
+      spec: "example@1",
+      store: root,
+      workRoot: root,
+      releaseRoot: root,
+      manifest: "a".repeat(64),
+      lockDigest: "b".repeat(64),
+      modules: [],
+      files: ["native-build.py"],
+      resources: { cpus: 1, memoryMb: 512 },
+      samples: [{ label: "sum", spec: "example@1", program: "bin/sum", args: [], expected: "5" }],
+    };
+    const grant = NativeAccessInput.parse({
+      kind: "directory",
+      base: nativeBuildRevision(plan),
+      target: root,
+    });
+    expect(NativeAccessInput.safeParse({ ...grant, target: `${root}/..` }).success).toBe(false);
+    await expect(grantPlan({ ...plan, queueId: "other" }, grant, root)).rejects.toThrow("changed");
+    const allowed = await grantPlan(plan, grant, root);
+    const { profile } = externalVerification(
+      allowed,
+      "org",
+      "agent",
+      [{ name: "example/1", external: { spec: "example@1", prefix } }],
+      [{ name: "example/1", probe: "bin/sum" }],
+    );
+    expect(trialPlan(profile, [plan])).toBeUndefined();
+    expect(trialPlan(profile, [allowed])).toBe(allowed);
+    await mkdir(join(prefix, "bin"), { recursive: true });
+    for (const value of ["5", "6"]) {
+      await writeFile(join(prefix, "bin/sum"), `#!/bin/sh\necho ${value}\n`, { mode: 0o700 });
+      const job = trialJob(crypto.randomUUID(), profile, allowed, prefix, "sum");
+      const dir = job.workingDir ?? root;
+      await mkdir(dir);
+      expect(
+        await Bun.spawn(["bash", "-c", job.command], {
+          cwd: dir,
+          env: { ...process.env, ...job.envVars, SLURM_JOB_ID: "11" },
+        }).exited,
+      ).toBe(0);
+      expect(JSON.parse(await readFile(join(dir, "sample-result.json"), "utf8"))).toMatchObject({
+        passed: value === "5",
+        actual: value,
+        expected: "5",
+        jobId: "11",
+      });
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("sample evidence must identify the same Slurm allocation", async () => {
+  const { readTrialReceipt } = await import("./native-trial");
+  const json = JSON.stringify({
+    jobId: "41",
+    sample: "sum",
+    expected: "5",
+    actual: "5",
+    passed: true,
+  });
+  expect(readTrialReceipt(json, "42")).toBeNull();
+  expect(readTrialReceipt(json, "41")?.actual).toBe("5");
+});

@@ -2501,3 +2501,40 @@ test("module inventory requires a managed agent for writes and validates the ent
   expect((await app("owner").request(url, put([{ name: "a/1" }]))).status).toBe(200);
   expect(writes).toBe(1);
 });
+
+test("provider admins cannot approve their own request or inspect a different provider's native builds", async () => {
+  const orgId = crypto.randomUUID(),
+    userId = crypto.randomUUID();
+  const app = new Hono();
+  app.onError(createErrorHandler(silent));
+  app.use("*", async (c, next) => {
+    c.set("principal" as never, { role: "org_admin", userId, sub: userId, orgIds: [orgId], orgId });
+    await next();
+  });
+  const consoleService = {
+    listAgents: async () => [{ id: "site" }],
+    getSoftwareOverview: async () => ({ agents: [{ agentId: "site", providerOrgId: orgId }] }),
+  } as unknown as CpConsoleService;
+  app.route(
+    "/api/cp",
+    buildCpRouter({
+      consoleService,
+      nativeBuild: {
+        directory: "/unused",
+        db: {} as NonNullable<CpRoutesDeps["nativeBuild"]>["db"],
+        pull: async () => {},
+        submit: async () => {
+          throw Error("unexpected submission");
+        },
+      },
+    }),
+  );
+  const req = (agent: string) =>
+    app.request(`/api/cp/agents/${agent}/native-builds?access=review`, {
+      method: "POST",
+      headers: { "x-kq-active-organization": orgId, "content-type": "application/json" },
+      body: JSON.stringify({ id: crypto.randomUUID(), decision: "approved" }),
+    });
+  expect((await req("site")).status).toBe(403);
+  expect((await req("other")).status).toBe(403);
+});

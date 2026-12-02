@@ -325,6 +325,7 @@ export interface AuditSearchPage {
 }
 
 export interface CpAgent {
+  schedulerType?: string;
   providerOrgId?: string | null;
   id: string;
   hostname: string;
@@ -644,7 +645,33 @@ export async function revokeAgentRegistrationToken(id: string): Promise<void> {
   await del(`/agent-registration-tokens/${encodeURIComponent(id)}`);
 }
 
+export type NativeAccessRow = {
+  id: string;
+  kind: "directory" | "upstream" | "recipe";
+  target: string;
+  base: string;
+  state: "pending" | "approved" | "rejected";
+};
+export function nativeAccess(
+  id: string,
+  request:
+    | { kind: NativeAccessRow["kind"]; target: string; base: string }
+    | { id: string; decision: "approved" | "rejected" },
+) {
+  return post<{ ok: boolean }>(
+    `/agents/${encodeURIComponent(id)}/native-builds?access=${"decision" in request ? "review" : "request"}`,
+    request,
+  );
+}
+export function runNativeTrial(id: string, jobId: string, sample: string) {
+  return post<{ id: string }>(`/agents/${encodeURIComponent(id)}/native-builds?trial=1`, {
+    jobId,
+    sample,
+  });
+}
 export interface CpNativeBuild {
+  grantTarget?: string;
+  acceptsRequests?: boolean;
   spec: string;
   revision: string;
   queueId: string;
@@ -656,6 +683,9 @@ export interface CpNativeBuild {
   files: { name: string; sha256: string; size: number }[];
 }
 export interface CpNativeProfile {
+  samples?: string[];
+  bindings?: ModuleInventory["modules"];
+  kind?: "upstream" | "externals" | "build";
   jobId: string;
   schedulerJobId: string | null;
   spec: string;
@@ -675,10 +705,24 @@ export function applyNativeBuild(agentId: string, profile: CpNativeProfile) {
   });
 }
 export function listNativeBuilds(agentId: string, signal?: AbortSignal) {
-  return get<{ items: CpNativeBuild[]; history: CpNativeProfile[] }>(
-    `/agents/${encodeURIComponent(agentId)}/native-builds`,
-    signal,
-  );
+  return get<{
+    items: CpNativeBuild[];
+    history: CpNativeProfile[];
+    accessRequests?: NativeAccessRow[];
+    trials?: {
+      id: string;
+      profile: string;
+      status: string;
+      slurm: string | null;
+      sample: {
+        jobId: string;
+        sample: string;
+        expected: string;
+        actual: string;
+        passed: boolean;
+      } | null;
+    }[];
+  }>(`/agents/${encodeURIComponent(agentId)}/native-builds`, signal);
 }
 export function submitNativeBuild(
   agentId: string,
@@ -707,6 +751,12 @@ export function bindRegistrationTarget(
 
 export function getModuleScan(id: string, signal?: AbortSignal) {
   return get<ModuleScanView>(`/agents/${encodeURIComponent(id)}/module-scan`, signal);
+}
+export function inspectModule(id: string, name: string) {
+  return post<{ name: string; hints: { prefix: string; evidence: string; probes: string[] }[] }>(
+    `/agents/${encodeURIComponent(id)}/module-scan?inspect=${encodeURIComponent(name)}`,
+    {},
+  );
 }
 export function requestModuleScan(id: string) {
   return post<ModuleScanView>(`/agents/${encodeURIComponent(id)}/module-scan`, {});

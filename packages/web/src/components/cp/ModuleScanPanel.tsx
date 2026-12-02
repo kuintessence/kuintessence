@@ -6,6 +6,8 @@ import { getModuleScan, requestModuleScan, saveModuleScan } from "../../lib/cp-c
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
 
+import { ScannedExternal } from "./ScannedExternal";
+
 export function ModuleScanPanel({
   agentId,
   canManage,
@@ -98,6 +100,14 @@ export function ModuleScanPanel({
               >
                 {t("cp.modules.scanNow")}
               </Button>
+              <ScannedExternal
+                agentId={agentId}
+                names={[
+                  ...new Set(result.observations.filter((o) => !o.error).flatMap((o) => o.names)),
+                ].sort()}
+                scope={scope}
+                inventory={inventory}
+              />
               <ScanSettings
                 key={result.revision}
                 data={result}

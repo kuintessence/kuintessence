@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { NativeProfile } from "@kuintessence/db";
 import {
   AppError,
+  allowedExternalPrefix,
   type EnvironmentModule,
   ErrorCode,
   type JobSubmit,
@@ -35,7 +36,7 @@ export function externalVerification(
   const roots = plan.externalRoots ?? [];
   const modules = checks.map(({ name }) => {
     const row = inventory.find((m) => m.name === name);
-    if (!row?.external || !roots.some((root) => row.external?.prefix.startsWith(`${root}/`)))
+    if (!row?.external || !roots.some((root) => allowedExternalPrefix(row.external?.prefix, root)))
       throw new AppError(
         ErrorCode.VALIDATION_ERROR,
         "External mapping outside site-approved roots",
@@ -85,7 +86,7 @@ export function externalVerification(
           ...m.external,
           name: m.name,
           probe: checks[i]?.probe,
-          roots: roots.filter((r) => m.external.prefix.startsWith(`${r}/`)),
+          roots: roots.filter((r) => allowedExternalPrefix(m.external.prefix, r)),
         })),
       ),
     },
