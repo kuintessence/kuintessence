@@ -238,6 +238,7 @@ function mapTorqueStateName(state: string): ListedJob["status"] {
 export interface TorqueAdapterDeps {
   spawner?: Spawner;
   logDir?: string;
+  omitMemory?: boolean;
   queueInventoryRefreshMs?: number;
   queueInventoryTimeoutMs?: number;
 }
@@ -246,6 +247,7 @@ export class TorqueAdapter implements SchedulerAdapter {
   readonly type = "torque";
   private spawner: Spawner;
   private logDir: string;
+  private omitMemory: boolean;
   private queueInventoryTimeoutMs: number;
   private queueInventoryCache: SchedulerQueueInventoryCache;
 
@@ -253,6 +255,7 @@ export class TorqueAdapter implements SchedulerAdapter {
     readonly version: string,
     deps: TorqueAdapterDeps = {},
   ) {
+    this.omitMemory = deps.omitMemory ?? false;
     this.spawner = deps.spawner ?? realSpawner;
     this.logDir = deps.logDir ?? tmpdir();
     this.queueInventoryTimeoutMs = deps.queueInventoryTimeoutMs ?? COMPUTE_HEALTH_CLI_TIMEOUT_MS;
@@ -267,6 +270,8 @@ export class TorqueAdapter implements SchedulerAdapter {
     validateSchedulerLimits(spec, "torque");
     const nodes = spec.schedulerLimits?.nodeCount ?? 1;
     assertSandboxSchedulerMetadata(spec);
+    if (this.omitMemory && (spec.sandbox || spec.restrictedNoEgress))
+      throw new SchedulerSubmissionError("Isolated jobs require a scheduler memory reservation");
     const lines: string[] = ["#!/bin/bash"];
     const executionRoot = spec.workingDir || this.logDir;
     const logRoot = spec.sandbox ? join(executionRoot, ".scheduler-logs") : this.logDir;
@@ -278,7 +283,7 @@ export class TorqueAdapter implements SchedulerAdapter {
     lines.push(
       `#PBS -l nodes=${spec.sandbox ? spec.sandbox.attestedNodes?.[0] : nodes}:ppn=${spec.cpus / nodes}`,
     );
-    lines.push(`#PBS -l mem=${spec.memoryMb}mb`);
+    if (!this.omitMemory) lines.push(`#PBS -l mem=${spec.memoryMb}mb`);
     if (spec.queueName) {
       lines.push(`#PBS -q ${spec.queueName}`);
     }

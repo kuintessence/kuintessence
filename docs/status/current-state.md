@@ -118,3 +118,5 @@ Server 使用 PostgreSQL 在实例间广播作业和工作流事件。Agent 长�
 签名站点发行的安装与暂存校验支持显式 Server 协议兼容范围，同一协议下的 Server 更新不要求同步重建 CLI/Agent。Git revision 保留来源追溯用途，`stateFormat` 仍独立约束状态迁移；这不是运行中 Agent 的握手协商。没有声明协议范围的发行按 revision 精确匹配。详见[站点发行准备](../site-release-preparation.md)。
 
 PR 的数据库测试分成四片独立运行，完整结果由统一门禁收集。预览镜像通过信任检查后与测试并行构建，通过完整测试后才可部署。main 使用 SSH 镜像层传输，保留归档交付入口。详见 [CI 编排](../ci.md)和[部署](../deployment.md#actions)。
+
+Slurm Agent 上线后按客户端选项和分区默认值选择内存参数。普通作业可交由调度器分配默认内存。见[站点内存请求](../offline-slurm-site.md#站点调度器的内存请求)。

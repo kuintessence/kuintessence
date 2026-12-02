@@ -354,6 +354,8 @@ function controllerElementId(record: string): string | undefined {
   return parents.length === 1 && tasks.length === 1 && arrayElementId.test(id) ? id : undefined;
 }
 
+export type SlurmMemoryMode = "per-node" | "per-cpu" | "omit";
+
 export interface SlurmAdapterDeps {
   spawner?: Spawner;
   /** Retained stdout/stderr directory for non-sandbox jobs; also the default cwd. */
@@ -375,6 +377,10 @@ export class SlurmAdapter implements SchedulerAdapter {
   private readonly readyArrays = new Map<string, ReadyArrayMember[]>();
   private spawner: Spawner;
   private logDir: string;
+  private memoryMode: SlurmMemoryMode = "per-node";
+  private preferPartitionMemory = false;
+  private perCpuPartitions = new Set<string>();
+  private defaultPartition?: string;
   private schedulerUser: string | undefined;
   private terminalStatusBackend: "sacct" | "scontrol";
   private queueInventoryTimeoutMs: number;
@@ -389,6 +395,48 @@ export class SlurmAdapter implements SchedulerAdapter {
     this.terminalStatusBackend = deps.terminalStatusBackend ?? "sacct";
     this.queueInventoryTimeoutMs = deps.queueInventoryTimeoutMs ?? COMPUTE_HEALTH_CLI_TIMEOUT_MS;
     this.queueInventoryCache = new SchedulerQueueInventoryCache(deps.queueInventoryRefreshMs);
+  }
+
+  async configureMemory(mode: SlurmMemoryMode | "auto") {
+    this.preferPartitionMemory = false;
+    if (mode !== "auto") {
+      this.memoryMode = mode;
+      return;
+    }
+    this.memoryMode = "omit";
+    try {
+      const result = await this.spawner.run(["sbatch", "--help"], {
+        timeoutMs: this.queueInventoryTimeoutMs,
+      });
+      if (result.exitCode !== 0) throw new Error("sbatch --help failed");
+      const help = `${result.stdout}\n${result.stderr}`;
+      const node = /^\s*--mem(?:[=\s]|$)/m.test(help);
+      const cpu = /^\s*--mem-per-cpu(?:[=\s]|$)/m.test(help);
+      this.memoryMode = node ? "per-node" : cpu ? "per-cpu" : "omit";
+      this.preferPartitionMemory = node && cpu;
+      if (this.preferPartitionMemory) await this.inspectQueues();
+    } catch (err) {
+      logger.warn({ err }, "Could not inspect Slurm memory options");
+    }
+    logger.info(
+      { fallback: this.memoryMode, perCpuPartitions: [...this.perCpuPartitions] },
+      "Detected Slurm memory request modes",
+    );
+  }
+
+  memoryOption(
+    queue: string | undefined,
+    memoryMb: number,
+    cpus: number,
+    nodes: number,
+  ): string | undefined {
+    const mode =
+      this.preferPartitionMemory && this.perCpuPartitions.has(queue ?? this.defaultPartition ?? "")
+        ? "per-cpu"
+        : this.memoryMode;
+    if (mode === "per-cpu") return `--mem-per-cpu=${Math.ceil(memoryMb / cpus)}M`;
+    if (mode === "per-node") return `--mem=${memoryMb / nodes}M`;
+    return undefined;
   }
 
   formatWallTime(seconds: number): string {
@@ -423,7 +471,12 @@ export class SlurmAdapter implements SchedulerAdapter {
     if (spec.schedulerLimits?.stopTime)
       lines.push(`#SBATCH --deadline=UTS${spec.schedulerLimits.stopTime}`);
     lines.push(`#SBATCH --cpus-per-task=${spec.cpus / nodes}`);
-    lines.push(`#SBATCH --mem=${spec.memoryMb / nodes}M`);
+    const memory = this.memoryOption(spec.queueName, spec.memoryMb, spec.cpus, nodes);
+    if (memory) lines.push(`#SBATCH ${memory}`);
+    else if (spec.sandbox || spec.restrictedNoEgress)
+      throw new SchedulerSubmissionError(
+        "Isolated jobs require a supported scheduler memory reservation",
+      );
     lines.push(`#SBATCH --output=${logPath}`);
     lines.push(`#SBATCH --error=${logPath}`);
     if (spec.queueName) {
@@ -566,9 +619,13 @@ export class SlurmAdapter implements SchedulerAdapter {
           /^sbatch: error: Batch job submission failed: (Invalid partition name specified|Invalid account or account\/partition combination specified|Invalid qos specification|Requested node configuration is not available|Job violates accounting\/QOS policy \(job submit limit, user's size and\/or time limits\))$/i;
         const invalidPartition =
           /^sbatch: error: invalid partition specified: [A-Za-z0-9_.-]+\r?\nsbatch: error: Batch job submission failed: Invalid partition name specified$/i;
+        const policyReject =
+          /^sbatch: error: \[Policy Reject\] Partition [\w.-]+: [^\r\n]+\r?\nsbatch: error: Batch job submission failed: Unspecified error$/;
         if (
           !stdout.trim() &&
-          (rejection.test(stderr.trim()) || invalidPartition.test(stderr.trim()))
+          (rejection.test(stderr.trim()) ||
+            invalidPartition.test(stderr.trim()) ||
+            policyReject.test(stderr.trim()))
         )
           throw new SchedulerSubmissionError("sbatch failed");
         throw new SchedulerSubmissionUnknownError(
@@ -605,7 +662,19 @@ export class SlurmAdapter implements SchedulerAdapter {
         timeoutMs: this.queueInventoryTimeoutMs,
       });
       if (result.exitCode !== 0) return unavailableQueueInventory("command_failed");
-      return parseSlurmQueueInventory(result.stdout);
+      const inventory = parseSlurmQueueInventory(result.stdout);
+      if (this.preferPartitionMemory && inventory.status === "available") {
+        this.perCpuPartitions = new Set(
+          result.stdout.split("\n").flatMap((line) => {
+            const name = slurmField(line, "PartitionName");
+            return name && (slurmField(line, "DefMemPerCPU") || slurmField(line, "MaxMemPerCPU"))
+              ? [name]
+              : [];
+          }),
+        );
+        this.defaultPartition = inventory.defaultQueueName;
+      }
+      return inventory;
     } catch {
       return unavailableQueueInventory("command_failed");
     }
