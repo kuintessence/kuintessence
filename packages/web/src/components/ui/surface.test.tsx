@@ -7,14 +7,15 @@ import { PageShell } from "./page";
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 afterEach(cleanup);
 
+function Metrics() {
+  return (
+    <Card>
+      <Card>Metrics</Card>
+    </Card>
+  );
+}
+
 test("cards composed through other components never create a second decorated surface", () => {
-  function Metrics() {
-    return (
-      <Card>
-        <Card>Metrics</Card>
-      </Card>
-    );
-  }
   const view = render(
     <PageShell>
       <Metrics />

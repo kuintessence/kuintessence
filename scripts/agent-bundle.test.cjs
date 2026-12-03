@@ -19,7 +19,7 @@ describe("bundled Agent identity", () => {
         bytes.writeUInt16LE(index === 0 ? 62 : 183, 18);
         writeFileSync(join(directory, `kq-agent-${target}`), bytes);
       }
-      const manifest = writeManifest(directory, revision, "0.1.0-rc.1", "1.4.2");
+      const manifest = writeManifest(directory, revision, "0.1.0-rc.1", "1.4.5");
       expect(manifest.revision).toBe(revision);
       expect(manifest.files).toHaveLength(2);
       const checksums = readFileSync(join(directory, "SHA256SUMS"), "utf8");
@@ -35,12 +35,12 @@ describe("bundled Agent identity", () => {
         expect(file.size).toBe(64);
         expect(statSync(join(directory, file.name)).mode & 0o777).toBe(0o755);
       }
-      expect(() => writeManifest(directory, "main", "0.1.0", "1.4.2")).toThrow("revision");
+      expect(() => writeManifest(directory, "main", "0.1.0", "1.4.5")).toThrow("revision");
       writeFileSync(
         join(directory, "kq-agent-bun-linux-arm64"),
         readFileSync(join(directory, "kq-agent-bun-linux-x64")),
       );
-      expect(() => writeManifest(directory, revision, "0.1.0", "1.4.2")).toThrow("bun-linux-arm64");
+      expect(() => writeManifest(directory, revision, "0.1.0", "1.4.5")).toThrow("bun-linux-arm64");
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
@@ -48,7 +48,7 @@ describe("bundled Agent identity", () => {
 
   test("Docker compiles the checked-out Agent and copies only its bundle to the runtime", () => {
     const dockerfile = readFileSync(join(root, "packages/server/Dockerfile"), "utf8");
-    expect(dockerfile).toContain("FROM oven/bun:1.4.2 AS agent-binaries");
+    expect(dockerfile).toContain("FROM oven/bun:1.4.5 AS agent-binaries");
     expect(dockerfile).toContain("COPY packages/agent ./packages/agent");
     expect(dockerfile).toContain(
       "COPY --from=agent-binaries /opt/kuintessence/agent /opt/kuintessence/agent",

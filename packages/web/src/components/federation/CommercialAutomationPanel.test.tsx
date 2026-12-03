@@ -218,18 +218,18 @@ test("revocation confirms the original policy and keeps execution and market cou
   );
 });
 
-test.each([
-  { localOrgId: uuid(20) },
-  { agreementDigest: `sha256:${"f".repeat(64)}` },
-])("foreign policy data blocks authority: %j", async (change) => {
-  rows = [{ ...policy, ...change }];
-  mount();
-  await screen.findByRole("alert");
-  expect(screen.queryByRole("button", { name: "Revoke authorization" })).toBeNull();
-  expect(
-    (screen.getByRole("button", { name: "Grant authorization" }) as HTMLButtonElement).disabled,
-  ).toBe(true);
-});
+test.each([{ localOrgId: uuid(20) }, { agreementDigest: `sha256:${"f".repeat(64)}` }])(
+  "foreign policy data blocks authority: %j",
+  async (change) => {
+    rows = [{ ...policy, ...change }];
+    mount();
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("button", { name: "Revoke authorization" })).toBeNull();
+    expect(
+      (screen.getByRole("button", { name: "Grant authorization" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  },
+);
 
 test("revoking management permission dismisses a pending confirmation", async () => {
   const view = mount();

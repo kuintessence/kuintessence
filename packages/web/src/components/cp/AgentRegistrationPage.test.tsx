@@ -12,23 +12,17 @@ vi.mock("react-i18next", () => ({
 
 import { AgentRegistrationPage } from "./AgentRegistrationPage";
 
-function makeWrapper() {
-  const qc = new QueryClient({
+function makeClient() {
+  return new QueryClient({
     defaultOptions: { mutations: { retry: false }, queries: { retry: false, gcTime: 0 } },
   });
+}
+
+function makeWrapper() {
+  const qc = makeClient();
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
-}
-
-function makeClientWrapper() {
-  const qc = new QueryClient({
-    defaultOptions: { mutations: { retry: false }, queries: { retry: false, gcTime: 0 } },
-  });
-  const Wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
-  );
-  return { qc, Wrapper };
 }
 
 function getCall(
@@ -163,9 +157,13 @@ describe("AgentRegistrationPage", () => {
       throw new Error(`Unexpected fetch: ${init?.method ?? "GET"} ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    const { qc, Wrapper } = makeClientWrapper();
+    const qc = makeClient();
 
-    render(<AgentRegistrationPage />, { wrapper: Wrapper });
+    render(
+      <QueryClientProvider client={qc}>
+        <AgentRegistrationPage />
+      </QueryClientProvider>,
+    );
 
     await waitFor(() => {
       expect((screen.getByTestId("agent-registration-provider") as HTMLSelectElement).value).toBe(

@@ -73,29 +73,28 @@ test("an unresponsive renewal cannot outlive the previous grant", async () => {
   }
 });
 
-test.each([
-  "denied",
-  "invalid",
-  "supervisor-rejected",
-] as const)("running renewal fails closed on %s", async (kind) => {
-  const lease = new ExecutionAuthorization(
-    Date.now() + 200,
-    async () => {
-      if (kind === "denied") throw new Error("denied");
-      return kind === "invalid" ? Date.now() + 60_000 : Date.now() + 200;
-    },
-    new AbortController().signal,
-    async () => {
-      throw new Error("supervisor write failed");
-    },
-  );
-  try {
-    await delay(150);
-    expect(() => lease.assertValid()).toThrow("renewal failed");
-  } finally {
-    await lease.close();
-  }
-});
+test.each(["denied", "invalid", "supervisor-rejected"] as const)(
+  "running renewal fails closed on %s",
+  async (kind) => {
+    const lease = new ExecutionAuthorization(
+      Date.now() + 200,
+      async () => {
+        if (kind === "denied") throw new Error("denied");
+        return kind === "invalid" ? Date.now() + 60_000 : Date.now() + 200;
+      },
+      new AbortController().signal,
+      async () => {
+        throw new Error("supervisor write failed");
+      },
+    );
+    try {
+      await delay(150);
+      expect(() => lease.assertValid()).toThrow("renewal failed");
+    } finally {
+      await lease.close();
+    }
+  },
+);
 
 test("late success after expiry does not publish a fresh supervisor lease", async () => {
   let accept = 0;

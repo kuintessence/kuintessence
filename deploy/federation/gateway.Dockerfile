@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.2-alpine AS build
+FROM oven/bun:1.4.5-alpine AS build
 WORKDIR /build
 COPY packages/server/src/federation/gateway.ts packages/server/src/federation/gateway-main.ts ./
 RUN bun build ./gateway-main.ts --target=node --outfile=/gateway.mjs

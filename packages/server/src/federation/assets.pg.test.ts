@@ -912,59 +912,59 @@ test("failure between run insertion and binding rolls both back, then recovery c
   ).toHaveLength(before.length + 1);
 });
 
-test.each([
-  "agreement",
-  "identity",
-  "mapping",
-  "expiry",
-] as const)("binding rechecks %s after projection and creates no run when authorization changed", async (change) => {
-  const f = await executionFixture();
-  const snapshot = f.preparation.executionSnapshot.bind(f.preparation);
-  const injected = spyOn(f.preparation, "executionSnapshot").mockImplementation(async (...args) => {
-    const result = await snapshot(...args);
-    if (change === "agreement")
+test.each(["agreement", "identity", "mapping", "expiry"] as const)(
+  "binding rechecks %s after projection and creates no run when authorization changed",
+  async (change) => {
+    const f = await executionFixture();
+    const snapshot = f.preparation.executionSnapshot.bind(f.preparation);
+    const injected = spyOn(f.preparation, "executionSnapshot").mockImplementation(
+      async (...args) => {
+        const result = await snapshot(...args);
+        if (change === "agreement")
+          await db
+            .update(federationAgreements)
+            .set({ state: "suspended" })
+            .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
+        if (change === "identity")
+          await db.update(users).set({ suspended: true }).where(eq(users.id, identity.userId));
+        if (change === "mapping")
+          await db
+            .update(federationAssetMappings)
+            .set({ revokedAt: new Date() })
+            .where(eq(federationAssetMappings.softwareRevisionId, revisionId));
+        if (change === "expiry") f.expire();
+        return result;
+      },
+    );
+    const before = await db
+      .select()
+      .from(workflowRuns)
+      .where(eq(workflowRuns.submittedBy, identity.userId));
+    try {
+      await expect(f.bindings.stage(f.reservationId)).rejects.toThrow();
+      expect(
+        await db
+          .select()
+          .from(federationWorkflowBindings)
+          .where(eq(federationWorkflowBindings.reservationId, f.reservationId)),
+      ).toHaveLength(0);
+      expect(
+        await db.select().from(workflowRuns).where(eq(workflowRuns.submittedBy, identity.userId)),
+      ).toHaveLength(before.length);
+    } finally {
+      injected.mockRestore();
       await db
         .update(federationAgreements)
-        .set({ state: "suspended" })
+        .set({ state: "active" })
         .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
-    if (change === "identity")
-      await db.update(users).set({ suspended: true }).where(eq(users.id, identity.userId));
-    if (change === "mapping")
+      await db.update(users).set({ suspended: false }).where(eq(users.id, identity.userId));
       await db
         .update(federationAssetMappings)
-        .set({ revokedAt: new Date() })
+        .set({ revokedAt: null })
         .where(eq(federationAssetMappings.softwareRevisionId, revisionId));
-    if (change === "expiry") f.expire();
-    return result;
-  });
-  const before = await db
-    .select()
-    .from(workflowRuns)
-    .where(eq(workflowRuns.submittedBy, identity.userId));
-  try {
-    await expect(f.bindings.stage(f.reservationId)).rejects.toThrow();
-    expect(
-      await db
-        .select()
-        .from(federationWorkflowBindings)
-        .where(eq(federationWorkflowBindings.reservationId, f.reservationId)),
-    ).toHaveLength(0);
-    expect(
-      await db.select().from(workflowRuns).where(eq(workflowRuns.submittedBy, identity.userId)),
-    ).toHaveLength(before.length);
-  } finally {
-    injected.mockRestore();
-    await db
-      .update(federationAgreements)
-      .set({ state: "active" })
-      .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
-    await db.update(users).set({ suspended: false }).where(eq(users.id, identity.userId));
-    await db
-      .update(federationAssetMappings)
-      .set({ revokedAt: null })
-      .where(eq(federationAssetMappings.softwareRevisionId, revisionId));
-  }
-});
+    }
+  },
+);
 
 test("binding refuses an acceptance for a different operation even when the local signature is valid", async () => {
   const f = await executionFixture();
@@ -1056,494 +1056,497 @@ test("the production preparation worker stages a bound run without invoking the 
   expect(await db.select().from(jobs).where(eq(jobs.submittedBy, identity.userId))).toHaveLength(0);
 });
 
-test.each([
-  "agreement",
-  "identity",
-  "mapping",
-  "expiry",
-  "binding",
-] as const)("dispatch fence rechecks %s after external preparation and before channel delivery", async (change) => {
-  const f = await executionFixture();
-  const binding = await f.bindings.stage(f.reservationId);
-  const authorization = new FederationDispatchAuthorization(db, f.preparation);
-  const fence = await authorization.prepare(binding.workflowRunId);
-  await db.transaction(fence);
-  try {
-    if (change === "agreement")
+test.each(["agreement", "identity", "mapping", "expiry", "binding"] as const)(
+  "dispatch fence rechecks %s after external preparation and before channel delivery",
+  async (change) => {
+    const f = await executionFixture();
+    const binding = await f.bindings.stage(f.reservationId);
+    const authorization = new FederationDispatchAuthorization(db, f.preparation);
+    const fence = await authorization.prepare(binding.workflowRunId);
+    await db.transaction(fence);
+    try {
+      if (change === "agreement")
+        await db
+          .update(federationAgreements)
+          .set({ state: "suspended" })
+          .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
+      if (change === "identity")
+        await db.update(users).set({ suspended: true }).where(eq(users.id, identity.userId));
+      if (change === "mapping")
+        await db
+          .update(federationAssetMappings)
+          .set({ revokedAt: new Date() })
+          .where(eq(federationAssetMappings.softwareRevisionId, revisionId));
+      if (change === "expiry") f.expire();
+      if (change === "binding")
+        await db
+          .delete(federationWorkflowBindings)
+          .where(eq(federationWorkflowBindings.reservationId, f.reservationId));
+      let delivered = false;
+      await expect(
+        db.transaction(async (tx) => {
+          await fence(tx);
+          delivered = true;
+        }),
+      ).rejects.toThrow();
+      expect(delivered).toBe(false);
+      await expect(authorization.prepare(binding.workflowRunId)).rejects.toThrow();
+    } finally {
       await db
         .update(federationAgreements)
-        .set({ state: "suspended" })
+        .set({ state: "active" })
         .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
-    if (change === "identity")
-      await db.update(users).set({ suspended: true }).where(eq(users.id, identity.userId));
-    if (change === "mapping")
+      await db.update(users).set({ suspended: false }).where(eq(users.id, identity.userId));
       await db
         .update(federationAssetMappings)
-        .set({ revokedAt: new Date() })
+        .set({ revokedAt: null })
         .where(eq(federationAssetMappings.softwareRevisionId, revisionId));
-    if (change === "expiry") f.expire();
-    if (change === "binding")
-      await db
-        .delete(federationWorkflowBindings)
-        .where(eq(federationWorkflowBindings.reservationId, f.reservationId));
-    let delivered = false;
-    await expect(
-      db.transaction(async (tx) => {
-        await fence(tx);
-        delivered = true;
-      }),
-    ).rejects.toThrow();
-    expect(delivered).toBe(false);
-    await expect(authorization.prepare(binding.workflowRunId)).rejects.toThrow();
-  } finally {
-    await db
-      .update(federationAgreements)
-      .set({ state: "active" })
-      .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
-    await db.update(users).set({ suspended: false }).where(eq(users.id, identity.userId));
-    await db
-      .update(federationAssetMappings)
-      .set({ revokedAt: null })
-      .where(eq(federationAssetMappings.softwareRevisionId, revisionId));
-  }
-});
+    }
+  },
+);
 
-test.each([
-  undefined,
-  "2026-01-01T02:00:00.000Z",
-])("real federation authorization fences outbox retries with execution deadline %s", async (executionExpiresAt) => {
-  const f = await executionFixture(executionExpiresAt);
-  const binding = await f.bindings.stage(f.reservationId);
-  const agentId = approvedTarget.agentId;
-  const jobId = crypto.randomUUID();
-  const dispatcher = new AgentDispatcher();
-  const authorization = new FederationDispatchAuthorization(
-    db,
-    f.preparation,
-    new QueueRegistryService(db),
-  );
-  const outbox = new JobDispatchOutbox(db, dispatcher, (runId, target) =>
-    authorization.prepare(runId, target),
-  );
-  await db.insert(agents).values({
-    agentId,
-    siteName: "Test receiver",
-    schedulerType: "slurm",
-    schedulerVersion: "test",
-    providerOrgId: actor.orgId,
-    clusterId: approvedTarget.clusterId,
-    status: "online",
-  });
-  await db.insert(schedulerQueues).values({
-    queueId: approvedTarget.queueId,
-    agentId,
-    name: "Approved test queue",
-    providerOrgId: actor.orgId,
-    schedulerType: "slurm",
-    queueName: "approved",
-  });
-  await db.insert(jobs).values({
-    id: jobId,
-    name: "Fence test",
-    command: "true",
-    cpus: 1,
-    memoryMb: 128,
-    wallTimeSec: 30,
-    queueId: approvedTarget.queueId,
-    queueTargetMode: "named",
-    schedulerQueueName: "approved",
-    agentId,
-    dispatchEpoch: 1,
-    status: "queued",
-    submittedBy: identity.userId,
-    orgId: identity.orgId,
-  });
-
-  // Exercise the final boundary directly; this does not enable production federation runs.
-  await db
-    .update(workflowRuns)
-    .set({ status: "running" })
-    .where(eq(workflowRuns.id, binding.workflowRunId));
-  const lease = await new WorkflowExecutionJournalStore(db).acquire(binding.workflowRunId);
-  if (!lease) throw new Error("Missing test lease");
-  await db.insert(workflowExecutionJobs).values({
-    runId: binding.workflowRunId,
-    jobId,
-    pathHash: "a".repeat(64),
-    path: '["node","test"]',
-    nodeId: "test",
-    intent: {
-      nodeId: "test",
-      name: "Test",
-      command: "true",
-      envVars: {},
-      inputStaging: [],
-      expectedOutputs: [],
-    },
-  });
-  let delivered = 0;
-  let probe: ReturnType<typeof Bun.spawnSync> | undefined;
-  const message = dispatcher.buildDispatchJob(jobId, {
-    federationExecution: true,
-    jobIdInternal: jobId,
-    name: "Fence test",
-    command: "true",
-    resources: { cpus: 1, memoryMb: 128, wallTimeSec: 30 },
-    queueName: "approved",
-    queueTargetMode: "named",
-    dispatchEpoch: 1,
-  });
-  try {
-    expect(await outbox.enqueue(agentId, message, binding.workflowRunId, lease)).toEqual({
-      sent: false,
-      pending: true,
+test.each([undefined, "2026-01-01T02:00:00.000Z"])(
+  "real federation authorization fences outbox retries with execution deadline %s",
+  async (executionExpiresAt) => {
+    const f = await executionFixture(executionExpiresAt);
+    const binding = await f.bindings.stage(f.reservationId);
+    const agentId = approvedTarget.agentId;
+    const jobId = crypto.randomUUID();
+    const dispatcher = new AgentDispatcher();
+    const authorization = new FederationDispatchAuthorization(
+      db,
+      f.preparation,
+      new QueueRegistryService(db),
+    );
+    const outbox = new JobDispatchOutbox(db, dispatcher, (runId, target) =>
+      authorization.prepare(runId, target),
+    );
+    await db.insert(agents).values({
+      agentId,
+      siteName: "Test receiver",
+      schedulerType: "slurm",
+      schedulerVersion: "test",
+      providerOrgId: actor.orgId,
+      clusterId: approvedTarget.clusterId,
+      status: "online",
     });
-    dispatcher.register(agentId, {
-      federationComputeLeaseV1: true,
-      federationExecutionV1: true,
-      verifiedCertFingerprint: "test-verified-certificate",
-      close: () => {},
-      push: () => {
-        probe = Bun.spawnSync(
-          [
-            "bun",
-            "-e",
-            `import postgres from "postgres";
+    await db.insert(schedulerQueues).values({
+      queueId: approvedTarget.queueId,
+      agentId,
+      name: "Approved test queue",
+      providerOrgId: actor.orgId,
+      schedulerType: "slurm",
+      queueName: "approved",
+    });
+    await db.insert(jobs).values({
+      id: jobId,
+      name: "Fence test",
+      command: "true",
+      cpus: 1,
+      memoryMb: 128,
+      wallTimeSec: 30,
+      queueId: approvedTarget.queueId,
+      queueTargetMode: "named",
+      schedulerQueueName: "approved",
+      agentId,
+      dispatchEpoch: 1,
+      status: "queued",
+      submittedBy: identity.userId,
+      orgId: identity.orgId,
+    });
+
+    // Exercise the final boundary directly; this does not enable production federation runs.
+    await db
+      .update(workflowRuns)
+      .set({ status: "running" })
+      .where(eq(workflowRuns.id, binding.workflowRunId));
+    const lease = await new WorkflowExecutionJournalStore(db).acquire(binding.workflowRunId);
+    if (!lease) throw new Error("Missing test lease");
+    await db.insert(workflowExecutionJobs).values({
+      runId: binding.workflowRunId,
+      jobId,
+      pathHash: "a".repeat(64),
+      path: '["node","test"]',
+      nodeId: "test",
+      intent: {
+        nodeId: "test",
+        name: "Test",
+        command: "true",
+        envVars: {},
+        inputStaging: [],
+        expectedOutputs: [],
+      },
+    });
+    let delivered = 0;
+    let probe: ReturnType<typeof Bun.spawnSync> | undefined;
+    const message = dispatcher.buildDispatchJob(jobId, {
+      federationExecution: true,
+      jobIdInternal: jobId,
+      name: "Fence test",
+      command: "true",
+      resources: { cpus: 1, memoryMb: 128, wallTimeSec: 30 },
+      queueName: "approved",
+      queueTargetMode: "named",
+      dispatchEpoch: 1,
+    });
+    try {
+      expect(await outbox.enqueue(agentId, message, binding.workflowRunId, lease)).toEqual({
+        sent: false,
+        pending: true,
+      });
+      dispatcher.register(agentId, {
+        federationComputeLeaseV1: true,
+        federationExecutionV1: true,
+        verifiedCertFingerprint: "test-verified-certificate",
+        close: () => {},
+        push: () => {
+          probe = Bun.spawnSync(
+            [
+              "bun",
+              "-e",
+              `import postgres from "postgres";
           const db = postgres(process.env.DATABASE_URL, {max: 1});
           try {
             await db.begin(tx => tx.unsafe('select revision_id from federation_agreements where revision_id=$1 for update nowait', [process.env.PROBE_AGREEMENT]));
             process.stdout.write("unlocked");
           } catch (error) { process.stdout.write(error.code); }
           await db.end();`,
-          ],
-          {
-            env: {
-              ...process.env,
-              DATABASE_URL: url,
-              PROBE_AGREEMENT: agreement.agreementRevisionId,
+            ],
+            {
+              env: {
+                ...process.env,
+                DATABASE_URL: url,
+                PROBE_AGREEMENT: agreement.agreementRevisionId,
+              },
+              timeout: 5000,
             },
-            timeout: 5000,
-          },
+          );
+          delivered++;
+        },
+      });
+      await outbox.redeliver(agentId);
+      expect(delivered).toBe(1);
+      expect(probe?.exitCode).toBe(0);
+      expect(probe?.stdout?.toString()).toBe("55P03");
+      const grantNow = testNow.getTime() + (executionExpiresAt ? 3_600_000 : 0);
+      f.advanceTo(new Date(grantNow));
+      const clock = spyOn(Date, "now").mockReturnValue(grantNow);
+      const request = create(FederationExecutionRequestSchema, {
+        requestId: crypto.randomUUID(),
+        jobId,
+        dispatchEpoch: 1n,
+      });
+      const grants: FederationExecutionResponse[] = [];
+      try {
+        await outbox.acknowledge(agentId, jobId);
+        expect(await outbox.renewExecution(agentId, request, (grant) => grants.push(grant))).toBe(
+          true,
         );
-        delivered++;
+        expect(grants).toHaveLength(1);
+        expect(grants[0]?.decision).toBe(FederationExecutionDecision.GRANTED);
+        expect(grants[0]?.dispatch?.command).toBe("true");
+        expect(grants[0]?.expiresAtUnixMs).toBe(BigInt(grantNow + 10_000));
+        dispatcher.register("different-agent", {
+          federationComputeLeaseV1: true,
+          federationExecutionV1: true,
+          verifiedCertFingerprint: "other-verified",
+          close: () => {},
+          push: () => {},
+        });
+        expect(
+          await outbox.renewExecution("different-agent", request, (grant) => grants.push(grant)),
+        ).toBe(false);
+        expect(
+          await outbox.renewExecution(agentId, { ...request, dispatchEpoch: 2n }, (grant) =>
+            grants.push(grant),
+          ),
+        ).toBe(false);
+        expect(grants).toHaveLength(1);
+        await db.update(jobs).set({ revokedEpoch: 1 }).where(eq(jobs.id, jobId));
+        expect(await outbox.renewExecution(agentId, request, (grant) => grants.push(grant))).toBe(
+          false,
+        );
+        expect(grants).toHaveLength(1);
+        await db.update(jobs).set({ revokedEpoch: 0 }).where(eq(jobs.id, jobId));
+        const snapshot = await loadFederationWorkflowBinding(db, binding.workflowRunId);
+        if (!snapshot) throw new Error("Missing binding snapshot");
+        const expiresAt = federationExecutionDeadline(snapshot.snapshot.request);
+        clock.mockReturnValue(expiresAt - 500);
+        expect(await outbox.renewExecution(agentId, request, (grant) => grants.push(grant))).toBe(
+          true,
+        );
+        expect(grants.at(-1)?.expiresAtUnixMs).toBe(BigInt(expiresAt));
+        clock.mockReturnValue(expiresAt);
+        expect(await outbox.renewExecution(agentId, request, (grant) => grants.push(grant))).toBe(
+          false,
+        );
+        expect(grants).toHaveLength(2);
+        grants.pop();
+        clock.mockReturnValue(grantNow);
+        await db
+          .update(federationAgreements)
+          .set({ state: "suspended" })
+          .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
+        await expect(
+          outbox.renewExecution(agentId, request, (grant) => grants.push(grant)),
+        ).rejects.toThrow();
+        expect(grants).toHaveLength(1);
+      } finally {
+        clock.mockRestore();
+        await db
+          .update(federationAgreements)
+          .set({ state: "active" })
+          .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
+        await db
+          .update(jobDispatchOutbox)
+          .set({ acknowledgedAt: null })
+          .where(eq(jobDispatchOutbox.jobId, jobId));
+      }
+      const fence = await authorization.prepare(binding.workflowRunId, {
+        kind: "compute",
+        jobId,
+        agentId,
+      });
+      const [invocation] = await db
+        .select()
+        .from(workflowExecutionJobs)
+        .where(eq(workflowExecutionJobs.jobId, jobId));
+      if (!invocation) throw new Error("Missing test invocation");
+      await db
+        .update(workflowExecutionJobs)
+        .set({ intent: { ...invocation.intent, command: "changed" } })
+        .where(eq(workflowExecutionJobs.jobId, jobId));
+      await expect(db.transaction(fence)).rejects.toMatchObject({ code: "OPERATION_CONFLICT" });
+      await db
+        .update(workflowExecutionJobs)
+        .set({ intent: invocation.intent })
+        .where(eq(workflowExecutionJobs.jobId, jobId));
+      await db
+        .update(federationAgreements)
+        .set({ state: "suspended" })
+        .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
+      await new JobDispatchOutbox(db, dispatcher, (id, target) =>
+        authorization.prepare(id, target),
+      ).redeliver(agentId);
+      expect(delivered).toBe(1);
+      await db
+        .update(federationAgreements)
+        .set({ state: "active" })
+        .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
+      await db
+        .update(schedulerQueues)
+        .set({ enabled: false })
+        .where(eq(schedulerQueues.queueId, approvedTarget.queueId));
+      await outbox.redeliver(agentId);
+      expect(delivered).toBe(1);
+      await db
+        .update(schedulerQueues)
+        .set({ enabled: true })
+        .where(eq(schedulerQueues.queueId, approvedTarget.queueId));
+      const [run] = await db
+        .select()
+        .from(workflowRuns)
+        .where(eq(workflowRuns.id, binding.workflowRunId));
+      if (!run?.input) throw new Error("Missing test run");
+      const { federationReservationId: _removed, ...input } = run.input;
+      await db
+        .update(workflowRuns)
+        .set({ input })
+        .where(eq(workflowRuns.id, binding.workflowRunId));
+      await outbox.redeliver(agentId);
+      expect(delivered).toBe(1);
+    } finally {
+      await lease.release();
+      await db
+        .update(federationAgreements)
+        .set({ state: "active" })
+        .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
+      await db.delete(workflowExecutionJobs).where(eq(workflowExecutionJobs.jobId, jobId));
+      await db.delete(jobs).where(eq(jobs.id, jobId));
+      await db.delete(schedulerQueues).where(eq(schedulerQueues.queueId, approvedTarget.queueId));
+      await db.delete(agents).where(eq(agents.agentId, agentId));
+    }
+  },
+);
+
+test.each([undefined, "2026-01-01T02:00:00.000Z"])(
+  "installation renewal uses its signed execution deadline %s and original pending job",
+  async (executionExpiresAt) => {
+    await assets.register(actor, { reference: scriptRef, localRevisionId: revisionId });
+    const f = await executionFixture(executionExpiresAt);
+    const binding = await f.bindings.stage(f.reservationId);
+    const jobId = crypto.randomUUID(),
+      operationId = crypto.randomUUID();
+    const agentId = `grant-${crypto.randomUUID()}`;
+    const pin = {
+      dagHash: "a".repeat(32),
+      manifestDigest: `sha256:${"b".repeat(64)}`,
+      lockfileDigest: `sha256:${"c".repeat(64)}`,
+      spackVersion: "1.0.0" as const,
+      target: "linux-ubuntu24.04-x86_64",
+    };
+    const dispatcher = new AgentDispatcher();
+    const channel = {
+      close: () => {},
+      push: () => {},
+      federationInstallationV1: true,
+      federationInstallationLeaseV1: true,
+      federationInstallationMaterialLeaseV1: true,
+      softwareOperationReplayV1: true,
+      spackMaterialDeliveryV1: true,
+      verifiedCertFingerprint: "verified",
+    };
+    dispatcher.register(agentId, channel);
+    dispatcher.register("other", { ...channel });
+    let change: "none" | "cancel" | "anchor" | "ticket" = "none";
+    let localAuthorizationDeadline = Number.POSITIVE_INFINITY;
+    const operations = new SoftwareOperationService(
+      db,
+      dispatcher,
+      new InstalledRegistry(db),
+      async () => {
+        if (change === "cancel")
+          await db.update(jobs).set({ status: "cancelled" }).where(eq(jobs.id, jobId));
+        if (change === "anchor")
+          await db
+            .update(softwareOperations)
+            .set({ federationJobId: crypto.randomUUID() })
+            .where(eq(softwareOperations.id, operationId));
+        return {
+          spackMaterialTicket: "new-ticket",
+          spackManifestDigest:
+            change === "ticket" ? `sha256:${"d".repeat(64)}` : pin.manifestDigest,
+        };
+      },
+      async () => {},
+      async () => {
+        const snapshot = await f.preparation.executionSnapshot(f.reservationId);
+        return async (tx) => {
+          await f.preparation.lockExecutionSnapshot(tx, snapshot);
+          return localAuthorizationDeadline;
+        };
+      },
+    );
+    await db.insert(agents).values({
+      agentId,
+      siteName: "Test",
+      schedulerType: "slurm",
+      schedulerVersion: "test",
+      providerOrgId: actor.orgId,
+    });
+    await db.insert(jobs).values({
+      id: jobId,
+      name: "Install grant",
+      command: "exit 126",
+      cpus: 1,
+      memoryMb: 128,
+      submittedBy: identity.userId,
+      orgId: identity.orgId,
+      softwareRequirements: [{ name: "hello", spec: "hello@1", installable: true, operationId }],
+    });
+    await db.insert(softwareOperations).values({
+      id: operationId,
+      agentId,
+      requestedBy: identity.userId,
+      action: "install",
+      spec: "hello@1",
+      replayEnabled: true,
+      federationJobId: jobId,
+      manifestDigest: pin.manifestDigest,
+    });
+    await db
+      .update(workflowRuns)
+      .set({ status: "running" })
+      .where(eq(workflowRuns.id, binding.workflowRunId));
+    const lease = await new WorkflowExecutionJournalStore(db).acquire(binding.workflowRunId);
+    if (!lease) throw new Error("Missing installation lease");
+    await db.insert(workflowExecutionJobs).values({
+      runId: binding.workflowRunId,
+      jobId,
+      nodeId: "install",
+      pathHash: "a".repeat(64),
+      path: '["node","install"]',
+      intent: {
+        nodeId: "install",
+        name: "Install",
+        command: "exit 126",
+        envVars: {},
+        inputStaging: [],
+        expectedOutputs: [],
+        spackExecution: { spec: "hello@1", command: "hello", pin },
       },
     });
-    await outbox.redeliver(agentId);
-    expect(delivered).toBe(1);
-    expect(probe?.exitCode).toBe(0);
-    expect(probe?.stdout?.toString()).toBe("55P03");
     const grantNow = testNow.getTime() + (executionExpiresAt ? 3_600_000 : 0);
     f.advanceTo(new Date(grantNow));
     const clock = spyOn(Date, "now").mockReturnValue(grantNow);
     const request = create(FederationExecutionRequestSchema, {
       requestId: crypto.randomUUID(),
       jobId,
-      dispatchEpoch: 1n,
+      operationId,
     });
     const grants: FederationExecutionResponse[] = [];
+    const send = (grant: FederationExecutionResponse) => {
+      grants.push(grant);
+    };
     try {
-      await outbox.acknowledge(agentId, jobId);
-      expect(await outbox.renewExecution(agentId, request, (grant) => grants.push(grant))).toBe(
-        true,
-      );
-      expect(grants).toHaveLength(1);
-      expect(grants[0]?.decision).toBe(FederationExecutionDecision.GRANTED);
-      expect(grants[0]?.dispatch?.command).toBe("true");
-      expect(grants[0]?.expiresAtUnixMs).toBe(BigInt(grantNow + 10_000));
-      dispatcher.register("different-agent", {
-        federationComputeLeaseV1: true,
-        federationExecutionV1: true,
-        verifiedCertFingerprint: "other-verified",
-        close: () => {},
-        push: () => {},
+      channel.federationInstallationMaterialLeaseV1 = false;
+      expect(await operations.renewFederationInstallation(agentId, request, send)).toBe(false);
+      expect(grants).toHaveLength(0);
+      channel.federationInstallationMaterialLeaseV1 = true;
+      expect(await operations.renewFederationInstallation(agentId, request, send)).toBe(true);
+      expect(grants[0]?.installation).toMatchObject({
+        operationId,
+        federationJobId: jobId,
+        durableReplay: true,
+        spackMaterialTicket: "new-ticket",
+        spackManifestDigest: pin.manifestDigest,
       });
+      expect(grants[0]?.expiresAtUnixMs).toBe(BigInt(grantNow + 10_000));
+      localAuthorizationDeadline = grantNow + 3_000;
+      expect(await operations.renewFederationInstallation(agentId, request, send)).toBe(true);
+      expect(grants[1]?.expiresAtUnixMs).toBe(BigInt(localAuthorizationDeadline));
+      localAuthorizationDeadline = grantNow;
+      expect(await operations.renewFederationInstallation(agentId, request, send)).toBe(false);
+      localAuthorizationDeadline = Number.POSITIVE_INFINITY;
+      expect(await operations.renewFederationInstallation("other", request, send)).toBe(false);
       expect(
-        await outbox.renewExecution("different-agent", request, (grant) => grants.push(grant)),
-      ).toBe(false);
-      expect(
-        await outbox.renewExecution(agentId, { ...request, dispatchEpoch: 2n }, (grant) =>
-          grants.push(grant),
+        await operations.renewFederationInstallation(
+          agentId,
+          { ...request, dispatchEpoch: 1n },
+          send,
         ),
       ).toBe(false);
-      expect(grants).toHaveLength(1);
-      await db.update(jobs).set({ revokedEpoch: 1 }).where(eq(jobs.id, jobId));
-      expect(await outbox.renewExecution(agentId, request, (grant) => grants.push(grant))).toBe(
-        false,
-      );
-      expect(grants).toHaveLength(1);
-      await db.update(jobs).set({ revokedEpoch: 0 }).where(eq(jobs.id, jobId));
-      const snapshot = await loadFederationWorkflowBinding(db, binding.workflowRunId);
-      if (!snapshot) throw new Error("Missing binding snapshot");
-      const expiresAt = federationExecutionDeadline(snapshot.snapshot.request);
-      clock.mockReturnValue(expiresAt - 500);
-      expect(await outbox.renewExecution(agentId, request, (grant) => grants.push(grant))).toBe(
-        true,
-      );
-      expect(grants.at(-1)?.expiresAtUnixMs).toBe(BigInt(expiresAt));
-      clock.mockReturnValue(expiresAt);
-      expect(await outbox.renewExecution(agentId, request, (grant) => grants.push(grant))).toBe(
-        false,
-      );
-      expect(grants).toHaveLength(2);
-      grants.pop();
-      clock.mockReturnValue(grantNow);
+      for (change of ["cancel", "anchor", "ticket"] as const) {
+        expect(await operations.renewFederationInstallation(agentId, request, send)).toBe(false);
+        await db.update(jobs).set({ status: "pending" }).where(eq(jobs.id, jobId));
+        await db
+          .update(softwareOperations)
+          .set({ federationJobId: jobId })
+          .where(eq(softwareOperations.id, operationId));
+      }
+      change = "none";
       await db
         .update(federationAgreements)
         .set({ state: "suspended" })
         .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
       await expect(
-        outbox.renewExecution(agentId, request, (grant) => grants.push(grant)),
+        operations.renewFederationInstallation(agentId, request, send),
       ).rejects.toThrow();
-      expect(grants).toHaveLength(1);
+      expect(grants).toHaveLength(2);
     } finally {
       clock.mockRestore();
+      await lease.release();
       await db
         .update(federationAgreements)
         .set({ state: "active" })
         .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
-      await db
-        .update(jobDispatchOutbox)
-        .set({ acknowledgedAt: null })
-        .where(eq(jobDispatchOutbox.jobId, jobId));
+      await db.delete(softwareOperations).where(eq(softwareOperations.id, operationId));
+      await db.delete(workflowExecutionJobs).where(eq(workflowExecutionJobs.jobId, jobId));
+      await db.delete(jobs).where(eq(jobs.id, jobId));
+      await db.delete(agents).where(eq(agents.agentId, agentId));
     }
-    const fence = await authorization.prepare(binding.workflowRunId, {
-      kind: "compute",
-      jobId,
-      agentId,
-    });
-    const [invocation] = await db
-      .select()
-      .from(workflowExecutionJobs)
-      .where(eq(workflowExecutionJobs.jobId, jobId));
-    if (!invocation) throw new Error("Missing test invocation");
-    await db
-      .update(workflowExecutionJobs)
-      .set({ intent: { ...invocation.intent, command: "changed" } })
-      .where(eq(workflowExecutionJobs.jobId, jobId));
-    await expect(db.transaction(fence)).rejects.toMatchObject({ code: "OPERATION_CONFLICT" });
-    await db
-      .update(workflowExecutionJobs)
-      .set({ intent: invocation.intent })
-      .where(eq(workflowExecutionJobs.jobId, jobId));
-    await db
-      .update(federationAgreements)
-      .set({ state: "suspended" })
-      .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
-    await new JobDispatchOutbox(db, dispatcher, (id, target) =>
-      authorization.prepare(id, target),
-    ).redeliver(agentId);
-    expect(delivered).toBe(1);
-    await db
-      .update(federationAgreements)
-      .set({ state: "active" })
-      .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
-    await db
-      .update(schedulerQueues)
-      .set({ enabled: false })
-      .where(eq(schedulerQueues.queueId, approvedTarget.queueId));
-    await outbox.redeliver(agentId);
-    expect(delivered).toBe(1);
-    await db
-      .update(schedulerQueues)
-      .set({ enabled: true })
-      .where(eq(schedulerQueues.queueId, approvedTarget.queueId));
-    const [run] = await db
-      .select()
-      .from(workflowRuns)
-      .where(eq(workflowRuns.id, binding.workflowRunId));
-    if (!run?.input) throw new Error("Missing test run");
-    const { federationReservationId: _removed, ...input } = run.input;
-    await db.update(workflowRuns).set({ input }).where(eq(workflowRuns.id, binding.workflowRunId));
-    await outbox.redeliver(agentId);
-    expect(delivered).toBe(1);
-  } finally {
-    await lease.release();
-    await db
-      .update(federationAgreements)
-      .set({ state: "active" })
-      .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
-    await db.delete(workflowExecutionJobs).where(eq(workflowExecutionJobs.jobId, jobId));
-    await db.delete(jobs).where(eq(jobs.id, jobId));
-    await db.delete(schedulerQueues).where(eq(schedulerQueues.queueId, approvedTarget.queueId));
-    await db.delete(agents).where(eq(agents.agentId, agentId));
-  }
-});
-
-test.each([
-  undefined,
-  "2026-01-01T02:00:00.000Z",
-])("installation renewal uses its signed execution deadline %s and original pending job", async (executionExpiresAt) => {
-  await assets.register(actor, { reference: scriptRef, localRevisionId: revisionId });
-  const f = await executionFixture(executionExpiresAt);
-  const binding = await f.bindings.stage(f.reservationId);
-  const jobId = crypto.randomUUID(),
-    operationId = crypto.randomUUID();
-  const agentId = `grant-${crypto.randomUUID()}`;
-  const pin = {
-    dagHash: "a".repeat(32),
-    manifestDigest: `sha256:${"b".repeat(64)}`,
-    lockfileDigest: `sha256:${"c".repeat(64)}`,
-    spackVersion: "1.0.0" as const,
-    target: "linux-ubuntu24.04-x86_64",
-  };
-  const dispatcher = new AgentDispatcher();
-  const channel = {
-    close: () => {},
-    push: () => {},
-    federationInstallationV1: true,
-    federationInstallationLeaseV1: true,
-    federationInstallationMaterialLeaseV1: true,
-    softwareOperationReplayV1: true,
-    spackMaterialDeliveryV1: true,
-    verifiedCertFingerprint: "verified",
-  };
-  dispatcher.register(agentId, channel);
-  dispatcher.register("other", { ...channel });
-  let change: "none" | "cancel" | "anchor" | "ticket" = "none";
-  let localAuthorizationDeadline = Number.POSITIVE_INFINITY;
-  const operations = new SoftwareOperationService(
-    db,
-    dispatcher,
-    new InstalledRegistry(db),
-    async () => {
-      if (change === "cancel")
-        await db.update(jobs).set({ status: "cancelled" }).where(eq(jobs.id, jobId));
-      if (change === "anchor")
-        await db
-          .update(softwareOperations)
-          .set({ federationJobId: crypto.randomUUID() })
-          .where(eq(softwareOperations.id, operationId));
-      return {
-        spackMaterialTicket: "new-ticket",
-        spackManifestDigest: change === "ticket" ? `sha256:${"d".repeat(64)}` : pin.manifestDigest,
-      };
-    },
-    async () => {},
-    async () => {
-      const snapshot = await f.preparation.executionSnapshot(f.reservationId);
-      return async (tx) => {
-        await f.preparation.lockExecutionSnapshot(tx, snapshot);
-        return localAuthorizationDeadline;
-      };
-    },
-  );
-  await db.insert(agents).values({
-    agentId,
-    siteName: "Test",
-    schedulerType: "slurm",
-    schedulerVersion: "test",
-    providerOrgId: actor.orgId,
-  });
-  await db.insert(jobs).values({
-    id: jobId,
-    name: "Install grant",
-    command: "exit 126",
-    cpus: 1,
-    memoryMb: 128,
-    submittedBy: identity.userId,
-    orgId: identity.orgId,
-    softwareRequirements: [{ name: "hello", spec: "hello@1", installable: true, operationId }],
-  });
-  await db.insert(softwareOperations).values({
-    id: operationId,
-    agentId,
-    requestedBy: identity.userId,
-    action: "install",
-    spec: "hello@1",
-    replayEnabled: true,
-    federationJobId: jobId,
-    manifestDigest: pin.manifestDigest,
-  });
-  await db
-    .update(workflowRuns)
-    .set({ status: "running" })
-    .where(eq(workflowRuns.id, binding.workflowRunId));
-  const lease = await new WorkflowExecutionJournalStore(db).acquire(binding.workflowRunId);
-  if (!lease) throw new Error("Missing installation lease");
-  await db.insert(workflowExecutionJobs).values({
-    runId: binding.workflowRunId,
-    jobId,
-    nodeId: "install",
-    pathHash: "a".repeat(64),
-    path: '["node","install"]',
-    intent: {
-      nodeId: "install",
-      name: "Install",
-      command: "exit 126",
-      envVars: {},
-      inputStaging: [],
-      expectedOutputs: [],
-      spackExecution: { spec: "hello@1", command: "hello", pin },
-    },
-  });
-  const grantNow = testNow.getTime() + (executionExpiresAt ? 3_600_000 : 0);
-  f.advanceTo(new Date(grantNow));
-  const clock = spyOn(Date, "now").mockReturnValue(grantNow);
-  const request = create(FederationExecutionRequestSchema, {
-    requestId: crypto.randomUUID(),
-    jobId,
-    operationId,
-  });
-  const grants: FederationExecutionResponse[] = [];
-  const send = (grant: FederationExecutionResponse) => {
-    grants.push(grant);
-  };
-  try {
-    channel.federationInstallationMaterialLeaseV1 = false;
-    expect(await operations.renewFederationInstallation(agentId, request, send)).toBe(false);
-    expect(grants).toHaveLength(0);
-    channel.federationInstallationMaterialLeaseV1 = true;
-    expect(await operations.renewFederationInstallation(agentId, request, send)).toBe(true);
-    expect(grants[0]?.installation).toMatchObject({
-      operationId,
-      federationJobId: jobId,
-      durableReplay: true,
-      spackMaterialTicket: "new-ticket",
-      spackManifestDigest: pin.manifestDigest,
-    });
-    expect(grants[0]?.expiresAtUnixMs).toBe(BigInt(grantNow + 10_000));
-    localAuthorizationDeadline = grantNow + 3_000;
-    expect(await operations.renewFederationInstallation(agentId, request, send)).toBe(true);
-    expect(grants[1]?.expiresAtUnixMs).toBe(BigInt(localAuthorizationDeadline));
-    localAuthorizationDeadline = grantNow;
-    expect(await operations.renewFederationInstallation(agentId, request, send)).toBe(false);
-    localAuthorizationDeadline = Number.POSITIVE_INFINITY;
-    expect(await operations.renewFederationInstallation("other", request, send)).toBe(false);
-    expect(
-      await operations.renewFederationInstallation(
-        agentId,
-        { ...request, dispatchEpoch: 1n },
-        send,
-      ),
-    ).toBe(false);
-    for (change of ["cancel", "anchor", "ticket"] as const) {
-      expect(await operations.renewFederationInstallation(agentId, request, send)).toBe(false);
-      await db.update(jobs).set({ status: "pending" }).where(eq(jobs.id, jobId));
-      await db
-        .update(softwareOperations)
-        .set({ federationJobId: jobId })
-        .where(eq(softwareOperations.id, operationId));
-    }
-    change = "none";
-    await db
-      .update(federationAgreements)
-      .set({ state: "suspended" })
-      .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
-    await expect(operations.renewFederationInstallation(agentId, request, send)).rejects.toThrow();
-    expect(grants).toHaveLength(2);
-  } finally {
-    clock.mockRestore();
-    await lease.release();
-    await db
-      .update(federationAgreements)
-      .set({ state: "active" })
-      .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
-    await db.delete(softwareOperations).where(eq(softwareOperations.id, operationId));
-    await db.delete(workflowExecutionJobs).where(eq(workflowExecutionJobs.jobId, jobId));
-    await db.delete(jobs).where(eq(jobs.id, jobId));
-    await db.delete(agents).where(eq(agents.agentId, agentId));
-  }
-});
+  },
+);
 
 test("accepted preparation survives its admission window only until the signed execution deadline", async () => {
   const deadline = "2026-01-01T02:00:00.000Z";
@@ -1622,115 +1625,120 @@ test.each([
   ["software", "POLICY_DENIED"],
   ["software-permission", "POLICY_DENIED"],
   ["binding", "OPERATION_CONFLICT"],
-] as const)("execution monitor propagates %s loss to durable cancellation with reason %s", async (change, reason) => {
-  const f = await monitoredExecution();
-  try {
-    if (change === "agreement")
+] as const)(
+  "execution monitor propagates %s loss to durable cancellation with reason %s",
+  async (change, reason) => {
+    const f = await monitoredExecution();
+    try {
+      if (change === "agreement")
+        await db
+          .update(federationAgreements)
+          .set({ state: "suspended" })
+          .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
+      if (change === "source-key" || change === "receipt-key")
+        await new FederationTrustRegistry(db).revoke(
+          change === "source-key" ? source.signing.siteId : target.signing.siteId,
+          { keyId: change === "source-key" ? source.signing.keyId : target.signing.keyId },
+          actor.userId,
+        );
+      if (change === "site")
+        await new FederationTrustRegistry(db).setState(
+          source.signing.siteId,
+          "suspended",
+          actor.userId,
+        );
+      if (change === "identity")
+        await db.update(users).set({ suspended: true }).where(eq(users.id, identity.userId));
+      if (change === "mapping")
+        await db
+          .update(federationAssetMappings)
+          .set({ revokedAt: testNow })
+          .where(eq(federationAssetMappings.softwareRevisionId, revisionId));
+      if (change === "software")
+        await db
+          .update(softwareAssets)
+          .set({ lifecycle: "revoked" })
+          .where(eq(softwareAssets.id, assetId));
+      if (change === "software-permission")
+        await db
+          .update(softwareAssets)
+          .set({ visibility: "private" })
+          .where(eq(softwareAssets.id, assetId));
+      if (change === "binding")
+        await db
+          .delete(federationWorkflowBindings)
+          .where(eq(federationWorkflowBindings.reservationId, f.reservationId));
+      await scanExecutions(f.monitor);
+      expect(await f.registry.getById(f.runId)).toMatchObject({
+        status: "cancelling",
+        errorCode: "FEDERATION_AUTHORIZATION_REVOKED",
+        errorMessage: reason,
+        completedAt: null,
+      });
+      await f.drain();
+      expect(f.cancellations).toContain(f.runId);
+      expect((await f.registry.getById(f.runId))?.status).toBe("cancelling");
+      // A new runner recovers the persisted intent; restoration never revives the old execution.
+      f.confirmStopped();
+      await f.makeRunner().recoverInterruptedRuns(true);
+      await f.drain();
+      expect(await f.registry.getById(f.runId)).toMatchObject({
+        status: "cancelled",
+        errorCode: "FEDERATION_AUTHORIZATION_REVOKED",
+        errorMessage: reason,
+      });
+    } finally {
       await db
         .update(federationAgreements)
-        .set({ state: "suspended" })
+        .set({ state: "active" })
         .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
-    if (change === "source-key" || change === "receipt-key")
-      await new FederationTrustRegistry(db).revoke(
-        change === "source-key" ? source.signing.siteId : target.signing.siteId,
-        { keyId: change === "source-key" ? source.signing.keyId : target.signing.keyId },
-        actor.userId,
-      );
-    if (change === "site")
-      await new FederationTrustRegistry(db).setState(
-        source.signing.siteId,
-        "suspended",
-        actor.userId,
-      );
-    if (change === "identity")
-      await db.update(users).set({ suspended: true }).where(eq(users.id, identity.userId));
-    if (change === "mapping")
+      await db
+        .update(federationSigningKeys)
+        .set({ revokedAt: null })
+        .where(
+          inArray(federationSigningKeys.siteId, [source.signing.siteId, target.signing.siteId]),
+        );
+      await db
+        .update(federationSites)
+        .set({ state: "active" })
+        .where(eq(federationSites.id, source.signing.siteId));
+      await db.update(users).set({ suspended: false }).where(eq(users.id, identity.userId));
       await db
         .update(federationAssetMappings)
-        .set({ revokedAt: testNow })
+        .set({ revokedAt: null })
         .where(eq(federationAssetMappings.softwareRevisionId, revisionId));
-    if (change === "software")
       await db
         .update(softwareAssets)
-        .set({ lifecycle: "revoked" })
+        .set({ lifecycle: "published", visibility: "platform-public" })
         .where(eq(softwareAssets.id, assetId));
-    if (change === "software-permission")
-      await db
-        .update(softwareAssets)
-        .set({ visibility: "private" })
-        .where(eq(softwareAssets.id, assetId));
-    if (change === "binding")
-      await db
-        .delete(federationWorkflowBindings)
-        .where(eq(federationWorkflowBindings.reservationId, f.reservationId));
+      await f.monitor.stop();
+    }
+  },
+);
+
+test.each([undefined, "2026-01-01T02:00:00.000Z"])(
+  "execution monitor cancels at signed deadline %s, independent of admission and Fabric",
+  async (deadline) => {
+    const f = await monitoredExecution(deadline);
+    const expires = deadline ?? "2026-01-01T00:10:00.000Z";
+    f.advanceTo(new Date(Date.parse(expires) - 1));
+    await scanExecutions(f.monitor);
+    expect((await f.registry.getById(f.runId))?.status).toBe("running");
+    f.advanceTo(new Date(expires));
     await scanExecutions(f.monitor);
     expect(await f.registry.getById(f.runId)).toMatchObject({
       status: "cancelling",
-      errorCode: "FEDERATION_AUTHORIZATION_REVOKED",
-      errorMessage: reason,
+      errorMessage: "AUTHORIZATION_EXPIRED",
       completedAt: null,
     });
     await f.drain();
-    expect(f.cancellations).toContain(f.runId);
     expect((await f.registry.getById(f.runId))?.status).toBe("cancelling");
-    // A new runner recovers the persisted intent; restoration never revives the old execution.
     f.confirmStopped();
-    await f.makeRunner().recoverInterruptedRuns(true);
+    await f.makeRunner().cancel(f.runId);
     await f.drain();
-    expect(await f.registry.getById(f.runId)).toMatchObject({
-      status: "cancelled",
-      errorCode: "FEDERATION_AUTHORIZATION_REVOKED",
-      errorMessage: reason,
-    });
-  } finally {
-    await db
-      .update(federationAgreements)
-      .set({ state: "active" })
-      .where(eq(federationAgreements.revisionId, agreement.agreementRevisionId));
-    await db
-      .update(federationSigningKeys)
-      .set({ revokedAt: null })
-      .where(inArray(federationSigningKeys.siteId, [source.signing.siteId, target.signing.siteId]));
-    await db
-      .update(federationSites)
-      .set({ state: "active" })
-      .where(eq(federationSites.id, source.signing.siteId));
-    await db.update(users).set({ suspended: false }).where(eq(users.id, identity.userId));
-    await db
-      .update(federationAssetMappings)
-      .set({ revokedAt: null })
-      .where(eq(federationAssetMappings.softwareRevisionId, revisionId));
-    await db
-      .update(softwareAssets)
-      .set({ lifecycle: "published", visibility: "platform-public" })
-      .where(eq(softwareAssets.id, assetId));
-    await f.monitor.stop();
-  }
-});
-
-test.each([
-  undefined,
-  "2026-01-01T02:00:00.000Z",
-])("execution monitor cancels at signed deadline %s, independent of admission and Fabric", async (deadline) => {
-  const f = await monitoredExecution(deadline);
-  const expires = deadline ?? "2026-01-01T00:10:00.000Z";
-  f.advanceTo(new Date(Date.parse(expires) - 1));
-  await scanExecutions(f.monitor);
-  expect((await f.registry.getById(f.runId))?.status).toBe("running");
-  f.advanceTo(new Date(expires));
-  await scanExecutions(f.monitor);
-  expect(await f.registry.getById(f.runId)).toMatchObject({
-    status: "cancelling",
-    errorMessage: "AUTHORIZATION_EXPIRED",
-    completedAt: null,
-  });
-  await f.drain();
-  expect((await f.registry.getById(f.runId))?.status).toBe("cancelling");
-  f.confirmStopped();
-  await f.makeRunner().cancel(f.runId);
-  await f.drain();
-  expect((await f.registry.getById(f.runId))?.status).toBe("cancelled");
-});
+    expect((await f.registry.getById(f.runId))?.status).toBe("cancelled");
+  },
+);
 
 test("execution monitor checks the final fence after material resolution", async () => {
   const f = await monitoredExecution();
@@ -1909,56 +1917,53 @@ async function monitoredJob(status: "pending" | "queued" | "running" | "complete
   };
 }
 
-test.each([
-  "offline",
-  "queue",
-  "cluster",
-  "provider",
-  "queue-name",
-] as const)("active target monitoring handles %s independently of placement readiness", async (change) => {
-  const f = await monitoredJob();
-  try {
-    await scanExecutions(f.monitor);
-    expect((await f.registry.getById(f.runId))?.status).toBe("running");
-    if (change === "offline")
-      await db
-        .update(agents)
-        .set({ status: "offline" })
-        .where(eq(agents.agentId, approvedTarget.agentId));
-    if (change === "queue")
-      await db
-        .update(schedulerQueues)
-        .set({ enabled: false })
-        .where(eq(schedulerQueues.queueId, approvedTarget.queueId));
-    if (change === "cluster")
-      await db
-        .update(agents)
-        .set({ clusterId: "unapproved" })
-        .where(eq(agents.agentId, approvedTarget.agentId));
-    if (change === "provider")
-      await db
-        .update(agents)
-        .set({ providerOrgId: outsider.orgId })
-        .where(eq(agents.agentId, approvedTarget.agentId));
-    if (change === "queue-name")
-      await db
-        .update(schedulerQueues)
-        .set({ queueName: "replacement" })
-        .where(eq(schedulerQueues.queueId, approvedTarget.queueId));
-    await scanExecutions(f.monitor);
-    expect((await f.registry.getById(f.runId))?.status).toBe(
-      change === "offline" ? "running" : "cancelling",
-    );
-    if (change !== "offline") {
-      expect((await f.registry.getById(f.runId))?.errorMessage).toBe("POLICY_DENIED");
-      await f.drain();
-      expect(f.cancellations).toContain(f.runId);
-      expect((await f.registry.getById(f.runId))?.status).toBe("cancelling");
+test.each(["offline", "queue", "cluster", "provider", "queue-name"] as const)(
+  "active target monitoring handles %s independently of placement readiness",
+  async (change) => {
+    const f = await monitoredJob();
+    try {
+      await scanExecutions(f.monitor);
+      expect((await f.registry.getById(f.runId))?.status).toBe("running");
+      if (change === "offline")
+        await db
+          .update(agents)
+          .set({ status: "offline" })
+          .where(eq(agents.agentId, approvedTarget.agentId));
+      if (change === "queue")
+        await db
+          .update(schedulerQueues)
+          .set({ enabled: false })
+          .where(eq(schedulerQueues.queueId, approvedTarget.queueId));
+      if (change === "cluster")
+        await db
+          .update(agents)
+          .set({ clusterId: "unapproved" })
+          .where(eq(agents.agentId, approvedTarget.agentId));
+      if (change === "provider")
+        await db
+          .update(agents)
+          .set({ providerOrgId: outsider.orgId })
+          .where(eq(agents.agentId, approvedTarget.agentId));
+      if (change === "queue-name")
+        await db
+          .update(schedulerQueues)
+          .set({ queueName: "replacement" })
+          .where(eq(schedulerQueues.queueId, approvedTarget.queueId));
+      await scanExecutions(f.monitor);
+      expect((await f.registry.getById(f.runId))?.status).toBe(
+        change === "offline" ? "running" : "cancelling",
+      );
+      if (change !== "offline") {
+        expect((await f.registry.getById(f.runId))?.errorMessage).toBe("POLICY_DENIED");
+        await f.drain();
+        expect(f.cancellations).toContain(f.runId);
+        expect((await f.registry.getById(f.runId))?.status).toBe("cancelling");
+      }
+    } finally {
+      await f.cleanup();
     }
-  } finally {
-    await f.cleanup();
-  }
-});
+  },
+);
 
 test("active queue authorization retries backend failures but persists explicit permission loss", async () => {
   const f = await monitoredJob();
@@ -2029,243 +2034,239 @@ test("installation target revocation cancels a Job that has no compute Agent yet
   }
 });
 
-test.each([
-  "expiry",
-  "revoke",
-  "version",
-  "digest",
-  "policy",
-] as const)("active data %s change stops computation without renewing transport credentials", async (change) => {
-  const f = await monitoredJob();
-  const dataId = crypto.randomUUID(),
-    dataVersionId = crypto.randomUUID(),
-    grantId = crypto.randomUUID();
-  try {
-    await db.insert(dataAssets).values({
-      id: dataId,
-      ownerKind: "user",
-      ownerUserId: actor.userId,
-      kind: "scientific-dataset",
-      name: "Runtime grant",
-      lifecycle: "published",
-      visibility: "public",
-      accessMode: "request",
-      sensitivity: "open",
-      createdBy: actor.userId,
-    });
-    await db.insert(dataAssetVersions).values({
-      id: dataVersionId,
-      dataAssetId: dataId,
-      version: "1",
-      status: "ready",
-      immutableAt: new Date(),
-      manifestDigest: `sha256:${"a".repeat(64)}`,
-    });
-    await db.insert(dataGrants).values({
-      id: grantId,
-      dataAssetId: dataId,
-      dataAssetVersionId: dataVersionId,
-      subjectKind: "user",
-      subjectId: identity.userId,
-      capabilities: ["use"],
-      startsAt: new Date(Date.now() - 60_000),
-      expiresAt: new Date(Date.now() + 60_000),
-      status: "active",
-    });
-    await db.insert(jobDataBindings).values({
-      jobId: f.jobId,
-      inputDescriptor: "input",
-      source: "data-market",
-      assetId: dataId,
-      versionId: dataVersionId,
-      manifestDigest: `sha256:${"a".repeat(64)}`,
-      assetKind: "scientific-dataset",
-      sensitivity: "open",
-      egressPolicy: "deny",
-      selectedEntries: ["input.txt"],
-    });
-    await scanExecutions(f.monitor);
-    expect((await f.registry.getById(f.runId))?.status).toBe("running");
-    if (change === "expiry")
-      await db
-        .update(dataGrants)
-        .set({ expiresAt: new Date(Date.now() - 1000) })
-        .where(eq(dataGrants.id, grantId));
-    if (change === "revoke")
-      await db.update(dataGrants).set({ status: "revoked" }).where(eq(dataGrants.id, grantId));
-    if (change === "version")
-      await db
-        .update(dataAssetVersions)
-        .set({ status: "revoked" })
-        .where(eq(dataAssetVersions.id, dataVersionId));
-    if (change === "digest")
-      await db
-        .update(dataAssetVersions)
-        .set({ manifestDigest: `sha256:${"b".repeat(64)}` })
-        .where(eq(dataAssetVersions.id, dataVersionId));
-    if (change === "policy")
-      await db
-        .update(dataAssetVersions)
-        .set({ manifest: { deliveryPolicy: { download: "allow" } } })
-        .where(eq(dataAssetVersions.id, dataVersionId));
-    const unavailable =
-      change === "expiry"
-        ? spyOn(f.queues, "assertExecutionAccess").mockRejectedValue(
-            new AuthorizationUnavailableError("Authorization unavailable"),
-          )
-        : undefined;
+test.each(["expiry", "revoke", "version", "digest", "policy"] as const)(
+  "active data %s change stops computation without renewing transport credentials",
+  async (change) => {
+    const f = await monitoredJob();
+    const dataId = crypto.randomUUID(),
+      dataVersionId = crypto.randomUUID(),
+      grantId = crypto.randomUUID();
     try {
+      await db.insert(dataAssets).values({
+        id: dataId,
+        ownerKind: "user",
+        ownerUserId: actor.userId,
+        kind: "scientific-dataset",
+        name: "Runtime grant",
+        lifecycle: "published",
+        visibility: "public",
+        accessMode: "request",
+        sensitivity: "open",
+        createdBy: actor.userId,
+      });
+      await db.insert(dataAssetVersions).values({
+        id: dataVersionId,
+        dataAssetId: dataId,
+        version: "1",
+        status: "ready",
+        immutableAt: new Date(),
+        manifestDigest: `sha256:${"a".repeat(64)}`,
+      });
+      await db.insert(dataGrants).values({
+        id: grantId,
+        dataAssetId: dataId,
+        dataAssetVersionId: dataVersionId,
+        subjectKind: "user",
+        subjectId: identity.userId,
+        capabilities: ["use"],
+        startsAt: new Date(Date.now() - 60_000),
+        expiresAt: new Date(Date.now() + 60_000),
+        status: "active",
+      });
+      await db.insert(jobDataBindings).values({
+        jobId: f.jobId,
+        inputDescriptor: "input",
+        source: "data-market",
+        assetId: dataId,
+        versionId: dataVersionId,
+        manifestDigest: `sha256:${"a".repeat(64)}`,
+        assetKind: "scientific-dataset",
+        sensitivity: "open",
+        egressPolicy: "deny",
+        selectedEntries: ["input.txt"],
+      });
       await scanExecutions(f.monitor);
+      expect((await f.registry.getById(f.runId))?.status).toBe("running");
+      if (change === "expiry")
+        await db
+          .update(dataGrants)
+          .set({ expiresAt: new Date(Date.now() - 1000) })
+          .where(eq(dataGrants.id, grantId));
+      if (change === "revoke")
+        await db.update(dataGrants).set({ status: "revoked" }).where(eq(dataGrants.id, grantId));
+      if (change === "version")
+        await db
+          .update(dataAssetVersions)
+          .set({ status: "revoked" })
+          .where(eq(dataAssetVersions.id, dataVersionId));
+      if (change === "digest")
+        await db
+          .update(dataAssetVersions)
+          .set({ manifestDigest: `sha256:${"b".repeat(64)}` })
+          .where(eq(dataAssetVersions.id, dataVersionId));
+      if (change === "policy")
+        await db
+          .update(dataAssetVersions)
+          .set({ manifest: { deliveryPolicy: { download: "allow" } } })
+          .where(eq(dataAssetVersions.id, dataVersionId));
+      const unavailable =
+        change === "expiry"
+          ? spyOn(f.queues, "assertExecutionAccess").mockRejectedValue(
+              new AuthorizationUnavailableError("Authorization unavailable"),
+            )
+          : undefined;
+      try {
+        await scanExecutions(f.monitor);
+      } finally {
+        unavailable?.mockRestore();
+      }
+      expect(await f.registry.getById(f.runId)).toMatchObject({
+        status: "cancelling",
+        errorMessage: change === "digest" ? "OPERATION_CONFLICT" : "POLICY_DENIED",
+        completedAt: null,
+      });
     } finally {
-      unavailable?.mockRestore();
+      await f.cleanup();
+      await db.delete(dataAssets).where(eq(dataAssets.id, dataId));
     }
-    expect(await f.registry.getById(f.runId)).toMatchObject({
-      status: "cancelling",
-      errorMessage: change === "digest" ? "OPERATION_CONFLICT" : "POLICY_DENIED",
-      completedAt: null,
-    });
-  } finally {
-    await f.cleanup();
-    await db.delete(dataAssets).where(eq(dataAssets.id, dataId));
-  }
-});
+  },
+);
 
-test.each([
-  "license",
-  "software-policy",
-  "software-permission",
-] as const)("active software %s revocation enters durable Workflow cancellation", async (change) => {
-  const f = await monitoredJob();
-  const softwareId = crypto.randomUUID(),
-    releaseId = crypto.randomUUID(),
-    claimId = crypto.randomUUID();
-  const name = `monitored-${crypto.randomUUID()}`,
-    spec = `${name}@1`;
-  try {
-    const softwarePayload = {
-      kind: "spack-package",
-      spack: { packageName: name, defaultSpec: spec },
-    };
-    await db.insert(softwareAssets).values({
-      id: softwareId,
-      kind: "spack-package",
-      name,
-      version: "1",
-      source: "sp-published",
-      lifecycle: "published",
-      visibility: "platform-public",
-      payload: softwarePayload,
-    });
-    const [revision] = await db
-      .insert(softwareAssetRevisions)
-      .values({ assetId: softwareId, revision: 1, payload: softwarePayload })
-      .returning();
-    if (!revision) throw new Error("Missing test software revision");
-    await db.insert(ecosystemReleases).values({
-      id: releaseId,
-      releaseKey: name,
-      version: "1",
-      artifactDigest: `sha256:${"a".repeat(64)}`,
-      manifest: {},
-      provenance: {},
-      signature: "test",
-      signingKeyId: "test",
-      status: "active",
-      importedBy: actor.userId,
-    });
-    await db.insert(ecosystemReleaseAssets).values({
-      releaseId,
-      assetId: softwareId,
-      assetRevisionId: revision.id,
-      materializedAt: new Date(),
-      ecosystemKey: `software/${name}`,
-      kind: "spack-package",
-      name,
-      version: "1",
-      payload: softwarePayload,
-      provenance: {},
-      manifestEntryDigest: `sha256:${"b".repeat(64)}`,
-      licensePolicy: {
-        classification: "proprietary",
-        identifiers: [{ kind: "custom", value: "test-license" }],
-        provenance: { source: "sp-published", reference: "test-contract" },
-        acceptanceRequired: false,
-        providerEntitlements: [],
-        consumerEntitlements: ["use"],
-        redistribution: "prohibited",
-        autoInstall: "allowed",
-      },
-    });
-    await db.insert(licenseEntitlementClaims).values({
-      id: claimId,
-      assetId: softwareId,
-      licenseSubject: "test-license",
-      entitlement: "consumer-use",
-      claimantKind: "user",
-      claimantId: identity.userId,
-      evidenceReference: "test-contract",
-      evidenceSummary: "Test authorization",
-      status: "approved",
-      submittedBy: actor.userId,
-    });
-    const [invocation] = await db
-      .select()
-      .from(workflowExecutionJobs)
-      .where(eq(workflowExecutionJobs.jobId, f.jobId));
-    if (!invocation) throw new Error("Missing test invocation");
-    const requirements = [{ name, spec, assetId: softwareId, installable: false }];
-    await db
-      .update(workflowExecutionJobs)
-      .set({ intent: { ...invocation.intent, softwareRequirements: requirements } })
-      .where(eq(workflowExecutionJobs.jobId, f.jobId));
-    await db.update(jobs).set({ softwareRequirements: requirements }).where(eq(jobs.id, f.jobId));
-    // Running software does not need a new installation inventory report to retain its permit.
-    await db
-      .update(agents)
-      .set({ status: "offline" })
-      .where(eq(agents.agentId, approvedTarget.agentId));
-    await scanExecutions(f.monitor);
-    expect((await f.registry.getById(f.runId))?.status).toBe("running");
-    if (change === "license")
-      await db
-        .update(licenseEntitlementClaims)
-        .set({ expiresAt: new Date(Date.now() - 1000) })
-        .where(eq(licenseEntitlementClaims.id, claimId));
-    if (change === "software-policy")
-      await db
-        .insert(softwarePolicies)
-        .values({ agentId: approvedTarget.agentId, denyList: [spec], version: "revoked" });
-    if (change === "software-permission")
-      await db
-        .update(softwareAssets)
-        .set({ visibility: "private" })
-        .where(eq(softwareAssets.id, softwareId));
-    const unavailable =
-      change === "license"
-        ? spyOn(f.queues, "assertExecutionAccess").mockRejectedValue(
-            new AuthorizationUnavailableError("Authorization unavailable"),
-          )
-        : undefined;
+test.each(["license", "software-policy", "software-permission"] as const)(
+  "active software %s revocation enters durable Workflow cancellation",
+  async (change) => {
+    const f = await monitoredJob();
+    const softwareId = crypto.randomUUID(),
+      releaseId = crypto.randomUUID(),
+      claimId = crypto.randomUUID();
+    const name = `monitored-${crypto.randomUUID()}`,
+      spec = `${name}@1`;
     try {
+      const softwarePayload = {
+        kind: "spack-package",
+        spack: { packageName: name, defaultSpec: spec },
+      };
+      await db.insert(softwareAssets).values({
+        id: softwareId,
+        kind: "spack-package",
+        name,
+        version: "1",
+        source: "sp-published",
+        lifecycle: "published",
+        visibility: "platform-public",
+        payload: softwarePayload,
+      });
+      const [revision] = await db
+        .insert(softwareAssetRevisions)
+        .values({ assetId: softwareId, revision: 1, payload: softwarePayload })
+        .returning();
+      if (!revision) throw new Error("Missing test software revision");
+      await db.insert(ecosystemReleases).values({
+        id: releaseId,
+        releaseKey: name,
+        version: "1",
+        artifactDigest: `sha256:${"a".repeat(64)}`,
+        manifest: {},
+        provenance: {},
+        signature: "test",
+        signingKeyId: "test",
+        status: "active",
+        importedBy: actor.userId,
+      });
+      await db.insert(ecosystemReleaseAssets).values({
+        releaseId,
+        assetId: softwareId,
+        assetRevisionId: revision.id,
+        materializedAt: new Date(),
+        ecosystemKey: `software/${name}`,
+        kind: "spack-package",
+        name,
+        version: "1",
+        payload: softwarePayload,
+        provenance: {},
+        manifestEntryDigest: `sha256:${"b".repeat(64)}`,
+        licensePolicy: {
+          classification: "proprietary",
+          identifiers: [{ kind: "custom", value: "test-license" }],
+          provenance: { source: "sp-published", reference: "test-contract" },
+          acceptanceRequired: false,
+          providerEntitlements: [],
+          consumerEntitlements: ["use"],
+          redistribution: "prohibited",
+          autoInstall: "allowed",
+        },
+      });
+      await db.insert(licenseEntitlementClaims).values({
+        id: claimId,
+        assetId: softwareId,
+        licenseSubject: "test-license",
+        entitlement: "consumer-use",
+        claimantKind: "user",
+        claimantId: identity.userId,
+        evidenceReference: "test-contract",
+        evidenceSummary: "Test authorization",
+        status: "approved",
+        submittedBy: actor.userId,
+      });
+      const [invocation] = await db
+        .select()
+        .from(workflowExecutionJobs)
+        .where(eq(workflowExecutionJobs.jobId, f.jobId));
+      if (!invocation) throw new Error("Missing test invocation");
+      const requirements = [{ name, spec, assetId: softwareId, installable: false }];
+      await db
+        .update(workflowExecutionJobs)
+        .set({ intent: { ...invocation.intent, softwareRequirements: requirements } })
+        .where(eq(workflowExecutionJobs.jobId, f.jobId));
+      await db.update(jobs).set({ softwareRequirements: requirements }).where(eq(jobs.id, f.jobId));
+      // Running software does not need a new installation inventory report to retain its permit.
+      await db
+        .update(agents)
+        .set({ status: "offline" })
+        .where(eq(agents.agentId, approvedTarget.agentId));
       await scanExecutions(f.monitor);
+      expect((await f.registry.getById(f.runId))?.status).toBe("running");
+      if (change === "license")
+        await db
+          .update(licenseEntitlementClaims)
+          .set({ expiresAt: new Date(Date.now() - 1000) })
+          .where(eq(licenseEntitlementClaims.id, claimId));
+      if (change === "software-policy")
+        await db
+          .insert(softwarePolicies)
+          .values({ agentId: approvedTarget.agentId, denyList: [spec], version: "revoked" });
+      if (change === "software-permission")
+        await db
+          .update(softwareAssets)
+          .set({ visibility: "private" })
+          .where(eq(softwareAssets.id, softwareId));
+      const unavailable =
+        change === "license"
+          ? spyOn(f.queues, "assertExecutionAccess").mockRejectedValue(
+              new AuthorizationUnavailableError("Authorization unavailable"),
+            )
+          : undefined;
+      try {
+        await scanExecutions(f.monitor);
+      } finally {
+        unavailable?.mockRestore();
+      }
+      expect(await f.registry.getById(f.runId)).toMatchObject({
+        status: "cancelling",
+        errorCode: "FEDERATION_AUTHORIZATION_REVOKED",
+        errorMessage: "POLICY_DENIED",
+        completedAt: null,
+      });
+      await f.drain();
+      expect(f.cancellations).toContain(f.runId);
     } finally {
-      unavailable?.mockRestore();
+      await f.cleanup();
+      await db.delete(licenseEntitlementClaims).where(eq(licenseEntitlementClaims.id, claimId));
+      await db.delete(ecosystemReleases).where(eq(ecosystemReleases.id, releaseId));
+      await db.delete(softwareAssets).where(eq(softwareAssets.id, softwareId));
     }
-    expect(await f.registry.getById(f.runId)).toMatchObject({
-      status: "cancelling",
-      errorCode: "FEDERATION_AUTHORIZATION_REVOKED",
-      errorMessage: "POLICY_DENIED",
-      completedAt: null,
-    });
-    await f.drain();
-    expect(f.cancellations).toContain(f.runId);
-  } finally {
-    await f.cleanup();
-    await db.delete(licenseEntitlementClaims).where(eq(licenseEntitlementClaims.id, claimId));
-    await db.delete(ecosystemReleases).where(eq(ecosystemReleases.id, releaseId));
-    await db.delete(softwareAssets).where(eq(softwareAssets.id, softwareId));
-  }
-});
+  },
+);
 
 test("temporary material failure cannot hide active queue revocation", async () => {
   const f = await monitoredJob();
@@ -2490,248 +2491,253 @@ test.each([
   "material-deadline",
   "material-revoked",
   "material-remapped",
-] as const)("runtime renewal keeps the original acknowledged attempt and checks %s", async (change) => {
-  const f = await monitoredJob("queued");
-  const dispatcher = new AgentDispatcher();
-  const outbox = new JobDispatchOutbox(
-    db,
-    dispatcher,
-    (runId, target) => f.authorization.prepare(runId, target),
-    async () => {
-      throw new Error("Runtime renewal must not sign download credentials");
-    },
-  );
-  await db.update(jobs).set({ dispatchEpoch: 1 }).where(eq(jobs.id, f.jobId));
-  const lease = await new WorkflowExecutionJournalStore(db).acquire(f.runId);
-  if (!lease) throw new Error("Missing runtime test lease");
-  const message = dispatcher.buildDispatchJob(f.jobId, {
-    federationExecution: true,
-    jobIdInternal: f.jobId,
-    name: "Runtime grant",
-    command: "true",
-    resources: { cpus: 1, memoryMb: 128, wallTimeSec: 30 },
-    queueName: change === "default-queue" ? "resolved-default" : "approved",
-    queueTargetMode: change === "default-queue" ? "default" : "named",
-    dispatchEpoch: 1,
-  });
-  const bindingId = crypto.randomUUID();
-  const data = change.startsWith("data-");
-  const material = change.startsWith("material-") ? await runtimeMaterial(f) : undefined;
-  if (material && message.payload.case === "dispatchJob")
-    message.payload.value.licensedMaterialMounts.push(
-      create(LicensedMaterialMountSchema, material.mount),
+] as const)(
+  "runtime renewal keeps the original acknowledged attempt and checks %s",
+  async (change) => {
+    const f = await monitoredJob("queued");
+    const dispatcher = new AgentDispatcher();
+    const outbox = new JobDispatchOutbox(
+      db,
+      dispatcher,
+      (runId, target) => f.authorization.prepare(runId, target),
+      async () => {
+        throw new Error("Runtime renewal must not sign download credentials");
+      },
     );
-  let pushed = 0;
-  let clock: ReturnType<typeof spyOn<typeof Date, "now">> | undefined;
-  let permission: ReturnType<typeof spyOn<typeof f.queues, "assertExecutionAccess">> | undefined;
-  try {
-    if (change === "default-queue") {
-      await db
-        .update(schedulerQueues)
-        .set({ targetMode: "default", queueName: null })
-        .where(eq(schedulerQueues.queueId, approvedTarget.queueId));
-      await db
-        .update(jobs)
-        .set({ queueTargetMode: "default", schedulerQueueName: "resolved-default" })
-        .where(eq(jobs.id, f.jobId));
-    }
-    if (data) {
-      await db.insert(jobDataBindings).values({
-        id: bindingId,
-        jobId: f.jobId,
-        inputDescriptor: "reads",
-        source: "data-market",
-        assetId: datasetId,
-        versionId,
-        manifestDigest: datasetRef.digest,
-        assetKind: "scientific-dataset",
-        sensitivity: "open",
-        egressPolicy: "allow",
-        stagePath: "inputs/reads",
-        selectedEntries: ["reads.txt"],
-      });
-      if (message.payload.case !== "dispatchJob") throw new Error("Missing original dispatch");
-      message.payload.value.dataDeliveries.push(
-        create(DataDeliveryBindingSchema, {
-          bindingId,
+    await db.update(jobs).set({ dispatchEpoch: 1 }).where(eq(jobs.id, f.jobId));
+    const lease = await new WorkflowExecutionJournalStore(db).acquire(f.runId);
+    if (!lease) throw new Error("Missing runtime test lease");
+    const message = dispatcher.buildDispatchJob(f.jobId, {
+      federationExecution: true,
+      jobIdInternal: f.jobId,
+      name: "Runtime grant",
+      command: "true",
+      resources: { cpus: 1, memoryMb: 128, wallTimeSec: 30 },
+      queueName: change === "default-queue" ? "resolved-default" : "approved",
+      queueTargetMode: change === "default-queue" ? "default" : "named",
+      dispatchEpoch: 1,
+    });
+    const bindingId = crypto.randomUUID();
+    const data = change.startsWith("data-");
+    const material = change.startsWith("material-") ? await runtimeMaterial(f) : undefined;
+    if (material && message.payload.case === "dispatchJob")
+      message.payload.value.licensedMaterialMounts.push(
+        create(LicensedMaterialMountSchema, material.mount),
+      );
+    let pushed = 0;
+    let clock: ReturnType<typeof spyOn<typeof Date, "now">> | undefined;
+    let permission: ReturnType<typeof spyOn<typeof f.queues, "assertExecutionAccess">> | undefined;
+    try {
+      if (change === "default-queue") {
+        await db
+          .update(schedulerQueues)
+          .set({ targetMode: "default", queueName: null })
+          .where(eq(schedulerQueues.queueId, approvedTarget.queueId));
+        await db
+          .update(jobs)
+          .set({ queueTargetMode: "default", schedulerQueueName: "resolved-default" })
+          .where(eq(jobs.id, f.jobId));
+      }
+      if (data) {
+        await db.insert(jobDataBindings).values({
+          id: bindingId,
+          jobId: f.jobId,
+          inputDescriptor: "reads",
+          source: "data-market",
           assetId: datasetId,
           versionId,
           manifestDigest: datasetRef.digest,
+          assetKind: "scientific-dataset",
+          sensitivity: "open",
+          egressPolicy: "allow",
           stagePath: "inputs/reads",
-          leaseExpiresAtUnixMs: 1n,
-          selectedEntries: [{ path: "reads.txt", sha256: "a".repeat(64), sizeBytes: 1n }],
-        }),
-      );
-    }
-    await outbox.enqueue(approvedTarget.agentId, message, f.runId, lease);
-    await lease.release();
-    await outbox.acknowledge(approvedTarget.agentId, f.jobId);
-    await db
-      .update(jobs)
-      .set({ status: change === "data-preparation-legacy" ? "queued" : "running" })
-      .where(eq(jobs.id, f.jobId));
-    await db
-      .update(agents)
-      .set({ status: "offline" })
-      .where(eq(agents.agentId, approvedTarget.agentId));
-    dispatcher.register(approvedTarget.agentId, {
-      federationComputeLeaseV1: true,
-      federationExecutionV1: true,
-      verifiedCertFingerprint: "verified",
-      close: () => {},
-      push: () => {
-        pushed++;
-      },
-    });
-    clock = spyOn(Date, "now").mockReturnValue(testNow.getTime());
-    if (change === "data-deadline" || change === "data-expired") {
+          selectedEntries: ["reads.txt"],
+        });
+        if (message.payload.case !== "dispatchJob") throw new Error("Missing original dispatch");
+        message.payload.value.dataDeliveries.push(
+          create(DataDeliveryBindingSchema, {
+            bindingId,
+            assetId: datasetId,
+            versionId,
+            manifestDigest: datasetRef.digest,
+            stagePath: "inputs/reads",
+            leaseExpiresAtUnixMs: 1n,
+            selectedEntries: [{ path: "reads.txt", sha256: "a".repeat(64), sizeBytes: 1n }],
+          }),
+        );
+      }
+      await outbox.enqueue(approvedTarget.agentId, message, f.runId, lease);
+      await lease.release();
+      await outbox.acknowledge(approvedTarget.agentId, f.jobId);
       await db
-        .update(dataAssets)
-        .set({ accessMode: "request" })
-        .where(eq(dataAssets.id, datasetId));
-      await db.insert(dataGrants).values({
-        dataAssetId: datasetId,
-        dataAssetVersionId: versionId,
-        subjectKind: "user",
-        subjectId: identity.userId,
-        capabilities: ["use"],
-        startsAt: new Date(testNow.getTime() - 1_000),
-        expiresAt: new Date(testNow.getTime() + (change === "data-expired" ? 0 : 5_000)),
-        status: "active",
-      });
-      // The same final authorization also bounds an initial compute permit.
+        .update(jobs)
+        .set({ status: change === "data-preparation-legacy" ? "queued" : "running" })
+        .where(eq(jobs.id, f.jobId));
       await db
         .update(agents)
-        .set({ status: "online" })
+        .set({ status: "offline" })
         .where(eq(agents.agentId, approvedTarget.agentId));
-      const initial = await f.authorization.prepare(f.runId, {
-        kind: "compute",
+      dispatcher.register(approvedTarget.agentId, {
+        federationComputeLeaseV1: true,
+        federationExecutionV1: true,
+        verifiedCertFingerprint: "verified",
+        close: () => {},
+        push: () => {
+          pushed++;
+        },
+      });
+      clock = spyOn(Date, "now").mockReturnValue(testNow.getTime());
+      if (change === "data-deadline" || change === "data-expired") {
+        await db
+          .update(dataAssets)
+          .set({ accessMode: "request" })
+          .where(eq(dataAssets.id, datasetId));
+        await db.insert(dataGrants).values({
+          dataAssetId: datasetId,
+          dataAssetVersionId: versionId,
+          subjectKind: "user",
+          subjectId: identity.userId,
+          capabilities: ["use"],
+          startsAt: new Date(testNow.getTime() - 1_000),
+          expiresAt: new Date(testNow.getTime() + (change === "data-expired" ? 0 : 5_000)),
+          status: "active",
+        });
+        // The same final authorization also bounds an initial compute permit.
+        await db
+          .update(agents)
+          .set({ status: "online" })
+          .where(eq(agents.agentId, approvedTarget.agentId));
+        const initial = await f.authorization.prepare(f.runId, {
+          kind: "compute",
+          jobId: f.jobId,
+          agentId: approvedTarget.agentId,
+        });
+        if (change === "data-deadline")
+          expect(await db.transaction(initial)).toBe(testNow.getTime() + 5_000);
+        else await expect(db.transaction(initial)).rejects.toThrow("POLICY_DENIED");
+      }
+      if (material && change === "material-deadline")
+        await db
+          .update(licenseEntitlementClaims)
+          .set({ expiresAt: new Date(testNow.getTime() + 5_000) })
+          .where(eq(licenseEntitlementClaims.id, material.claimId));
+      if (material && change === "material-revoked")
+        await db
+          .update(licenseEntitlementClaims)
+          .set({ status: "revoked" })
+          .where(eq(licenseEntitlementClaims.id, material.claimId));
+      if (material && change === "material-remapped")
+        await db
+          .update(licensedMaterialMappings)
+          .set({ fingerprint: `sha256:${"e".repeat(64)}` })
+          .where(eq(licensedMaterialMappings.id, material.mappingId));
+      if (change === "queue-revoked")
+        await db
+          .update(schedulerQueues)
+          .set({ enabled: false })
+          .where(eq(schedulerQueues.queueId, approvedTarget.queueId));
+      if (change === "epoch-revoked")
+        await db.update(jobs).set({ revokedEpoch: 1 }).where(eq(jobs.id, f.jobId));
+      if (change === "completed")
+        await db.update(jobs).set({ status: "completed" }).where(eq(jobs.id, f.jobId));
+      if (change === "cancel-race") {
+        const check = f.queues.assertExecutionAccess.bind(f.queues);
+        permission = spyOn(f.queues, "assertExecutionAccess").mockImplementation(
+          async (...args) => {
+            await check(...args);
+            await db.update(jobs).set({ status: "cancelled" }).where(eq(jobs.id, f.jobId));
+          },
+        );
+      }
+      if (change === "data-revoked")
+        await db
+          .update(dataAssets)
+          .set({ accessMode: "request" })
+          .where(eq(dataAssets.id, datasetId));
+      if (change === "data-binding")
+        await db
+          .update(jobDataBindings)
+          .set({ selectedEntries: ["other.txt"] })
+          .where(eq(jobDataBindings.id, bindingId));
+      const replies: FederationExecutionResponse[] = [];
+      const request = create(FederationExecutionRequestSchema, {
+        requestId: crypto.randomUUID(),
         jobId: f.jobId,
-        agentId: approvedTarget.agentId,
+        dispatchEpoch: 1n,
+        runtimeRenewal: change !== "data-preparation-legacy",
       });
-      if (change === "data-deadline")
-        expect(await db.transaction(initial)).toBe(testNow.getTime() + 5_000);
-      else await expect(db.transaction(initial)).rejects.toThrow("POLICY_DENIED");
-    }
-    if (material && change === "material-deadline")
-      await db
-        .update(licenseEntitlementClaims)
-        .set({ expiresAt: new Date(testNow.getTime() + 5_000) })
-        .where(eq(licenseEntitlementClaims.id, material.claimId));
-    if (material && change === "material-revoked")
-      await db
-        .update(licenseEntitlementClaims)
-        .set({ status: "revoked" })
-        .where(eq(licenseEntitlementClaims.id, material.claimId));
-    if (material && change === "material-remapped")
-      await db
-        .update(licensedMaterialMappings)
-        .set({ fingerprint: `sha256:${"e".repeat(64)}` })
-        .where(eq(licensedMaterialMappings.id, material.mappingId));
-    if (change === "queue-revoked")
-      await db
-        .update(schedulerQueues)
-        .set({ enabled: false })
-        .where(eq(schedulerQueues.queueId, approvedTarget.queueId));
-    if (change === "epoch-revoked")
-      await db.update(jobs).set({ revokedEpoch: 1 }).where(eq(jobs.id, f.jobId));
-    if (change === "completed")
-      await db.update(jobs).set({ status: "completed" }).where(eq(jobs.id, f.jobId));
-    if (change === "cancel-race") {
-      const check = f.queues.assertExecutionAccess.bind(f.queues);
-      permission = spyOn(f.queues, "assertExecutionAccess").mockImplementation(async (...args) => {
-        await check(...args);
-        await db.update(jobs).set({ status: "cancelled" }).where(eq(jobs.id, f.jobId));
-      });
-    }
-    if (change === "data-revoked")
-      await db
-        .update(dataAssets)
-        .set({ accessMode: "request" })
-        .where(eq(dataAssets.id, datasetId));
-    if (change === "data-binding")
-      await db
-        .update(jobDataBindings)
-        .set({ selectedEntries: ["other.txt"] })
-        .where(eq(jobDataBindings.id, bindingId));
-    const replies: FederationExecutionResponse[] = [];
-    const request = create(FederationExecutionRequestSchema, {
-      requestId: crypto.randomUUID(),
-      jobId: f.jobId,
-      dispatchEpoch: 1n,
-      runtimeRenewal: change !== "data-preparation-legacy",
-    });
-    const result = outbox.renewExecution(approvedTarget.agentId, request, (reply) => {
-      if (change === "data-active") {
-        const probe = Bun.spawnSync(
-          [
-            "bun",
-            "-e",
-            `import postgres from "postgres";
+      const result = outbox.renewExecution(approvedTarget.agentId, request, (reply) => {
+        if (change === "data-active") {
+          const probe = Bun.spawnSync(
+            [
+              "bun",
+              "-e",
+              `import postgres from "postgres";
           const db = postgres(process.env.DATABASE_URL, {max: 1});
           try { await db.begin(tx => tx.unsafe('select id from data_assets where id=$1 for update nowait', [process.env.PROBE_ASSET])); process.stdout.write("unlocked"); }
           catch (error) { process.stdout.write(error.code); } await db.end();`,
-          ],
-          { env: { ...process.env, DATABASE_URL: url, PROBE_ASSET: datasetId }, timeout: 5000 },
-        );
-        expect(probe.exitCode).toBe(0);
-        expect(probe.stdout.toString()).toBe("55P03");
-      }
-      replies.push(reply);
-    });
-    const granted = [
-      "active",
-      "data-active",
-      "data-deadline",
-      "default-queue",
-      "material-active",
-      "material-deadline",
-    ].includes(change);
-    if (change === "data-preparation-legacy")
-      await expect(result).rejects.toThrow("does not support Data Market preparation leases");
-    else if (
-      [
-        "queue-revoked",
-        "data-revoked",
-        "data-expired",
-        "data-binding",
-        "material-revoked",
-        "material-remapped",
-      ].includes(change)
-    )
-      await expect(result).rejects.toThrow();
-    else expect(await result).toBe(granted);
-    expect(pushed).toBe(0);
-    expect(replies).toHaveLength(granted ? 1 : 0);
-    if (granted) {
-      expect(replies[0]).toMatchObject({
-        runtimeRenewal: true,
-        expiresAtUnixMs: BigInt(
-          testNow.getTime() +
-            (["material-deadline", "data-deadline"].includes(change) ? 5_000 : 10_000),
-        ),
+            ],
+            { env: { ...process.env, DATABASE_URL: url, PROBE_ASSET: datasetId }, timeout: 5000 },
+          );
+          expect(probe.exitCode).toBe(0);
+          expect(probe.stdout.toString()).toBe("55P03");
+        }
+        replies.push(reply);
       });
-      expect(replies[0]?.dispatch).toBeUndefined();
-      expect(replies[0]?.installation).toBeUndefined();
-      const [saved] = await db
-        .select()
-        .from(jobDispatchOutbox)
-        .where(eq(jobDispatchOutbox.jobId, f.jobId));
-      expect(saved?.acknowledgedAt).not.toBeNull();
-      expect(saved?.dispatchEpoch).toBe(1);
+      const granted = [
+        "active",
+        "data-active",
+        "data-deadline",
+        "default-queue",
+        "material-active",
+        "material-deadline",
+      ].includes(change);
+      if (change === "data-preparation-legacy")
+        await expect(result).rejects.toThrow("does not support Data Market preparation leases");
+      else if (
+        [
+          "queue-revoked",
+          "data-revoked",
+          "data-expired",
+          "data-binding",
+          "material-revoked",
+          "material-remapped",
+        ].includes(change)
+      )
+        await expect(result).rejects.toThrow();
+      else expect(await result).toBe(granted);
+      expect(pushed).toBe(0);
+      expect(replies).toHaveLength(granted ? 1 : 0);
+      if (granted) {
+        expect(replies[0]).toMatchObject({
+          runtimeRenewal: true,
+          expiresAtUnixMs: BigInt(
+            testNow.getTime() +
+              (["material-deadline", "data-deadline"].includes(change) ? 5_000 : 10_000),
+          ),
+        });
+        expect(replies[0]?.dispatch).toBeUndefined();
+        expect(replies[0]?.installation).toBeUndefined();
+        const [saved] = await db
+          .select()
+          .from(jobDispatchOutbox)
+          .where(eq(jobDispatchOutbox.jobId, f.jobId));
+        expect(saved?.acknowledgedAt).not.toBeNull();
+        expect(saved?.dispatchEpoch).toBe(1);
+      }
+    } finally {
+      permission?.mockRestore();
+      clock?.mockRestore();
+      await lease.release();
+      await f.cleanup();
+      await material?.cleanup();
+      if (data) {
+        await db.delete(dataGrants).where(eq(dataGrants.dataAssetId, datasetId));
+        await db.update(dataAssets).set({ accessMode: "open" }).where(eq(dataAssets.id, datasetId));
+      }
     }
-  } finally {
-    permission?.mockRestore();
-    clock?.mockRestore();
-    await lease.release();
-    await f.cleanup();
-    await material?.cleanup();
-    if (data) {
-      await db.delete(dataGrants).where(eq(dataGrants.dataAssetId, datasetId));
-      await db.update(dataAssets).set({ accessMode: "open" }).where(eq(dataAssets.id, datasetId));
-    }
-  }
-});
+  },
+);
 
 test("running mapped data keeps its use authorization after source locations disappear", async () => {
   await assets.register(actor, { reference: datasetRef, localRevisionId: versionId });
@@ -2813,332 +2819,335 @@ test.each([
   "policy-revoked",
   "snapshot-changed",
   "environment-lock",
-] as const)("Sandbox runtime renewal preserves the original manifest and checks %s", async (change) => {
-  const f = await monitoredJob("queued");
-  const startup = change.startsWith("startup");
-  const profileId = crypto.randomUUID(),
-    accountId = crypto.randomUUID();
-  const runtime = environment().sandboxRuntime;
-  if (!runtime) throw new Error("Missing environment runtime");
-  const policies = new SandboxPolicyService(db, {
-    sandboxEnabled: true,
-    impersonationEnabled: true,
-    selfAccountEnabled: false,
-    sharedServiceAllowed: false,
-    degradedImpersonationAllowed: false,
-    runtimePrecacheRequired: true,
-    disabledRuntimeProfileIds: [],
-    limits: {
-      maxCpuCores: 2,
-      maxMemoryMb: 256,
-      maxWallTimeSec: 60,
-      maxPids: 16,
-      maxOutputBytes: 256,
-      maxLogBytes: 256,
-    },
-  });
-  const authorization = new FederationDispatchAuthorization(
-    db,
-    f.preparation,
-    f.queues,
-    availability,
-    policies,
-  );
-  const dispatcher = new AgentDispatcher();
-  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-  const renewalSigner = new SandboxManifestSigner({
-    keyId: "renewed",
-    privateKeyPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
-    now: () => testNow.getTime(),
-  });
-  let signatures = 0;
-  const data = new FederationDataDispatch(db);
-  const outbox = new JobDispatchOutbox(
-    db,
-    dispatcher,
-    (runId, target) => authorization.prepare(runId, target),
-    (id, message) => data.prepare(id, message),
-    change === "startup-signer-unavailable"
-      ? undefined
-      : (manifest) => {
-          signatures++;
-          return renewalSigner.sign(
-            change === "startup-changed"
-              ? { ...manifest, limits: { ...manifest.limits, pids: 9 } }
-              : manifest,
-          );
-        },
-  );
-  const lease = await new WorkflowExecutionJournalStore(db).acquire(f.runId);
-  if (!lease) throw new Error("Missing Sandbox lease");
-  let clock: ReturnType<typeof spyOn<typeof Date, "now">> | undefined;
-  try {
-    await db
-      .update(agents)
-      .set({
-        schedulerType: "kubernetes",
-        sandboxCapabilities: { executionMode: "RootImpersonation" },
-      })
-      .where(eq(agents.agentId, approvedTarget.agentId));
-    await db
-      .update(schedulerQueues)
-      .set({ schedulerType: "kubernetes" })
-      .where(eq(schedulerQueues.queueId, approvedTarget.queueId));
-    await db.insert(sandboxRuntimeProfiles).values({
-      id: profileId,
-      name: "Federation runtime",
-      language: "bash",
-      languageVersion: "5",
-      ociDigest: runtime.digest,
-      signature: "fixture",
-      adapters: ["kubernetes"],
-      securityRequirements: {},
-      lifecycle: "active",
-    });
-    await db.insert(sandboxRuntimeContractBindings).values({
-      providerOrgId: actor.orgId,
-      agentId: approvedTarget.agentId,
-      runtimeContractRef: "bash@1",
-      runtimeProfileId: profileId,
-      runtimeDigest: runtime.digest,
-      boundBy: actor.userId,
-      attestationKeyId: "fixture",
-      attestationSignature: "fixture",
-      attestedAt: new Date(),
-    });
-    await db.insert(clusterExecutionAccounts).values({
-      id: accountId,
-      providerOrgId: actor.orgId,
-      agentId: approvedTarget.agentId,
-      displayName: "Sandbox worker",
-      backendType: "kubernetes",
-      namespace: "science",
-      serviceAccount: "worker",
-    });
-    const [mapping] = await db
-      .insert(userClusterAccountMappings)
-      .values({ userId: identity.userId, accountId, status: "approved" })
-      .returning();
-    if (!mapping) throw new Error("Missing identity mapping");
-    const node = workflowDsl.WorkflowNodeSchema.parse({
-      type: "Script",
-      id: "monitor",
-      name: "Script",
-      source: {
-        type: "AssetRevision",
-        assetId,
-        assetRevisionId: revisionId,
-        revision: 1,
-        sha256: payload.sha256,
+] as const)(
+  "Sandbox runtime renewal preserves the original manifest and checks %s",
+  async (change) => {
+    const f = await monitoredJob("queued");
+    const startup = change.startsWith("startup");
+    const profileId = crypto.randomUUID(),
+      accountId = crypto.randomUUID();
+    const runtime = environment().sandboxRuntime;
+    if (!runtime) throw new Error("Missing environment runtime");
+    const policies = new SandboxPolicyService(db, {
+      sandboxEnabled: true,
+      impersonationEnabled: true,
+      selfAccountEnabled: false,
+      sharedServiceAllowed: false,
+      degradedImpersonationAllowed: false,
+      runtimePrecacheRequired: true,
+      disabledRuntimeProfileIds: [],
+      limits: {
+        maxCpuCores: 2,
+        maxMemoryMb: 256,
+        maxWallTimeSec: 60,
+        maxPids: 16,
+        maxOutputBytes: 256,
+        maxLogBytes: 256,
       },
-      runtimeProfileId: profileId,
-      executionIdentity: { type: "MappedAuto" },
-      outputs: {},
     });
-    const intent = {
-      nodeId: "monitor",
-      name: "Sandbox",
-      command: "true",
-      envVars: {},
-      inputStaging: [],
-      expectedOutputs: [],
-      sandbox: {
-        node,
-        executionIdentity: { type: "MappedAuto" },
-        submittedBy: identity.userId,
-        orgId: identity.orgId,
-      },
-    };
-    await db
-      .update(workflowExecutionJobs)
-      .set({ intent })
-      .where(eq(workflowExecutionJobs.jobId, f.jobId));
-    const signer = new SandboxManifestSigner({
-      keyId: "fixture",
+    const authorization = new FederationDispatchAuthorization(
+      db,
+      f.preparation,
+      f.queues,
+      availability,
+      policies,
+    );
+    const dispatcher = new AgentDispatcher();
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const renewalSigner = new SandboxManifestSigner({
+      keyId: "renewed",
       privateKeyPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
-      now: () => testNow.getTime() - 600_000,
+      now: () => testNow.getTime(),
     });
-    const script = { language: "bash" as const, entrypoint: "main.sh", sha256: payload.sha256 };
-    const manifest = signer.sign({
-      jobId: f.jobId,
-      script: {
-        ...script,
-        contentBase64: Buffer.from(content).toString("base64"),
-        bundleSha256: sandboxBundleSha256(script),
-      },
-      runtime: { ...runtime, profileId },
-      executionMode: "RootImpersonation",
-      identity: {
-        mode: "MappedAccount",
-        accountId,
-        backend: "Kubernetes",
+    let signatures = 0;
+    const data = new FederationDataDispatch(db);
+    const outbox = new JobDispatchOutbox(
+      db,
+      dispatcher,
+      (runId, target) => authorization.prepare(runId, target),
+      (id, message) => data.prepare(id, message),
+      change === "startup-signer-unavailable"
+        ? undefined
+        : (manifest) => {
+            signatures++;
+            return renewalSigner.sign(
+              change === "startup-changed"
+                ? { ...manifest, limits: { ...manifest.limits, pids: 9 } }
+                : manifest,
+            );
+          },
+    );
+    const lease = await new WorkflowExecutionJournalStore(db).acquire(f.runId);
+    if (!lease) throw new Error("Missing Sandbox lease");
+    let clock: ReturnType<typeof spyOn<typeof Date, "now">> | undefined;
+    try {
+      await db
+        .update(agents)
+        .set({
+          schedulerType: "kubernetes",
+          sandboxCapabilities: { executionMode: "RootImpersonation" },
+        })
+        .where(eq(agents.agentId, approvedTarget.agentId));
+      await db
+        .update(schedulerQueues)
+        .set({ schedulerType: "kubernetes" })
+        .where(eq(schedulerQueues.queueId, approvedTarget.queueId));
+      await db.insert(sandboxRuntimeProfiles).values({
+        id: profileId,
+        name: "Federation runtime",
+        language: "bash",
+        languageVersion: "5",
+        ociDigest: runtime.digest,
+        signature: "fixture",
+        adapters: ["kubernetes"],
+        securityRequirements: {},
+        lifecycle: "active",
+      });
+      await db.insert(sandboxRuntimeContractBindings).values({
+        providerOrgId: actor.orgId,
+        agentId: approvedTarget.agentId,
+        runtimeContractRef: "bash@1",
+        runtimeProfileId: profileId,
+        runtimeDigest: runtime.digest,
+        boundBy: actor.userId,
+        attestationKeyId: "fixture",
+        attestationSignature: "fixture",
+        attestedAt: new Date(),
+      });
+      await db.insert(clusterExecutionAccounts).values({
+        id: accountId,
+        providerOrgId: actor.orgId,
+        agentId: approvedTarget.agentId,
+        displayName: "Sandbox worker",
+        backendType: "kubernetes",
         namespace: "science",
         serviceAccount: "worker",
-        quotaPolicy: null,
-      },
-      mounts: [],
-      resources: { cpus: 1, memoryMb: 128 },
-      limits: { pids: 8, outputBytes: 128, logBytes: 128 },
-      networkDisabled: true,
-    });
-    await db
-      .update(jobs)
-      .set({ dispatchEpoch: 1, sandboxExecution: manifest })
-      .where(eq(jobs.id, f.jobId));
-    const build = () =>
-      dispatcher.buildDispatchJob(f.jobId, {
-        federationExecution: true,
-        jobIdInternal: f.jobId,
+      });
+      const [mapping] = await db
+        .insert(userClusterAccountMappings)
+        .values({ userId: identity.userId, accountId, status: "approved" })
+        .returning();
+      if (!mapping) throw new Error("Missing identity mapping");
+      const node = workflowDsl.WorkflowNodeSchema.parse({
+        type: "Script",
+        id: "monitor",
+        name: "Script",
+        source: {
+          type: "AssetRevision",
+          assetId,
+          assetRevisionId: revisionId,
+          revision: 1,
+          sha256: payload.sha256,
+        },
+        runtimeProfileId: profileId,
+        executionIdentity: { type: "MappedAuto" },
+        outputs: {},
+      });
+      const intent = {
+        nodeId: "monitor",
         name: "Sandbox",
         command: "true",
-        resources: { cpus: 1, memoryMb: 128, wallTimeSec: 30 },
-        queueName: "approved",
-        queueTargetMode: "named",
-        dispatchEpoch: 1,
-        sandboxExecution: manifest,
-        ...(change === "startup-input-legacy"
-          ? {
-              inputStaging: [
-                {
-                  fileMetadataId: "00000000-0000-4000-8000-000000000111",
-                  stagePath: "inputs/data",
-                  sourceUrl: "https://objects.test/data",
-                },
-              ],
-            }
-          : {}),
-      });
-    await outbox.enqueue(approvedTarget.agentId, build(), f.runId, lease);
-    await lease.release();
-    await outbox.acknowledge(approvedTarget.agentId, f.jobId);
-    await db
-      .update(jobs)
-      .set({ status: startup ? "queued" : "running" })
-      .where(eq(jobs.id, f.jobId));
-    dispatcher.register(approvedTarget.agentId, {
-      federationComputeLeaseV1: true,
-      federationSandboxSignatureRenewalV1: change !== "startup-legacy",
-      federationExecutionV1: true,
-      verifiedCertFingerprint: "fixture",
-      close: () => {},
-      push: () => {
-        throw new Error("Runtime renewal must not redispatch");
-      },
-    });
-    clock = spyOn(Date, "now").mockReturnValue(testNow.getTime());
-    if (change === "mapping-deadline")
+        envVars: {},
+        inputStaging: [],
+        expectedOutputs: [],
+        sandbox: {
+          node,
+          executionIdentity: { type: "MappedAuto" },
+          submittedBy: identity.userId,
+          orgId: identity.orgId,
+        },
+      };
       await db
-        .update(userClusterAccountMappings)
-        .set({ expiresAt: new Date(testNow.getTime() + 5_000) })
-        .where(eq(userClusterAccountMappings.id, mapping.id));
-    if (change === "account-revoked")
-      await db
-        .update(clusterExecutionAccounts)
-        .set({ enabled: false })
-        .where(eq(clusterExecutionAccounts.id, accountId));
-    if (change === "policy-revoked" || change === "startup-policy-revoked")
-      await db.insert(sandboxPolicyOverlays).values({
-        scope: "agent",
-        agentId: approvedTarget.agentId,
-        policy: { sandboxEnabled: false },
-        updatedBy: actor.userId,
+        .update(workflowExecutionJobs)
+        .set({ intent })
+        .where(eq(workflowExecutionJobs.jobId, f.jobId));
+      const signer = new SandboxManifestSigner({
+        keyId: "fixture",
+        privateKeyPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+        now: () => testNow.getTime() - 600_000,
       });
-    if (change === "snapshot-changed")
+      const script = { language: "bash" as const, entrypoint: "main.sh", sha256: payload.sha256 };
+      const manifest = signer.sign({
+        jobId: f.jobId,
+        script: {
+          ...script,
+          contentBase64: Buffer.from(content).toString("base64"),
+          bundleSha256: sandboxBundleSha256(script),
+        },
+        runtime: { ...runtime, profileId },
+        executionMode: "RootImpersonation",
+        identity: {
+          mode: "MappedAccount",
+          accountId,
+          backend: "Kubernetes",
+          namespace: "science",
+          serviceAccount: "worker",
+          quotaPolicy: null,
+        },
+        mounts: [],
+        resources: { cpus: 1, memoryMb: 128 },
+        limits: { pids: 8, outputBytes: 128, logBytes: 128 },
+        networkDisabled: true,
+      });
       await db
         .update(jobs)
-        .set({ sandboxExecution: { ...manifest, networkDisabled: false } })
+        .set({ dispatchEpoch: 1, sandboxExecution: manifest })
         .where(eq(jobs.id, f.jobId));
-    if (change === "environment-lock") {
-      manifest.runtime.digest = `sha256:${"e".repeat(64)}`;
-      await db.update(jobs).set({ sandboxExecution: manifest }).where(eq(jobs.id, f.jobId));
+      const build = () =>
+        dispatcher.buildDispatchJob(f.jobId, {
+          federationExecution: true,
+          jobIdInternal: f.jobId,
+          name: "Sandbox",
+          command: "true",
+          resources: { cpus: 1, memoryMb: 128, wallTimeSec: 30 },
+          queueName: "approved",
+          queueTargetMode: "named",
+          dispatchEpoch: 1,
+          sandboxExecution: manifest,
+          ...(change === "startup-input-legacy"
+            ? {
+                inputStaging: [
+                  {
+                    fileMetadataId: "00000000-0000-4000-8000-000000000111",
+                    stagePath: "inputs/data",
+                    sourceUrl: "https://objects.test/data",
+                  },
+                ],
+              }
+            : {}),
+        });
+      await outbox.enqueue(approvedTarget.agentId, build(), f.runId, lease);
+      await lease.release();
+      await outbox.acknowledge(approvedTarget.agentId, f.jobId);
       await db
-        .update(sandboxRuntimeProfiles)
-        .set({ ociDigest: manifest.runtime.digest })
-        .where(eq(sandboxRuntimeProfiles.id, profileId));
-      await db
-        .update(sandboxRuntimeContractBindings)
-        .set({ runtimeDigest: manifest.runtime.digest })
-        .where(eq(sandboxRuntimeContractBindings.runtimeProfileId, profileId));
-      await db
-        .update(jobDispatchOutbox)
-        .set({
-          payloadBase64: Buffer.from(toBinary(ServerMessageSchema, build())).toString("base64"),
-        })
-        .where(eq(jobDispatchOutbox.jobId, f.jobId));
-    }
-    const replies: FederationExecutionResponse[] = [];
-    const request = create(FederationExecutionRequestSchema, {
-      requestId: crypto.randomUUID(),
-      jobId: f.jobId,
-      dispatchEpoch: 1n,
-      runtimeRenewal: !startup,
-    });
-    const result = outbox.renewExecution(approvedTarget.agentId, request, (reply) =>
-      replies.push(reply),
-    );
-    if (change === "startup") {
-      expect(await result).toBe(true);
-      const envelope = replies[0]?.dispatch?.sandboxExecution?.envelope;
-      expect(envelope?.nonce).not.toBe(manifest.envelope.nonce);
-      expect(envelope?.keyId).toBe("renewed");
-      expect(envelope?.expiresAtUnixMs).toBe(BigInt(testNow.getTime() + 300_000));
-      const { envelope: _original, ...unsigned } = manifest;
-      expect(
-        verify(
-          null,
-          Buffer.from(canonicalJson(unsigned)),
-          publicKey,
-          envelope?.signature ?? new Uint8Array(),
-        ),
-      ).toBe(true);
-      expect(replies[0]?.expiresAtUnixMs).toBe(BigInt(testNow.getTime() + 10_000));
-      expect(signatures).toBe(1);
-      const [savedJob] = await db.select().from(jobs).where(eq(jobs.id, f.jobId));
-      const [savedMessage] = await db
-        .select()
-        .from(jobDispatchOutbox)
-        .where(eq(jobDispatchOutbox.jobId, f.jobId));
-      expect(savedJob?.sandboxExecution).toEqual(manifest);
-      expect(savedMessage?.payloadBase64).toBe(
-        Buffer.from(toBinary(ServerMessageSchema, build())).toString("base64"),
-      );
-      expect(
-        await outbox.renewExecution(approvedTarget.agentId, request, (reply) =>
-          replies.push(reply),
-        ),
-      ).toBe(true);
-      expect(replies[1]?.dispatch?.sandboxExecution?.envelope?.nonce).not.toBe(envelope?.nonce);
-    } else if (change === "startup-legacy") {
-      await expect(result).rejects.toThrow("does not support Sandbox signature renewal");
-      expect(signatures).toBe(0);
-      expect(replies).toHaveLength(0);
-    } else if (change === "startup-input-legacy") {
-      await expect(result).rejects.toThrow("does not support Sandbox input leases");
-      expect(signatures).toBe(0);
-      expect(replies).toHaveLength(0);
-    } else if (change === "active" || change === "mapping-deadline") {
-      expect(await result).toBe(true);
-      expect(replies[0]).toMatchObject({
-        runtimeRenewal: true,
-        expiresAtUnixMs: BigInt(
-          testNow.getTime() + (change === "mapping-deadline" ? 5_000 : 10_000),
-        ),
+        .update(jobs)
+        .set({ status: startup ? "queued" : "running" })
+        .where(eq(jobs.id, f.jobId));
+      dispatcher.register(approvedTarget.agentId, {
+        federationComputeLeaseV1: true,
+        federationSandboxSignatureRenewalV1: change !== "startup-legacy",
+        federationExecutionV1: true,
+        verifiedCertFingerprint: "fixture",
+        close: () => {},
+        push: () => {
+          throw new Error("Runtime renewal must not redispatch");
+        },
       });
-      expect(replies[0]?.dispatch).toBeUndefined();
-      expect(signatures).toBe(0);
-      expect(manifest.envelope.expiresAtUnixMs).toBeLessThan(testNow.getTime());
-    } else {
-      await expect(result).rejects.toThrow();
-      expect(replies).toHaveLength(0);
-      if (change === "startup-policy-revoked") expect(signatures).toBe(0);
+      clock = spyOn(Date, "now").mockReturnValue(testNow.getTime());
+      if (change === "mapping-deadline")
+        await db
+          .update(userClusterAccountMappings)
+          .set({ expiresAt: new Date(testNow.getTime() + 5_000) })
+          .where(eq(userClusterAccountMappings.id, mapping.id));
+      if (change === "account-revoked")
+        await db
+          .update(clusterExecutionAccounts)
+          .set({ enabled: false })
+          .where(eq(clusterExecutionAccounts.id, accountId));
+      if (change === "policy-revoked" || change === "startup-policy-revoked")
+        await db.insert(sandboxPolicyOverlays).values({
+          scope: "agent",
+          agentId: approvedTarget.agentId,
+          policy: { sandboxEnabled: false },
+          updatedBy: actor.userId,
+        });
+      if (change === "snapshot-changed")
+        await db
+          .update(jobs)
+          .set({ sandboxExecution: { ...manifest, networkDisabled: false } })
+          .where(eq(jobs.id, f.jobId));
+      if (change === "environment-lock") {
+        manifest.runtime.digest = `sha256:${"e".repeat(64)}`;
+        await db.update(jobs).set({ sandboxExecution: manifest }).where(eq(jobs.id, f.jobId));
+        await db
+          .update(sandboxRuntimeProfiles)
+          .set({ ociDigest: manifest.runtime.digest })
+          .where(eq(sandboxRuntimeProfiles.id, profileId));
+        await db
+          .update(sandboxRuntimeContractBindings)
+          .set({ runtimeDigest: manifest.runtime.digest })
+          .where(eq(sandboxRuntimeContractBindings.runtimeProfileId, profileId));
+        await db
+          .update(jobDispatchOutbox)
+          .set({
+            payloadBase64: Buffer.from(toBinary(ServerMessageSchema, build())).toString("base64"),
+          })
+          .where(eq(jobDispatchOutbox.jobId, f.jobId));
+      }
+      const replies: FederationExecutionResponse[] = [];
+      const request = create(FederationExecutionRequestSchema, {
+        requestId: crypto.randomUUID(),
+        jobId: f.jobId,
+        dispatchEpoch: 1n,
+        runtimeRenewal: !startup,
+      });
+      const result = outbox.renewExecution(approvedTarget.agentId, request, (reply) =>
+        replies.push(reply),
+      );
+      if (change === "startup") {
+        expect(await result).toBe(true);
+        const envelope = replies[0]?.dispatch?.sandboxExecution?.envelope;
+        expect(envelope?.nonce).not.toBe(manifest.envelope.nonce);
+        expect(envelope?.keyId).toBe("renewed");
+        expect(envelope?.expiresAtUnixMs).toBe(BigInt(testNow.getTime() + 300_000));
+        const { envelope: _original, ...unsigned } = manifest;
+        expect(
+          verify(
+            null,
+            Buffer.from(canonicalJson(unsigned)),
+            publicKey,
+            envelope?.signature ?? new Uint8Array(),
+          ),
+        ).toBe(true);
+        expect(replies[0]?.expiresAtUnixMs).toBe(BigInt(testNow.getTime() + 10_000));
+        expect(signatures).toBe(1);
+        const [savedJob] = await db.select().from(jobs).where(eq(jobs.id, f.jobId));
+        const [savedMessage] = await db
+          .select()
+          .from(jobDispatchOutbox)
+          .where(eq(jobDispatchOutbox.jobId, f.jobId));
+        expect(savedJob?.sandboxExecution).toEqual(manifest);
+        expect(savedMessage?.payloadBase64).toBe(
+          Buffer.from(toBinary(ServerMessageSchema, build())).toString("base64"),
+        );
+        expect(
+          await outbox.renewExecution(approvedTarget.agentId, request, (reply) =>
+            replies.push(reply),
+          ),
+        ).toBe(true);
+        expect(replies[1]?.dispatch?.sandboxExecution?.envelope?.nonce).not.toBe(envelope?.nonce);
+      } else if (change === "startup-legacy") {
+        await expect(result).rejects.toThrow("does not support Sandbox signature renewal");
+        expect(signatures).toBe(0);
+        expect(replies).toHaveLength(0);
+      } else if (change === "startup-input-legacy") {
+        await expect(result).rejects.toThrow("does not support Sandbox input leases");
+        expect(signatures).toBe(0);
+        expect(replies).toHaveLength(0);
+      } else if (change === "active" || change === "mapping-deadline") {
+        expect(await result).toBe(true);
+        expect(replies[0]).toMatchObject({
+          runtimeRenewal: true,
+          expiresAtUnixMs: BigInt(
+            testNow.getTime() + (change === "mapping-deadline" ? 5_000 : 10_000),
+          ),
+        });
+        expect(replies[0]?.dispatch).toBeUndefined();
+        expect(signatures).toBe(0);
+        expect(manifest.envelope.expiresAtUnixMs).toBeLessThan(testNow.getTime());
+      } else {
+        await expect(result).rejects.toThrow();
+        expect(replies).toHaveLength(0);
+        if (change === "startup-policy-revoked") expect(signatures).toBe(0);
+      }
+    } finally {
+      clock?.mockRestore();
+      await lease.release();
+      await f.cleanup();
+      await db.delete(sandboxRuntimeProfiles).where(eq(sandboxRuntimeProfiles.id, profileId));
     }
-  } finally {
-    clock?.mockRestore();
-    await lease.release();
-    await f.cleanup();
-    await db.delete(sandboxRuntimeProfiles).where(eq(sandboxRuntimeProfiles.id, profileId));
-  }
-});
+  },
+);
 
 test("federation activation queues one original run and never revives a terminal run", async () => {
   const f = await executionFixture();
@@ -3185,84 +3194,84 @@ test("federation activation rechecks revocation between preparation and the queu
   }
 });
 
-test.each([
-  "granted",
-  "revoked",
-  "unavailable",
-  "checkpoint",
-] as const)("federation activation recovery obtains current authority: %s", async (mode) => {
-  const f = await executionFixture();
-  const binding = await f.bindings.stage(f.reservationId);
-  const authorization = new FederationDispatchAuthorization(db, f.preparation);
-  await queueFederationWorkflow(db, authorization, binding.workflowRunId);
-  const registry = new WorkflowRunRegistry(db);
-  let executions = 0;
-  const pending: Array<() => Promise<void>> = [];
-  let checkpointPending = mode === "checkpoint";
-  const makeRunner = () =>
-    new WorkflowAsyncRunner({
-      registry,
-      awaitCheckpointPersistence: async () => {
-        if (checkpointPending)
-          throw new WorkflowExecutionInterrupted("checkpoint publication pending");
+test.each(["granted", "revoked", "unavailable", "checkpoint"] as const)(
+  "federation activation recovery obtains current authority: %s",
+  async (mode) => {
+    const f = await executionFixture();
+    const binding = await f.bindings.stage(f.reservationId);
+    const authorization = new FederationDispatchAuthorization(db, f.preparation);
+    await queueFederationWorkflow(db, authorization, binding.workflowRunId);
+    const registry = new WorkflowRunRegistry(db);
+    let executions = 0;
+    const pending: Array<() => Promise<void>> = [];
+    let checkpointPending = mode === "checkpoint";
+    const makeRunner = () =>
+      new WorkflowAsyncRunner({
+        registry,
+        awaitCheckpointPersistence: async () => {
+          if (checkpointPending)
+            throw new WorkflowExecutionInterrupted("checkpoint publication pending");
+        },
+        journal: new WorkflowExecutionJournalStore(db),
+        schedule: (task) => {
+          pending.push(task);
+        },
+        authorizeFederationExecution: (id, lease) => authorization.authorizeWorkflow(id, lease),
+        makeRunner: (_user, _role, runId, _placement, _orgId, lease) =>
+          createWorkflowRunner({
+            journal: lease,
+            resolvePackage: async () => {
+              throw new Error("Unexpected package");
+            },
+            submitJob: async () => {
+              throw new Error("Unexpected software Job");
+            },
+            executeScript: async () => {
+              // Recovery scans the database, including other fixtures' unfinished runs.
+              if (runId === binding.workflowRunId) executions++;
+              return { status: "Succeeded", values: {} };
+            },
+          }),
+      });
+    let runner = makeRunner();
+    const snapshot = f.preparation.executionSnapshot.bind(f.preparation);
+    const injected = spyOn(f.preparation, "executionSnapshot").mockImplementation(
+      async (...args) => {
+        if (mode === "unavailable") throw new Error("temporary database connection loss");
+        return snapshot(...args);
       },
-      journal: new WorkflowExecutionJournalStore(db),
-      schedule: (task) => {
-        pending.push(task);
-      },
-      authorizeFederationExecution: (id, lease) => authorization.authorizeWorkflow(id, lease),
-      makeRunner: (_user, _role, runId, _placement, _orgId, lease) =>
-        createWorkflowRunner({
-          journal: lease,
-          resolvePackage: async () => {
-            throw new Error("Unexpected package");
-          },
-          submitJob: async () => {
-            throw new Error("Unexpected software Job");
-          },
-          executeScript: async () => {
-            // Recovery scans the database, including other fixtures' unfinished runs.
-            if (runId === binding.workflowRunId) executions++;
-            return { status: "Succeeded", values: {} };
-          },
-        }),
-    });
-  let runner = makeRunner();
-  const snapshot = f.preparation.executionSnapshot.bind(f.preparation);
-  const injected = spyOn(f.preparation, "executionSnapshot").mockImplementation(async (...args) => {
-    if (mode === "unavailable") throw new Error("temporary database connection loss");
-    return snapshot(...args);
-  });
-  try {
-    if (mode === "revoked")
-      await db.update(users).set({ suspended: true }).where(eq(users.id, identity.userId));
-    await runner.recoverInterruptedRuns(true);
-    for (const task of pending.splice(0)) await task();
-    const run = await registry.getById(binding.workflowRunId);
-    expect(executions).toBe(mode === "granted" || mode === "checkpoint" ? 1 : 0);
-    expect(run?.status).toBe(
-      mode === "granted" ? "completed" : mode === "revoked" ? "failed" : "running",
     );
-    if (mode === "unavailable" || mode === "checkpoint") {
-      expect(run?.errorCode).toBe("WORKFLOW_RECOVERY_PENDING");
-      injected.mockRestore();
-      await runner.stop();
-      checkpointPending = false;
-      runner = makeRunner();
+    try {
+      if (mode === "revoked")
+        await db.update(users).set({ suspended: true }).where(eq(users.id, identity.userId));
       await runner.recoverInterruptedRuns(true);
       for (const task of pending.splice(0)) await task();
-      expect((await registry.getById(binding.workflowRunId))?.status).toBe("completed");
-      expect(executions).toBe(1);
+      const run = await registry.getById(binding.workflowRunId);
+      expect(executions).toBe(mode === "granted" || mode === "checkpoint" ? 1 : 0);
+      expect(run?.status).toBe(
+        mode === "granted" ? "completed" : mode === "revoked" ? "failed" : "running",
+      );
+      if (mode === "unavailable" || mode === "checkpoint") {
+        expect(run?.errorCode).toBe("WORKFLOW_RECOVERY_PENDING");
+        injected.mockRestore();
+        await runner.stop();
+        checkpointPending = false;
+        runner = makeRunner();
+        await runner.recoverInterruptedRuns(true);
+        for (const task of pending.splice(0)) await task();
+        expect((await registry.getById(binding.workflowRunId))?.status).toBe("completed");
+        expect(executions).toBe(1);
+      }
+      expect(
+        await queueFederationWorkflow(db, authorization, binding.workflowRunId).catch(() => false),
+      ).toBe(false);
+    } finally {
+      injected.mockRestore();
+      await runner.stop();
+      await db.update(users).set({ suspended: false }).where(eq(users.id, identity.userId));
     }
-    expect(
-      await queueFederationWorkflow(db, authorization, binding.workflowRunId).catch(() => false),
-    ).toBe(false);
-  } finally {
-    injected.mockRestore();
-    await runner.stop();
-    await db.update(users).set({ suspended: false }).where(eq(users.id, identity.userId));
-  }
-});
+  },
+);
 
 test("federation activation worker recovers a previously bound held run after temporary failure", async () => {
   const f = await executionFixture();

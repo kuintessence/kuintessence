@@ -47,7 +47,7 @@ beforeEach(() => {
           devicePolicy: { highRiskMutations: "desktop-only", mobileMode: "observe-approve" },
         });
       if (url.endsWith("/federation/capabilities")) {
-        const org = (init?.headers as Record<string, string>)["X-KQ-Active-Organization"];
+        const org = (init?.headers as Record<string, string>)?.["X-KQ-Active-Organization"];
         if (org === orgB)
           return new Promise<Response>((resolve) => {
             delayedB = resolve;
@@ -167,19 +167,19 @@ test("an authorized node target overrides URL and fixed defaults without rewriti
   );
   expect(localStorage.getItem(preferenceKey)).toBe(JSON.stringify(stored));
 });
-test.each([
-  "missing-node",
-  "g21.n4",
-])("invalid or unauthorized target %s does not force the diagram", async (mapNode) => {
-  grants = ["delegation.read"];
-  const stored = { ...DEFAULT_MAP_PREFERENCES, pages: { G21: { last: "data" } } };
-  localStorage.setItem(preferenceKey, JSON.stringify(stored));
-  mount(["G21"], undefined, `/?mapNode=${mapNode}&mapView=data`, <p>已有数据概览</p>);
-  await waitFor(() =>
-    expect(screen.getByRole("tab", { name: "数据概览" }).getAttribute("aria-selected")).toBe(
-      "true",
-    ),
-  );
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(localStorage.getItem(preferenceKey)).toBe(JSON.stringify(stored));
-});
+test.each(["missing-node", "g21.n4"])(
+  "invalid or unauthorized target %s does not force the diagram",
+  async (mapNode) => {
+    grants = ["delegation.read"];
+    const stored = { ...DEFAULT_MAP_PREFERENCES, pages: { G21: { last: "data" } } };
+    localStorage.setItem(preferenceKey, JSON.stringify(stored));
+    mount(["G21"], undefined, `/?mapNode=${mapNode}&mapView=data`, <p>已有数据概览</p>);
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "数据概览" }).getAttribute("aria-selected")).toBe(
+        "true",
+      ),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(localStorage.getItem(preferenceKey)).toBe(JSON.stringify(stored));
+  },
+);

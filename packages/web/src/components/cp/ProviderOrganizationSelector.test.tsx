@@ -43,6 +43,23 @@ afterEach(() => {
   localStorage.clear();
 });
 
+function ScopeConsumer() {
+  return <output data-testid="scope-consumer">{useActiveOrganizationId() ?? "all"}</output>;
+}
+
+function CapabilityConsumer({ selector = false }: { selector?: boolean }) {
+  const state = useMeCapabilities(true);
+  return (
+    <>
+      <output data-testid="capability-consumer">
+        {state.status}:
+        {String(state.data?.capabilities.includes("workspace.provider.manage") ?? false)}
+      </output>
+      {selector && state.status === "ready" ? <ProviderOrganizationSelector /> : null}
+    </>
+  );
+}
+
 describe("ProviderOrganizationSelector", () => {
   test("synchronizes another tab's organization with its selector, consumers and cached resources", async () => {
     localStorage.setItem("kq_active_organization_id", "org-a");
@@ -56,13 +73,11 @@ describe("ProviderOrganizationSelector", () => {
     const client = createClient();
     client.setQueryData(["cp", "dashboard"], { scope: "org-a" });
     client.setQueryData(["unrelated", "theme"], "dark");
-    function Consumer() {
-      return <output data-testid="scope-consumer">{useActiveOrganizationId() ?? "all"}</output>;
-    }
+
     render(
       <QueryClientProvider client={client}>
         <ProviderOrganizationSelector />
-        <Consumer />
+        <ScopeConsumer />
       </QueryClientProvider>,
     );
     const selector = await screen.findByLabelText("cp.organizationSelector.ariaLabel");
@@ -123,22 +138,11 @@ describe("ProviderOrganizationSelector", () => {
         devicePolicy: { highRiskMutations: "desktop-only", mobileMode: "observe-approve" },
       };
     });
-    function Consumer({ selector = false }: { selector?: boolean }) {
-      const state = useMeCapabilities(true);
-      return (
-        <>
-          <output data-testid="capability-consumer">
-            {state.status}:
-            {String(state.data?.capabilities.includes("workspace.provider.manage") ?? false)}
-          </output>
-          {selector && state.status === "ready" ? <ProviderOrganizationSelector /> : null}
-        </>
-      );
-    }
+
     render(
       <>
-        <Consumer />
-        <Consumer selector />
+        <CapabilityConsumer />
+        <CapabilityConsumer selector />
       </>,
       { wrapper },
     );

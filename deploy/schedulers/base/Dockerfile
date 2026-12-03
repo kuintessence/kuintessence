@@ -6,7 +6,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG DEBIAN_FRONTEND=noninteractive
 ARG APT_MIRROR=""
 # Bun hashes come from its release SHASUMS256.txt; Spack hashes pin official tag archives.
-ARG BUN_VERSION=1.4.2
+ARG BUN_VERSION=1.4.5
 ARG BUN_SHA256=""
 ARG SPACK_REF=v1.0.3
 ARG SPACK_SHA256=""
@@ -47,8 +47,8 @@ RUN printf '%s\n' 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80kq-retries \
   esac \
   && if [[ -z "${BUN_SHA256}" ]]; then \
     case "${BUN_VERSION}:${bun_arch}" in \
-      1.4.2:x64) BUN_SHA256=36368faef7527875d5ffa52e53cd48021741f2a83eb6208a8dd64068d422a913 ;; \
-      1.4.2:aarch64) BUN_SHA256=54328bbc2d9c8e0c9f892c544d66c57a83b84139e34909e5ee81758f1ac8fda7 ;; \
+      1.4.5:x64) BUN_SHA256=94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb ;; \
+      1.4.5:aarch64) BUN_SHA256=18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84 ;; \
       *) echo "set BUN_SHA256 for this Bun version and architecture" >&2; exit 1 ;; \
     esac; \
   fi \

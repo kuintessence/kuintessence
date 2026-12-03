@@ -61,262 +61,262 @@ describe("SandboxNodeExecutor", () => {
     { pendingDelivery: false, constraint: "wrong-runtime" },
     { pendingDelivery: false, constraint: "excess-cpu" },
     { pendingDelivery: false, constraint: "invalid-output" },
-  ])("signed manifest delivery: $constraint, pending=$pendingDelivery", async ({
-    pendingDelivery,
-    constraint,
-  }) => {
-    const node = workflowDsl.WorkflowNodeSchema.parse({
-      type: "Script",
-      id: "transform",
-      name: "transform",
-      source: {
-        type: "AssetRevision",
-        assetId: ASSET_ID,
-        assetRevisionId: ASSET_REVISION_ID,
-        revision: 1,
-        sha256: hashSandboxScript("print('safe')"),
-      },
-      runtimeProfileId: PROFILE_ID,
-      executionIdentity: { type: "MappedAuto" },
-      outputs: {
-        result: {
-          type: "JSON",
-          durability: "Ephemeral",
-          sizeHint: { type: "FixedBytes", bytes: 128 },
-          validator: {
-            kind: "cel",
-            expr: constraint === "invalid-output" ? "value.ok == false" : "value.ok == true",
+  ])(
+    "signed manifest delivery: $constraint, pending=$pendingDelivery",
+    async ({ pendingDelivery, constraint }) => {
+      const node = workflowDsl.WorkflowNodeSchema.parse({
+        type: "Script",
+        id: "transform",
+        name: "transform",
+        source: {
+          type: "AssetRevision",
+          assetId: ASSET_ID,
+          assetRevisionId: ASSET_REVISION_ID,
+          revision: 1,
+          sha256: hashSandboxScript("print('safe')"),
+        },
+        runtimeProfileId: PROFILE_ID,
+        executionIdentity: { type: "MappedAuto" },
+        outputs: {
+          result: {
+            type: "JSON",
+            durability: "Ephemeral",
+            sizeHint: { type: "FixedBytes", bytes: 128 },
+            validator: {
+              kind: "cel",
+              expr: constraint === "invalid-output" ? "value.ok == false" : "value.ok == true",
+            },
           },
         },
-      },
-    });
-    if (node.type !== "Script") throw new Error("test fixture is not a Script node");
-    const { privateKey } = generateKeyPairSync("ed25519");
-    const signer = new SandboxManifestSigner({
-      keyId: "test-key",
-      privateKeyPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
-    });
-    const resolver = {
-      resolveSource: async () => ({
-        language: "python" as const,
-        entrypoint: "main.py",
-        content: "print('safe')",
-        sha256: hashSandboxScript("print('safe')"),
-        assetRevisionId: ASSET_REVISION_ID,
-        assetLifecycle: "published",
-        runtimeContractRef: null,
-      }),
-      resolveRuntime: async () => ({
-        id: PROFILE_ID,
-        language: "python" as const,
-        ociDigest: null,
-        sifDigest: `sha256:${"a".repeat(64)}`,
-        adapters: ["slurm"],
-      }),
-      runtimeForScheduler: () => ({ kind: "SIF" as const, digest: `sha256:${"a".repeat(64)}` }),
-      resolveIdentity: async () => ({
-        mode: "MappedAccount" as const,
-        accountId: ACCOUNT_ID,
-        backend: "Unix" as const,
-        username: "scientist",
-        uid: 1001,
-        gid: 1001,
-        schedulerAccount: "science",
-        allowedQueues: ["normal"],
-      }),
-    } as unknown as SandboxExecutionResolver;
-    const lifecycle: string[] = [];
-    let dispatchedCommand = "";
-    let signedScript = "";
-    let signedManifest: SandboxSignedManifest | undefined;
-    let submitOptions: Parameters<JobService["submit"]>[2];
-    const orchestrator = {
-      placeAndDispatch: async (input: {
-        job: { command: string };
-        sandboxExecution: {
-          build: (selected: {
-            agentId: string;
-            schedulerType: string;
-            queueName?: string;
-            providerOrgId: string | null;
-          }) => Promise<{ script: { contentBase64: string } }>;
-        };
-      }) => {
-        lifecycle.push("dispatch");
-        dispatchedCommand = input.job.command;
-        const manifest = await input.sandboxExecution.build({
-          agentId: "agent-a",
-          schedulerType: "slurm",
-          queueName: "normal",
-          providerOrgId: null,
-        });
-        signedManifest = manifest as SandboxSignedManifest;
-        signedScript = Buffer.from(manifest.script.contentBase64, "base64").toString("utf8");
-        return {
-          dispatched: !pendingDelivery,
-          pendingDelivery,
-          selectedAgentId: "agent-a",
-          rejections: [],
-        };
-      },
-    } as unknown as PlacementOrchestrator;
-    const registered: Array<Record<string, unknown>> = [];
-    const artifactService = {
-      registerLocal: async (input: Record<string, unknown>) => {
-        registered.push(input);
-        return { id: "artifact-1" };
-      },
-    } as unknown as WorkflowArtifactService;
-    const jobService = {
-      submit: async (
-        input: {
-          command: string;
-          resources: JobSubmit["resources"];
+      });
+      if (node.type !== "Script") throw new Error("test fixture is not a Script node");
+      const { privateKey } = generateKeyPairSync("ed25519");
+      const signer = new SandboxManifestSigner({
+        keyId: "test-key",
+        privateKeyPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+      });
+      const resolver = {
+        resolveSource: async () => ({
+          language: "python" as const,
+          entrypoint: "main.py",
+          content: "print('safe')",
+          sha256: hashSandboxScript("print('safe')"),
+          assetRevisionId: ASSET_REVISION_ID,
+          assetLifecycle: "published",
+          runtimeContractRef: null,
+        }),
+        resolveRuntime: async () => ({
+          id: PROFILE_ID,
+          language: "python" as const,
+          ociDigest: null,
+          sifDigest: `sha256:${"a".repeat(64)}`,
+          adapters: ["slurm"],
+        }),
+        runtimeForScheduler: () => ({ kind: "SIF" as const, digest: `sha256:${"a".repeat(64)}` }),
+        resolveIdentity: async () => ({
+          mode: "MappedAccount" as const,
+          accountId: ACCOUNT_ID,
+          backend: "Unix" as const,
+          username: "scientist",
+          uid: 1001,
+          gid: 1001,
+          schedulerAccount: "science",
+          allowedQueues: ["normal"],
+        }),
+      } as unknown as SandboxExecutionResolver;
+      const lifecycle: string[] = [];
+      let dispatchedCommand = "";
+      let signedScript = "";
+      let signedManifest: SandboxSignedManifest | undefined;
+      let submitOptions: Parameters<JobService["submit"]>[2];
+      const orchestrator = {
+        placeAndDispatch: async (input: {
+          job: { command: string };
+          sandboxExecution: {
+            build: (selected: {
+              agentId: string;
+              schedulerType: string;
+              queueName?: string;
+              providerOrgId: string | null;
+            }) => Promise<{ script: { contentBase64: string } }>;
+          };
+        }) => {
+          lifecycle.push("dispatch");
+          dispatchedCommand = input.job.command;
+          const manifest = await input.sandboxExecution.build({
+            agentId: "agent-a",
+            schedulerType: "slurm",
+            queueName: "normal",
+            providerOrgId: null,
+          });
+          signedManifest = manifest as SandboxSignedManifest;
+          signedScript = Buffer.from(manifest.script.contentBase64, "base64").toString("utf8");
+          return {
+            dispatched: !pendingDelivery,
+            pendingDelivery,
+            selectedAgentId: "agent-a",
+            rejections: [],
+          };
         },
-        _submittedBy: string,
-        options: Parameters<JobService["submit"]>[2],
-      ) => {
-        lifecycle.push("submit");
-        if (constraint === "locked")
-          expect(input.resources).toEqual({ cpus: 1, memoryMb: 128, gpus: 0, wallTimeSec: 30 });
-        submitOptions = options;
-        return {
-          id: JOB_ID,
-          name: "transform",
-          command: input.command,
-          cpus: constraint === "persisted-resources" ? 2 : input.resources.cpus,
-          memoryMb: input.resources.memoryMb,
-          gpus: 0,
-          wallTimeSec: input.resources.wallTimeSec ?? 60,
-          workingDir: null,
-          queueId: null,
-          orgId: null,
-          expectedOutputs: [{ descriptor: "result", path: "outputs/result", isBatch: false }],
-        };
-      },
-    } as unknown as JobService;
-    const delegated = constraint !== "none";
-    if (constraint === "excess-cpu") node.requirements = { ...node.requirements, cpuCores: 3 };
-    const executor = new SandboxNodeExecutor({
-      db:
-        constraint === "self-account"
-          ? fakeDb({
-              siteId: "site-a",
-              clusterId: "cluster-a",
-              rootMode: false,
-              sandboxCapabilities: {
-                executionMode: "SelfAccount",
-                selfAccount: { username: "scientist", uid: 1001, gid: 1001 },
-              },
-              sandboxRuntimeCache: [
-                {
-                  kind: "SIF",
-                  digest: `sha256:${"a".repeat(64)}`,
-                  signatureVerified: true,
-                  runtimeAttestationId: "8".repeat(64),
-                  attestedNodes: ["slurm-2"],
-                  attestedQueue: "normal",
-                  expiresAtUnixMs: Date.now() + 60_000,
+      } as unknown as PlacementOrchestrator;
+      const registered: Array<Record<string, unknown>> = [];
+      const artifactService = {
+        registerLocal: async (input: Record<string, unknown>) => {
+          registered.push(input);
+          return { id: "artifact-1" };
+        },
+      } as unknown as WorkflowArtifactService;
+      const jobService = {
+        submit: async (
+          input: {
+            command: string;
+            resources: JobSubmit["resources"];
+          },
+          _submittedBy: string,
+          options: Parameters<JobService["submit"]>[2],
+        ) => {
+          lifecycle.push("submit");
+          if (constraint === "locked")
+            expect(input.resources).toEqual({ cpus: 1, memoryMb: 128, gpus: 0, wallTimeSec: 30 });
+          submitOptions = options;
+          return {
+            id: JOB_ID,
+            name: "transform",
+            command: input.command,
+            cpus: constraint === "persisted-resources" ? 2 : input.resources.cpus,
+            memoryMb: input.resources.memoryMb,
+            gpus: 0,
+            wallTimeSec: input.resources.wallTimeSec ?? 60,
+            workingDir: null,
+            queueId: null,
+            orgId: null,
+            expectedOutputs: [{ descriptor: "result", path: "outputs/result", isBatch: false }],
+          };
+        },
+      } as unknown as JobService;
+      const delegated = constraint !== "none";
+      if (constraint === "excess-cpu") node.requirements = { ...node.requirements, cpuCores: 3 };
+      const executor = new SandboxNodeExecutor({
+        db:
+          constraint === "self-account"
+            ? fakeDb({
+                siteId: "site-a",
+                clusterId: "cluster-a",
+                rootMode: false,
+                sandboxCapabilities: {
+                  executionMode: "SelfAccount",
+                  selfAccount: { username: "scientist", uid: 1001, gid: 1001 },
                 },
-              ],
-            })
-          : fakeDb(),
-      ...(delegated
-        ? {
-            resourceLimits: { cpus: 2, memoryMb: 128, gpus: 0, wallTimeSec: 30 },
-            requiredRuntime: {
-              kind: "SIF" as const,
-              digest: `sha256:${(constraint === "wrong-runtime" ? "b" : "a").repeat(64)}`,
-            },
-          }
-        : {}),
-      resolver,
-      signer,
-      jobService,
-      orchestrator,
-      artifactService,
-      awaitCompletion: async () => ({
-        status: "completed",
-        collected: {
-          result: '{"ok":true}',
-          "$sandbox-artifact:result": JSON.stringify({
-            descriptor: "result",
-            sha256: "b".repeat(64),
-            sizeBytes: 11,
-            storageRef: "/managed/run/outputs/result",
-          }),
+                sandboxRuntimeCache: [
+                  {
+                    kind: "SIF",
+                    digest: `sha256:${"a".repeat(64)}`,
+                    signatureVerified: true,
+                    runtimeAttestationId: "8".repeat(64),
+                    attestedNodes: ["slurm-2"],
+                    attestedQueue: "normal",
+                    expiresAtUnixMs: Date.now() + 60_000,
+                  },
+                ],
+              })
+            : fakeDb(),
+        ...(delegated
+          ? {
+              resourceLimits: { cpus: 2, memoryMb: 128, gpus: 0, wallTimeSec: 30 },
+              requiredRuntime: {
+                kind: "SIF" as const,
+                digest: `sha256:${(constraint === "wrong-runtime" ? "b" : "a").repeat(64)}`,
+              },
+            }
+          : {}),
+        resolver,
+        signer,
+        jobService,
+        orchestrator,
+        artifactService,
+        awaitCompletion: async () => ({
+          status: "completed",
+          collected: {
+            result: '{"ok":true}',
+            "$sandbox-artifact:result": JSON.stringify({
+              descriptor: "result",
+              sha256: "b".repeat(64),
+              sizeBytes: 11,
+              storageRef: "/managed/run/outputs/result",
+            }),
+          },
+        }),
+        submittedBy: "55555555-5555-4555-8555-555555555555",
+        userRole: "user" as RoleName,
+        authorizeJobSubmission: async (input) => {
+          lifecycle.push("authorize");
+          expect(input).toEqual({ jobId: JOB_ID, orgId: null, queueId: null });
         },
-      }),
-      submittedBy: "55555555-5555-4555-8555-555555555555",
-      userRole: "user" as RoleName,
-      authorizeJobSubmission: async (input) => {
-        lifecycle.push("authorize");
-        expect(input).toEqual({ jobId: JOB_ID, orgId: null, queueId: null });
-      },
-      workflowRunId: RUN_ID,
-      defaultExecutionIdentity: { type: "MappedAuto" },
-      resolvePolicy: async () => ({
-        sandboxEnabled: true,
-        impersonationEnabled: true,
-        selfAccountEnabled: constraint === "self-account",
-        degradedImpersonationAllowed: false,
-        sharedServiceAllowed: false,
-        runtimePrecacheRequired: true,
-        limits: {
-          maxCpuCores: 64,
-          maxMemoryMb: 262_144,
-          maxWallTimeSec: 86_400,
-          maxPids: 64,
-          maxOutputBytes: 1_024,
-          maxLogBytes: 1_024,
+        workflowRunId: RUN_ID,
+        defaultExecutionIdentity: { type: "MappedAuto" },
+        resolvePolicy: async () => ({
+          sandboxEnabled: true,
+          impersonationEnabled: true,
+          selfAccountEnabled: constraint === "self-account",
+          degradedImpersonationAllowed: false,
+          sharedServiceAllowed: false,
+          runtimePrecacheRequired: true,
+          limits: {
+            maxCpuCores: 64,
+            maxMemoryMb: 262_144,
+            maxWallTimeSec: 86_400,
+            maxPids: 64,
+            maxOutputBytes: 1_024,
+            maxLogBytes: 1_024,
+          },
+          disabledRuntimeProfileIds: [],
+        }),
+        limits: { pids: 64, outputBytes: 1_024, logBytes: 1_024 },
+      });
+
+      if (constraint === "wrong-runtime" || constraint === "excess-cpu") {
+        await expect(executor.execute(node, { nodes: {}, params: {} })).rejects.toThrow(
+          constraint === "wrong-runtime" ? "runtime differs" : "authorized limit",
+        );
+        expect(signedManifest).toBeUndefined();
+        if (constraint === "excess-cpu") expect(lifecycle).toEqual([]);
+        return;
+      }
+      if (constraint === "invalid-output") {
+        await expect(executor.execute(node, { nodes: {}, params: {} })).rejects.toThrow(
+          "failed its cel validator",
+        );
+        expect(registered).toHaveLength(0);
+        return;
+      }
+      const result = await executor.execute(node, { nodes: {}, params: {} });
+
+      expect(dispatchedCommand).toBe("sandbox-manifest");
+      expect(lifecycle).toEqual(["submit", "authorize", "dispatch"]);
+      expect(submitOptions).toMatchObject({
+        trustedMaterialization: true,
+        trustedSandboxScript: {
+          revisionId: ASSET_REVISION_ID,
+          sha256: hashSandboxScript("print('safe')"),
         },
-        disabledRuntimeProfileIds: [],
-      }),
-      limits: { pids: 64, outputBytes: 1_024, logBytes: 1_024 },
-    });
-
-    if (constraint === "wrong-runtime" || constraint === "excess-cpu") {
-      await expect(executor.execute(node, { nodes: {}, params: {} })).rejects.toThrow(
-        constraint === "wrong-runtime" ? "runtime differs" : "authorized limit",
+      });
+      expect(signedScript).toBe("print('safe')");
+      expect(signedManifest?.executionMode).toBe(
+        constraint === "self-account" ? "SelfAccount" : "RootImpersonation",
       );
-      expect(signedManifest).toBeUndefined();
-      if (constraint === "excess-cpu") expect(lifecycle).toEqual([]);
-      return;
-    }
-    if (constraint === "invalid-output") {
-      await expect(executor.execute(node, { nodes: {}, params: {} })).rejects.toThrow(
-        "failed its cel validator",
-      );
-      expect(registered).toHaveLength(0);
-      return;
-    }
-    const result = await executor.execute(node, { nodes: {}, params: {} });
-
-    expect(dispatchedCommand).toBe("sandbox-manifest");
-    expect(lifecycle).toEqual(["submit", "authorize", "dispatch"]);
-    expect(submitOptions).toMatchObject({
-      trustedMaterialization: true,
-      trustedSandboxScript: {
-        revisionId: ASSET_REVISION_ID,
-        sha256: hashSandboxScript("print('safe')"),
-      },
-    });
-    expect(signedScript).toBe("print('safe')");
-    expect(signedManifest?.executionMode).toBe(
-      constraint === "self-account" ? "SelfAccount" : "RootImpersonation",
-    );
-    expect(signedManifest?.resources).toEqual({
-      cpus: constraint === "persisted-resources" ? 2 : 1,
-      memoryMb: delegated ? 128 : 1024,
-    });
-    expect(result).toEqual({ status: "Succeeded", values: { result: { ok: true } } });
-    expect(registered[0]).toMatchObject({
-      workflowRunId: RUN_ID,
-      producerNodeId: "transform",
-      contentHash: "b".repeat(64),
-      storageRef: "/managed/run/outputs/result",
-    });
-  });
+      expect(signedManifest?.resources).toEqual({
+        cpus: constraint === "persisted-resources" ? 2 : 1,
+        memoryMb: delegated ? 128 : 1024,
+      });
+      expect(result).toEqual({ status: "Succeeded", values: { result: { ok: true } } });
+      expect(registered[0]).toMatchObject({
+        workflowRunId: RUN_ID,
+        producerNodeId: "transform",
+        contentHash: "b".repeat(64),
+        storageRef: "/managed/run/outputs/result",
+      });
+    },
+  );
 
   test("preserves failed Sandbox Job diagnostics in the node failure", async () => {
     const content = "print('fails')";
@@ -516,122 +516,122 @@ describe("SandboxNodeExecutor", () => {
     });
   });
 
-  test.each([
-    "parameter",
-    "static",
-  ] as const)("freezes %s Data Market FileBatch inputs before placement", async (binding) => {
-    const dataInput = {
-      source: "data-market" as const,
-      assetId: "88888888-8888-4888-8888-888888888888",
-      versionId: "99999999-9999-4999-8999-999999999999",
-      manifestDigest: `sha256:${"b".repeat(64)}`,
-      selectedEntries: ["restricted/input.dat"],
-    };
-    const node = workflowDsl.WorkflowNodeSchema.parse({
-      type: "Script",
-      id: "restricted_transform",
-      name: "restricted transform",
-      source: {
-        type: "AssetRevision",
-        assetId: ASSET_ID,
-        assetRevisionId: ASSET_REVISION_ID,
-        revision: 1,
-        sha256: hashSandboxScript("print('restricted')"),
-      },
-      runtimeProfileId: PROFILE_ID,
-      executionIdentity: { type: "MappedAuto" },
-      inputs: { dataset: { type: "FileBatch" } },
-      inputSlots: [
-        binding === "static"
-          ? { type: "Dataset", descriptor: "dataset", contents: dataInput }
-          : { type: "File", descriptor: "dataset", isBatch: true, from: { param: "dataset" } },
-      ],
-      outputs: {},
-    });
-    if (node.type !== "Script") throw new Error("test fixture is not a Script node");
-    const { privateKey } = generateKeyPairSync("ed25519");
-    let submittedJob: Parameters<JobService["submit"]>[0] | undefined;
-    let placementRestrictedNoEgress: boolean | undefined;
-    const executor = new SandboxNodeExecutor({
-      db: fakeDb(),
-      resolver: {
-        resolveSource: async () => ({
-          language: "python" as const,
-          entrypoint: "main.py",
-          content: "print('restricted')",
-          sha256: hashSandboxScript("print('restricted')"),
+  test.each(["parameter", "static"] as const)(
+    "freezes %s Data Market FileBatch inputs before placement",
+    async (binding) => {
+      const dataInput = {
+        source: "data-market" as const,
+        assetId: "88888888-8888-4888-8888-888888888888",
+        versionId: "99999999-9999-4999-8999-999999999999",
+        manifestDigest: `sha256:${"b".repeat(64)}`,
+        selectedEntries: ["restricted/input.dat"],
+      };
+      const node = workflowDsl.WorkflowNodeSchema.parse({
+        type: "Script",
+        id: "restricted_transform",
+        name: "restricted transform",
+        source: {
+          type: "AssetRevision",
+          assetId: ASSET_ID,
           assetRevisionId: ASSET_REVISION_ID,
-          assetLifecycle: "published",
-          runtimeContractRef: null,
-        }),
-        resolveRuntime: async () => ({
-          id: PROFILE_ID,
-          language: "python" as const,
-          ociDigest: null,
-          sifDigest: `sha256:${"a".repeat(64)}`,
-          adapters: ["slurm"],
-        }),
-      } as unknown as SandboxExecutionResolver,
-      signer: new SandboxManifestSigner({
-        keyId: "test-key",
-        privateKeyPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
-      }),
-      jobService: {
-        submit: async (input: Parameters<JobService["submit"]>[0]) => {
-          submittedJob = input;
-          return {
-            id: JOB_ID,
-            name: input.name,
-            command: input.command,
-            cpus: 1,
-            memoryMb: 1024,
-            gpus: 0,
-            wallTimeSec: 60,
-            workingDir: null,
-            queueId: null,
-            orgId: null,
-            expectedOutputs: [],
-            restrictedNoEgress: true,
-          };
+          revision: 1,
+          sha256: hashSandboxScript("print('restricted')"),
         },
-      } as unknown as JobService,
-      authorizeJobSubmission: async () => {},
-      orchestrator: {
-        placeAndDispatch: async (input: { restrictedNoEgress?: boolean }) => {
-          placementRestrictedNoEgress = input.restrictedNoEgress;
-          return { dispatched: false, selectedAgentId: null, rejections: [] };
+        runtimeProfileId: PROFILE_ID,
+        executionIdentity: { type: "MappedAuto" },
+        inputs: { dataset: { type: "FileBatch" } },
+        inputSlots: [
+          binding === "static"
+            ? { type: "Dataset", descriptor: "dataset", contents: dataInput }
+            : { type: "File", descriptor: "dataset", isBatch: true, from: { param: "dataset" } },
+        ],
+        outputs: {},
+      });
+      if (node.type !== "Script") throw new Error("test fixture is not a Script node");
+      const { privateKey } = generateKeyPairSync("ed25519");
+      let submittedJob: Parameters<JobService["submit"]>[0] | undefined;
+      let placementRestrictedNoEgress: boolean | undefined;
+      const executor = new SandboxNodeExecutor({
+        db: fakeDb(),
+        resolver: {
+          resolveSource: async () => ({
+            language: "python" as const,
+            entrypoint: "main.py",
+            content: "print('restricted')",
+            sha256: hashSandboxScript("print('restricted')"),
+            assetRevisionId: ASSET_REVISION_ID,
+            assetLifecycle: "published",
+            runtimeContractRef: null,
+          }),
+          resolveRuntime: async () => ({
+            id: PROFILE_ID,
+            language: "python" as const,
+            ociDigest: null,
+            sifDigest: `sha256:${"a".repeat(64)}`,
+            adapters: ["slurm"],
+          }),
+        } as unknown as SandboxExecutionResolver,
+        signer: new SandboxManifestSigner({
+          keyId: "test-key",
+          privateKeyPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+        }),
+        jobService: {
+          submit: async (input: Parameters<JobService["submit"]>[0]) => {
+            submittedJob = input;
+            return {
+              id: JOB_ID,
+              name: input.name,
+              command: input.command,
+              cpus: 1,
+              memoryMb: 1024,
+              gpus: 0,
+              wallTimeSec: 60,
+              workingDir: null,
+              queueId: null,
+              orgId: null,
+              expectedOutputs: [],
+              restrictedNoEgress: true,
+            };
+          },
+        } as unknown as JobService,
+        authorizeJobSubmission: async () => {},
+        orchestrator: {
+          placeAndDispatch: async (input: { restrictedNoEgress?: boolean }) => {
+            placementRestrictedNoEgress = input.restrictedNoEgress;
+            return { dispatched: false, selectedAgentId: null, rejections: [] };
+          },
+        } as unknown as PlacementOrchestrator,
+        artifactService: {} as WorkflowArtifactService,
+        awaitCompletion: async () => ({ status: "failed", collected: {} }),
+        submittedBy: "55555555-5555-4555-8555-555555555555",
+        userRole: "user" as RoleName,
+        workflowRunId: RUN_ID,
+        defaultExecutionIdentity: { type: "MappedAuto" },
+        resolvePolicy: async () => {
+          throw new Error("placement must fail before manifest construction");
         },
-      } as unknown as PlacementOrchestrator,
-      artifactService: {} as WorkflowArtifactService,
-      awaitCompletion: async () => ({ status: "failed", collected: {} }),
-      submittedBy: "55555555-5555-4555-8555-555555555555",
-      userRole: "user" as RoleName,
-      workflowRunId: RUN_ID,
-      defaultExecutionIdentity: { type: "MappedAuto" },
-      resolvePolicy: async () => {
-        throw new Error("placement must fail before manifest construction");
-      },
-      limits: { pids: 64, outputBytes: 1_024, logBytes: 1_024 },
-    });
+        limits: { pids: 64, outputBytes: 1_024, logBytes: 1_024 },
+      });
 
-    await expect(
-      executor.execute(node, {
-        nodes: {},
-        params: binding === "static" ? {} : { dataset: dataInput },
-      }),
-    ).resolves.toEqual({
-      status: "Failed",
-      values: {},
-      failure: {
-        message:
-          "Sandbox job was not dispatched because no eligible compute resource was available.",
-        jobId: JOB_ID,
-      },
-    });
-    expect(submittedJob?.dataInputs).toEqual({ dataset: dataInput });
-    expect(submittedJob?.inputStaging).toEqual([]);
-    expect(placementRestrictedNoEgress).toBe(true);
-  });
+      await expect(
+        executor.execute(node, {
+          nodes: {},
+          params: binding === "static" ? {} : { dataset: dataInput },
+        }),
+      ).resolves.toEqual({
+        status: "Failed",
+        values: {},
+        failure: {
+          message:
+            "Sandbox job was not dispatched because no eligible compute resource was available.",
+          jobId: JOB_ID,
+        },
+      });
+      expect(submittedJob?.dataInputs).toEqual({ dataset: dataInput });
+      expect(submittedJob?.inputStaging).toEqual([]);
+      expect(placementRestrictedNoEgress).toBe(true);
+    },
+  );
 
   test("uses SelfAccount only for an exact self identity with a fresh runtime attestation", async () => {
     const runtimeDigest = `sha256:${"a".repeat(64)}`;

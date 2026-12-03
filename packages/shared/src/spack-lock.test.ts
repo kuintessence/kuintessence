@@ -112,11 +112,12 @@ describe("inspectSpackLock format and binding", () => {
     expectError(inspectSpackLock(encoder.encode(text), binding), "invalid-json");
   });
 
-  test.each(
-    [null, [], true, 1, "lock"].map((value) => [value] as const),
-  )("rejects a non-object document: %j", (value) => {
-    expectError(inspect(value), "invalid-document");
-  });
+  test.each([null, [], true, 1, "lock"].map((value) => [value] as const))(
+    "rejects a non-object document: %j",
+    (value) => {
+      expectError(inspect(value), "invalid-document");
+    },
+  );
 
   test("rejects malformed UTF-8 rather than silently replacing invalid bytes", () => {
     const prefix = encoder.encode('{"extra":"');
@@ -186,28 +187,23 @@ describe("inspectSpackLock format and binding", () => {
     );
   });
 
-  test.each([
-    "0.23.1",
-    "1.0",
-    "v1.0.0",
-    "1.0.0-dev",
-    "1.0.1",
-    "1.1.0",
-    "develop",
-    "",
-  ])("rejects unverified producer and binding versions: %s", (version) => {
-    expectError(inspect(lock(undefined, { spack: { version } })), "unsupported-spack-version");
-    expectError(
-      inspect(lock(), { ...binding, spackVersion: version }),
-      "unsupported-spack-version",
-    );
-  });
+  test.each(["0.23.1", "1.0", "v1.0.0", "1.0.0-dev", "1.0.1", "1.1.0", "develop", ""])(
+    "rejects unverified producer and binding versions: %s",
+    (version) => {
+      expectError(inspect(lock(undefined, { spack: { version } })), "unsupported-spack-version");
+      expectError(
+        inspect(lock(), { ...binding, spackVersion: version }),
+        "unsupported-spack-version",
+      );
+    },
+  );
 
-  test.each(
-    [null, {}, [], { version: 1 }].map((value) => [value] as const),
-  )("requires producer metadata: %j", (spack) => {
-    expectError(inspect(lock(undefined, { spack })), "unsupported-spack-version");
-  });
+  test.each([null, {}, [], { version: 1 }].map((value) => [value] as const))(
+    "requires producer metadata: %j",
+    (spack) => {
+      expectError(inspect(lock(undefined, { spack })), "unsupported-spack-version");
+    },
+  );
 
   test.each(
     [
@@ -272,15 +268,12 @@ describe("inspectSpackLock format and binding", () => {
     }
   });
 
-  test.each([
-    "linux-x86_64",
-    "x86_64",
-    "linux-ubuntu24-x86_64",
-    "linux-rocky9-zen4",
-    "",
-  ])("requires the exact root architecture triple, not a host compatibility guess: %s", (target) => {
-    expectError(inspect(lock(), { ...binding, target }), "target-mismatch");
-  });
+  test.each(["linux-x86_64", "x86_64", "linux-ubuntu24-x86_64", "linux-rocky9-zen4", ""])(
+    "requires the exact root architecture triple, not a host compatibility guess: %s",
+    (target) => {
+      expectError(inspect(lock(), { ...binding, target }), "target-mismatch");
+    },
+  );
 
   test.each([
     "a".repeat(31),
@@ -302,29 +295,28 @@ describe("inspectSpackLock format and binding", () => {
 });
 
 describe("inspectSpackLock nodes and edges", () => {
-  test.each(
-    [null, [], {}, "nodes"].map((value) => [value] as const),
-  )("requires a nonempty node map: %j", (concrete_specs) => {
-    expectError(inspect(lock(undefined, { concrete_specs })));
-  });
+  test.each([null, [], {}, "nodes"].map((value) => [value] as const))(
+    "requires a nonempty node map: %j",
+    (concrete_specs) => {
+      expectError(inspect(lock(undefined, { concrete_specs })));
+    },
+  );
 
-  test.each(
-    [null, [], "node"].map((value) => [value] as const),
-  )("rejects malformed nodes: %j", (value) => {
-    expectError(inspect(lock({ [rootHash]: value })), "invalid-node");
-  });
+  test.each([null, [], "node"].map((value) => [value] as const))(
+    "rejects malformed nodes: %j",
+    (value) => {
+      expectError(inspect(lock({ [rootHash]: value })), "invalid-node");
+    },
+  );
 
-  test.each([
-    "name",
-    "version",
-    "namespace",
-    "arch",
-    "parameters",
-  ])("requires node field %s", (field) => {
-    const value = node();
-    delete value[field];
-    expectError(inspect(lock({ [rootHash]: value })), "invalid-node");
-  });
+  test.each(["name", "version", "namespace", "arch", "parameters"])(
+    "requires node field %s",
+    (field) => {
+      const value = node();
+      delete value[field];
+      expectError(inspect(lock({ [rootHash]: value })), "invalid-node");
+    },
+  );
 
   test.each([
     { name: "" },
@@ -434,14 +426,12 @@ describe("inspectSpackLock nodes and edges", () => {
     }
   });
 
-  test.each([
-    false,
-    null,
-    "true",
-    1,
-  ])("rejects nonconcrete or malformed concrete flags: %j", (concrete) => {
-    expectError(inspect(lock({ [rootHash]: node(0, { concrete }) })), "non-concrete-node");
-  });
+  test.each([false, null, "true", 1])(
+    "rejects nonconcrete or malformed concrete flags: %j",
+    (concrete) => {
+      expectError(inspect(lock({ [rootHash]: node(0, { concrete }) })), "non-concrete-node");
+    },
+  );
 
   test("accepts explicit concrete true and compiler dependencies, rejects legacy compiler properties", () => {
     expect(inspect(lock({ [rootHash]: node(0, { concrete: true }) })).valid).toBe(true);
@@ -456,17 +446,16 @@ describe("inspectSpackLock nodes and edges", () => {
     ).toBe(true);
   });
 
-  test.each([
-    "include_concrete",
-    "develop",
-    "dev_path",
-  ])("rejects unsupported field %s at any depth", (field) => {
-    expectError(inspect(lock(undefined, { [field]: {} })), "unsupported-feature");
-    expectError(
-      inspect(lock({ [rootHash]: node(0, { parameters: { [field]: "/not/read" } }) })),
-      "unsupported-feature",
-    );
-  });
+  test.each(["include_concrete", "develop", "dev_path"])(
+    "rejects unsupported field %s at any depth",
+    (field) => {
+      expectError(inspect(lock(undefined, { [field]: {} })), "unsupported-feature");
+      expectError(
+        inspect(lock({ [rootHash]: node(0, { parameters: { [field]: "/not/read" } }) })),
+        "unsupported-feature",
+      );
+    },
+  );
 
   test.each(
     [null, {}, "deps", [null], [{}], [edge(1, { hash: "short" })], [edge(1, { name: "" })]].map(

@@ -21,7 +21,7 @@
  * control frames are sent as strings; stdin is sent as binary.
  */
 export interface SshWsLike {
-  send(data: ArrayBufferView | ArrayBufferLike | string): void;
+  send(data: Uint8Array | string): void;
   close(code?: number, reason?: string): void;
   addEventListener(type: "open", listener: (ev: Event) => void): void;
   addEventListener(type: "message", listener: (ev: MessageEvent<unknown>) => void): void;

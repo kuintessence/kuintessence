@@ -80,45 +80,45 @@ describe("SandboxAccountMappingsPanel", () => {
     expect(manageLink?.getAttribute("href")).toBe("/cp/accounts");
   });
 
-  test.each([
-    "rejected",
-    "expired",
-  ])("allows a %s mapping to be requested again", async (status) => {
-    sandboxClient.listMappings.mockResolvedValue([
-      {
-        mapping: {
-          id: "mapping-1",
-          userId: "user-1",
-          accountId: candidate.id,
-          status,
-          isDefault: false,
-          requestedAt: "2026-07-22T00:00:00.000Z",
-          expiresAt: null,
+  test.each(["rejected", "expired"])(
+    "allows a %s mapping to be requested again",
+    async (status) => {
+      sandboxClient.listMappings.mockResolvedValue([
+        {
+          mapping: {
+            id: "mapping-1",
+            userId: "user-1",
+            accountId: candidate.id,
+            status,
+            isDefault: false,
+            requestedAt: "2026-07-22T00:00:00.000Z",
+            expiresAt: null,
+          },
+          account: {
+            ...candidate,
+            username: "researcher",
+            schedulerAccount: "science",
+            allowedQueues: ["normal"],
+            namespace: null,
+            serviceAccount: null,
+            enabled: true,
+          },
         },
-        account: {
-          ...candidate,
-          username: "researcher",
-          schedulerAccount: "science",
-          allowedQueues: ["normal"],
-          namespace: null,
-          serviceAccount: null,
-          enabled: true,
-        },
-      },
-    ]);
-    sandboxClient.listCandidates.mockResolvedValue([candidate]);
+      ]);
+      sandboxClient.listCandidates.mockResolvedValue([candidate]);
 
-    render(<SandboxAccountMappingsPanel />, { wrapper: Wrapper });
+      render(<SandboxAccountMappingsPanel />, { wrapper: Wrapper });
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole("option", { hidden: true, name: "示例站点, 科研队列账号, slurm" }),
-      ).toBeTruthy();
-    });
-    expect(screen.getByLabelText("sandbox.accounts.candidate").hasAttribute("disabled")).toBe(
-      false,
-    );
-  });
+      await waitFor(() => {
+        expect(
+          screen.getByRole("option", { hidden: true, name: "示例站点, 科研队列账号, slurm" }),
+        ).toBeTruthy();
+      });
+      expect(screen.getByLabelText("sandbox.accounts.candidate").hasAttribute("disabled")).toBe(
+        false,
+      );
+    },
+  );
   test("refreshes approval status when the user returns to the window", async () => {
     const mapping = {
       id: "mapping-1",

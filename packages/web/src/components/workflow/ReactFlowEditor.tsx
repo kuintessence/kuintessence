@@ -15,17 +15,16 @@
  */
 
 import {
-  applyNodeChanges,
   Background,
   BackgroundVariant,
   type Connection,
   Controls,
   type Edge,
-  type EdgeChange,
+  type EdgeChangeset,
   type EdgeMouseHandler,
   MiniMap,
   type Node,
-  type NodeChange,
+  type NodeChangeset,
   type NodeMouseHandler,
   type OnConnectEnd,
   type OnConnectStart,
@@ -469,22 +468,20 @@ export function ReactFlowEditor({
   }, [activeConnection?.handleType, onConnectionPaletteHover]);
 
   const onNodesChange = useCallback(
-    (changes: NodeChange<Node>[]) => {
-      const next = applyNodeChanges<Node>(changes, rfNodes);
+    (changes: NodeChangeset<Node>) => {
+      const next = changes.applyTo(rfNodes);
       onChange(next as unknown as GraphNode[], edges);
     },
     [rfNodes, edges, onChange],
   );
 
   const onEdgesChange = useCallback(
-    (changes: EdgeChange<Edge>[]) => {
+    (changes: EdgeChangeset<Edge<WorkflowEdgeVisualData>>) => {
       const removed = new Set(
-        changes
-          .filter((change) => change.type === "remove")
-          .map((change) => {
-            const visual = rfEdges.find((edge) => edge.id === change.id);
-            return visual?.data?.logicalEdgeId ?? change.id;
-          }),
+        changes.getByType("remove").map((change) => {
+          const visual = rfEdges.find((edge) => edge.id === change.id);
+          return visual?.data?.logicalEdgeId ?? change.id;
+        }),
       );
       if (removed.size > 0)
         onChange(
@@ -729,7 +726,7 @@ export function ReactFlowEditor({
           }}
         >
           <ReactFlow
-            colorMode={resolved}
+            forceColorMode={resolved}
             nodes={rfNodes}
             edges={rfEdges}
             nodeTypes={nodeTypes}

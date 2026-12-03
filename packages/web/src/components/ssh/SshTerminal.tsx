@@ -107,7 +107,7 @@ function syncTranscriptDelta(view: SshTerminalView, transcript: Uint8Array[]): v
 
 function closeMessage(
   code: number | null,
-  t: (key: string, options?: { defaultValue?: string }) => string,
+  t: ReturnType<typeof useTranslation>["t"],
 ): string | null {
   if (code === 401 || code === 4401) {
     return t("ssh.terminal.sessionExpired", { defaultValue: "登录状态已失效，请重新登录。" });
@@ -265,7 +265,7 @@ function SshStatusBanner({
 }: {
   state: "idle" | "connecting" | "connected" | "closed";
   code: number | null;
-  t: (key: string, options?: { defaultValue?: string }) => string;
+  t: ReturnType<typeof useTranslation>["t"];
 }) {
   if (state === "connecting") {
     return (

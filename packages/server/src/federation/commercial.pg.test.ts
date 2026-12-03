@@ -738,42 +738,41 @@ test("commercial approval is immutable, exact and private to the local organizat
   ).toHaveLength(0);
 });
 
-test.each([
-  "bilateral_direct",
-  "bilateral_attested",
-  "ledger_coordinated",
-] as const)("%s approvals preserve mode semantics and never activate execution or budgets", async (mode) => {
-  const f = await fixture(mode);
-  const { other } = await approveBoth(f);
-  await Promise.all([
-    f.approvals.attachCounterparty(f.actor, f.revisionId, other),
-    f.approvals.attachCounterparty(f.actor, f.revisionId, other),
-  ]);
-  const rows = await db
-    .select()
-    .from(submissions)
-    .where(eq(submissions.localSiteId, f.a.signing.siteId));
-  expect(rows).toHaveLength(mode === "bilateral_direct" ? 0 : 1);
-  expect(
-    await db
+test.each(["bilateral_direct", "bilateral_attested", "ledger_coordinated"] as const)(
+  "%s approvals preserve mode semantics and never activate execution or budgets",
+  async (mode) => {
+    const f = await fixture(mode);
+    const { other } = await approveBoth(f);
+    await Promise.all([
+      f.approvals.attachCounterparty(f.actor, f.revisionId, other),
+      f.approvals.attachCounterparty(f.actor, f.revisionId, other),
+    ]);
+    const rows = await db
       .select()
-      .from(federationAgreements)
-      .where(eq(federationAgreements.revisionId, f.revisionId)),
-  ).toHaveLength(0);
-  expect(
-    await db
-      .select()
-      .from(federationBudgets)
-      .where(eq(federationBudgets.domainId, f.terms.agreement.budgetDomainId)),
-  ).toHaveLength(0);
-  if (mode === "bilateral_direct") expect(await f.service.advanceNext()).toBe(false);
-  else {
-    f.adapter.offline = true;
-    expect(await f.service.advanceNext()).toBe(true);
-    expect((await pending(f)).state).toBe("pending");
-    expect((await pending(f)).lastError).toBe("LEDGER_UNAVAILABLE");
-  }
-});
+      .from(submissions)
+      .where(eq(submissions.localSiteId, f.a.signing.siteId));
+    expect(rows).toHaveLength(mode === "bilateral_direct" ? 0 : 1);
+    expect(
+      await db
+        .select()
+        .from(federationAgreements)
+        .where(eq(federationAgreements.revisionId, f.revisionId)),
+    ).toHaveLength(0);
+    expect(
+      await db
+        .select()
+        .from(federationBudgets)
+        .where(eq(federationBudgets.domainId, f.terms.agreement.budgetDomainId)),
+    ).toHaveLength(0);
+    if (mode === "bilateral_direct") expect(await f.service.advanceNext()).toBe(false);
+    else {
+      f.adapter.offline = true;
+      expect(await f.service.advanceNext()).toBe(true);
+      expect((await pending(f)).state).toBe("pending");
+      expect((await pending(f)).lastError).toBe("LEDGER_UNAVAILABLE");
+    }
+  },
+);
 
 test("each checkpoint is persisted before external effects; concurrent workers and restarts retain original transaction", async () => {
   const f = await fixture();
@@ -2514,51 +2513,53 @@ test("confirmation HTTP accepts only an empty renewal intent and preserves human
   expect((await call({})).status).toBe(403);
 });
 
-test.each([
-  false,
-  true,
-])("execution stop is durable and fences VALID proofs without a ledger connection (provider=%s)", async (provider) => {
-  const f = await confirmationFixture(provider);
-  await f.requestConfirmation();
-  for (let i = 0; i < 3; i++) await f.market.advanceNext();
-  await f.authorizeConfirmation();
-  const stops = new FederationExecutionStopService(db, f.siteId);
-  const results = await Promise.all(
-    Array.from({ length: 4 }, () =>
-      stops.request(f.actor, f.revisionId, f.reservation.reservationId),
-    ),
-  );
-  expect(new Set(results.map((row) => row.id)).size).toBe(1);
-  expect(await stops.advanceNext()).toBe(false);
-  const queries = f.queryCount();
-  await expect(f.authorizeConfirmation()).rejects.toMatchObject({ code: "CANCELLATION_REQUESTED" });
-  await expect(f.requestConfirmation()).rejects.toMatchObject({ code: "CANCELLATION_REQUESTED" });
-  await expect(
-    f.confirmation.refreshForExecution(f.actor.orgId, f.reservation.request),
-  ).rejects.toMatchObject({ code: "CANCELLATION_REQUESTED" });
-  expect(f.queryCount()).toBe(queries);
-  const restarted = new FederationExecutionStopService(db, f.siteId);
-  const first = results[0];
-  if (!first) throw new Error("Missing stop request");
-  expect(await restarted.request(f.actor, f.revisionId, f.reservation.reservationId)).toEqual(
-    first,
-  );
-  expect(
-    await db
-      .select()
-      .from(auditLog)
-      .where(
-        and(
-          eq(auditLog.target, f.reservation.reservationId),
-          eq(auditLog.action, "federation.execution.stop"),
-        ),
+test.each([false, true])(
+  "execution stop is durable and fences VALID proofs without a ledger connection (provider=%s)",
+  async (provider) => {
+    const f = await confirmationFixture(provider);
+    await f.requestConfirmation();
+    for (let i = 0; i < 3; i++) await f.market.advanceNext();
+    await f.authorizeConfirmation();
+    const stops = new FederationExecutionStopService(db, f.siteId);
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        stops.request(f.actor, f.revisionId, f.reservation.reservationId),
       ),
-  ).toHaveLength(1);
-  await f.trust.revoke(f.a.signing.siteId, { keyId: f.a.signing.keyId }, f.actor.userId);
-  expect(await restarted.request(f.actor, f.revisionId, f.reservation.reservationId)).toEqual(
-    first,
-  );
-});
+    );
+    expect(new Set(results.map((row) => row.id)).size).toBe(1);
+    expect(await stops.advanceNext()).toBe(false);
+    const queries = f.queryCount();
+    await expect(f.authorizeConfirmation()).rejects.toMatchObject({
+      code: "CANCELLATION_REQUESTED",
+    });
+    await expect(f.requestConfirmation()).rejects.toMatchObject({ code: "CANCELLATION_REQUESTED" });
+    await expect(
+      f.confirmation.refreshForExecution(f.actor.orgId, f.reservation.request),
+    ).rejects.toMatchObject({ code: "CANCELLATION_REQUESTED" });
+    expect(f.queryCount()).toBe(queries);
+    const restarted = new FederationExecutionStopService(db, f.siteId);
+    const first = results[0];
+    if (!first) throw new Error("Missing stop request");
+    expect(await restarted.request(f.actor, f.revisionId, f.reservation.reservationId)).toEqual(
+      first,
+    );
+    expect(
+      await db
+        .select()
+        .from(auditLog)
+        .where(
+          and(
+            eq(auditLog.target, f.reservation.reservationId),
+            eq(auditLog.action, "federation.execution.stop"),
+          ),
+        ),
+    ).toHaveLength(1);
+    await f.trust.revoke(f.a.signing.siteId, { keyId: f.a.signing.keyId }, f.actor.userId);
+    expect(await restarted.request(f.actor, f.revisionId, f.reservation.reservationId)).toEqual(
+      first,
+    );
+  },
+);
 
 test("execution stop wins a renewal network race before a new authorization can be persisted", async () => {
   const f = await confirmationFixture();
@@ -8803,25 +8804,25 @@ test("commercial MVCC reconciliation survives outage and restart, preserves INVA
   expect(JSON.stringify(audits)).not.toContain(JSON.stringify(f.original.input.envelope));
 });
 
-test.each([
-  "absent",
-  "different",
-])("commercial MVCC reconciliation refuses %s receipt and leaves explicit manual review available", async (kind) => {
-  const f = await mvccFixture();
-  f.adapter.receipt = async () => ({
-    receipt:
-      kind === "absent"
-        ? null
-        : { recordId: f.original.input.recordId, digest: `sha256:${"f".repeat(64)}` },
-  });
-  await f.service.advanceNext();
-  expect((await pending(f)).state).toBe("needs_review");
-  expect(f.adapter.prepares).toHaveLength(1);
-  await f.service.retry(f.actor, f.revisionId, f.original.id);
-  await f.service.advanceNext();
-  expect(f.adapter.prepares).toHaveLength(2);
-  expect(f.adapter.prepares[1]).toEqual(f.original.input);
-});
+test.each(["absent", "different"])(
+  "commercial MVCC reconciliation refuses %s receipt and leaves explicit manual review available",
+  async (kind) => {
+    const f = await mvccFixture();
+    f.adapter.receipt = async () => ({
+      receipt:
+        kind === "absent"
+          ? null
+          : { recordId: f.original.input.recordId, digest: `sha256:${"f".repeat(64)}` },
+    });
+    await f.service.advanceNext();
+    expect((await pending(f)).state).toBe("needs_review");
+    expect(f.adapter.prepares).toHaveLength(1);
+    await f.service.retry(f.actor, f.revisionId, f.original.id);
+    await f.service.advanceNext();
+    expect(f.adapter.prepares).toHaveLength(2);
+    expect(f.adapter.prepares[1]).toEqual(f.original.input);
+  },
+);
 
 test("commercial MVCC reconciliation is bounded and never retries a second conflict automatically", async () => {
   const f = await mvccFixture();
@@ -8832,35 +8833,37 @@ test("commercial MVCC reconciliation is bounded and never retries a second confl
   expect(await f.service.advanceNext()).toBe(false);
 });
 
-test.each([
-  "query",
-  "prepare",
-])("commercial MVCC reconciliation rechecks revoked trust after %s", async (boundary) => {
-  const f = await mvccFixture();
-  const revoke = () =>
-    f.trust.revoke(f.b.signing.siteId, { keyId: f.b.signing.keyId }, f.actor.userId);
-  if (boundary === "query")
-    f.adapter.receipt = async () => {
-      await revoke();
-      return { receipt: { recordId: f.original.input.recordId, digest: f.original.input.digest } };
-    };
-  else {
-    const prepare = f.adapter.prepare.bind(f.adapter);
-    f.adapter.prepare = async (input) => {
-      const result = await prepare(input);
-      await revoke();
-      return result;
-    };
-  }
-  await f.service.advanceNext();
-  expect(await pending(f)).toMatchObject({
-    state: "needs_review",
-    lastError: "UNTRUSTED_IDENTITY",
-  });
-  expect(await db.select().from(attempts).where(eq(attempts.submissionId, f.original.id))).toEqual([
-    f.failed,
-  ]);
-});
+test.each(["query", "prepare"])(
+  "commercial MVCC reconciliation rechecks revoked trust after %s",
+  async (boundary) => {
+    const f = await mvccFixture();
+    const revoke = () =>
+      f.trust.revoke(f.b.signing.siteId, { keyId: f.b.signing.keyId }, f.actor.userId);
+    if (boundary === "query")
+      f.adapter.receipt = async () => {
+        await revoke();
+        return {
+          receipt: { recordId: f.original.input.recordId, digest: f.original.input.digest },
+        };
+      };
+    else {
+      const prepare = f.adapter.prepare.bind(f.adapter);
+      f.adapter.prepare = async (input) => {
+        const result = await prepare(input);
+        await revoke();
+        return result;
+      };
+    }
+    await f.service.advanceNext();
+    expect(await pending(f)).toMatchObject({
+      state: "needs_review",
+      lastError: "UNTRUSTED_IDENTITY",
+    });
+    expect(
+      await db.select().from(attempts).where(eq(attempts.submissionId, f.original.id)),
+    ).toEqual([f.failed]);
+  },
+);
 
 test("commercial MVCC reconciliation cannot save a new checkpoint under a replaced lease", async () => {
   const f = await mvccFixture();
@@ -8900,27 +8903,27 @@ test("commercial MVCC reconciliation audit failure rolls back the replacement ch
   ).toHaveLength(2);
 });
 
-test.each([
-  "endorsement",
-  "unknown",
-])("commercial MVCC reconciliation never replaces an %s outcome", async (outcome) => {
-  const f = await fixture();
-  await approveBoth(f);
-  let queries = 0;
-  f.adapter.receipt = async () => {
-    queries++;
-    return { receipt: null };
-  };
-  for (let i = 0; i < 2; i++) await f.service.advanceNext();
-  f.adapter.onAdvance = async (recovery, transactionId) =>
-    outcome === "unknown"
-      ? { state: "pending", recovery, transactionId }
-      : { state: "invalid", transactionId, validationCode: 10, blockNumber: "7" };
-  await f.service.advanceNext();
-  expect(queries).toBe(0);
-  expect(f.adapter.prepares).toHaveLength(1);
-  expect((await pending(f)).state).toBe(outcome === "unknown" ? "pending" : "needs_review");
-});
+test.each(["endorsement", "unknown"])(
+  "commercial MVCC reconciliation never replaces an %s outcome",
+  async (outcome) => {
+    const f = await fixture();
+    await approveBoth(f);
+    let queries = 0;
+    f.adapter.receipt = async () => {
+      queries++;
+      return { receipt: null };
+    };
+    for (let i = 0; i < 2; i++) await f.service.advanceNext();
+    f.adapter.onAdvance = async (recovery, transactionId) =>
+      outcome === "unknown"
+        ? { state: "pending", recovery, transactionId }
+        : { state: "invalid", transactionId, validationCode: 10, blockNumber: "7" };
+    await f.service.advanceNext();
+    expect(queries).toBe(0);
+    expect(f.adapter.prepares).toHaveLength(1);
+    expect((await pending(f)).state).toBe(outcome === "unknown" ? "pending" : "needs_review");
+  },
+);
 
 test("coordinated bill waits for the exact source terminal receipt without requiring a local terminal submission", async () => {
   const f = await terminalSourceFixture();
@@ -10579,87 +10582,87 @@ async function refundFixture(admitted = true, mode: FederationMode = "bilateral_
   return { ...f, source, provider, value, request, requestJws, accepted, admission, aKey, budget };
 }
 
-test.each([
-  true,
-  false,
-])("bilateral refund applies once after both financial signatures, preserves cancellation and original admission (admitted=%s)", async (admitted) => {
-  const f = await refundFixture(admitted);
-  const before = await f.budget();
-  const a = await f.source.approve(f.actor, f.revisionId, f.value);
-  const b = await f.provider.approve(f.actor, f.revisionId, f.value);
-  expect(await f.budget()).toEqual(before);
-  await Promise.all([
-    f.provider.attachCounterparty(f.actor, f.revisionId, f.value.refundId, a.approvalJws),
-    f.provider.attachCounterparty(f.actor, f.revisionId, f.value.refundId, a.approvalJws),
-  ]);
-  await f.source.attachCounterparty(f.actor, f.revisionId, f.value.refundId, b.approvalJws);
-  const restarted = new FederationRefundService(db, f.b.signing);
-  await restarted.attachCounterparty(f.actor, f.revisionId, f.value.refundId, a.approvalJws);
-  expect(await f.budget()).toMatchObject({
-    available: f.terms.agreement.budgetLimit,
-    reserved: "0",
-    spent: "0",
-  });
-  const [operation] = await db
-    .select()
-    .from(federationOutbound)
-    .where(eq(federationOutbound.operationId, f.request.operationId));
-  expect(operation).toMatchObject({
-    settledAmount: "0",
-    amount: f.request.maxAmount,
-    cancelState: "stopped",
-    state: admitted ? "accepted" : "queued",
-  });
-  expect((await f.source.list(f.actor, f.revisionId, 10, 0)).data[0]?.appliedAt).toBeInstanceOf(
-    Date,
-  );
-  expect(
-    await db
+test.each([true, false])(
+  "bilateral refund applies once after both financial signatures, preserves cancellation and original admission (admitted=%s)",
+  async (admitted) => {
+    const f = await refundFixture(admitted);
+    const before = await f.budget();
+    const a = await f.source.approve(f.actor, f.revisionId, f.value);
+    const b = await f.provider.approve(f.actor, f.revisionId, f.value);
+    expect(await f.budget()).toEqual(before);
+    await Promise.all([
+      f.provider.attachCounterparty(f.actor, f.revisionId, f.value.refundId, a.approvalJws),
+      f.provider.attachCounterparty(f.actor, f.revisionId, f.value.refundId, a.approvalJws),
+    ]);
+    await f.source.attachCounterparty(f.actor, f.revisionId, f.value.refundId, b.approvalJws);
+    const restarted = new FederationRefundService(db, f.b.signing);
+    await restarted.attachCounterparty(f.actor, f.revisionId, f.value.refundId, a.approvalJws);
+    expect(await f.budget()).toMatchObject({
+      available: f.terms.agreement.budgetLimit,
+      reserved: "0",
+      spent: "0",
+    });
+    const [operation] = await db
       .select()
-      .from(submissions)
-      .where(inArray(submissions.localSiteId, [f.a.signing.siteId, f.b.signing.siteId])),
-  ).toHaveLength(0);
-  expect(
-    await db
-      .select()
-      .from(auditLog)
-      .where(
-        and(eq(auditLog.orgId, f.actor.orgId), eq(auditLog.action, "federation.refund.apply")),
-      ),
-  ).toHaveLength(2);
-  await expect(
-    f.provider.approve(f.actor, f.revisionId, { ...f.value, refundId: randomUUID() }),
-  ).rejects.toThrow("OPERATION_CONFLICT");
-  if (admitted) {
-    if (!f.accepted) throw new Error("Missing admission fixture");
+      .from(federationOutbound)
+      .where(eq(federationOutbound.operationId, f.request.operationId));
+    expect(operation).toMatchObject({
+      settledAmount: "0",
+      amount: f.request.maxAmount,
+      cancelState: "stopped",
+      state: admitted ? "accepted" : "queued",
+    });
+    expect((await f.source.list(f.actor, f.revisionId, 10, 0)).data[0]?.appliedAt).toBeInstanceOf(
+      Date,
+    );
     expect(
-      (
-        await f.admission.receive({
+      await db
+        .select()
+        .from(submissions)
+        .where(inArray(submissions.localSiteId, [f.a.signing.siteId, f.b.signing.siteId])),
+    ).toHaveLength(0);
+    expect(
+      await db
+        .select()
+        .from(auditLog)
+        .where(
+          and(eq(auditLog.orgId, f.actor.orgId), eq(auditLog.action, "federation.refund.apply")),
+        ),
+    ).toHaveLength(2);
+    await expect(
+      f.provider.approve(f.actor, f.revisionId, { ...f.value, refundId: randomUUID() }),
+    ).rejects.toThrow("OPERATION_CONFLICT");
+    if (admitted) {
+      if (!f.accepted) throw new Error("Missing admission fixture");
+      expect(
+        (
+          await f.admission.receive({
+            requestJws: f.requestJws,
+            authenticatedPeerSiteId: f.a.signing.siteId,
+            senderKey: f.aKey,
+          })
+        ).reservationId,
+      ).toBe(f.accepted.reservationId);
+      const [reservation] = await db
+        .select()
+        .from(federationReservations)
+        .where(eq(federationReservations.id, f.accepted.reservationId));
+      expect(reservation).toMatchObject({ settledAmount: "0", amount: f.request.maxAmount });
+    } else
+      await expect(
+        f.admission.receive({
           requestJws: f.requestJws,
           authenticatedPeerSiteId: f.a.signing.siteId,
           senderKey: f.aKey,
-        })
-      ).reservationId,
-    ).toBe(f.accepted.reservationId);
-    const [reservation] = await db
-      .select()
-      .from(federationReservations)
-      .where(eq(federationReservations.id, f.accepted.reservationId));
-    expect(reservation).toMatchObject({ settledAmount: "0", amount: f.request.maxAmount });
-  } else
-    await expect(
-      f.admission.receive({
-        requestJws: f.requestJws,
-        authenticatedPeerSiteId: f.a.signing.siteId,
-        senderKey: f.aKey,
-      }),
-    ).rejects.toThrow("CANCELLATION_REQUESTED");
-  expect(await f.budget()).toMatchObject({
-    available: f.terms.agreement.budgetLimit,
-    reserved: "0",
-    spent: "0",
-  });
-});
+        }),
+      ).rejects.toThrow("CANCELLATION_REQUESTED");
+    expect(await f.budget()).toMatchObject({
+      available: f.terms.agreement.budgetLimit,
+      reserved: "0",
+      spent: "0",
+    });
+  },
+);
 
 test("bilateral refund needs a distinct financial grant and explicit key purpose, not cancellation authority", async () => {
   const f = await refundFixture();
@@ -11089,35 +11092,35 @@ async function refundCapacityFixture(admitted = true, mode: FederationMode = "bi
   return { ...f, aApproval: a, bApproval: b, scan, apply, claims, capacities };
 }
 
-test.each([
-  true,
-  false,
-])("refund completion retains single signatures then reclaims both sites without reopening the cancelled task (admitted=%s)", async (admitted) => {
-  const f = await refundCapacityFixture(admitted);
-  for (const provider of [false, true]) {
-    expect(await f.scan(provider)).toMatchObject({
-      allocatedBytes: "60",
-      claim: { releaseBlocker: "refund" },
-    });
-  }
-  await f.apply();
-  const budget = await f.budget();
-  for (const provider of [false, true]) {
-    expect(await f.scan(provider)).toMatchObject({
-      allocatedBytes: "0",
-      claim: { releaseBlocker: null },
-    });
-  }
-  await f.apply();
-  expect(await f.budget()).toEqual(budget);
-  expect(await f.scan(true)).toMatchObject({ allocatedBytes: "0" });
-  expect(
-    await db
-      .select()
-      .from(federationCancellations)
-      .where(eq(federationCancellations.operationId, f.request.operationId)),
-  ).toHaveLength(1);
-});
+test.each([true, false])(
+  "refund completion retains single signatures then reclaims both sites without reopening the cancelled task (admitted=%s)",
+  async (admitted) => {
+    const f = await refundCapacityFixture(admitted);
+    for (const provider of [false, true]) {
+      expect(await f.scan(provider)).toMatchObject({
+        allocatedBytes: "60",
+        claim: { releaseBlocker: "refund" },
+      });
+    }
+    await f.apply();
+    const budget = await f.budget();
+    for (const provider of [false, true]) {
+      expect(await f.scan(provider)).toMatchObject({
+        allocatedBytes: "0",
+        claim: { releaseBlocker: null },
+      });
+    }
+    await f.apply();
+    expect(await f.budget()).toEqual(budget);
+    expect(await f.scan(true)).toMatchObject({ allocatedBytes: "0" });
+    expect(
+      await db
+        .select()
+        .from(federationCancellations)
+        .where(eq(federationCancellations.operationId, f.request.operationId)),
+    ).toHaveLength(1);
+  },
+);
 
 test("refund completion waits for signature delivery and source leases after financial application", async () => {
   const f = await refundCapacityFixture();
@@ -11251,67 +11254,67 @@ test("refund completion audit failure retains the allocation and a concurrent ow
   expect(await f.scan(true)).toMatchObject({ allocatedBytes: "0" });
 });
 
-test.each([
-  true,
-  false,
-])("refund completion fences a late status poll after refund (response=%s)", async (response) => {
-  const f = await refundCapacityFixture();
-  await new FederationPermissionService(db).set(
-    { ...f.actor, capability: "delegation.read", enabled: true },
-    f.actor.userId,
-  );
-  let sent = false;
-  const worker = new FederationOutboundService(
-    db,
-    f.a.signing,
-    async (_endpoint, jws) => {
-      sent = true;
-      const { payload: query, digest } = await verifyFederationMessage(
-        FederationStatusQuerySchema,
-        jws,
-        f.aKey,
-        new Date(),
-      );
-      await f.apply();
-      if (!response) throw new Error("Connection lost after refund");
-      const { issuedAt: _issuedAt, expiresAt: _expiresAt, ...identity } = query;
-      return signFederationMessage(
-        FederationStatusReportSchema,
-        {
-          ...identity,
-          kind: "status-report",
-          senderSiteId: query.recipientSiteId,
-          recipientSiteId: query.senderSiteId,
-          queryDigest: digest,
-          observedAt: new Date().toISOString(),
-          preparation: null,
-          workflow: null,
-        },
-        f.b.signing,
-      );
-    },
-    new FederationAssetService(db, {
-      authorizeSoftware: async () => {
-        throw new Error("No software access expected");
+test.each([true, false])(
+  "refund completion fences a late status poll after refund (response=%s)",
+  async (response) => {
+    const f = await refundCapacityFixture();
+    await new FederationPermissionService(db).set(
+      { ...f.actor, capability: "delegation.read", enabled: true },
+      f.actor.userId,
+    );
+    let sent = false;
+    const worker = new FederationOutboundService(
+      db,
+      f.a.signing,
+      async (_endpoint, jws) => {
+        sent = true;
+        const { payload: query, digest } = await verifyFederationMessage(
+          FederationStatusQuerySchema,
+          jws,
+          f.aKey,
+          new Date(),
+        );
+        await f.apply();
+        if (!response) throw new Error("Connection lost after refund");
+        const { issuedAt: _issuedAt, expiresAt: _expiresAt, ...identity } = query;
+        return signFederationMessage(
+          FederationStatusReportSchema,
+          {
+            ...identity,
+            kind: "status-report",
+            senderSiteId: query.recipientSiteId,
+            recipientSiteId: query.senderSiteId,
+            queryDigest: digest,
+            observedAt: new Date().toISOString(),
+            preparation: null,
+            workflow: null,
+          },
+          f.b.signing,
+        );
       },
-    }),
-  );
-  expect(await worker.refreshStatusNext()).toBe(true);
-  expect(sent).toBe(true);
-  const [row] = await db
-    .select()
-    .from(federationOutbound)
-    .where(eq(federationOutbound.operationId, f.request.operationId));
-  expect(row).toMatchObject({
-    statusClaim: null,
-    statusNextAttemptAt: null,
-    statusLastError: null,
-    statusReport: null,
-    settledAmount: "0",
-  });
-  expect(await worker.refreshStatusNext()).toBe(false);
-  expect(await f.scan()).toMatchObject({ allocatedBytes: "0" });
-});
+      new FederationAssetService(db, {
+        authorizeSoftware: async () => {
+          throw new Error("No software access expected");
+        },
+      }),
+    );
+    expect(await worker.refreshStatusNext()).toBe(true);
+    expect(sent).toBe(true);
+    const [row] = await db
+      .select()
+      .from(federationOutbound)
+      .where(eq(federationOutbound.operationId, f.request.operationId));
+    expect(row).toMatchObject({
+      statusClaim: null,
+      statusNextAttemptAt: null,
+      statusLastError: null,
+      statusReport: null,
+      settledAmount: "0",
+    });
+    expect(await worker.refreshStatusNext()).toBe(false);
+    expect(await f.scan()).toMatchObject({ allocatedBytes: "0" });
+  },
+);
 
 test("refund CLI real HTTP and PostgreSQL preserve original signatures, filters and organization scope", async () => {
   const { mkdtemp, rm, readFile, writeFile } = await import("node:fs/promises");
@@ -11513,58 +11516,58 @@ async function automaticRefundFixture(mode: FederationMode = "bilateral_direct",
   };
 }
 
-test.each([
-  "bilateral_direct",
-  "bilateral_attested",
-] as const)("automatic refund %s requires independent authority and reuses exact signatures on retry", async (mode) => {
-  const f = await automaticRefundFixture(mode);
-  await f.automation.discover();
-  await f.automation.advanceNext();
-  const waiting = await f.task();
-  expect(waiting).toMatchObject({
-    kind: "refund",
-    referenceId: f.request.operationId,
-    state: "needs_review",
-    lastError: "POLICY_DENIED",
-  });
-  const first = (await f.source.list(f.actor, f.revisionId, 10, 0)).data[0];
-  expect(first?.authorizationPolicyId).toBe(f.policy.id);
-  expect(first?.appliedAt).toBeNull();
-  expect((await f.provider.list(f.actor, f.revisionId, 10, 0)).data).toHaveLength(0);
-  const providerPolicy = await f.grantProvider();
-  f.transport.loseReply = true;
-  await f.automation.retry(f.actor, f.revisionId, "refund", f.request.operationId);
-  await f.automation.advanceNext();
-  expect(await f.task()).toMatchObject({ state: "pending", recordId: first?.refundId });
-  const peer = (await f.provider.list(f.actor, f.revisionId, 10, 0)).data[0];
-  expect(peer?.authorizationPolicyId).toBe(providerPolicy.id);
-  expect(peer?.appliedAt).toBeInstanceOf(Date);
-  const budget = await f.budget();
-  await f.providerPolicies.revoke(f.actor, f.revisionId, providerPolicy.id);
-  f.transport.loseReply = false;
-  await f.automation.retry(f.actor, f.revisionId, "refund", f.request.operationId);
-  await new FederationClosingAutomation(db, f.a.signing, f.sender).advanceNext();
-  expect(await f.task()).toMatchObject({ state: "complete", recordId: first?.refundId });
-  const final = (await f.source.list(f.actor, f.revisionId, 10, 0)).data[0];
-  expect(final?.payload).toEqual(first?.payload);
-  expect(final?.approvalJws).toBe(first?.approvalJws);
-  expect(final?.counterpartyJws).toBe(peer?.approvalJws);
-  expect(final?.appliedAt).toBeInstanceOf(Date);
-  expect(await f.budget()).toEqual(budget);
-  for (const rows of await f.grants())
-    expect(rows[0]).toMatchObject({ approvedRecords: 1, approvedAmount: f.request.maxAmount });
-  const ledgerRows = await db
-    .select()
-    .from(submissions)
-    .where(
-      and(
-        eq(submissions.localSiteId, f.b.signing.siteId),
-        sql`${submissions.input}->>'operation' = 'record-refund'`,
-      ),
-    );
-  expect(ledgerRows).toHaveLength(mode === "bilateral_attested" ? 1 : 0);
-  if (mode === "bilateral_attested") expect(ledgerRows[0]?.state).toBe("pending");
-});
+test.each(["bilateral_direct", "bilateral_attested"] as const)(
+  "automatic refund %s requires independent authority and reuses exact signatures on retry",
+  async (mode) => {
+    const f = await automaticRefundFixture(mode);
+    await f.automation.discover();
+    await f.automation.advanceNext();
+    const waiting = await f.task();
+    expect(waiting).toMatchObject({
+      kind: "refund",
+      referenceId: f.request.operationId,
+      state: "needs_review",
+      lastError: "POLICY_DENIED",
+    });
+    const first = (await f.source.list(f.actor, f.revisionId, 10, 0)).data[0];
+    expect(first?.authorizationPolicyId).toBe(f.policy.id);
+    expect(first?.appliedAt).toBeNull();
+    expect((await f.provider.list(f.actor, f.revisionId, 10, 0)).data).toHaveLength(0);
+    const providerPolicy = await f.grantProvider();
+    f.transport.loseReply = true;
+    await f.automation.retry(f.actor, f.revisionId, "refund", f.request.operationId);
+    await f.automation.advanceNext();
+    expect(await f.task()).toMatchObject({ state: "pending", recordId: first?.refundId });
+    const peer = (await f.provider.list(f.actor, f.revisionId, 10, 0)).data[0];
+    expect(peer?.authorizationPolicyId).toBe(providerPolicy.id);
+    expect(peer?.appliedAt).toBeInstanceOf(Date);
+    const budget = await f.budget();
+    await f.providerPolicies.revoke(f.actor, f.revisionId, providerPolicy.id);
+    f.transport.loseReply = false;
+    await f.automation.retry(f.actor, f.revisionId, "refund", f.request.operationId);
+    await new FederationClosingAutomation(db, f.a.signing, f.sender).advanceNext();
+    expect(await f.task()).toMatchObject({ state: "complete", recordId: first?.refundId });
+    const final = (await f.source.list(f.actor, f.revisionId, 10, 0)).data[0];
+    expect(final?.payload).toEqual(first?.payload);
+    expect(final?.approvalJws).toBe(first?.approvalJws);
+    expect(final?.counterpartyJws).toBe(peer?.approvalJws);
+    expect(final?.appliedAt).toBeInstanceOf(Date);
+    expect(await f.budget()).toEqual(budget);
+    for (const rows of await f.grants())
+      expect(rows[0]).toMatchObject({ approvedRecords: 1, approvedAmount: f.request.maxAmount });
+    const ledgerRows = await db
+      .select()
+      .from(submissions)
+      .where(
+        and(
+          eq(submissions.localSiteId, f.b.signing.siteId),
+          sql`${submissions.input}->>'operation' = 'record-refund'`,
+        ),
+      );
+    expect(ledgerRows).toHaveLength(mode === "bilateral_attested" ? 1 : 0);
+    if (mode === "bilateral_attested") expect(ledgerRows[0]?.state).toBe("pending");
+  },
+);
 
 test("automatic refund allows cancellation before admission without crediting the provider", async () => {
   const f = await automaticRefundFixture("bilateral_direct", false);
@@ -11639,33 +11642,32 @@ test("automatic refund institution authority survives personal role changes but 
   expect((await g.grants())[0][0]?.approvedRecords).toBe(0);
 });
 
-test.each([
-  "amount",
-  "total",
-  "count",
-] as const)("automatic refund %s quota failure rolls back the signature and task original", async (limit) => {
-  const f = await automaticRefundFixture();
-  await db
-    .update(federationClosingPolicies)
-    .set(
-      limit === "amount"
-        ? { maxAmount: "0" }
-        : limit === "total"
-          ? { approvedAmount: f.input.maxTotalAmount }
-          : { approvedRecords: 1 },
-    )
-    .where(eq(federationClosingPolicies.id, f.policy.id));
-  const before = await f.grants();
-  await f.automation.discover();
-  await f.automation.advanceNext();
-  expect(await f.task()).toMatchObject({
-    state: "needs_review",
-    lastError: "BUDGET_EXHAUSTED",
-    recordId: null,
-  });
-  expect((await f.source.list(f.actor, f.revisionId, 10, 0)).data).toHaveLength(0);
-  expect(await f.grants()).toEqual(before);
-});
+test.each(["amount", "total", "count"] as const)(
+  "automatic refund %s quota failure rolls back the signature and task original",
+  async (limit) => {
+    const f = await automaticRefundFixture();
+    await db
+      .update(federationClosingPolicies)
+      .set(
+        limit === "amount"
+          ? { maxAmount: "0" }
+          : limit === "total"
+            ? { approvedAmount: f.input.maxTotalAmount }
+            : { approvedRecords: 1 },
+      )
+      .where(eq(federationClosingPolicies.id, f.policy.id));
+    const before = await f.grants();
+    await f.automation.discover();
+    await f.automation.advanceNext();
+    expect(await f.task()).toMatchObject({
+      state: "needs_review",
+      lastError: "BUDGET_EXHAUSTED",
+      recordId: null,
+    });
+    expect((await f.source.list(f.actor, f.revisionId, 10, 0)).data).toHaveLength(0);
+    expect(await f.grants()).toEqual(before);
+  },
+);
 
 test("automatic refund rechecks cancellation and policy expiry before committing authority", async () => {
   const f = await automaticRefundFixture();

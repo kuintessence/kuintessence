@@ -505,7 +505,9 @@ test.each([false, true])("a pinned jump forwards to the final channel (sftp=%s)"
   expect(dest.driver.connectCalls).toHaveLength(0);
   const cfg = jump.driver.connectCalls[0];
   expect(cfg?.password).toBe("fixture-jump");
-  expect((cfg?.hostVerifier as (key: Buffer) => boolean)(Buffer.from("jump"))).toBe(true);
+  expect((cfg?.hostVerifier as ((key: Buffer) => boolean) | undefined)?.(Buffer.from("jump"))).toBe(
+    true,
+  );
   jump.driver.fireReady();
   expect(forwarded).toEqual(["dest.invalid:22"]);
   expect(dest.driver.connectCalls[0]?.sock).toBe(tunnel);

@@ -18,6 +18,58 @@ const options = [
   { value: "offline", label: "Offline queue", disabled: true, disabledReason: "Maintenance" },
 ];
 
+function MultiSelectPicker({ confirm }: { confirm: (values: string[]) => void }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open picker
+      </button>
+      <ResourcePickerDialog
+        open={open}
+        onOpenChange={setOpen}
+        options={options}
+        value={["cpu"]}
+        onConfirm={confirm}
+        title="Queue"
+        multiple
+      />
+    </>
+  );
+}
+
+function SelectForm({
+  selectRef,
+  change,
+}: {
+  selectRef: React.Ref<HTMLSelectElement>;
+  change: (value: string) => void;
+}) {
+  const [value, setValue] = useState("");
+  return (
+    <form aria-label="Job">
+      <label htmlFor="queue">Queue</label>
+      <ResourceSelectField
+        ref={selectRef}
+        id="queue"
+        name="queue"
+        required
+        value={value}
+        onChange={(event) => {
+          change(event.currentTarget.value);
+          setValue(event.currentTarget.value);
+        }}
+      >
+        <option value="">Choose queue</option>
+        <option value="cpu">CPU queue</option>
+        <optgroup label="Disabled" disabled>
+          <option value="gpu">GPU queue</option>
+        </optgroup>
+      </ResourceSelectField>
+    </form>
+  );
+}
+
 test("dropdown searches metadata, rejects disabled choices and can omit search", async () => {
   const change = vi.fn();
   const view = render(
@@ -47,26 +99,8 @@ test("dropdown searches metadata, rejects disabled choices and can omit search",
 
 test("dialog keeps confirmed value on cancel, preserves draft during filtering and supports multi-select", () => {
   const confirm = vi.fn();
-  function Fixture() {
-    const [open, setOpen] = useState(true);
-    return (
-      <>
-        <button type="button" onClick={() => setOpen(true)}>
-          Open picker
-        </button>
-        <ResourcePickerDialog
-          open={open}
-          onOpenChange={setOpen}
-          options={options}
-          value={["cpu"]}
-          onConfirm={confirm}
-          title="Queue"
-          multiple
-        />
-      </>
-    );
-  }
-  render(<Fixture />);
+
+  render(<MultiSelectPicker confirm={confirm} />);
   fireEvent.click(screen.getByRole("checkbox", { name: "GPU queue" }));
   fireEvent.change(screen.getByRole("textbox", { name: "ui.search" }), {
     target: { value: "Slurm" },
@@ -85,32 +119,8 @@ test("dialog keeps confirmed value on cancel, preserves draft during filtering a
 test("native-compatible migration preserves real change events, ref, required and FormData", async () => {
   const ref = createRef<HTMLSelectElement>();
   const change = vi.fn();
-  function Fixture() {
-    const [value, setValue] = useState("");
-    return (
-      <form aria-label="Job">
-        <label htmlFor="queue">Queue</label>
-        <ResourceSelectField
-          ref={ref}
-          id="queue"
-          name="queue"
-          required
-          value={value}
-          onChange={(event) => {
-            change(event.currentTarget.value);
-            setValue(event.currentTarget.value);
-          }}
-        >
-          <option value="">Choose queue</option>
-          <option value="cpu">CPU queue</option>
-          <optgroup label="Disabled" disabled>
-            <option value="gpu">GPU queue</option>
-          </optgroup>
-        </ResourceSelectField>
-      </form>
-    );
-  }
-  render(<Fixture />);
+
+  render(<SelectForm selectRef={ref} change={change} />);
   expect(ref.current?.checkValidity()).toBe(false);
   fireEvent.click(screen.getByRole("combobox", { name: "Queue" }));
   fireEvent.click(screen.getByRole("option", { name: /CPU queue/ }));

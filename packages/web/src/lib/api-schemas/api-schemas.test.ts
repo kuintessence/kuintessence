@@ -79,22 +79,21 @@ describe("WorkflowListSchema + WorkflowRunDetailSchema", () => {
     expect(r.stepJobs).toEqual({});
   });
 
-  test.each([
-    null,
-    undefined,
-    { nodes: [], edges: [] },
-  ])("accepts an unavailable or empty graph while preserving job mappings", (graph) => {
-    const r = WorkflowRunDetailSchema.parse({
-      id: "r1",
-      name: "x",
-      status: "pending",
-      createdAt: "2026-04-27T00:00:00Z",
-      graph,
-      stepJobs: { solve: "job-solve" },
-    });
-    expect(r.graph).toEqual(graph);
-    expect(r.stepJobs).toEqual({ solve: "job-solve" });
-  });
+  test.each([null, undefined, { nodes: [], edges: [] }])(
+    "accepts an unavailable or empty graph while preserving job mappings",
+    (graph) => {
+      const r = WorkflowRunDetailSchema.parse({
+        id: "r1",
+        name: "x",
+        status: "pending",
+        createdAt: "2026-04-27T00:00:00Z",
+        graph,
+        stepJobs: { solve: "job-solve" },
+      });
+      expect(r.graph).toEqual(graph);
+      expect(r.stepJobs).toEqual({ solve: "job-solve" });
+    },
+  );
 });
 
 describe("WorkflowSubmitResponseSchema", () => {

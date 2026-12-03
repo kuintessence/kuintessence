@@ -256,40 +256,39 @@ test("renews expired object credentials before transfer and after a long transfe
   expect(await readFile(join(jobRoot, "renewed-job/inputs/dataset/input"), "utf8")).toBe("content");
 });
 
-test.each([
-  "denied",
-  "expired",
-  "cancelled",
-] as const)("removes a downloaded file when post-transfer authority is %s", async (reason) => {
-  const { roots, jobRoot } = await fixture();
-  let downloaded = false;
-  const controller = new AbortController();
-  const executor = new DataDeliveryExecutor({
-    roots,
-    now: () => 1000,
-    fetchImpl: (async () => {
-      downloaded = true;
-      if (reason === "cancelled") controller.abort(new Error("cancelled"));
-      return new Response("content");
-    }) as unknown as typeof fetch,
-  });
-  const original = binding({
-    method: DataDeliveryMethod.OBJECT_DOWNLOAD,
-    entries: [{ path: "input", value: "content", url: "https://object.test/input" }],
-  });
-  await expect(
-    executor.prepare("denied-job", [original], {
-      signal: controller.signal,
-      renew: async (previous) => {
-        if (!downloaded) return previous;
-        if (reason === "denied") throw new Error("authorization denied");
-        return create(DataDeliveryBindingSchema, { ...previous, leaseExpiresAtUnixMs: 999n });
-      },
-    }),
-  ).rejects.toThrow();
-  expect(downloaded).toBe(true);
-  await expect(readFile(join(jobRoot, "denied-job/inputs/dataset/input"))).rejects.toThrow();
-});
+test.each(["denied", "expired", "cancelled"] as const)(
+  "removes a downloaded file when post-transfer authority is %s",
+  async (reason) => {
+    const { roots, jobRoot } = await fixture();
+    let downloaded = false;
+    const controller = new AbortController();
+    const executor = new DataDeliveryExecutor({
+      roots,
+      now: () => 1000,
+      fetchImpl: (async () => {
+        downloaded = true;
+        if (reason === "cancelled") controller.abort(new Error("cancelled"));
+        return new Response("content");
+      }) as unknown as typeof fetch,
+    });
+    const original = binding({
+      method: DataDeliveryMethod.OBJECT_DOWNLOAD,
+      entries: [{ path: "input", value: "content", url: "https://object.test/input" }],
+    });
+    await expect(
+      executor.prepare("denied-job", [original], {
+        signal: controller.signal,
+        renew: async (previous) => {
+          if (!downloaded) return previous;
+          if (reason === "denied") throw new Error("authorization denied");
+          return create(DataDeliveryBindingSchema, { ...previous, leaseExpiresAtUnixMs: 999n });
+        },
+      }),
+    ).rejects.toThrow();
+    expect(downloaded).toBe(true);
+    await expect(readFile(join(jobRoot, "denied-job/inputs/dataset/input"))).rejects.toThrow();
+  },
+);
 
 test("rejects changed data identity before any download", async () => {
   const { roots } = await fixture();
@@ -314,66 +313,64 @@ test("rejects changed data identity before any download", async () => {
   expect(downloaded).toBe(false);
 });
 
-test.each([
-  "renewed",
-  "offline",
-  "denied",
-  "cancelled",
-] as const)("slow Data Market transfer observes continuing authority: %s", async (mode) => {
-  const { roots, jobRoot } = await fixture();
-  const parent = new AbortController();
-  let renewals = 0;
-  const authorization = new ExecutionAuthorization(
-    Date.now() + 400,
-    async (signal) => {
-      renewals++;
-      if (mode === "offline") await delay(10_000, undefined, { signal });
-      if (mode === "denied") throw new Error("permission withdrawn");
-      return Date.now() + 400;
-    },
-    parent.signal,
-  );
-  let producing: ReturnType<typeof setTimeout> | undefined;
-  const server = Bun.serve({
-    port: 0,
-    fetch: () =>
-      new Response(
-        new ReadableStream({
-          start(controller) {
-            controller.enqueue(Buffer.from("a"));
-            if (mode === "cancelled") parent.abort(new Error("cancelled"));
-            producing = setTimeout(() => {
-              controller.enqueue(Buffer.from("b"));
-              controller.close();
-            }, 900);
-          },
-          cancel() {
-            clearTimeout(producing);
-          },
-        }),
-      ),
-  });
-  const executor = new DataDeliveryExecutor({ roots });
-  const original = binding({
-    method: DataDeliveryMethod.OBJECT_DOWNLOAD,
-    entries: [{ path: "input", value: "ab", url: `http://127.0.0.1:${server.port}/data` }],
-  });
-  try {
-    const preparing = executor.prepare("slow", [original], { signal: authorization.signal });
-    if (mode === "renewed") {
-      await preparing;
-      expect(renewals).toBeGreaterThan(1);
-      expect(await readFile(join(jobRoot, "slow/inputs/dataset/input"), "utf8")).toBe("ab");
-    } else {
-      await expect(preparing).rejects.toThrow();
-      expect(await readdir(join(jobRoot, "slow/inputs/dataset"))).toEqual([]);
+test.each(["renewed", "offline", "denied", "cancelled"] as const)(
+  "slow Data Market transfer observes continuing authority: %s",
+  async (mode) => {
+    const { roots, jobRoot } = await fixture();
+    const parent = new AbortController();
+    let renewals = 0;
+    const authorization = new ExecutionAuthorization(
+      Date.now() + 400,
+      async (signal) => {
+        renewals++;
+        if (mode === "offline") await delay(10_000, undefined, { signal });
+        if (mode === "denied") throw new Error("permission withdrawn");
+        return Date.now() + 400;
+      },
+      parent.signal,
+    );
+    let producing: ReturnType<typeof setTimeout> | undefined;
+    const server = Bun.serve({
+      port: 0,
+      fetch: () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(Buffer.from("a"));
+              if (mode === "cancelled") parent.abort(new Error("cancelled"));
+              producing = setTimeout(() => {
+                controller.enqueue(Buffer.from("b"));
+                controller.close();
+              }, 900);
+            },
+            cancel() {
+              clearTimeout(producing);
+            },
+          }),
+        ),
+    });
+    const executor = new DataDeliveryExecutor({ roots });
+    const original = binding({
+      method: DataDeliveryMethod.OBJECT_DOWNLOAD,
+      entries: [{ path: "input", value: "ab", url: `http://127.0.0.1:${server.port}/data` }],
+    });
+    try {
+      const preparing = executor.prepare("slow", [original], { signal: authorization.signal });
+      if (mode === "renewed") {
+        await preparing;
+        expect(renewals).toBeGreaterThan(1);
+        expect(await readFile(join(jobRoot, "slow/inputs/dataset/input"), "utf8")).toBe("ab");
+      } else {
+        await expect(preparing).rejects.toThrow();
+        expect(await readdir(join(jobRoot, "slow/inputs/dataset"))).toEqual([]);
+      }
+    } finally {
+      clearTimeout(producing);
+      await authorization.close();
+      server.stop(true);
     }
-  } finally {
-    clearTimeout(producing);
-    await authorization.close();
-    server.stop(true);
-  }
-});
+  },
+);
 
 test("cancelled local verification cannot publish a copied file", async () => {
   const { roots, jobRoot, datasetRoot } = await fixture();
@@ -433,55 +430,55 @@ test("failed preparation retains cleanup until unmount actually succeeds", async
   expect(unmounts).toBe(3);
 });
 
-test.each([
-  0, 1, 32,
-])("failed umount is accepted only after mountpoint confirms absence (%i)", async (exitCode) => {
-  const commands: string[][] = [];
-  const driver = new LinuxBindReadonlyMountDriver({
-    run: async (command) => {
-      commands.push([...command]);
-      return { exitCode: command[0] === "umount" ? 1 : exitCode, stdout: "", stderr: "busy" };
-    },
-  });
-  const releasing = driver.unmount("/managed/input");
-  if (exitCode === 32) await releasing;
-  else await expect(releasing).rejects.toThrow("bind unmount failed");
-  expect(commands).toEqual([
-    ["umount", "/managed/input"],
-    ["mountpoint", "-q", "--", "/managed/input"],
-  ]);
-});
+test.each([0, 1, 32])(
+  "failed umount is accepted only after mountpoint confirms absence (%i)",
+  async (exitCode) => {
+    const commands: string[][] = [];
+    const driver = new LinuxBindReadonlyMountDriver({
+      run: async (command) => {
+        commands.push([...command]);
+        return { exitCode: command[0] === "umount" ? 1 : exitCode, stdout: "", stderr: "busy" };
+      },
+    });
+    const releasing = driver.unmount("/managed/input");
+    if (exitCode === 32) await releasing;
+    else await expect(releasing).rejects.toThrow("bind unmount failed");
+    expect(commands).toEqual([
+      ["umount", "/managed/input"],
+      ["mountpoint", "-q", "--", "/managed/input"],
+    ]);
+  },
+);
 
-test.each([
-  "valid",
-  "hash",
-  "size",
-] as const)("NetDrive materialization verifies %s and cleans root and nested inputs", async (mode) => {
-  const { roots, jobRoot } = await fixture();
-  const executor = new DataDeliveryExecutor({
-    roots,
-    fetchImpl: (async () => new Response("data")) as unknown as typeof fetch,
-  });
-  const bindings = netdriveDeliveries(
-    ["input.txt", "nested/input.txt"].map((stagePath, index) =>
-      create(InputStagingSchema, {
-        fileMetadataId: crypto.randomUUID(),
-        netdriveInput: true,
-        stagePath,
-        expectedSha256: mode === "hash" && index === 1 ? "f".repeat(64) : digest("data"),
-        totalBytes: mode === "size" && index === 1 ? 5n : 4n,
-        sourceUrl: "https://objects.test/input",
-        deliveryLeaseId: crypto.randomUUID(),
-        deliveryLeaseExpiresAtUnixMs: BigInt(Date.now() + 60_000),
-      }),
-    ),
-  );
-  if (mode === "valid") {
-    await executor.prepare("netdrive-job", bindings);
-    expect(await readFile(join(jobRoot, "netdrive-job/input.txt"), "utf8")).toBe("data");
-    expect(await readFile(join(jobRoot, "netdrive-job/nested/input.txt"), "utf8")).toBe("data");
-    await executor.release("netdrive-job");
-  } else await expect(executor.prepare("netdrive-job", bindings)).rejects.toThrow();
-  await expect(readFile(join(jobRoot, "netdrive-job/input.txt"))).rejects.toThrow();
-  await expect(readFile(join(jobRoot, "netdrive-job/nested/input.txt"))).rejects.toThrow();
-});
+test.each(["valid", "hash", "size"] as const)(
+  "NetDrive materialization verifies %s and cleans root and nested inputs",
+  async (mode) => {
+    const { roots, jobRoot } = await fixture();
+    const executor = new DataDeliveryExecutor({
+      roots,
+      fetchImpl: (async () => new Response("data")) as unknown as typeof fetch,
+    });
+    const bindings = netdriveDeliveries(
+      ["input.txt", "nested/input.txt"].map((stagePath, index) =>
+        create(InputStagingSchema, {
+          fileMetadataId: crypto.randomUUID(),
+          netdriveInput: true,
+          stagePath,
+          expectedSha256: mode === "hash" && index === 1 ? "f".repeat(64) : digest("data"),
+          totalBytes: mode === "size" && index === 1 ? 5n : 4n,
+          sourceUrl: "https://objects.test/input",
+          deliveryLeaseId: crypto.randomUUID(),
+          deliveryLeaseExpiresAtUnixMs: BigInt(Date.now() + 60_000),
+        }),
+      ),
+    );
+    if (mode === "valid") {
+      await executor.prepare("netdrive-job", bindings);
+      expect(await readFile(join(jobRoot, "netdrive-job/input.txt"), "utf8")).toBe("data");
+      expect(await readFile(join(jobRoot, "netdrive-job/nested/input.txt"), "utf8")).toBe("data");
+      await executor.release("netdrive-job");
+    } else await expect(executor.prepare("netdrive-job", bindings)).rejects.toThrow();
+    await expect(readFile(join(jobRoot, "netdrive-job/input.txt"))).rejects.toThrow();
+    await expect(readFile(join(jobRoot, "netdrive-job/nested/input.txt"))).rejects.toThrow();
+  },
+);

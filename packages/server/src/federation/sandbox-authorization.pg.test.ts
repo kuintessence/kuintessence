@@ -331,38 +331,38 @@ async function fixture(shared = false, kubernetes = false) {
   };
 }
 
-test.each([
-  false,
-  true,
-])("Sandbox permit uses the actual identity authorization deadline (shared=%s)", async (shared) => {
-  const f = await fixture(shared);
-  try {
-    const expiry = new Date(Date.now() + 5_000);
-    if (shared)
-      await db
-        .update(scriptAttestations)
-        .set({ expiresAt: expiry })
-        .where(eq(scriptAttestations.id, f.attestationId));
-    else
-      await db
-        .update(userClusterAccountMappings)
-        .set({ expiresAt: expiry })
-        .where(eq(userClusterAccountMappings.id, f.mappingId));
-    await db.transaction(async (tx) => {
-      expect(await f.check(tx)).toBe(expiry.getTime());
+test.each([false, true])(
+  "Sandbox permit uses the actual identity authorization deadline (shared=%s)",
+  async (shared) => {
+    const f = await fixture(shared);
+    try {
+      const expiry = new Date(Date.now() + 5_000);
       if (shared)
-        await expect(
-          Promise.resolve(
-            other.execute(
-              sql`select id from script_attestations where id=${f.attestationId} for update nowait`,
+        await db
+          .update(scriptAttestations)
+          .set({ expiresAt: expiry })
+          .where(eq(scriptAttestations.id, f.attestationId));
+      else
+        await db
+          .update(userClusterAccountMappings)
+          .set({ expiresAt: expiry })
+          .where(eq(userClusterAccountMappings.id, f.mappingId));
+      await db.transaction(async (tx) => {
+        expect(await f.check(tx)).toBe(expiry.getTime());
+        if (shared)
+          await expect(
+            Promise.resolve(
+              other.execute(
+                sql`select id from script_attestations where id=${f.attestationId} for update nowait`,
+              ),
             ),
-          ),
-        ).rejects.toMatchObject({ cause: { code: "55P03" } });
-    });
-  } finally {
-    await f.cleanup();
-  }
-});
+          ).rejects.toMatchObject({ cause: { code: "55P03" } });
+      });
+    } finally {
+      await f.cleanup();
+    }
+  },
+);
 
 test("a more-specific runtime binding cannot appear inside the final Sandbox authorization fence", async () => {
   const f = await fixture();
@@ -508,81 +508,87 @@ for (const [mode, scheduler] of [
     "missing-queue",
     "dispatch-queue",
     "job-queue",
-  ] as const)(`${scheduler} ${mode} keeps its original runtime proof and rejects %s changes`, async (change) => {
-    const f = await fixture();
-    try {
-      const expiry = Date.now() + 5_000;
-      const evidence = {
-        kind: "SIF",
-        digest: f.digest,
-        signatureVerified: true,
-        runtimeAttestationId: "a".repeat(64),
-        attestedNodes: ["compute-1"],
-        attestedQueue: "compute",
-        expiresAtUnixMs: expiry,
-      };
-      const capabilities = {
-        executionMode: mode as string,
-        selfAccount: { username: "scientist", uid: 1001, gid: 1001 },
-      };
-      await db
-        .update(agents)
-        .set({
-          schedulerType: scheduler,
-          sandboxCapabilities: capabilities,
-          sandboxRuntimeCache: [{ kind: "OCI", digest: "unrelated-runtime" }, evidence],
-        })
-        .where(eq(agents.agentId, f.agentId));
-      await db
-        .update(sandboxRuntimeProfiles)
-        .set({ adapters: [scheduler] })
-        .where(eq(sandboxRuntimeProfiles.id, f.runtimeId));
-      f.manifest.executionMode = mode;
-      f.manifest.runtimeAttestationId = evidence.runtimeAttestationId;
-      await f.persist();
-      expect(await db.transaction((tx) => f.check(tx))).toBe(expiry);
-      if (change === "expired") evidence.expiresAtUnixMs = 1;
-      if (change === "replacement") evidence.runtimeAttestationId = "b".repeat(64);
-      if (change === "account") {
-        capabilities.selfAccount.uid = 2001;
-        if (mode === "RootImpersonation")
-          await db.update(agents).set({ rootMode: false }).where(eq(agents.agentId, f.agentId));
-      }
-      if (change === "mode")
-        capabilities.executionMode = mode === "SelfAccount" ? "RootImpersonation" : "SelfAccount";
-      if (change === "queue") evidence.attestedQueue = "other";
-      if (change === "missing-queue") evidence.attestedQueue = "";
-      if (change === "job-queue") {
-        await db.update(jobs).set({ schedulerQueueName: "other" }).where(eq(jobs.id, f.jobId));
-      }
-      if (change === "dispatch-queue") {
-        const [saved] = await db
-          .select()
-          .from(jobDispatchOutbox)
-          .where(eq(jobDispatchOutbox.jobId, f.jobId));
-        if (!saved) throw new Error("Missing original outbox");
-        const message = fromBinary(ServerMessageSchema, Buffer.from(saved.payloadBase64, "base64"));
-        if (message.payload.case !== "dispatchJob") throw new Error("Missing dispatch");
-        message.payload.value.queueName = "other";
+  ] as const)(
+    `${scheduler} ${mode} keeps its original runtime proof and rejects %s changes`,
+    async (change) => {
+      const f = await fixture();
+      try {
+        const expiry = Date.now() + 5_000;
+        const evidence = {
+          kind: "SIF",
+          digest: f.digest,
+          signatureVerified: true,
+          runtimeAttestationId: "a".repeat(64),
+          attestedNodes: ["compute-1"],
+          attestedQueue: "compute",
+          expiresAtUnixMs: expiry,
+        };
+        const capabilities = {
+          executionMode: mode as string,
+          selfAccount: { username: "scientist", uid: 1001, gid: 1001 },
+        };
         await db
-          .update(jobDispatchOutbox)
+          .update(agents)
           .set({
-            payloadBase64: Buffer.from(toBinary(ServerMessageSchema, message)).toString("base64"),
+            schedulerType: scheduler,
+            sandboxCapabilities: capabilities,
+            sandboxRuntimeCache: [{ kind: "OCI", digest: "unrelated-runtime" }, evidence],
           })
-          .where(eq(jobDispatchOutbox.jobId, f.jobId));
+          .where(eq(agents.agentId, f.agentId));
+        await db
+          .update(sandboxRuntimeProfiles)
+          .set({ adapters: [scheduler] })
+          .where(eq(sandboxRuntimeProfiles.id, f.runtimeId));
+        f.manifest.executionMode = mode;
+        f.manifest.runtimeAttestationId = evidence.runtimeAttestationId;
+        await f.persist();
+        expect(await db.transaction((tx) => f.check(tx))).toBe(expiry);
+        if (change === "expired") evidence.expiresAtUnixMs = 1;
+        if (change === "replacement") evidence.runtimeAttestationId = "b".repeat(64);
+        if (change === "account") {
+          capabilities.selfAccount.uid = 2001;
+          if (mode === "RootImpersonation")
+            await db.update(agents).set({ rootMode: false }).where(eq(agents.agentId, f.agentId));
+        }
+        if (change === "mode")
+          capabilities.executionMode = mode === "SelfAccount" ? "RootImpersonation" : "SelfAccount";
+        if (change === "queue") evidence.attestedQueue = "other";
+        if (change === "missing-queue") evidence.attestedQueue = "";
+        if (change === "job-queue") {
+          await db.update(jobs).set({ schedulerQueueName: "other" }).where(eq(jobs.id, f.jobId));
+        }
+        if (change === "dispatch-queue") {
+          const [saved] = await db
+            .select()
+            .from(jobDispatchOutbox)
+            .where(eq(jobDispatchOutbox.jobId, f.jobId));
+          if (!saved) throw new Error("Missing original outbox");
+          const message = fromBinary(
+            ServerMessageSchema,
+            Buffer.from(saved.payloadBase64, "base64"),
+          );
+          if (message.payload.case !== "dispatchJob") throw new Error("Missing dispatch");
+          message.payload.value.queueName = "other";
+          await db
+            .update(jobDispatchOutbox)
+            .set({
+              payloadBase64: Buffer.from(toBinary(ServerMessageSchema, message)).toString("base64"),
+            })
+            .where(eq(jobDispatchOutbox.jobId, f.jobId));
+        }
+        await db
+          .update(agents)
+          .set({
+            sandboxCapabilities: capabilities,
+            sandboxRuntimeCache: [{ kind: "OCI", digest: "unrelated-runtime" }, evidence],
+          })
+          .where(eq(agents.agentId, f.agentId));
+        await expect(db.transaction((tx) => f.check(tx))).rejects.toThrow("POLICY_DENIED");
+      } finally {
+        await f.cleanup();
       }
-      await db
-        .update(agents)
-        .set({
-          sandboxCapabilities: capabilities,
-          sandboxRuntimeCache: [{ kind: "OCI", digest: "unrelated-runtime" }, evidence],
-        })
-        .where(eq(agents.agentId, f.agentId));
-      await expect(db.transaction((tx) => f.check(tx))).rejects.toThrow("POLICY_DENIED");
-    } finally {
-      await f.cleanup();
-    }
-  });
+    },
+  );
 }
 
 test("restricted Unix execution keeps its original trusted wrapper profile", async () => {
@@ -625,87 +631,85 @@ test("restricted Unix execution keeps its original trusted wrapper profile", asy
   }
 });
 
-test.each([
-  "delete",
-  "hash",
-  "owner",
-  "renewable",
-] as const)("Sandbox file authorization is retained and rejects %s after dispatch", async (change) => {
-  const f = await fixture();
-  const otherUser = randomUUID();
-  try {
-    await db.insert(users).values({ id: otherUser, email: `${otherUser}@test.invalid` });
-    const [file] = await db
-      .insert(netdriveFiles)
-      .values({
-        ownerId: f.userId,
-        path: "input.txt",
-        size: 4,
-        sha256: "a".repeat(64),
-        storageKey: "fixture/input.txt",
-      })
-      .returning();
-    if (!file) throw new Error("Missing file");
-    f.intent.inputStaging.push({ fileMetadataId: file.id, stagePath: "inputs/data" });
-    f.manifest.mounts.push({
-      descriptor: "data",
-      ioType: "File",
-      mode: "ReadOnly",
-      relativePath: "inputs/data",
-      containerPath: "/kq/inputs/data",
-      expectedSha256: file.sha256,
-      batchEntries: [],
-      sizeLimitBytes: 4,
-      required: true,
-    });
-    await f.persist();
-    if (change === "renewable") {
-      const [saved] = await db
-        .select()
-        .from(jobDispatchOutbox)
-        .where(eq(jobDispatchOutbox.jobId, f.jobId));
-      if (!saved) throw new Error("Missing outbox");
-      const message = fromBinary(ServerMessageSchema, Buffer.from(saved.payloadBase64, "base64"));
-      if (message.payload.case !== "dispatchJob" || !message.payload.value.inputStaging[0])
-        throw new Error("Missing input");
-      Object.assign(message.payload.value.inputStaging[0], {
-        netdriveInput: true,
+test.each(["delete", "hash", "owner", "renewable"] as const)(
+  "Sandbox file authorization is retained and rejects %s after dispatch",
+  async (change) => {
+    const f = await fixture();
+    const otherUser = randomUUID();
+    try {
+      await db.insert(users).values({ id: otherUser, email: `${otherUser}@test.invalid` });
+      const [file] = await db
+        .insert(netdriveFiles)
+        .values({
+          ownerId: f.userId,
+          path: "input.txt",
+          size: 4,
+          sha256: "a".repeat(64),
+          storageKey: "fixture/input.txt",
+        })
+        .returning();
+      if (!file) throw new Error("Missing file");
+      f.intent.inputStaging.push({ fileMetadataId: file.id, stagePath: "inputs/data" });
+      f.manifest.mounts.push({
+        descriptor: "data",
+        ioType: "File",
+        mode: "ReadOnly",
+        relativePath: "inputs/data",
+        containerPath: "/kq/inputs/data",
         expectedSha256: file.sha256,
-        totalBytes: 4n,
-        deliveryLeaseId: randomUUID(),
-        deliveryLeaseExpiresAtUnixMs: 1n,
+        batchEntries: [],
+        sizeLimitBytes: 4,
+        required: true,
+      });
+      await f.persist();
+      if (change === "renewable") {
+        const [saved] = await db
+          .select()
+          .from(jobDispatchOutbox)
+          .where(eq(jobDispatchOutbox.jobId, f.jobId));
+        if (!saved) throw new Error("Missing outbox");
+        const message = fromBinary(ServerMessageSchema, Buffer.from(saved.payloadBase64, "base64"));
+        if (message.payload.case !== "dispatchJob" || !message.payload.value.inputStaging[0])
+          throw new Error("Missing input");
+        Object.assign(message.payload.value.inputStaging[0], {
+          netdriveInput: true,
+          expectedSha256: file.sha256,
+          totalBytes: 4n,
+          deliveryLeaseId: randomUUID(),
+          deliveryLeaseExpiresAtUnixMs: 1n,
+        });
+        await db
+          .update(jobDispatchOutbox)
+          .set({
+            payloadBase64: Buffer.from(toBinary(ServerMessageSchema, message)).toString("base64"),
+          })
+          .where(eq(jobDispatchOutbox.jobId, f.jobId));
+      }
+      await db.transaction(async (tx) => {
+        await f.check(tx);
+        await expect(
+          Promise.resolve(
+            other.execute(sql`select id from netdrive_files where id=${file.id} for update nowait`),
+          ),
+        ).rejects.toMatchObject({ cause: { code: "55P03" } });
       });
       await db
-        .update(jobDispatchOutbox)
-        .set({
-          payloadBase64: Buffer.from(toBinary(ServerMessageSchema, message)).toString("base64"),
-        })
-        .where(eq(jobDispatchOutbox.jobId, f.jobId));
+        .update(netdriveFiles)
+        .set(
+          change === "delete"
+            ? { deletedAt: new Date() }
+            : change === "hash"
+              ? { sha256: "b".repeat(64) }
+              : { ownerId: otherUser },
+        )
+        .where(eq(netdriveFiles.id, file.id));
+      await expect(db.transaction((tx) => f.check(tx))).rejects.toThrow("POLICY_DENIED");
+    } finally {
+      await db.delete(users).where(eq(users.id, otherUser));
+      await f.cleanup();
     }
-    await db.transaction(async (tx) => {
-      await f.check(tx);
-      await expect(
-        Promise.resolve(
-          other.execute(sql`select id from netdrive_files where id=${file.id} for update nowait`),
-        ),
-      ).rejects.toMatchObject({ cause: { code: "55P03" } });
-    });
-    await db
-      .update(netdriveFiles)
-      .set(
-        change === "delete"
-          ? { deletedAt: new Date() }
-          : change === "hash"
-            ? { sha256: "b".repeat(64) }
-            : { ownerId: otherUser },
-      )
-      .where(eq(netdriveFiles.id, file.id));
-    await expect(db.transaction((tx) => f.check(tx))).rejects.toThrow("POLICY_DENIED");
-  } finally {
-    await db.delete(users).where(eq(users.id, otherUser));
-    await f.cleanup();
-  }
-});
+  },
+);
 
 test.each([
   "account-disabled",
@@ -848,29 +852,28 @@ test("federated script grants are limited to the bound consumer organization", a
   }
 });
 
-test.each([
-  "revoke",
-  "expiry",
-  "scope",
-] as const)("SharedService attestation %s is observed", async (change) => {
-  const f = await fixture(true);
-  try {
-    await f.check();
-    await db
-      .update(scriptAttestations)
-      .set(
-        change === "revoke"
-          ? { revokedAt: new Date() }
-          : change === "expiry"
-            ? { expiresAt: new Date(1) }
-            : { providerOrgId: f.otherOrgId },
-      )
-      .where(eq(scriptAttestations.id, f.attestationId));
-    await expect(f.check()).rejects.toThrow("No valid attestation");
-  } finally {
-    await f.cleanup();
-  }
-});
+test.each(["revoke", "expiry", "scope"] as const)(
+  "SharedService attestation %s is observed",
+  async (change) => {
+    const f = await fixture(true);
+    try {
+      await f.check();
+      await db
+        .update(scriptAttestations)
+        .set(
+          change === "revoke"
+            ? { revokedAt: new Date() }
+            : change === "expiry"
+              ? { expiresAt: new Date(1) }
+              : { providerOrgId: f.otherOrgId },
+        )
+        .where(eq(scriptAttestations.id, f.attestationId));
+      await expect(f.check()).rejects.toThrow("No valid attestation");
+    } finally {
+      await f.cleanup();
+    }
+  },
+);
 
 test("Kubernetes namespace and service account remain bound to the original execution", async () => {
   const f = await fixture(false, true);
@@ -965,40 +968,43 @@ test.each([
   "dispatch-cpu",
   "dispatch-memory",
   "legacy",
-] as const)("Sandbox renewal refuses resource drift even within policy limits: %s", async (change) => {
-  const f = await fixture();
-  try {
-    if (change === "job-cpu" || change === "job-memory") {
-      await db
-        .update(jobs)
-        .set(change === "job-cpu" ? { cpus: 2 } : { memoryMb: 256 })
-        .where(eq(jobs.id, f.jobId));
-    } else if (change === "manifest-cpu" || change === "manifest-memory") {
-      if (change === "manifest-cpu") f.manifest.resources.cpus = 2;
-      else f.manifest.resources.memoryMb = 256;
-      await f.persist();
-    } else if (change === "legacy") {
-      const { resources: _resources, ...legacy } = f.manifest;
-      await db.update(jobs).set({ sandboxExecution: legacy }).where(eq(jobs.id, f.jobId));
-    } else {
-      const [row] = await db
-        .select()
-        .from(jobDispatchOutbox)
-        .where(eq(jobDispatchOutbox.jobId, f.jobId));
-      if (!row) throw new Error("Missing outbox");
-      const message = fromBinary(ServerMessageSchema, Buffer.from(row.payloadBase64, "base64"));
-      if (message.payload.case !== "dispatchJob") throw new Error("Missing dispatch");
-      if (change === "dispatch-cpu") message.payload.value.cpus = 2;
-      else message.payload.value.memoryMb = 256n;
-      await db
-        .update(jobDispatchOutbox)
-        .set({
-          payloadBase64: Buffer.from(toBinary(ServerMessageSchema, message)).toString("base64"),
-        })
-        .where(eq(jobDispatchOutbox.jobId, f.jobId));
+] as const)(
+  "Sandbox renewal refuses resource drift even within policy limits: %s",
+  async (change) => {
+    const f = await fixture();
+    try {
+      if (change === "job-cpu" || change === "job-memory") {
+        await db
+          .update(jobs)
+          .set(change === "job-cpu" ? { cpus: 2 } : { memoryMb: 256 })
+          .where(eq(jobs.id, f.jobId));
+      } else if (change === "manifest-cpu" || change === "manifest-memory") {
+        if (change === "manifest-cpu") f.manifest.resources.cpus = 2;
+        else f.manifest.resources.memoryMb = 256;
+        await f.persist();
+      } else if (change === "legacy") {
+        const { resources: _resources, ...legacy } = f.manifest;
+        await db.update(jobs).set({ sandboxExecution: legacy }).where(eq(jobs.id, f.jobId));
+      } else {
+        const [row] = await db
+          .select()
+          .from(jobDispatchOutbox)
+          .where(eq(jobDispatchOutbox.jobId, f.jobId));
+        if (!row) throw new Error("Missing outbox");
+        const message = fromBinary(ServerMessageSchema, Buffer.from(row.payloadBase64, "base64"));
+        if (message.payload.case !== "dispatchJob") throw new Error("Missing dispatch");
+        if (change === "dispatch-cpu") message.payload.value.cpus = 2;
+        else message.payload.value.memoryMb = 256n;
+        await db
+          .update(jobDispatchOutbox)
+          .set({
+            payloadBase64: Buffer.from(toBinary(ServerMessageSchema, message)).toString("base64"),
+          })
+          .where(eq(jobDispatchOutbox.jobId, f.jobId));
+      }
+      await expect(db.transaction((tx) => f.check(tx))).rejects.toThrow("OPERATION_CONFLICT");
+    } finally {
+      await f.cleanup();
     }
-    await expect(db.transaction((tx) => f.check(tx))).rejects.toThrow("OPERATION_CONFLICT");
-  } finally {
-    await f.cleanup();
-  }
-});
+  },
+);

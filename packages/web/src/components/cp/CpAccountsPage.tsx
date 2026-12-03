@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ColumnDef } from "@tanstack/react-table";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -14,6 +13,7 @@ import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import type { DataTableColumn } from "../ui/data-table";
 import { DataTable } from "../ui/data-table";
 import {
   Dialog,
@@ -87,7 +87,7 @@ export function CpAccountsPage() {
     if (!canRegister) setRegistering(false);
   }, [canRegister]);
 
-  const columns: ColumnDef<SandboxExecutionAccount>[] = [
+  const columns: DataTableColumn<SandboxExecutionAccount>[] = [
     {
       accessorKey: "displayName",
       header: t("cp.accounts.summary.accounts"),

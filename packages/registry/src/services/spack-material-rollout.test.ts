@@ -163,26 +163,26 @@ describe("material runtime admissions", () => {
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 
-  test.each([
-    "reject",
-    "pending",
-  ])("upload cancellation may %s without masking denial", async (kind) => {
-    const f = await fencedFixture();
-    f.state.denied = true;
-    const cancel = mock(() =>
-      kind === "reject"
-        ? Promise.reject(new Error("private cancellation failure"))
-        : new Promise<void>(() => {}),
-    );
-    await expectUnavailable(
-      f.store.upload(
-        f.input.repository,
-        SOURCE_BLOB.digest,
-        new ReadableStream<Uint8Array>({ cancel }),
-      ),
-    );
-    expect(cancel).toHaveBeenCalledTimes(1);
-  });
+  test.each(["reject", "pending"])(
+    "upload cancellation may %s without masking denial",
+    async (kind) => {
+      const f = await fencedFixture();
+      f.state.denied = true;
+      const cancel = mock(() =>
+        kind === "reject"
+          ? Promise.reject(new Error("private cancellation failure"))
+          : new Promise<void>(() => {}),
+      );
+      await expectUnavailable(
+        f.store.upload(
+          f.input.repository,
+          SOURCE_BLOB.digest,
+          new ReadableStream<Uint8Array>({ cancel }),
+        ),
+      );
+      expect(cancel).toHaveBeenCalledTimes(1);
+    },
+  );
 
   test("a delivered blob stream is not drained when later admissions are denied", async () => {
     const f = await publishedFixture();
@@ -257,34 +257,37 @@ describe("material metadata commit admissions", () => {
   test.each([
     new Error("rollout paused during archive"),
     new Error("database became unavailable during archive"),
-  ])("publish rechecks after archive streaming before committing a manifest: %j", async (failure) => {
-    const f = await fencedFixture();
-    await f.seed();
-    f.assertRuntime.mockClear();
-    f.recipes.archive.mockImplementationOnce(async () => ({
-      stream: new ReadableStream<Uint8Array>(
-        {
-          pull(controller) {
-            controller.enqueue(new Uint8Array([0, 1, 254, 255]));
-            controller.close();
-            f.state.failure = failure;
-            f.state.denied = true;
+  ])(
+    "publish rechecks after archive streaming before committing a manifest: %j",
+    async (failure) => {
+      const f = await fencedFixture();
+      await f.seed();
+      f.assertRuntime.mockClear();
+      f.recipes.archive.mockImplementationOnce(async () => ({
+        stream: new ReadableStream<Uint8Array>(
+          {
+            pull(controller) {
+              controller.enqueue(new Uint8Array([0, 1, 254, 255]));
+              controller.close();
+              f.state.failure = failure;
+              f.state.denied = true;
+            },
           },
-        },
-        { highWaterMark: 0 },
-      ),
-      size: 4,
-    }));
-    await expectUnavailable(f.store.publish(f.input, OWNER));
-    expect(f.assertRuntime).toHaveBeenCalledTimes(2);
-    expect(f.recipes.archive).toHaveBeenCalledTimes(1);
-    await expect(readdir(join(f.root, "manifests"))).rejects.toMatchObject({ code: "ENOENT" });
-    expect(await readdir(join(f.root, "staging"))).toEqual([]);
+          { highWaterMark: 0 },
+        ),
+        size: 4,
+      }));
+      await expectUnavailable(f.store.publish(f.input, OWNER));
+      expect(f.assertRuntime).toHaveBeenCalledTimes(2);
+      expect(f.recipes.archive).toHaveBeenCalledTimes(1);
+      await expect(readdir(join(f.root, "manifests"))).rejects.toMatchObject({ code: "ENOENT" });
+      expect(await readdir(join(f.root, "staging"))).toEqual([]);
 
-    f.state.denied = false;
-    const binding = await f.store.publish(f.input, OWNER);
-    expect(await readdir(join(f.root, "manifests", binding.repositoryId))).toEqual([
-      `${binding.manifestDigest.slice(7)}.json`,
-    ]);
-  });
+      f.state.denied = false;
+      const binding = await f.store.publish(f.input, OWNER);
+      expect(await readdir(join(f.root, "manifests", binding.repositoryId))).toEqual([
+        `${binding.manifestDigest.slice(7)}.json`,
+      ]);
+    },
+  );
 });

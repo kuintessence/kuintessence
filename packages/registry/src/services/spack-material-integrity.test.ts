@@ -44,21 +44,21 @@ test("metadata cancellation immediately before commit removes the staged file", 
 });
 
 describe("material integrity after upload receipts", () => {
-  test.each([
-    "source",
-    "lockfile",
-  ])("publication rehashes a same-size corrupted %s", async (kind) => {
-    const f = await materialFixture();
-    await f.seed();
-    const blob = kind === "source" ? SOURCE_BLOB : LOCK_BLOB;
-    await writeFile(
-      join(f.root, "blobs", blob.digest.slice(7, 9), blob.digest.slice(7)),
-      new Uint8Array(blob.size).fill(120),
-    );
-    expect((await f.publish()).status).toBe(500);
-    expect(f.recipes.archive).not.toHaveBeenCalled();
-    await expect(readdir(join(f.root, "manifests"))).rejects.toMatchObject({ code: "ENOENT" });
-  });
+  test.each(["source", "lockfile"])(
+    "publication rehashes a same-size corrupted %s",
+    async (kind) => {
+      const f = await materialFixture();
+      await f.seed();
+      const blob = kind === "source" ? SOURCE_BLOB : LOCK_BLOB;
+      await writeFile(
+        join(f.root, "blobs", blob.digest.slice(7, 9), blob.digest.slice(7)),
+        new Uint8Array(blob.size).fill(120),
+      );
+      expect((await f.publish()).status).toBe(500);
+      expect(f.recipes.archive).not.toHaveBeenCalled();
+      await expect(readdir(join(f.root, "manifests"))).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
 
   test("deduplicates digest verification across repeated source and lockfile references", async () => {
     const f = await materialFixture();
@@ -88,27 +88,27 @@ describe("material integrity after upload receipts", () => {
     expect(f.recipes.archive).not.toHaveBeenCalled();
   });
 
-  test.each([
-    "before-request",
-    "after-headers",
-  ])("direct Registry GET detects same-size corruption %s without completing Content-Length", async (when) => {
-    const f = await materialFixture();
-    await f.seed();
-    const binding = await f.store.publish(f.input, OWNER);
-    const corrupt = () =>
-      writeFile(
-        join(f.root, "blobs", SOURCE_BLOB.digest.slice(7, 9), SOURCE_BLOB.digest.slice(7)),
-        new Uint8Array(SOURCE_BLOB.size).fill(120),
+  test.each(["before-request", "after-headers"])(
+    "direct Registry GET detects same-size corruption %s without completing Content-Length",
+    async (when) => {
+      const f = await materialFixture();
+      await f.seed();
+      const binding = await f.store.publish(f.input, OWNER);
+      const corrupt = () =>
+        writeFile(
+          join(f.root, "blobs", SOURCE_BLOB.digest.slice(7, 9), SOURCE_BLOB.digest.slice(7)),
+          new Uint8Array(SOURCE_BLOB.size).fill(120),
+        );
+      if (when === "before-request") await corrupt();
+      const response = await f.app.request(
+        `${BASE}/${binding.repositoryId}/releases/${binding.manifestDigest}/blobs/${SOURCE_BLOB.digest}`,
+        { headers: headers(USER) },
       );
-    if (when === "before-request") await corrupt();
-    const response = await f.app.request(
-      `${BASE}/${binding.repositoryId}/releases/${binding.manifestDigest}/blobs/${SOURCE_BLOB.digest}`,
-      { headers: headers(USER) },
-    );
-    expect(response.status).toBe(200);
-    if (when === "after-headers") await corrupt();
-    await expect(response.arrayBuffer()).rejects.toMatchObject({ status: 500 });
-  });
+      expect(response.status).toBe(200);
+      if (when === "after-headers") await corrupt();
+      await expect(response.arrayBuffer()).rejects.toMatchObject({ status: 500 });
+    },
+  );
 });
 
 async function largeBlobFixture(chunks = 3) {
@@ -157,41 +157,40 @@ describe("bounded verified material reads", () => {
     expect(size).toBe(f.blob.size);
   });
 
-  test.each([
-    "same-size",
-    "truncated",
-    "extended",
-  ])("fails on %s mutation after opening without delivering a complete invalid blob", async (corruption) => {
-    const f = await largeBlobFixture();
-    const store = new SpackMaterialBlobStore(f.root);
-    const { stream } = await store.get(f.blob.digest, f.blob.size);
-    if (corruption === "truncated") await truncate(f.path, f.blob.size - 1);
-    else if (corruption === "extended") await appendFile(f.path, new Uint8Array([0]));
-    else {
-      f.bytes[f.bytes.length - 1] = 43;
-      await writeFile(f.path, f.bytes);
-    }
-    const reader = stream.getReader();
-    let size = 0;
-    const consume = async () => {
-      for (;;) {
-        const result = await reader.read();
-        if (result.done) return;
-        size += result.value.byteLength;
-        expect(result.value.byteLength).toBeLessThanOrEqual(64 * 1024);
+  test.each(["same-size", "truncated", "extended"])(
+    "fails on %s mutation after opening without delivering a complete invalid blob",
+    async (corruption) => {
+      const f = await largeBlobFixture();
+      const store = new SpackMaterialBlobStore(f.root);
+      const { stream } = await store.get(f.blob.digest, f.blob.size);
+      if (corruption === "truncated") await truncate(f.path, f.blob.size - 1);
+      else if (corruption === "extended") await appendFile(f.path, new Uint8Array([0]));
+      else {
+        f.bytes[f.bytes.length - 1] = 43;
+        await writeFile(f.path, f.bytes);
       }
-    };
-    try {
-      await expect(consume()).rejects.toMatchObject({ status: 500 });
-    } finally {
-      reader.releaseLock();
-    }
-    expect(size).toBeLessThan(f.blob.size);
-    // Integrity failures release read capacity, including when repeated.
-    for (let index = 0; index < 5; index += 1) {
-      await store.verify(SOURCE_BLOB.digest, SOURCE_BLOB.size);
-    }
-  });
+      const reader = stream.getReader();
+      let size = 0;
+      const consume = async () => {
+        for (;;) {
+          const result = await reader.read();
+          if (result.done) return;
+          size += result.value.byteLength;
+          expect(result.value.byteLength).toBeLessThanOrEqual(64 * 1024);
+        }
+      };
+      try {
+        await expect(consume()).rejects.toMatchObject({ status: 500 });
+      } finally {
+        reader.releaseLock();
+      }
+      expect(size).toBeLessThan(f.blob.size);
+      // Integrity failures release read capacity, including when repeated.
+      for (let index = 0; index < 5; index += 1) {
+        await store.verify(SOURCE_BLOB.digest, SOURCE_BLOB.size);
+      }
+    },
+  );
 
   test("bounds simultaneous reads at four and releases capacity on cancellation", async () => {
     const f = await largeBlobFixture();
@@ -216,31 +215,31 @@ describe("bounded verified material reads", () => {
     }
   });
 
-  test.each([
-    "idle",
-    "lifetime",
-  ])("expires unread streams on %s timeout and frees capacity", async (kind) => {
-    const f = await materialFixture();
-    await f.seed();
-    const store = new SpackMaterialBlobStore(f.root, {
-      idleTimeoutMs: kind === "idle" ? 40 : 1000,
-      lifetimeMs: kind === "lifetime" ? 40 : 1000,
-    });
-    const reads = await Promise.all(
-      Array.from({ length: 4 }, () => store.get(SOURCE_BLOB.digest, SOURCE_BLOB.size)),
-    );
-    await Bun.sleep(120);
-    for (const { stream } of reads) {
-      const reader = stream.getReader();
-      try {
-        await expect(reader.read()).rejects.toMatchObject({ status: 408 });
-      } finally {
-        reader.releaseLock();
+  test.each(["idle", "lifetime"])(
+    "expires unread streams on %s timeout and frees capacity",
+    async (kind) => {
+      const f = await materialFixture();
+      await f.seed();
+      const store = new SpackMaterialBlobStore(f.root, {
+        idleTimeoutMs: kind === "idle" ? 40 : 1000,
+        lifetimeMs: kind === "lifetime" ? 40 : 1000,
+      });
+      const reads = await Promise.all(
+        Array.from({ length: 4 }, () => store.get(SOURCE_BLOB.digest, SOURCE_BLOB.size)),
+      );
+      await Bun.sleep(120);
+      for (const { stream } of reads) {
+        const reader = stream.getReader();
+        try {
+          await expect(reader.read()).rejects.toMatchObject({ status: 408 });
+        } finally {
+          reader.releaseLock();
+        }
       }
-    }
-    const recovered = await store.get(SOURCE_BLOB.digest, SOURCE_BLOB.size);
-    await recovered.stream.cancel();
-  });
+      const recovered = await store.get(SOURCE_BLOB.digest, SOURCE_BLOB.size);
+      await recovered.stream.cancel();
+    },
+  );
 
   test("absolute lifetime still expires while a slow reader makes progress", async () => {
     const f = await largeBlobFixture(64);

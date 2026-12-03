@@ -145,39 +145,40 @@ describe("Spack audit runtime identity and argv", () => {
       ).toThrow("work binding");
     }
   });
-  test.each([
-    1024, 1537, 4096, 32768, 1048576,
-  ])("allows a bounded integer MiB budget %i without changing other isolation arguments", (memoryMib) => {
-    const baseline = buildSpackAuditCommand(profile, "/srv/kq/input", `sha256:${"d".repeat(64)}`);
-    const managed = buildSpackAuditCommand(
-      profile,
-      "/srv/kq/input",
-      `sha256:${"d".repeat(64)}`,
-      memoryMib * 1024 ** 2,
-    );
-    expect(managed).toEqual(
-      baseline.map((value, index) =>
-        ["--memory", "--memory-swap"].includes(baseline[index - 1] ?? "")
-          ? String(memoryMib * 1024 ** 2)
-          : value,
-      ),
-    );
-    for (const memory of [
-      0,
-      -1,
-      1.5,
-      NaN,
-      Infinity,
-      1023 * 1024 ** 2,
-      1024.5 * 1024 ** 2,
-      2_147_483_647,
-      4_294_967_297,
-    ]) {
-      expect(() =>
-        buildSpackAuditCommand(profile, "/srv/kq/input", `sha256:${"d".repeat(64)}`, memory),
-      ).toThrow("memory budget");
-    }
-  });
+  test.each([1024, 1537, 4096, 32768, 1048576])(
+    "allows a bounded integer MiB budget %i without changing other isolation arguments",
+    (memoryMib) => {
+      const baseline = buildSpackAuditCommand(profile, "/srv/kq/input", `sha256:${"d".repeat(64)}`);
+      const managed = buildSpackAuditCommand(
+        profile,
+        "/srv/kq/input",
+        `sha256:${"d".repeat(64)}`,
+        memoryMib * 1024 ** 2,
+      );
+      expect(managed).toEqual(
+        baseline.map((value, index) =>
+          ["--memory", "--memory-swap"].includes(baseline[index - 1] ?? "")
+            ? String(memoryMib * 1024 ** 2)
+            : value,
+        ),
+      );
+      for (const memory of [
+        0,
+        -1,
+        1.5,
+        NaN,
+        Infinity,
+        1023 * 1024 ** 2,
+        1024.5 * 1024 ** 2,
+        2_147_483_647,
+        4_294_967_297,
+      ]) {
+        expect(() =>
+          buildSpackAuditCommand(profile, "/srv/kq/input", `sha256:${"d".repeat(64)}`, memory),
+        ).toThrow("memory budget");
+      }
+    },
+  );
 });
 
 test("single-user trust accepts pinned private user runtime but never other owners or writable SIF", async () => {

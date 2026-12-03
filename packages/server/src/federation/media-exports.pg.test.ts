@@ -342,50 +342,48 @@ describe.skipIf(!binary)("source dataset export consent with real pinned age", (
     locationId,
     expiresAt: new Date(testNow.getTime() + 3600_000).toISOString(),
   });
-  test.each([
-    "suspended",
-    "unsigned",
-    "wrong-organization",
-    "wrong-signature",
-  ] as const)("source media consent rejects invalid local agreement approval: %s", async (change) => {
-    const use = await useFixture();
-    const exported = await service.prepare(actor, request());
-    const condition = and(
-      eq(federationAgreementApprovals.localSiteId, source.signing.siteId),
-      eq(federationAgreementApprovals.revisionId, terms.agreementRevisionId),
-    );
-    const [original] = await db.select().from(federationAgreementApprovals).where(condition);
-    if (!original) throw new Error("Missing source approval");
-    try {
-      await db
-        .update(federationAgreementApprovals)
-        .set(
-          change === "suspended"
-            ? { state: "suspended" }
-            : change === "wrong-organization"
-              ? { localOrgId: other.orgId }
-              : {
-                  counterpartyApprovalJws: change === "unsigned" ? null : original.approvalJws,
-                },
-        )
-        .where(condition);
-      await expect(service.prepare(actor, request())).rejects.toThrow();
-      await expect(authorize(exported.packageId)).rejects.toThrow();
-      await expect(use.policyService.approve(actor, use.input)).rejects.toThrow();
-      await expect(
-        db.transaction((tx) => use.policyService.assertQuery(tx, use.query)),
-      ).rejects.toThrow();
-    } finally {
-      await db
-        .update(federationAgreementApprovals)
-        .set({
-          state: original.state,
-          localOrgId: original.localOrgId,
-          counterpartyApprovalJws: original.counterpartyApprovalJws,
-        })
-        .where(condition);
-    }
-  });
+  test.each(["suspended", "unsigned", "wrong-organization", "wrong-signature"] as const)(
+    "source media consent rejects invalid local agreement approval: %s",
+    async (change) => {
+      const use = await useFixture();
+      const exported = await service.prepare(actor, request());
+      const condition = and(
+        eq(federationAgreementApprovals.localSiteId, source.signing.siteId),
+        eq(federationAgreementApprovals.revisionId, terms.agreementRevisionId),
+      );
+      const [original] = await db.select().from(federationAgreementApprovals).where(condition);
+      if (!original) throw new Error("Missing source approval");
+      try {
+        await db
+          .update(federationAgreementApprovals)
+          .set(
+            change === "suspended"
+              ? { state: "suspended" }
+              : change === "wrong-organization"
+                ? { localOrgId: other.orgId }
+                : {
+                    counterpartyApprovalJws: change === "unsigned" ? null : original.approvalJws,
+                  },
+          )
+          .where(condition);
+        await expect(service.prepare(actor, request())).rejects.toThrow();
+        await expect(authorize(exported.packageId)).rejects.toThrow();
+        await expect(use.policyService.approve(actor, use.input)).rejects.toThrow();
+        await expect(
+          db.transaction((tx) => use.policyService.assertQuery(tx, use.query)),
+        ).rejects.toThrow();
+      } finally {
+        await db
+          .update(federationAgreementApprovals)
+          .set({
+            state: original.state,
+            localOrgId: original.localOrgId,
+            counterpartyApprovalJws: original.counterpartyApprovalJws,
+          })
+          .where(condition);
+      }
+    },
+  );
   const row = async (id: string) => {
     const [r] = await db
       .select()
@@ -2042,139 +2040,137 @@ describe.skipIf(!binary)("source dataset export consent with real pinned age", (
     expect((await f.access(r)).allowed).toBe(false);
   });
 
-  test.each([
-    "revoked-replica",
-    "expired",
-    "moved-root",
-    "other-agent",
-    "changed-path",
-  ] as const)("running media Sandbox input checks its actual replica: %s", async (change) => {
-    const f = await publicationFixture();
-    const r = await f.publish();
-    await f.allowLocal(r);
-    const otherCopy =
-      change === "revoked-replica" ? await (await publicationFixture()).publish() : undefined;
-    const id = crypto.randomUUID();
-    await db.insert(jobs).values({
-      id,
-      name: "Media runtime authorization",
-      command: "true",
-      cpus: 1,
-      memoryMb: 16,
-      submittedBy: actor.userId,
-      orgId: actor.orgId,
-      agentId,
-      status: "queued",
-      dispatchEpoch: 1,
-    });
-    const [binding] = await db
-      .insert(jobDataBindings)
-      .values({
+  test.each(["revoked-replica", "expired", "moved-root", "other-agent", "changed-path"] as const)(
+    "running media Sandbox input checks its actual replica: %s",
+    async (change) => {
+      const f = await publicationFixture();
+      const r = await f.publish();
+      await f.allowLocal(r);
+      const otherCopy =
+        change === "revoked-replica" ? await (await publicationFixture()).publish() : undefined;
+      const id = crypto.randomUUID();
+      await db.insert(jobs).values({
+        id,
+        name: "Media runtime authorization",
+        command: "true",
+        cpus: 1,
+        memoryMb: 16,
+        submittedBy: actor.userId,
+        orgId: actor.orgId,
+        agentId,
+        status: "queued",
+        dispatchEpoch: 1,
+      });
+      const [binding] = await db
+        .insert(jobDataBindings)
+        .values({
+          jobId: id,
+          inputDescriptor: "dataset",
+          source: "data-market",
+          assetId: r.assetId,
+          versionId: r.versionId,
+          manifestDigest: f.use.approval.asset.digest,
+          assetKind: "scientific-dataset",
+          allowedLocationIds: [r.locationId, ...(otherCopy ? [otherCopy.locationId] : [])],
+          selectedEntries: ["input.dat"],
+          stagePath: "inputs/dataset",
+          sensitivity: "restricted",
+          egressPolicy: "deny",
+        })
+        .returning();
+      if (!binding) throw new Error("Missing binding");
+      const relativePath = `.federation-media/${f.media.input.packageId}/files`;
+      const dispatch = create(DispatchJobSchema, {
         jobId: id,
-        inputDescriptor: "dataset",
-        source: "data-market",
-        assetId: r.assetId,
-        versionId: r.versionId,
-        manifestDigest: f.use.approval.asset.digest,
-        assetKind: "scientific-dataset",
-        allowedLocationIds: [r.locationId, ...(otherCopy ? [otherCopy.locationId] : [])],
-        selectedEntries: ["input.dat"],
-        stagePath: "inputs/dataset",
-        sensitivity: "restricted",
-        egressPolicy: "deny",
-      })
-      .returning();
-    if (!binding) throw new Error("Missing binding");
-    const relativePath = `.federation-media/${f.media.input.packageId}/files`;
-    const dispatch = create(DispatchJobSchema, {
-      jobId: id,
-      dispatchEpoch: 1n,
-      federationExecution: true,
-      restrictedNoEgress: true,
-      sandboxExecution: {
-        networkDisabled: true,
-        artifactMounts: [
+        dispatchEpoch: 1n,
+        federationExecution: true,
+        restrictedNoEgress: true,
+        sandboxExecution: {
+          networkDisabled: true,
+          artifactMounts: [
+            {
+              descriptor: "dataset",
+              mode: SandboxMountMode.READ_ONLY,
+              ioType: SandboxIoType.FILE_BATCH,
+              relativePath: "inputs/dataset",
+              containerPath: "/kq/inputs/dataset",
+              batchEntries: [
+                {
+                  relativePath: "input.dat",
+                  sha256: createHash("sha256").update("data").digest("hex"),
+                  sizeBytes: 4n,
+                },
+              ],
+            },
+          ],
+        },
+        inputStaging: [
           {
-            descriptor: "dataset",
-            mode: SandboxMountMode.READ_ONLY,
-            ioType: SandboxIoType.FILE_BATCH,
-            relativePath: "inputs/dataset",
-            containerPath: "/kq/inputs/dataset",
-            batchEntries: [
-              {
-                relativePath: "input.dat",
-                sha256: createHash("sha256").update("data").digest("hex"),
-                sizeBytes: 4n,
-              },
-            ],
+            fileMetadataId: `data-delivery-${binding.id}-0`,
+            stagePath: "inputs/dataset/input.dat",
+            deliveryLeaseId: crypto.randomUUID(),
+            deliveryLeaseExpiresAtUnixMs: 1n,
+            localDataSource: {
+              locationId: r.locationId,
+              managedRootId: rootId,
+              relativePath: `${relativePath}/input.dat`,
+            },
           },
         ],
-      },
-      inputStaging: [
-        {
-          fileMetadataId: `data-delivery-${binding.id}-0`,
-          stagePath: "inputs/dataset/input.dat",
-          deliveryLeaseId: crypto.randomUUID(),
-          deliveryLeaseExpiresAtUnixMs: 1n,
-          localDataSource: {
-            locationId: r.locationId,
-            managedRootId: rootId,
-            relativePath: `${relativePath}/input.dat`,
-          },
-        },
-      ],
-    });
-    try {
-      setSystemTime(now);
-      const envelope = create(ServerMessageSchema, {
-        payload: { case: "dispatchJob", value: dispatch },
       });
-      const prepared = await new FederationDataDispatch(db).prepare(agentId, envelope);
-      await db.transaction(prepared.authorize);
-      if (prepared.message.payload.case !== "dispatchJob")
-        throw new Error("Missing prepared dispatch");
-      expect(prepared.message.payload.value.inputStaging[0]?.localDataSource).toEqual(
-        dispatch.inputStaging[0]?.localDataSource,
-      );
-      await db.update(jobs).set({ status: "running" }).where(eq(jobs.id, id));
-      expect(await db.transaction((tx) => assertRunningDataBindings(tx, dispatch))).toBe(
-        now.getTime() + 60_000,
-      );
-      if (change === "revoked-replica") {
-        await f.publication.revoke(actor, r.replicaId, { reason: "Stop this replica only" });
-        const available = await datasetSourceAuthority(
-          db,
-          { assetId: r.assetId, versionId: r.versionId },
-          now,
-        );
-        expect(available?.allowed).toBe(true);
-        if (!otherCopy) throw new Error("Missing other replica");
-        expect(available?.locationIds).toEqual([otherCopy.locationId]);
-      }
-      if (change === "expired") {
-        now = new Date(now.getTime() + 60_001);
+      try {
         setSystemTime(now);
+        const envelope = create(ServerMessageSchema, {
+          payload: { case: "dispatchJob", value: dispatch },
+        });
+        const prepared = await new FederationDataDispatch(db).prepare(agentId, envelope);
+        await db.transaction(prepared.authorize);
+        if (prepared.message.payload.case !== "dispatchJob")
+          throw new Error("Missing prepared dispatch");
+        expect(prepared.message.payload.value.inputStaging[0]?.localDataSource).toEqual(
+          dispatch.inputStaging[0]?.localDataSource,
+        );
+        await db.update(jobs).set({ status: "running" }).where(eq(jobs.id, id));
+        expect(await db.transaction((tx) => assertRunningDataBindings(tx, dispatch))).toBe(
+          now.getTime() + 60_000,
+        );
+        if (change === "revoked-replica") {
+          await f.publication.revoke(actor, r.replicaId, { reason: "Stop this replica only" });
+          const available = await datasetSourceAuthority(
+            db,
+            { assetId: r.assetId, versionId: r.versionId },
+            now,
+          );
+          expect(available?.allowed).toBe(true);
+          if (!otherCopy) throw new Error("Missing other replica");
+          expect(available?.locationIds).toEqual([otherCopy.locationId]);
+        }
+        if (change === "expired") {
+          now = new Date(now.getTime() + 60_001);
+          setSystemTime(now);
+        }
+        if (change === "moved-root")
+          await db
+            .update(clusterFileRoots)
+            .set({ enabled: false })
+            .where(eq(clusterFileRoots.id, rootId));
+        if (change === "other-agent")
+          await db.update(jobs).set({ agentId: null }).where(eq(jobs.id, id));
+        if (change === "changed-path")
+          await db
+            .update(dataLocations)
+            .set({ relativePath: "other" })
+            .where(eq(dataLocations.id, r.locationId));
+        await expect(
+          db.transaction((tx) => assertRunningDataBindings(tx, dispatch)),
+        ).rejects.toThrow("Running data binding changed");
+      } finally {
+        setSystemTime();
+        await db.delete(jobs).where(eq(jobs.id, id));
       }
-      if (change === "moved-root")
-        await db
-          .update(clusterFileRoots)
-          .set({ enabled: false })
-          .where(eq(clusterFileRoots.id, rootId));
-      if (change === "other-agent")
-        await db.update(jobs).set({ agentId: null }).where(eq(jobs.id, id));
-      if (change === "changed-path")
-        await db
-          .update(dataLocations)
-          .set({ relativePath: "other" })
-          .where(eq(dataLocations.id, r.locationId));
-      await expect(db.transaction((tx) => assertRunningDataBindings(tx, dispatch))).rejects.toThrow(
-        "Running data binding changed",
-      );
-    } finally {
-      setSystemTime();
-      await db.delete(jobs).where(eq(jobs.id, id));
-    }
-  }, 15_000);
+    },
+    15_000,
+  );
 
   test("dataset delivery lease never outlives source authority and imported data cannot be delegated again", async () => {
     const f = await publicationFixture();
@@ -3121,40 +3117,37 @@ describe.skipIf(!binary)("source dataset export consent with real pinned age", (
     ).not.toBeNull();
   });
 
-  test.each([
-    "permission",
-    "ownership",
-    "deny",
-    "key-purpose",
-    "expired",
-  ] as const)("dataset use checks current %s on original-query replay", async (mode) => {
-    const f = await useFixture();
-    await f.responder.respond(f.signed, "d".repeat(64));
-    if (mode === "permission")
-      await permissions.set(
-        { ...actor, capability: "dataset.use.approve", enabled: false },
-        actor.userId,
-      );
-    if (mode === "ownership")
-      await db
-        .update(dataAssets)
-        .set({ ownerUserId: other.userId })
-        .where(eq(dataAssets.id, assetId));
-    if (mode === "deny")
-      await db
-        .update(dataAccessPolicies)
-        .set({ effect: "deny", capabilities: ["use"] })
-        .where(eq(dataAccessPolicies.id, policyId));
-    if (mode === "key-purpose")
-      await db
-        .update(federationSigningKeys)
-        .set({
-          allowedKinds: ["agreement", "media-manifest", "media-key-query", "media-key-grant"],
-        })
-        .where(eq(federationSigningKeys.siteId, source.signing.siteId));
-    if (mode === "expired") now = new Date(now.getTime() + 60_001);
-    await expect(f.responder.respond(f.signed, "d".repeat(64))).rejects.toThrow();
-  });
+  test.each(["permission", "ownership", "deny", "key-purpose", "expired"] as const)(
+    "dataset use checks current %s on original-query replay",
+    async (mode) => {
+      const f = await useFixture();
+      await f.responder.respond(f.signed, "d".repeat(64));
+      if (mode === "permission")
+        await permissions.set(
+          { ...actor, capability: "dataset.use.approve", enabled: false },
+          actor.userId,
+        );
+      if (mode === "ownership")
+        await db
+          .update(dataAssets)
+          .set({ ownerUserId: other.userId })
+          .where(eq(dataAssets.id, assetId));
+      if (mode === "deny")
+        await db
+          .update(dataAccessPolicies)
+          .set({ effect: "deny", capabilities: ["use"] })
+          .where(eq(dataAccessPolicies.id, policyId));
+      if (mode === "key-purpose")
+        await db
+          .update(federationSigningKeys)
+          .set({
+            allowedKinds: ["agreement", "media-manifest", "media-key-query", "media-key-grant"],
+          })
+          .where(eq(federationSigningKeys.siteId, source.signing.siteId));
+      if (mode === "expired") now = new Date(now.getTime() + 60_001);
+      await expect(f.responder.respond(f.signed, "d".repeat(64))).rejects.toThrow();
+    },
+  );
 
   test("dataset use preserves licensed material entitlement and its expiry", async () => {
     const f = await useFixture();

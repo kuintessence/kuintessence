@@ -301,411 +301,400 @@ describe("agent-handler", () => {
     await db.delete(orgs).where(eq(orgs.id, testOrgId));
   });
 
-  test.each([
-    "granted",
-    "denied",
-    "legacy",
-    "copy-only",
-    "unverified",
-    "replaced",
-  ] as const)("result copy RPC trust and nonblocking delivery: %s", async (mode) => {
-    const { router, handlers } = createMockRouter();
-    const dispatcher = new AgentDispatcher();
-    const heartbeat = Promise.withResolvers<void>();
-    const done = Promise.withResolvers<void>();
-    const calls: string[] = [];
-    registerAgentHandler(router, {
-      agentManager,
-      jobService,
-      logger: testLogger,
-      dispatcher,
-      federationResults: {
-        canCopy: true,
-        grant: async (agentId, request) => {
-          calls.push(agentId);
-          await heartbeat.promise;
-          if (mode === "denied") throw new Error("secret storage credential");
-          return create(FederationResultGrantResponseSchema, {
-            requestId: request.requestId,
-            grantJson: "short-lived-ticket",
-          });
-        },
-        report: async () => {},
-      },
-    });
-    await agentManager.register({
-      agentId: "grpc-test-agent-1",
-      siteName: "test",
-      schedulerType: "slurm",
-      schedulerVersion: "test",
-    });
-    const register = registerFrame();
-    if (register.payload.case !== "register") throw new Error("Missing register");
-    register.payload.value.federationResultCopyV1 = mode !== "legacy";
-    register.payload.value.federationResultVerifyV1 = mode !== "copy-only";
-    async function* messages() {
-      yield register;
-      yield create(AgentMessageSchema, {
-        payload: {
-          case: "federationResultGrantRequest",
-          value: create(FederationResultGrantRequestSchema, {
-            requestId: crypto.randomUUID(),
-            bindingJson: "{}",
-          }),
+  test.each(["granted", "denied", "legacy", "copy-only", "unverified", "replaced"] as const)(
+    "result copy RPC trust and nonblocking delivery: %s",
+    async (mode) => {
+      const { router, handlers } = createMockRouter();
+      const dispatcher = new AgentDispatcher();
+      const heartbeat = Promise.withResolvers<void>();
+      const done = Promise.withResolvers<void>();
+      const calls: string[] = [];
+      registerAgentHandler(router, {
+        agentManager,
+        jobService,
+        logger: testLogger,
+        dispatcher,
+        federationResults: {
+          canCopy: true,
+          grant: async (agentId, request) => {
+            calls.push(agentId);
+            await heartbeat.promise;
+            if (mode === "denied") throw new Error("secret storage credential");
+            return create(FederationResultGrantResponseSchema, {
+              requestId: request.requestId,
+              grantJson: "short-lived-ticket",
+            });
+          },
+          report: async () => {},
         },
       });
-      yield create(AgentMessageSchema, {
-        payload: {
-          case: "heartbeat",
-          value: create(HeartbeatSchema, { agentId: "grpc-test-agent-1", sequence: 1n }),
-        },
+      await agentManager.register({
+        agentId: "grpc-test-agent-1",
+        siteName: "test",
+        schedulerType: "slurm",
+        schedulerVersion: "test",
       });
-      await done.promise;
-    }
-    const connect = handlers.connect;
-    if (!connect) throw new Error("Missing handler");
-    const output = await runWithMtlsContext(
-      {
-        agentId: mode === "unverified" ? null : "grpc-test-agent-1",
-        fingerprintSha256: mode === "unverified" ? null : "verified",
-      },
-      async () => {
-        const responses: ServerMessage[] = [];
-        for await (const raw of connect(messages())) {
-          const message = raw as ServerMessage;
-          responses.push(message);
-          if (message.payload.case === "heartbeatAck") {
-            if (mode === "replaced")
-              dispatcher.register("grpc-test-agent-1", { push: () => {}, close: () => {} });
-            heartbeat.resolve();
-            if (["legacy", "copy-only", "unverified", "replaced"].includes(mode)) done.resolve();
+      const register = registerFrame();
+      if (register.payload.case !== "register") throw new Error("Missing register");
+      register.payload.value.federationResultCopyV1 = mode !== "legacy";
+      register.payload.value.federationResultVerifyV1 = mode !== "copy-only";
+      async function* messages() {
+        yield register;
+        yield create(AgentMessageSchema, {
+          payload: {
+            case: "federationResultGrantRequest",
+            value: create(FederationResultGrantRequestSchema, {
+              requestId: crypto.randomUUID(),
+              bindingJson: "{}",
+            }),
+          },
+        });
+        yield create(AgentMessageSchema, {
+          payload: {
+            case: "heartbeat",
+            value: create(HeartbeatSchema, { agentId: "grpc-test-agent-1", sequence: 1n }),
+          },
+        });
+        await done.promise;
+      }
+      const connect = handlers.connect;
+      if (!connect) throw new Error("Missing handler");
+      const output = await runWithMtlsContext(
+        {
+          agentId: mode === "unverified" ? null : "grpc-test-agent-1",
+          fingerprintSha256: mode === "unverified" ? null : "verified",
+        },
+        async () => {
+          const responses: ServerMessage[] = [];
+          for await (const raw of connect(messages())) {
+            const message = raw as ServerMessage;
+            responses.push(message);
+            if (message.payload.case === "heartbeatAck") {
+              if (mode === "replaced")
+                dispatcher.register("grpc-test-agent-1", { push: () => {}, close: () => {} });
+              heartbeat.resolve();
+              if (["legacy", "copy-only", "unverified", "replaced"].includes(mode)) done.resolve();
+            }
+            if (message.payload.case === "federationResultGrantResponse") done.resolve();
           }
-          if (message.payload.case === "federationResultGrantResponse") done.resolve();
-        }
-        return responses;
-      },
-    );
-    expect(calls).toEqual(
-      ["legacy", "copy-only", "unverified"].includes(mode) ? [] : ["grpc-test-agent-1"],
-    );
-    const registration = output.find((message) => message.payload.case === "registerResponse");
-    if (registration?.payload.case !== "registerResponse") throw new Error("Missing registration");
-    expect(registration.payload.value.federationResultCopyV1Supported).toBe(
-      !["legacy", "copy-only", "unverified"].includes(mode),
-    );
-    const grants = output.flatMap((message) =>
-      message.payload.case === "federationResultGrantResponse"
-        ? [message.payload.value.grantJson]
-        : [],
-    );
-    expect(grants).toEqual(
-      mode === "granted" ? ["short-lived-ticket"] : mode === "denied" ? [""] : [],
-    );
-  });
-
-  test.each([
-    "granted",
-    "denied",
-    "legacy",
-    "copy-only",
-    "unverified",
-    "replaced",
-  ] as const)("input copy RPC trust and nonblocking delivery: %s", async (mode) => {
-    const { router, handlers } = createMockRouter();
-    const dispatcher = new AgentDispatcher();
-    const heartbeat = Promise.withResolvers<void>();
-    const done = Promise.withResolvers<void>();
-    const calls: string[] = [];
-    registerAgentHandler(router, {
-      agentManager,
-      jobService,
-      logger: testLogger,
-      dispatcher,
-      federationInputs: {
-        canCopy: true,
-        grant: async (agentId, request) => {
-          calls.push(agentId);
-          await heartbeat.promise;
-          if (mode === "denied") throw new Error("secret storage credential");
-          return create(FederationInputGrantResponseSchema, {
-            requestId: request.requestId,
-            grantJson: "short-lived-ticket",
-          });
+          return responses;
         },
-        report: async () => {},
-      },
-    });
-    await agentManager.register({
-      agentId: "grpc-test-agent-1",
-      siteName: "test",
-      schedulerType: "slurm",
-      schedulerVersion: "test",
-    });
-    const register = registerFrame();
-    if (register.payload.case !== "register") throw new Error("Missing register");
-    register.payload.value.federationInputCopyV1 = mode !== "legacy";
-    register.payload.value.federationInputVerifyV1 = mode !== "copy-only";
-    async function* messages() {
-      yield register;
-      yield create(AgentMessageSchema, {
-        payload: {
-          case: "federationInputGrantRequest",
-          value: create(FederationInputGrantRequestSchema, {
-            requestId: crypto.randomUUID(),
-            bindingJson: "{}",
-          }),
-        },
-      });
-      yield create(AgentMessageSchema, {
-        payload: {
-          case: "heartbeat",
-          value: create(HeartbeatSchema, { agentId: "grpc-test-agent-1", sequence: 1n }),
-        },
-      });
-      await done.promise;
-    }
-    const connect = handlers.connect;
-    if (!connect) throw new Error("Missing handler");
-    const output = await runWithMtlsContext(
-      {
-        agentId: mode === "unverified" ? null : "grpc-test-agent-1",
-        fingerprintSha256: mode === "unverified" ? null : "verified",
-      },
-      async () => {
-        const responses: ServerMessage[] = [];
-        for await (const raw of connect(messages())) {
-          const message = raw as ServerMessage;
-          responses.push(message);
-          if (message.payload.case === "heartbeatAck") {
-            if (mode === "replaced")
-              dispatcher.register("grpc-test-agent-1", { push: () => {}, close: () => {} });
-            heartbeat.resolve();
-            if (["legacy", "copy-only", "unverified", "replaced"].includes(mode)) done.resolve();
-          }
-          if (message.payload.case === "federationInputGrantResponse") done.resolve();
-        }
-        return responses;
-      },
-    );
-    expect(calls).toEqual(
-      ["legacy", "copy-only", "unverified"].includes(mode) ? [] : ["grpc-test-agent-1"],
-    );
-    const registration = output.find((message) => message.payload.case === "registerResponse");
-    if (registration?.payload.case !== "registerResponse") throw new Error("Missing registration");
-    expect(registration.payload.value.federationInputCopyV1Supported).toBe(
-      !["legacy", "copy-only", "unverified"].includes(mode),
-    );
-    const grants = output.flatMap((message) =>
-      message.payload.case === "federationInputGrantResponse"
-        ? [message.payload.value.grantJson]
-        : [],
-    );
-    expect(grants).toEqual(
-      mode === "granted" ? ["short-lived-ticket"] : mode === "denied" ? [""] : [],
-    );
-  });
-
-  test.each([
-    "granted",
-    "denied",
-    "legacy",
-    "directory-only",
-    "unverified",
-    "replaced",
-  ] as const)("media export RPC trust and nonblocking delivery: %s", async (mode) => {
-    const { router, handlers } = createMockRouter();
-    const dispatcher = new AgentDispatcher();
-    const heartbeat = Promise.withResolvers<void>();
-    const done = Promise.withResolvers<void>();
-    const calls: string[] = [];
-    registerAgentHandler(router, {
-      agentManager,
-      jobService,
-      logger: testLogger,
-      dispatcher,
-      federationMediaExports: {
-        grant: async (agentId, request) => {
-          calls.push(agentId);
-          await heartbeat.promise;
-          if (mode === "denied") throw new Error("secret storage credential");
-          return create(FederationMediaExportLeaseResponseSchema, {
-            requestId: request.requestId,
-            grantJson: "short-lived-export-lease",
-          });
-        },
-        report: async () => {},
-      },
-    });
-    await agentManager.register({
-      agentId: "grpc-test-agent-1",
-      siteName: "test",
-      schedulerType: "slurm",
-      schedulerVersion: "test",
-    });
-    const register = registerFrame();
-    if (register.payload.case !== "register") throw new Error("Missing register");
-    register.payload.value.federationMediaExportV1 = mode !== "legacy";
-    register.payload.value.federationMediaObjectExportV1 = mode !== "directory-only";
-    async function* messages() {
-      yield register;
-      yield create(AgentMessageSchema, {
-        payload: {
-          case: "federationMediaExportLeaseRequest",
-          value: create(FederationMediaExportLeaseRequestSchema, {
-            requestId: crypto.randomUUID(),
-            bindingJson: "{}",
-          }),
-        },
-      });
-      yield create(AgentMessageSchema, {
-        payload: {
-          case: "heartbeat",
-          value: create(HeartbeatSchema, { agentId: "grpc-test-agent-1", sequence: 1n }),
-        },
-      });
-      await done.promise;
-    }
-    const connect = handlers.connect;
-    if (!connect) throw new Error("Missing handler");
-    const output = await runWithMtlsContext(
-      {
-        agentId: mode === "unverified" ? null : "grpc-test-agent-1",
-        fingerprintSha256: mode === "unverified" ? null : "verified",
-      },
-      async () => {
-        const responses: ServerMessage[] = [];
-        for await (const raw of connect(messages())) {
-          const message = raw as ServerMessage;
-          responses.push(message);
-          if (message.payload.case === "heartbeatAck") {
-            if (mode === "replaced")
-              dispatcher.register("grpc-test-agent-1", { push: () => {}, close: () => {} });
-            heartbeat.resolve();
-            if (["legacy", "unverified", "replaced"].includes(mode)) done.resolve();
-          }
-          if (message.payload.case === "federationMediaExportLeaseResponse") done.resolve();
-        }
-        return responses;
-      },
-    );
-    expect(calls).toEqual(["legacy", "unverified"].includes(mode) ? [] : ["grpc-test-agent-1"]);
-    const registration = output.find((message) => message.payload.case === "registerResponse");
-    if (registration?.payload.case !== "registerResponse") throw new Error("Missing registration");
-    expect(registration.payload.value.federationMediaExportV1Supported).toBe(
-      !["legacy", "unverified"].includes(mode),
-    );
-    expect(registration.payload.value.federationMediaObjectExportV1Supported).toBe(
-      !["legacy", "unverified", "directory-only"].includes(mode),
-    );
-    const grants = output.flatMap((message) =>
-      message.payload.case === "federationMediaExportLeaseResponse"
-        ? [message.payload.value.grantJson]
-        : [],
-    );
-    expect(grants).toEqual(
-      ["granted", "directory-only"].includes(mode)
-        ? ["short-lived-export-lease"]
-        : mode === "denied"
-          ? [""]
+      );
+      expect(calls).toEqual(
+        ["legacy", "copy-only", "unverified"].includes(mode) ? [] : ["grpc-test-agent-1"],
+      );
+      const registration = output.find((message) => message.payload.case === "registerResponse");
+      if (registration?.payload.case !== "registerResponse")
+        throw new Error("Missing registration");
+      expect(registration.payload.value.federationResultCopyV1Supported).toBe(
+        !["legacy", "copy-only", "unverified"].includes(mode),
+      );
+      const grants = output.flatMap((message) =>
+        message.payload.case === "federationResultGrantResponse"
+          ? [message.payload.value.grantJson]
           : [],
-    );
-  });
-  test.each([
-    "granted",
-    "denied",
-    "legacy",
-    "unverified",
-    "replaced",
-  ] as const)("media import RPC trust and nonblocking delivery: %s", async (mode) => {
-    const { router, handlers } = createMockRouter();
-    const dispatcher = new AgentDispatcher();
-    const heartbeat = Promise.withResolvers<void>();
-    const done = Promise.withResolvers<void>();
-    const calls: string[] = [];
-    registerAgentHandler(router, {
-      agentManager,
-      jobService,
-      logger: testLogger,
-      dispatcher,
-      federationMediaImports: {
-        grant: async (agentId, request) => {
-          calls.push(agentId);
-          await heartbeat.promise;
-          if (mode === "denied") throw new Error("secret storage credential");
-          return create(FederationMediaImportGrantResponseSchema, {
-            requestId: request.requestId,
-            grantJson: "short-lived-import-grant",
-          });
-        },
-        report: async () => {},
-      },
-    });
-    await agentManager.register({
-      agentId: "grpc-test-agent-1",
-      siteName: "test",
-      schedulerType: "slurm",
-      schedulerVersion: "test",
-    });
-    const register = registerFrame();
-    if (register.payload.case !== "register") throw new Error("Missing register");
-    register.payload.value.federationMediaImportV1 = mode !== "legacy";
-    async function* messages() {
-      yield register;
-      yield create(AgentMessageSchema, {
-        payload: {
-          case: "federationMediaImportKeyRequest",
-          value: create(FederationMediaImportKeyRequestSchema, {
-            requestId: crypto.randomUUID(),
-            bindingJson: "{}",
-          }),
+      );
+      expect(grants).toEqual(
+        mode === "granted" ? ["short-lived-ticket"] : mode === "denied" ? [""] : [],
+      );
+    },
+  );
+
+  test.each(["granted", "denied", "legacy", "copy-only", "unverified", "replaced"] as const)(
+    "input copy RPC trust and nonblocking delivery: %s",
+    async (mode) => {
+      const { router, handlers } = createMockRouter();
+      const dispatcher = new AgentDispatcher();
+      const heartbeat = Promise.withResolvers<void>();
+      const done = Promise.withResolvers<void>();
+      const calls: string[] = [];
+      registerAgentHandler(router, {
+        agentManager,
+        jobService,
+        logger: testLogger,
+        dispatcher,
+        federationInputs: {
+          canCopy: true,
+          grant: async (agentId, request) => {
+            calls.push(agentId);
+            await heartbeat.promise;
+            if (mode === "denied") throw new Error("secret storage credential");
+            return create(FederationInputGrantResponseSchema, {
+              requestId: request.requestId,
+              grantJson: "short-lived-ticket",
+            });
+          },
+          report: async () => {},
         },
       });
-      yield create(AgentMessageSchema, {
-        payload: {
-          case: "heartbeat",
-          value: create(HeartbeatSchema, { agentId: "grpc-test-agent-1", sequence: 1n }),
-        },
+      await agentManager.register({
+        agentId: "grpc-test-agent-1",
+        siteName: "test",
+        schedulerType: "slurm",
+        schedulerVersion: "test",
       });
-      await done.promise;
-    }
-    const connect = handlers.connect;
-    if (!connect) throw new Error("Missing handler");
-    const output = await runWithMtlsContext(
-      {
-        agentId: mode === "unverified" ? null : "grpc-test-agent-1",
-        fingerprintSha256: mode === "unverified" ? null : "verified",
-      },
-      async () => {
-        const responses: ServerMessage[] = [];
-        for await (const raw of connect(messages())) {
-          const message = raw as ServerMessage;
-          responses.push(message);
-          if (message.payload.case === "heartbeatAck") {
-            if (mode === "replaced")
-              dispatcher.register("grpc-test-agent-1", { push: () => {}, close: () => {} });
-            heartbeat.resolve();
-            if (["legacy", "unverified", "replaced"].includes(mode)) done.resolve();
+      const register = registerFrame();
+      if (register.payload.case !== "register") throw new Error("Missing register");
+      register.payload.value.federationInputCopyV1 = mode !== "legacy";
+      register.payload.value.federationInputVerifyV1 = mode !== "copy-only";
+      async function* messages() {
+        yield register;
+        yield create(AgentMessageSchema, {
+          payload: {
+            case: "federationInputGrantRequest",
+            value: create(FederationInputGrantRequestSchema, {
+              requestId: crypto.randomUUID(),
+              bindingJson: "{}",
+            }),
+          },
+        });
+        yield create(AgentMessageSchema, {
+          payload: {
+            case: "heartbeat",
+            value: create(HeartbeatSchema, { agentId: "grpc-test-agent-1", sequence: 1n }),
+          },
+        });
+        await done.promise;
+      }
+      const connect = handlers.connect;
+      if (!connect) throw new Error("Missing handler");
+      const output = await runWithMtlsContext(
+        {
+          agentId: mode === "unverified" ? null : "grpc-test-agent-1",
+          fingerprintSha256: mode === "unverified" ? null : "verified",
+        },
+        async () => {
+          const responses: ServerMessage[] = [];
+          for await (const raw of connect(messages())) {
+            const message = raw as ServerMessage;
+            responses.push(message);
+            if (message.payload.case === "heartbeatAck") {
+              if (mode === "replaced")
+                dispatcher.register("grpc-test-agent-1", { push: () => {}, close: () => {} });
+              heartbeat.resolve();
+              if (["legacy", "copy-only", "unverified", "replaced"].includes(mode)) done.resolve();
+            }
+            if (message.payload.case === "federationInputGrantResponse") done.resolve();
           }
-          if (message.payload.case === "federationMediaImportGrantResponse") done.resolve();
-        }
-        return responses;
-      },
-    );
-    expect(calls).toEqual(["legacy", "unverified"].includes(mode) ? [] : ["grpc-test-agent-1"]);
-    const registration = output.find((message) => message.payload.case === "registerResponse");
-    if (registration?.payload.case !== "registerResponse") throw new Error("Missing registration");
-    expect(registration.payload.value.federationMediaImportV1Supported).toBe(
-      !["legacy", "unverified"].includes(mode),
-    );
-    const grants = output.flatMap((message) =>
-      message.payload.case === "federationMediaImportGrantResponse"
-        ? [message.payload.value.grantJson]
-        : [],
-    );
-    expect(grants).toEqual(
-      mode === "granted" ? ["short-lived-import-grant"] : mode === "denied" ? [""] : [],
-    );
-  });
+          return responses;
+        },
+      );
+      expect(calls).toEqual(
+        ["legacy", "copy-only", "unverified"].includes(mode) ? [] : ["grpc-test-agent-1"],
+      );
+      const registration = output.find((message) => message.payload.case === "registerResponse");
+      if (registration?.payload.case !== "registerResponse")
+        throw new Error("Missing registration");
+      expect(registration.payload.value.federationInputCopyV1Supported).toBe(
+        !["legacy", "copy-only", "unverified"].includes(mode),
+      );
+      const grants = output.flatMap((message) =>
+        message.payload.case === "federationInputGrantResponse"
+          ? [message.payload.value.grantJson]
+          : [],
+      );
+      expect(grants).toEqual(
+        mode === "granted" ? ["short-lived-ticket"] : mode === "denied" ? [""] : [],
+      );
+    },
+  );
+
+  test.each(["granted", "denied", "legacy", "directory-only", "unverified", "replaced"] as const)(
+    "media export RPC trust and nonblocking delivery: %s",
+    async (mode) => {
+      const { router, handlers } = createMockRouter();
+      const dispatcher = new AgentDispatcher();
+      const heartbeat = Promise.withResolvers<void>();
+      const done = Promise.withResolvers<void>();
+      const calls: string[] = [];
+      registerAgentHandler(router, {
+        agentManager,
+        jobService,
+        logger: testLogger,
+        dispatcher,
+        federationMediaExports: {
+          grant: async (agentId, request) => {
+            calls.push(agentId);
+            await heartbeat.promise;
+            if (mode === "denied") throw new Error("secret storage credential");
+            return create(FederationMediaExportLeaseResponseSchema, {
+              requestId: request.requestId,
+              grantJson: "short-lived-export-lease",
+            });
+          },
+          report: async () => {},
+        },
+      });
+      await agentManager.register({
+        agentId: "grpc-test-agent-1",
+        siteName: "test",
+        schedulerType: "slurm",
+        schedulerVersion: "test",
+      });
+      const register = registerFrame();
+      if (register.payload.case !== "register") throw new Error("Missing register");
+      register.payload.value.federationMediaExportV1 = mode !== "legacy";
+      register.payload.value.federationMediaObjectExportV1 = mode !== "directory-only";
+      async function* messages() {
+        yield register;
+        yield create(AgentMessageSchema, {
+          payload: {
+            case: "federationMediaExportLeaseRequest",
+            value: create(FederationMediaExportLeaseRequestSchema, {
+              requestId: crypto.randomUUID(),
+              bindingJson: "{}",
+            }),
+          },
+        });
+        yield create(AgentMessageSchema, {
+          payload: {
+            case: "heartbeat",
+            value: create(HeartbeatSchema, { agentId: "grpc-test-agent-1", sequence: 1n }),
+          },
+        });
+        await done.promise;
+      }
+      const connect = handlers.connect;
+      if (!connect) throw new Error("Missing handler");
+      const output = await runWithMtlsContext(
+        {
+          agentId: mode === "unverified" ? null : "grpc-test-agent-1",
+          fingerprintSha256: mode === "unverified" ? null : "verified",
+        },
+        async () => {
+          const responses: ServerMessage[] = [];
+          for await (const raw of connect(messages())) {
+            const message = raw as ServerMessage;
+            responses.push(message);
+            if (message.payload.case === "heartbeatAck") {
+              if (mode === "replaced")
+                dispatcher.register("grpc-test-agent-1", { push: () => {}, close: () => {} });
+              heartbeat.resolve();
+              if (["legacy", "unverified", "replaced"].includes(mode)) done.resolve();
+            }
+            if (message.payload.case === "federationMediaExportLeaseResponse") done.resolve();
+          }
+          return responses;
+        },
+      );
+      expect(calls).toEqual(["legacy", "unverified"].includes(mode) ? [] : ["grpc-test-agent-1"]);
+      const registration = output.find((message) => message.payload.case === "registerResponse");
+      if (registration?.payload.case !== "registerResponse")
+        throw new Error("Missing registration");
+      expect(registration.payload.value.federationMediaExportV1Supported).toBe(
+        !["legacy", "unverified"].includes(mode),
+      );
+      expect(registration.payload.value.federationMediaObjectExportV1Supported).toBe(
+        !["legacy", "unverified", "directory-only"].includes(mode),
+      );
+      const grants = output.flatMap((message) =>
+        message.payload.case === "federationMediaExportLeaseResponse"
+          ? [message.payload.value.grantJson]
+          : [],
+      );
+      expect(grants).toEqual(
+        ["granted", "directory-only"].includes(mode)
+          ? ["short-lived-export-lease"]
+          : mode === "denied"
+            ? [""]
+            : [],
+      );
+    },
+  );
+  test.each(["granted", "denied", "legacy", "unverified", "replaced"] as const)(
+    "media import RPC trust and nonblocking delivery: %s",
+    async (mode) => {
+      const { router, handlers } = createMockRouter();
+      const dispatcher = new AgentDispatcher();
+      const heartbeat = Promise.withResolvers<void>();
+      const done = Promise.withResolvers<void>();
+      const calls: string[] = [];
+      registerAgentHandler(router, {
+        agentManager,
+        jobService,
+        logger: testLogger,
+        dispatcher,
+        federationMediaImports: {
+          grant: async (agentId, request) => {
+            calls.push(agentId);
+            await heartbeat.promise;
+            if (mode === "denied") throw new Error("secret storage credential");
+            return create(FederationMediaImportGrantResponseSchema, {
+              requestId: request.requestId,
+              grantJson: "short-lived-import-grant",
+            });
+          },
+          report: async () => {},
+        },
+      });
+      await agentManager.register({
+        agentId: "grpc-test-agent-1",
+        siteName: "test",
+        schedulerType: "slurm",
+        schedulerVersion: "test",
+      });
+      const register = registerFrame();
+      if (register.payload.case !== "register") throw new Error("Missing register");
+      register.payload.value.federationMediaImportV1 = mode !== "legacy";
+      async function* messages() {
+        yield register;
+        yield create(AgentMessageSchema, {
+          payload: {
+            case: "federationMediaImportKeyRequest",
+            value: create(FederationMediaImportKeyRequestSchema, {
+              requestId: crypto.randomUUID(),
+              bindingJson: "{}",
+            }),
+          },
+        });
+        yield create(AgentMessageSchema, {
+          payload: {
+            case: "heartbeat",
+            value: create(HeartbeatSchema, { agentId: "grpc-test-agent-1", sequence: 1n }),
+          },
+        });
+        await done.promise;
+      }
+      const connect = handlers.connect;
+      if (!connect) throw new Error("Missing handler");
+      const output = await runWithMtlsContext(
+        {
+          agentId: mode === "unverified" ? null : "grpc-test-agent-1",
+          fingerprintSha256: mode === "unverified" ? null : "verified",
+        },
+        async () => {
+          const responses: ServerMessage[] = [];
+          for await (const raw of connect(messages())) {
+            const message = raw as ServerMessage;
+            responses.push(message);
+            if (message.payload.case === "heartbeatAck") {
+              if (mode === "replaced")
+                dispatcher.register("grpc-test-agent-1", { push: () => {}, close: () => {} });
+              heartbeat.resolve();
+              if (["legacy", "unverified", "replaced"].includes(mode)) done.resolve();
+            }
+            if (message.payload.case === "federationMediaImportGrantResponse") done.resolve();
+          }
+          return responses;
+        },
+      );
+      expect(calls).toEqual(["legacy", "unverified"].includes(mode) ? [] : ["grpc-test-agent-1"]);
+      const registration = output.find((message) => message.payload.case === "registerResponse");
+      if (registration?.payload.case !== "registerResponse")
+        throw new Error("Missing registration");
+      expect(registration.payload.value.federationMediaImportV1Supported).toBe(
+        !["legacy", "unverified"].includes(mode),
+      );
+      const grants = output.flatMap((message) =>
+        message.payload.case === "federationMediaImportGrantResponse"
+          ? [message.payload.value.grantJson]
+          : [],
+      );
+      expect(grants).toEqual(
+        mode === "granted" ? ["short-lived-import-grant"] : mode === "denied" ? [""] : [],
+      );
+    },
+  );
 
   test.each([
     "input",
@@ -957,143 +946,148 @@ describe("agent-handler", () => {
         ? ["runtime-install" as const, "worker-only" as const]
         : ["runtime-grant" as const, "runtime-retry" as const]),
       "unverified",
-    ] as const)(`federation ${installation ? "installation" : "execution"} grant RPC: %s`, async (outcome) => {
-      const { router, handlers } = createMockRouter();
-      const received = Promise.withResolvers<void>();
-      const heartbeatDelivered = Promise.withResolvers<void>();
-      const calledBy: string[] = [];
-      const renew = async (
-        agentId: string,
-        request: FederationExecutionRequest,
-        send: (response: FederationExecutionResponse) => void,
-      ) => {
-        calledBy.push(agentId);
-        if (outcome === "retry" || outcome === "runtime-retry")
-          throw new Error("private infrastructure detail");
-        if (outcome === "authz-unavailable")
-          throw new AuthorizationUnavailableError(
-            "Authorization unavailable: private infrastructure detail",
+    ] as const)(
+      `federation ${installation ? "installation" : "execution"} grant RPC: %s`,
+      async (outcome) => {
+        const { router, handlers } = createMockRouter();
+        const received = Promise.withResolvers<void>();
+        const heartbeatDelivered = Promise.withResolvers<void>();
+        const calledBy: string[] = [];
+        const renew = async (
+          agentId: string,
+          request: FederationExecutionRequest,
+          send: (response: FederationExecutionResponse) => void,
+        ) => {
+          calledBy.push(agentId);
+          if (outcome === "retry" || outcome === "runtime-retry")
+            throw new Error("private infrastructure detail");
+          if (outcome === "authz-unavailable")
+            throw new AuthorizationUnavailableError(
+              "Authorization unavailable: private infrastructure detail",
+            );
+          if (outcome === "data-waiting") throw new FederationError("DATA_WAITING");
+          if (outcome === "asset-unavailable") throw new FederationError("ASSET_UNAVAILABLE");
+          if (outcome === "denied") return false;
+          await heartbeatDelivered.promise;
+          send(
+            create(FederationExecutionResponseSchema, {
+              requestId: request.requestId,
+              jobId: request.jobId,
+              dispatchEpoch: request.dispatchEpoch,
+              operationId: request.operationId,
+              runtimeRenewal: request.runtimeRenewal,
+              decision: FederationExecutionDecision.GRANTED,
+              expiresAtUnixMs: BigInt(Date.now() + 1000),
+            }),
           );
-        if (outcome === "data-waiting") throw new FederationError("DATA_WAITING");
-        if (outcome === "asset-unavailable") throw new FederationError("ASSET_UNAVAILABLE");
-        if (outcome === "denied") return false;
-        await heartbeatDelivered.promise;
-        send(
-          create(FederationExecutionResponseSchema, {
-            requestId: request.requestId,
-            jobId: request.jobId,
-            dispatchEpoch: request.dispatchEpoch,
-            operationId: request.operationId,
-            runtimeRenewal: request.runtimeRenewal,
-            decision: FederationExecutionDecision.GRANTED,
-            expiresAtUnixMs: BigInt(Date.now() + 1000),
-          }),
-        );
-        return true;
-      };
-      registerAgentHandler(router, {
-        agentManager,
-        jobService,
-        logger: testLogger,
-        dispatcher: new AgentDispatcher(),
-        softwareOperations: installation
-          ? { applyAgentResult: async () => {}, renewFederationInstallation: renew }
-          : undefined,
-        jobDispatches: {
-          acknowledge: async () => {},
-          redeliver: async () => {},
-          renewExecution: installation ? undefined : renew,
-        },
-      });
-      await agentManager.register({
-        agentId: "grpc-test-agent-1",
-        siteName: "test",
-        schedulerType: "slurm",
-        schedulerVersion: "test",
-      });
-      const register = registerFrame();
-      if (register.payload.case !== "register") throw new Error("Missing register");
-      register.payload.value.federationExecutionV1 = outcome !== "legacy";
-      register.payload.value.federationComputeLeaseV1 =
-        outcome !== "legacy" && outcome !== "startup-only";
-      register.payload.value.federationInstallationV1 = outcome !== "legacy";
-      register.payload.value.federationInstallationLeaseV1 =
-        outcome !== "legacy" && outcome !== "startup-only";
-      register.payload.value.federationInstallationMaterialLeaseV1 = outcome !== "worker-only";
-      const request = create(FederationExecutionRequestSchema, {
-        requestId: crypto.randomUUID(),
-        jobId: testJobId,
-        dispatchEpoch: installation ? 0n : 1n,
-        operationId: installation ? crypto.randomUUID() : "",
-        runtimeRenewal: ["runtime-grant", "runtime-retry", "runtime-install"].includes(outcome),
-      });
-      async function* messages() {
-        yield register;
-        yield create(AgentMessageSchema, {
-          payload: { case: "federationExecutionRequest", value: request },
+          return true;
+        };
+        registerAgentHandler(router, {
+          agentManager,
+          jobService,
+          logger: testLogger,
+          dispatcher: new AgentDispatcher(),
+          softwareOperations: installation
+            ? { applyAgentResult: async () => {}, renewFederationInstallation: renew }
+            : undefined,
+          jobDispatches: {
+            acknowledge: async () => {},
+            redeliver: async () => {},
+            renewExecution: installation ? undefined : renew,
+          },
         });
-        if (outcome === "grant" || outcome === "runtime-grant")
+        await agentManager.register({
+          agentId: "grpc-test-agent-1",
+          siteName: "test",
+          schedulerType: "slurm",
+          schedulerVersion: "test",
+        });
+        const register = registerFrame();
+        if (register.payload.case !== "register") throw new Error("Missing register");
+        register.payload.value.federationExecutionV1 = outcome !== "legacy";
+        register.payload.value.federationComputeLeaseV1 =
+          outcome !== "legacy" && outcome !== "startup-only";
+        register.payload.value.federationInstallationV1 = outcome !== "legacy";
+        register.payload.value.federationInstallationLeaseV1 =
+          outcome !== "legacy" && outcome !== "startup-only";
+        register.payload.value.federationInstallationMaterialLeaseV1 = outcome !== "worker-only";
+        const request = create(FederationExecutionRequestSchema, {
+          requestId: crypto.randomUUID(),
+          jobId: testJobId,
+          dispatchEpoch: installation ? 0n : 1n,
+          operationId: installation ? crypto.randomUUID() : "",
+          runtimeRenewal: ["runtime-grant", "runtime-retry", "runtime-install"].includes(outcome),
+        });
+        async function* messages() {
+          yield register;
           yield create(AgentMessageSchema, {
-            payload: {
-              case: "heartbeat",
-              value: create(HeartbeatSchema, { agentId: "grpc-test-agent-1", sequence: 1n }),
-            },
+            payload: { case: "federationExecutionRequest", value: request },
           });
-        await received.promise;
-      }
-      const connect = handlers.connect;
-      if (!connect) throw new Error("Missing connect");
-      const responses = await runWithMtlsContext(
-        {
-          agentId: outcome === "unverified" ? null : "grpc-test-agent-1",
-          fingerprintSha256: outcome === "unverified" ? null : "test-verified",
-        },
-        async () => {
-          const output: ServerMessage[] = [];
-          for await (const message of connect(messages())) {
-            const reply = message as ServerMessage;
-            output.push(reply);
-            if (reply.payload.case === "heartbeatAck") heartbeatDelivered.resolve();
-            if (reply.payload.case === "federationExecutionResponse") received.resolve();
-          }
-          return output;
-        },
-      );
-      const reply = responses.find(
-        (message) => message.payload.case === "federationExecutionResponse",
-      );
-      if (reply?.payload.case !== "federationExecutionResponse")
-        throw new Error("Missing grant response");
-      expect(reply.payload.value).toMatchObject({
-        requestId: request.requestId,
-        jobId: testJobId,
-        dispatchEpoch: request.dispatchEpoch,
-        operationId: request.operationId,
-        runtimeRenewal: request.runtimeRenewal,
-        decision:
-          outcome === "grant" || outcome === "runtime-grant"
-            ? FederationExecutionDecision.GRANTED
-            : [
-                  "retry",
-                  "runtime-retry",
-                  "authz-unavailable",
-                  "data-waiting",
-                  "asset-unavailable",
-                ].includes(outcome)
-              ? FederationExecutionDecision.RETRY
-              : FederationExecutionDecision.DENIED,
-      });
-      expect(calledBy).toEqual(
-        ["legacy", "startup-only", "unverified", "runtime-install", "worker-only"].includes(outcome)
-          ? []
-          : ["grpc-test-agent-1"],
-      );
-      expect(
-        JSON.stringify(reply, (_key, value: unknown) =>
-          typeof value === "bigint" ? value.toString() : value,
-        ),
-      ).not.toContain("private infrastructure detail");
-    });
+          if (outcome === "grant" || outcome === "runtime-grant")
+            yield create(AgentMessageSchema, {
+              payload: {
+                case: "heartbeat",
+                value: create(HeartbeatSchema, { agentId: "grpc-test-agent-1", sequence: 1n }),
+              },
+            });
+          await received.promise;
+        }
+        const connect = handlers.connect;
+        if (!connect) throw new Error("Missing connect");
+        const responses = await runWithMtlsContext(
+          {
+            agentId: outcome === "unverified" ? null : "grpc-test-agent-1",
+            fingerprintSha256: outcome === "unverified" ? null : "test-verified",
+          },
+          async () => {
+            const output: ServerMessage[] = [];
+            for await (const message of connect(messages())) {
+              const reply = message as ServerMessage;
+              output.push(reply);
+              if (reply.payload.case === "heartbeatAck") heartbeatDelivered.resolve();
+              if (reply.payload.case === "federationExecutionResponse") received.resolve();
+            }
+            return output;
+          },
+        );
+        const reply = responses.find(
+          (message) => message.payload.case === "federationExecutionResponse",
+        );
+        if (reply?.payload.case !== "federationExecutionResponse")
+          throw new Error("Missing grant response");
+        expect(reply.payload.value).toMatchObject({
+          requestId: request.requestId,
+          jobId: testJobId,
+          dispatchEpoch: request.dispatchEpoch,
+          operationId: request.operationId,
+          runtimeRenewal: request.runtimeRenewal,
+          decision:
+            outcome === "grant" || outcome === "runtime-grant"
+              ? FederationExecutionDecision.GRANTED
+              : [
+                    "retry",
+                    "runtime-retry",
+                    "authz-unavailable",
+                    "data-waiting",
+                    "asset-unavailable",
+                  ].includes(outcome)
+                ? FederationExecutionDecision.RETRY
+                : FederationExecutionDecision.DENIED,
+        });
+        expect(calledBy).toEqual(
+          ["legacy", "startup-only", "unverified", "runtime-install", "worker-only"].includes(
+            outcome,
+          )
+            ? []
+            : ["grpc-test-agent-1"],
+        );
+        expect(
+          JSON.stringify(reply, (_key, value: unknown) =>
+            typeof value === "bigint" ? value.toString() : value,
+          ),
+        ).not.toContain("private infrastructure detail");
+      },
+    );
   }
 
   test("registers an agent and yields acceptance", async () => {

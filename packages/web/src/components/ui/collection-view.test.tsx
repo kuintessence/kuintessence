@@ -1,8 +1,8 @@
-import type { ColumnDef } from "@tanstack/react-table";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { CollectionView } from "./collection-view";
+import type { DataTableColumn } from "./data-table";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 afterEach(cleanup);
@@ -10,22 +10,23 @@ const data = [
   { id: "gpu", name: "GPU queue" },
   { id: "cpu", name: "CPU queue" },
 ];
-const columns: ColumnDef<(typeof data)[number]>[] = [{ accessorKey: "name", header: "Name" }];
+const columns: DataTableColumn<(typeof data)[number]>[] = [{ accessorKey: "name", header: "Name" }];
+
+function SearchableCollection() {
+  const [search, setSearch] = useState("");
+  return (
+    <CollectionView
+      data={data}
+      columns={columns}
+      getKey={(row) => row.id}
+      search={search}
+      onSearchChange={setSearch}
+    />
+  );
+}
 
 test("controlled local queries filter the complete collection", () => {
-  function Fixture() {
-    const [search, setSearch] = useState("");
-    return (
-      <CollectionView
-        data={data}
-        columns={columns}
-        getKey={(row) => row.id}
-        search={search}
-        onSearchChange={setSearch}
-      />
-    );
-  }
-  render(<Fixture />);
+  render(<SearchableCollection />);
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "CPU" } });
   expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["CPU queue"]);
 });

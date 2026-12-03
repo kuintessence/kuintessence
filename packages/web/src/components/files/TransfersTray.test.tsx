@@ -546,27 +546,27 @@ describe("TransfersTray", () => {
 });
 
 describe("transfer list freshness and accessibility", () => {
-  test.each([
-    "failed",
-    "running",
-  ] as const)("hides stale %s actions after a refresh failure", (state) => {
-    const props = {
-      transfers: [{ ...baseTransfer, direction: "cluster_to_cloud" as const, state }],
-      onChanged: vi.fn(),
-    };
-    const { rerender } = render(<TransfersTray {...props} />);
-    fireEvent.click(screen.getByTestId("files-transfers-filter-all"));
-    expect(screen.getByTestId("files-transfer-transfer-1")).toBeTruthy();
-    rerender(<TransfersTray {...props} loadError="Forbidden" />);
-    expect(screen.queryByTestId("files-transfer-transfer-1")).toBeNull();
-    expect(screen.queryByTestId("files-transfer-cancel-transfer-1")).toBeNull();
-    expect(screen.queryByTestId("files-transfer-retry-transfer-1")).toBeNull();
-    expect(screen.getByTestId("files-transfers-filter-all").textContent).toBe(
-      "files.transfers.all",
-    );
-    rerender(<TransfersTray {...props} />);
-    expect(screen.getByTestId("files-transfer-transfer-1")).toBeTruthy();
-  });
+  test.each(["failed", "running"] as const)(
+    "hides stale %s actions after a refresh failure",
+    (state) => {
+      const props = {
+        transfers: [{ ...baseTransfer, direction: "cluster_to_cloud" as const, state }],
+        onChanged: vi.fn(),
+      };
+      const { rerender } = render(<TransfersTray {...props} />);
+      fireEvent.click(screen.getByTestId("files-transfers-filter-all"));
+      expect(screen.getByTestId("files-transfer-transfer-1")).toBeTruthy();
+      rerender(<TransfersTray {...props} loadError="Forbidden" />);
+      expect(screen.queryByTestId("files-transfer-transfer-1")).toBeNull();
+      expect(screen.queryByTestId("files-transfer-cancel-transfer-1")).toBeNull();
+      expect(screen.queryByTestId("files-transfer-retry-transfer-1")).toBeNull();
+      expect(screen.getByTestId("files-transfers-filter-all").textContent).toBe(
+        "files.transfers.all",
+      );
+      rerender(<TransfersTray {...props} />);
+      expect(screen.getByTestId("files-transfer-transfer-1")).toBeTruthy();
+    },
+  );
 
   test("exposes the selected transfer filter", () => {
     render(<TransfersTray transfers={[]} onChanged={vi.fn()} />);

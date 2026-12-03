@@ -65,104 +65,104 @@ describe("ActiveRemoteJobs", () => {
   });
 });
 
-test.each([
-  false,
-  true,
-])("recovers Sandbox metadata without inventing signed resources (legacy=%s)", async (legacy) => {
-  const db = createSqliteDb(":memory:");
-  const store = new ActiveRemoteJobs(db);
-  const spec = {
-    jobId: "job",
-    name: "sandbox",
-    command: "",
-    cpus: 1,
-    memoryMb: 128,
-    gpus: 0,
-    wallTimeSec: 60,
-    workingDir: "/managed/job",
-    envVars: {},
-    schedulerName: "kq-job",
-    queueTargetMode: "named" as const,
-    queueValidationMode: "enforce" as const,
-    sandbox: {
-      language: "python" as const,
-      entrypoint: "main.py",
-      scriptContent: "print('ok')",
-      scriptHostPath: "/managed/job/main.py",
-      contextHostPath: "/managed/job/context.json",
-      runtimeKind: "OCI" as const,
-      runtimePath: `registry.test/runtime@sha256:${"a".repeat(64)}`,
-      executionMode: "RootImpersonation" as const,
-      identity: {
-        backend: "Kubernetes" as const,
-        mode: "MappedAccount" as const,
-        accountId: "00000000-0000-0000-0000-000000000001",
-        namespace: "original-ns",
-        serviceAccount: "original-account",
-      },
-      mounts: [
-        {
-          descriptor: "output",
-          ioType: "File" as const,
-          mode: "WriteOnly" as const,
-          relativePath: "output",
-          containerPath: "/kq/outputs/output",
-          hostPath: "/managed/job/output",
-          sizeLimitBytes: 100,
-          required: true,
-          batchEntries: [],
+test.each([false, true])(
+  "recovers Sandbox metadata without inventing signed resources (legacy=%s)",
+  async (legacy) => {
+    const db = createSqliteDb(":memory:");
+    const store = new ActiveRemoteJobs(db);
+    const spec = {
+      jobId: "job",
+      name: "sandbox",
+      command: "",
+      cpus: 1,
+      memoryMb: 128,
+      gpus: 0,
+      wallTimeSec: 60,
+      workingDir: "/managed/job",
+      envVars: {},
+      schedulerName: "kq-job",
+      queueTargetMode: "named" as const,
+      queueValidationMode: "enforce" as const,
+      sandbox: {
+        language: "python" as const,
+        entrypoint: "main.py",
+        scriptContent: "print('ok')",
+        scriptHostPath: "/managed/job/main.py",
+        contextHostPath: "/managed/job/context.json",
+        runtimeKind: "OCI" as const,
+        runtimePath: `registry.test/runtime@sha256:${"a".repeat(64)}`,
+        executionMode: "RootImpersonation" as const,
+        identity: {
+          backend: "Kubernetes" as const,
+          mode: "MappedAccount" as const,
+          accountId: "00000000-0000-0000-0000-000000000001",
+          namespace: "original-ns",
+          serviceAccount: "original-account",
         },
-      ],
-      ...(legacy ? {} : { resources: { cpus: 1, memoryMb: 128 } }),
-      limits: { pids: 8, outputBytes: 100, logBytes: 100 },
-      kubernetesArtifactPvc: "original-pvc",
-    },
-  };
-  await store.recordSubmitted({
-    spec,
-    schedulerJobId: "scheduler",
-    dispatchId: "job:7",
-    expectedOutputs: [],
-  });
-  await store.recordCompleted(
-    { spec, schedulerJobId: "scheduler", expectedOutputs: [] },
-    { status: "completed", exitCode: 0 },
-  );
-  const [restored] = await new ActiveRemoteJobs(db).listActive();
-  expect(restored?.dispatchId).toBe("job:7");
-  expect(restored?.spec).toMatchObject(spec);
-  expect(restored?.spec.sandbox?.mounts).toHaveLength(1);
-  expect(restored?.spec.sandbox?.resources).toEqual(
-    legacy ? undefined : { cpus: 1, memoryMb: 128 },
-  );
-  if (!restored?.completionSnapshot) throw new Error("missing Sandbox completion");
-  const reports: JobStatusReport[] = [];
-  let validated = false;
-  await new JobRunner({
-    adapter: {
-      type: "kubernetes",
-      version: "test",
-      submit: async () => {
-        throw new Error("unexpected submission");
+        mounts: [
+          {
+            descriptor: "output",
+            ioType: "File" as const,
+            mode: "WriteOnly" as const,
+            relativePath: "output",
+            containerPath: "/kq/outputs/output",
+            hostPath: "/managed/job/output",
+            sizeLimitBytes: 100,
+            required: true,
+            batchEntries: [],
+          },
+        ],
+        ...(legacy ? {} : { resources: { cpus: 1, memoryMb: 128 } }),
+        limits: { pids: 8, outputBytes: 100, logBytes: 100 },
+        kubernetesArtifactPvc: "original-pvc",
       },
-      cancel: async () => {},
-      status: async () => {
-        throw new Error("scheduler history purged");
+    };
+    await store.recordSubmitted({
+      spec,
+      schedulerJobId: "scheduler",
+      dispatchId: "job:7",
+      expectedOutputs: [],
+    });
+    await store.recordCompleted(
+      { spec, schedulerJobId: "scheduler", expectedOutputs: [] },
+      { status: "completed", exitCode: 0 },
+    );
+    const [restored] = await new ActiveRemoteJobs(db).listActive();
+    expect(restored?.dispatchId).toBe("job:7");
+    expect(restored?.spec).toMatchObject(spec);
+    expect(restored?.spec.sandbox?.mounts).toHaveLength(1);
+    expect(restored?.spec.sandbox?.resources).toEqual(
+      legacy ? undefined : { cpus: 1, memoryMb: 128 },
+    );
+    if (!restored?.completionSnapshot) throw new Error("missing Sandbox completion");
+    const reports: JobStatusReport[] = [];
+    let validated = false;
+    await new JobRunner({
+      adapter: {
+        type: "kubernetes",
+        version: "test",
+        submit: async () => {
+          throw new Error("unexpected submission");
+        },
+        cancel: async () => {},
+        status: async () => {
+          throw new Error("scheduler history purged");
+        },
       },
-    },
-    sleep: async () => {},
-    validateSandboxOutputs: async (sandbox) => {
-      expect(sandbox.mounts).toEqual(spec.sandbox.mounts);
-      validated = true;
-      return { fact: "checked" };
-    },
-    onStatusUpdate: (report) => {
-      reports.push(report);
-    },
-  }).resume(restored.spec, restored.schedulerJobId, [], undefined, restored.completionSnapshot);
-  expect(validated).toBe(true);
-  expect(reports).toMatchObject([{ status: "completed", collected: { fact: "checked" } }]);
-});
+      sleep: async () => {},
+      validateSandboxOutputs: async (sandbox) => {
+        expect(sandbox.mounts).toEqual(spec.sandbox.mounts);
+        validated = true;
+        return { fact: "checked" };
+      },
+      onStatusUpdate: (report) => {
+        reports.push(report);
+      },
+    }).resume(restored.spec, restored.schedulerJobId, [], undefined, restored.completionSnapshot);
+    expect(validated).toBe(true);
+    expect(reports).toMatchObject([{ status: "completed", collected: { fact: "checked" } }]);
+  },
+);
 
 test("submission identity and inputs remain immutable across retries and concurrent confirmations", async () => {
   const store = new ActiveRemoteJobs(createSqliteDb(":memory:"));

@@ -19,7 +19,7 @@ import {
 function fixture() {
   const entries = [
     ["bun.lock", '{"lockfileVersion":1}'],
-    ["package.json", JSON.stringify({ packageManager: "bun@1.4.2" })],
+    ["package.json", JSON.stringify({ packageManager: "bun@1.4.5" })],
     ["packages/agent/src/index.ts", "export const agent = true;"],
     ["packages/cli/src/index.ts", "export const cli = true;"],
     ["packages/proto/package.json", "{}"],
@@ -64,8 +64,8 @@ function fixture() {
       sha256: archiveSha,
     },
     files,
-    bunVersion: "1.4.2",
-    packageManager: "bun@1.4.2",
+    bunVersion: "1.4.5",
+    packageManager: "bun@1.4.5",
     lockSha256: lock.sha256,
     buildTarget: "bun-linux-x64-baseline",
     commands: [

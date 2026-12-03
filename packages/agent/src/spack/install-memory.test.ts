@@ -14,22 +14,22 @@ function admit(meminfo: string, memoryMib?: number) {
 }
 
 describe("managed worker host memory admission", () => {
-  test.each([
-    32768, 1048576,
-  ])("admits large bounded budget %i only with reserve", async (memoryMib) => {
-    const requiredKib = (memoryMib + 512) * 1024;
-    await admit(`MemTotal: ${requiredKib} kB\nMemAvailable: ${requiredKib} kB\n`, memoryMib);
-    await expect(
-      admit(`MemTotal: ${requiredKib} kB\nMemAvailable: ${requiredKib - 1} kB\n`, memoryMib),
-    ).rejects.toThrow("configured budget + 512 MiB");
-  });
-  test.each([
-    "",
-    "SwapTotal: 0 kB\nSwapFree: 0 kB\n",
-    "SwapFree: 999999999 kB\n",
-  ])("accepts the exact boundary independently of swap: %s", async (swap) => {
-    await admit(`MemTotal: 4718592 kB\nMemAvailable: 4718592 kB\n${swap}`);
-  });
+  test.each([32768, 1048576])(
+    "admits large bounded budget %i only with reserve",
+    async (memoryMib) => {
+      const requiredKib = (memoryMib + 512) * 1024;
+      await admit(`MemTotal: ${requiredKib} kB\nMemAvailable: ${requiredKib} kB\n`, memoryMib);
+      await expect(
+        admit(`MemTotal: ${requiredKib} kB\nMemAvailable: ${requiredKib - 1} kB\n`, memoryMib),
+      ).rejects.toThrow("configured budget + 512 MiB");
+    },
+  );
+  test.each(["", "SwapTotal: 0 kB\nSwapFree: 0 kB\n", "SwapFree: 999999999 kB\n"])(
+    "accepts the exact boundary independently of swap: %s",
+    async (swap) => {
+      await admit(`MemTotal: 4718592 kB\nMemAvailable: 4718592 kB\n${swap}`);
+    },
+  );
 
   test("1024 MiB needs exactly 1536 MiB of both total and available host memory", async () => {
     await admit("MemTotal: 1572864 kB\nMemAvailable: 1572864 kB\n", 1024);
@@ -65,29 +65,32 @@ describe("managed worker host memory admission", () => {
     [4718591, 4718591],
     [8388608, 4718591],
     [8388608, 0],
-  ])("rejects insufficient physical memory despite swap: total=%i available=%i", async (total, available) => {
-    await expect(
-      admit(`MemTotal: ${total} kB\nMemAvailable: ${available} kB\nSwapFree: 999999999 kB\n`),
-    ).rejects.toThrow("configured budget + 512 MiB");
-  });
+  ])(
+    "rejects insufficient physical memory despite swap: total=%i available=%i",
+    async (total, available) => {
+      await expect(
+        admit(`MemTotal: ${total} kB\nMemAvailable: ${available} kB\nSwapFree: 999999999 kB\n`),
+      ).rejects.toThrow("configured budget + 512 MiB");
+    },
+  );
 
-  test.each([
-    "MemTotal",
-    "MemAvailable",
-  ])("rejects missing, duplicate or invalid %s", async (name) => {
-    const other = name === "MemTotal" ? "MemAvailable" : "MemTotal";
-    const valid = `${name}: 4718592 kB\n`;
-    for (const field of [
-      "",
-      valid + valid,
-      `${name}: 4718592 MB\n`,
-      ...["", "-1", "+1", "1.5", "1e10", "NaN", "Infinity", "9007199254740992", "1 2"].map(
-        (value) => `${name}: ${value} kB\n`,
-      ),
-    ]) {
-      await expect(admit(`${other}: 4718592 kB\n${field}`)).rejects.toThrow("metadata");
-    }
-  });
+  test.each(["MemTotal", "MemAvailable"])(
+    "rejects missing, duplicate or invalid %s",
+    async (name) => {
+      const other = name === "MemTotal" ? "MemAvailable" : "MemTotal";
+      const valid = `${name}: 4718592 kB\n`;
+      for (const field of [
+        "",
+        valid + valid,
+        `${name}: 4718592 MB\n`,
+        ...["", "-1", "+1", "1.5", "1e10", "NaN", "Infinity", "9007199254740992", "1 2"].map(
+          (value) => `${name}: ${value} kB\n`,
+        ),
+      ]) {
+        await expect(admit(`${other}: 4718592 kB\n${field}`)).rejects.toThrow("metadata");
+      }
+    },
+  );
 
   test("rejects empty or inconsistent metadata", async () => {
     await expect(admit("")).rejects.toThrow("metadata");
@@ -121,26 +124,25 @@ describe("managed worker host memory admission", () => {
     expect(reads).toBe(0);
   });
 
-  test.each([
-    "before",
-    "during-success",
-    "during-failure",
-  ])("preserves cancellation %s read", async (when) => {
-    const controller = new AbortController();
-    const reason = new Error("memory admission cancelled");
-    if (when === "before") controller.abort(reason);
-    let reads = 0;
-    await expect(
-      admitSpackManagedMemory(controller.signal, {
-        platform: "linux",
-        readFile: async (path) => {
-          reads++;
-          controller.abort(reason);
-          if (when === "during-failure") throw new Error("read failure");
-          return installMemoryFixture().readFile(path);
-        },
-      }),
-    ).rejects.toBe(reason);
-    expect(reads).toBe(when === "before" ? 0 : 1);
-  });
+  test.each(["before", "during-success", "during-failure"])(
+    "preserves cancellation %s read",
+    async (when) => {
+      const controller = new AbortController();
+      const reason = new Error("memory admission cancelled");
+      if (when === "before") controller.abort(reason);
+      let reads = 0;
+      await expect(
+        admitSpackManagedMemory(controller.signal, {
+          platform: "linux",
+          readFile: async (path) => {
+            reads++;
+            controller.abort(reason);
+            if (when === "during-failure") throw new Error("read failure");
+            return installMemoryFixture().readFile(path);
+          },
+        }),
+      ).rejects.toBe(reason);
+      expect(reads).toBe(when === "before" ? 0 : 1);
+    },
+  );
 });

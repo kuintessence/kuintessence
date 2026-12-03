@@ -231,34 +231,32 @@ describe("file workflow runner with fake tools", () => {
     expect(result.stdout).toContain("stage=cleanup code=OK");
   });
 
-  test.each([
-    "storage-start",
-    "workflow-assets",
-    "file-assets",
-  ])("%s failure blocks Agent startup and removes disposable volumes", async (failure) => {
-    const result = await runRunner(["slurm", flag], failure);
-    expect(result.code).not.toBe(0);
-    expect(result.commands).not.toContain("300 scheduler registry");
-    expect(result.commands).toContain("down --volumes --remove-orphans --rmi local");
-    expect(result.commands).not.toMatch(/\blogs\b|\bprune\b/);
-    expect(`${result.stdout}${result.stderr}`).not.toContain("private-storage-error");
-    expect(result.stdout).not.toContain("PR scheduler and material regression passed");
-  });
+  test.each(["storage-start", "workflow-assets", "file-assets"])(
+    "%s failure blocks Agent startup and removes disposable volumes",
+    async (failure) => {
+      const result = await runRunner(["slurm", flag], failure);
+      expect(result.code).not.toBe(0);
+      expect(result.commands).not.toContain("300 scheduler registry");
+      expect(result.commands).toContain("down --volumes --remove-orphans --rmi local");
+      expect(result.commands).not.toMatch(/\blogs\b|\bprune\b/);
+      expect(`${result.stdout}${result.stderr}`).not.toContain("private-storage-error");
+      expect(result.stdout).not.toContain("PR scheduler and material regression passed");
+    },
+  );
 
-  test.each([
-    "storage-restart",
-    "storage-ready",
-    "server-ready",
-  ])("%s failure blocks restart acceptance", async (failure) => {
-    const result = await runRunner(["slurm", flag], failure);
-    expect(result.code).not.toBe(0);
-    expect(result.commands).toContain("spack-managed/case.ts install");
-    expect(result.commands).not.toContain("spack-managed/case.ts restart");
-    expect(result.commands).not.toContain("spack-managed/case.ts uninstall");
-    expect(result.commands).not.toContain("rollout.ts");
-    expect(result.commands).toContain("down --volumes --remove-orphans --rmi local");
-    expect(result.stdout).not.toContain("PR scheduler and material regression passed");
-  });
+  test.each(["storage-restart", "storage-ready", "server-ready"])(
+    "%s failure blocks restart acceptance",
+    async (failure) => {
+      const result = await runRunner(["slurm", flag], failure);
+      expect(result.code).not.toBe(0);
+      expect(result.commands).toContain("spack-managed/case.ts install");
+      expect(result.commands).not.toContain("spack-managed/case.ts restart");
+      expect(result.commands).not.toContain("spack-managed/case.ts uninstall");
+      expect(result.commands).not.toContain("rollout.ts");
+      expect(result.commands).toContain("down --volumes --remove-orphans --rmi local");
+      expect(result.stdout).not.toContain("PR scheduler and material regression passed");
+    },
+  );
 
   test("cleanup failure cannot report success", async () => {
     const result = await runRunner(["slurm", flag], "cleanup");
@@ -267,27 +265,28 @@ describe("file workflow runner with fake tools", () => {
     expect(result.stdout).not.toContain("PR scheduler and material regression passed");
   });
 
-  test.each([
-    "--config",
-    "--spack-workflow-hello",
-    "--spack-workflow-samtools",
-  ])("%s ignores ambient file mode and keeps the old timeouts", async (legacyFlag) => {
-    const result = await runRunner(["slurm", legacyFlag]);
-    expect(result.code).toBe(0);
-    expect(result.commands).not.toContain("file=1");
-    expect(result.commands).not.toContain("pr-spack-file-workflow.yml");
-    expect(result.commands).not.toContain("file-workflow-assets.ts");
-    expect(result.commands).not.toContain("restart rustfs");
-    expect(result.stdout.match(/^::add-mask::/gm)).toHaveLength(3);
-    if (legacyFlag === "--config") {
-      expect(result.commands).not.toMatch(/\b(info|build|up|exec|down)\b/);
-    } else {
-      expect(result.commands).toContain("1500s bun deploy/pr-test/spack-managed/case.ts install");
-      expect(result.commands).toContain("900s bun deploy/pr-test/spack-managed/case.ts restart");
-      expect(result.commands).toContain("180s bun deploy/pr-test/spack-managed/case.ts uninstall");
-      expect(result.commands).toContain("restart registry scheduler server");
-    }
-  });
+  test.each(["--config", "--spack-workflow-hello", "--spack-workflow-samtools"])(
+    "%s ignores ambient file mode and keeps the old timeouts",
+    async (legacyFlag) => {
+      const result = await runRunner(["slurm", legacyFlag]);
+      expect(result.code).toBe(0);
+      expect(result.commands).not.toContain("file=1");
+      expect(result.commands).not.toContain("pr-spack-file-workflow.yml");
+      expect(result.commands).not.toContain("file-workflow-assets.ts");
+      expect(result.commands).not.toContain("restart rustfs");
+      expect(result.stdout.match(/^::add-mask::/gm)).toHaveLength(3);
+      if (legacyFlag === "--config") {
+        expect(result.commands).not.toMatch(/\b(info|build|up|exec|down)\b/);
+      } else {
+        expect(result.commands).toContain("1500s bun deploy/pr-test/spack-managed/case.ts install");
+        expect(result.commands).toContain("900s bun deploy/pr-test/spack-managed/case.ts restart");
+        expect(result.commands).toContain(
+          "180s bun deploy/pr-test/spack-managed/case.ts uninstall",
+        );
+        expect(result.commands).toContain("restart registry scheduler server");
+      }
+    },
+  );
 });
 
 describe("file workflow deployment contracts", () => {

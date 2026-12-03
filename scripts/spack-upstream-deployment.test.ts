@@ -84,10 +84,10 @@ describe("Spack upstream deployment wiring (offline, no process execution)", () 
     const base = await read("deploy/schedulers/base/Dockerfile");
     expect(workspace).toMatch(/^FROM scheduler-base/m);
     expect(workspace).toContain('test "$(spack --version)" = "1.0.0"');
-    expect(workspace).toContain('test "$(bun --version)" = "1.4.2"');
+    expect(workspace).toContain('test "$(bun --version)" = "1.4.5"');
     expect(base).toMatch(/^\s+curl\s+\\/m);
     expect(base).toMatch(/^\s+ca-certificates\s+\\/m);
-    expect(base).toContain("ARG BUN_VERSION=1.4.2");
+    expect(base).toContain("ARG BUN_VERSION=1.4.5");
   });
 
   test("Helm is disabled by default and uses only an existing Secret reference", async () => {

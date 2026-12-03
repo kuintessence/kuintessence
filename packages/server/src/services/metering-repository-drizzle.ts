@@ -131,9 +131,7 @@ export class DrizzleMeteringRepository implements MeteringRepository {
           : client`'app:unavailable-on-app'::text`
         : client({ user: "user_id", org: "org_id", cluster: "cluster_name" }[req.grouping]);
     const filter =
-      scope.kind === "all"
-        ? client`true`
-        : client`org_id = any(${client.array(scope.orgIds)}::uuid[])`;
+      scope.kind === "all" ? client`true` : client`org_id = any(${scope.orgIds}::uuid[])`;
     // One statement gives the count and all pages the same MVCC snapshot.
     const cursor = client<(QueryResultRow & { total: number })[]>`
       with grouped as (

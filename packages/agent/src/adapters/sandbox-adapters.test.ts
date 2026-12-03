@@ -104,28 +104,31 @@ function job(sandbox: SandboxJobSpec = unixSandbox()): JobSpec {
   };
 }
 
-test.each([
-  "cpu",
-  "memory",
-  "legacy",
-] as const)("all Sandbox adapters reject altered or unsigned scheduler resources: %s", (field) => {
-  for (const adapter of [new SlurmAdapter("23"), new PbsProAdapter("23"), new TorqueAdapter("6")]) {
-    const spec = job();
+test.each(["cpu", "memory", "legacy"] as const)(
+  "all Sandbox adapters reject altered or unsigned scheduler resources: %s",
+  (field) => {
+    for (const adapter of [
+      new SlurmAdapter("23"),
+      new PbsProAdapter("23"),
+      new TorqueAdapter("6"),
+    ]) {
+      const spec = job();
+      if (field === "cpu") spec.cpus++;
+      if (field === "memory") spec.memoryMb++;
+      if (field === "legacy" && spec.sandbox) delete spec.sandbox.resources;
+      expect(() => adapter.buildSubmitScript(spec)).toThrow(
+        field === "legacy" ? "expected object" : "resources do not match",
+      );
+    }
+    const spec = job(kubernetesSandbox());
     if (field === "cpu") spec.cpus++;
     if (field === "memory") spec.memoryMb++;
     if (field === "legacy" && spec.sandbox) delete spec.sandbox.resources;
-    expect(() => adapter.buildSubmitScript(spec)).toThrow(
+    expect(() => new K8sAdapter("1.30").buildJobManifest(spec)).toThrow(
       field === "legacy" ? "expected object" : "resources do not match",
     );
-  }
-  const spec = job(kubernetesSandbox());
-  if (field === "cpu") spec.cpus++;
-  if (field === "memory") spec.memoryMb++;
-  if (field === "legacy" && spec.sandbox) delete spec.sandbox.resources;
-  expect(() => new K8sAdapter("1.30").buildJobManifest(spec)).toThrow(
-    field === "legacy" ? "expected object" : "resources do not match",
-  );
-});
+  },
+);
 
 describe("HPC Sandbox adapters", () => {
   test("binds only the prepared output directory, including absent optional files", () => {
@@ -655,7 +658,7 @@ describe("Kubernetes Sandbox adapter", () => {
       "kq-user-a/kq-00000000-0000-0000-0000-000000000111-stage:/artifacts/jobs/00000000-0000-0000-0000-000000000111/00000000-0000-0000-0000-000000000222/inputs/data.csv",
     );
     expect(calls[5]).toContain("--ignore-not-found");
-    const stager = (stagerManifest?.items as Array<Record<string, unknown>>).find(
+    const stager = (stagerManifest?.items as Array<Record<string, unknown>> | undefined)?.find(
       (item) => item.kind === "Pod",
     ) as { spec: Record<string, unknown> };
     expect(stager.spec).toMatchObject({

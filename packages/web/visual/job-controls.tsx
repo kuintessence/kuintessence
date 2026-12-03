@@ -23,6 +23,7 @@ import {
 import { setLang } from "../src/lib/i18n";
 import type { UsecasePackage } from "../src/lib/software-client";
 import "./function-maps.css";
+
 const params = new URLSearchParams(window.location.search);
 setLang(params.get("language") === "en" ? "en" : "zh");
 document.documentElement.classList.toggle("dark", params.get("theme") === "dark");

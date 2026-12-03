@@ -1,4 +1,3 @@
-import type { ColumnDef } from "@tanstack/react-table";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { TransfersTray } from "../../src/components/files/TransfersTray";
@@ -6,6 +5,7 @@ import { JobsToolbar } from "../../src/components/jobs/JobsToolbar";
 import type { AccessScopeFilter, StatusFilter } from "../../src/components/jobs/types";
 import { Badge } from "../../src/components/ui/badge";
 import { Button } from "../../src/components/ui/button";
+import type { DataTableColumn } from "../../src/components/ui/data-table";
 import { DataTable } from "../../src/components/ui/data-table";
 import { DialogFooter } from "../../src/components/ui/dialog";
 import { Textarea } from "../../src/components/ui/input";
@@ -21,7 +21,7 @@ const data = Array.from({ length: 32 }, (_, index) => ({
   queue: index % 2 === 0 ? "CPU, standard" : "GPU, accelerated",
   status: index % 2 === 0 ? "运行中" : "已完成",
 }));
-const columns: ColumnDef<(typeof data)[number]>[] = [
+const columns: DataTableColumn<(typeof data)[number]>[] = [
   { accessorKey: "name", header: "作业名称" },
   { accessorKey: "queue", header: "队列" },
   {

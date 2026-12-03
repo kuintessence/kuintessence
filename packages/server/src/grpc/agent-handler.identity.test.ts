@@ -161,44 +161,44 @@ describe("agent-handler identity pinning", () => {
     expect(calls).toEqual(["export first", "import second", "import first"]);
   });
 
-  test.each([
-    false,
-    true,
-  ])("redelivers cancellations and binds stop proof to the registered Agent: %s", async (installationsStopped) => {
-    const calls: string[] = [];
-    const { router, handlers } = createMockRouter();
-    registerAgentHandler(router, {
-      agentManager: { register: async () => undefined } as unknown as AgentManager,
-      jobService: {} as unknown as JobService,
-      logger: silent,
-      dispatcher: new AgentDispatcher(),
-      jobCancellations: {
-        redeliver: async (agentId) => {
-          calls.push(`redeliver:${agentId}`);
-          return 1;
+  test.each([false, true])(
+    "redelivers cancellations and binds stop proof to the registered Agent: %s",
+    async (installationsStopped) => {
+      const calls: string[] = [];
+      const { router, handlers } = createMockRouter();
+      registerAgentHandler(router, {
+        agentManager: { register: async () => undefined } as unknown as AgentManager,
+        jobService: {} as unknown as JobService,
+        logger: silent,
+        dispatcher: new AgentDispatcher(),
+        jobCancellations: {
+          redeliver: async (agentId) => {
+            calls.push(`redeliver:${agentId}`);
+            return 1;
+          },
+          acknowledge: async (agentId, jobId, revokedEpoch, proof) => {
+            calls.push(`ack:${agentId}:${jobId}:${revokedEpoch}:${proof}`);
+            return true;
+          },
         },
-        acknowledge: async (agentId, jobId, revokedEpoch, proof) => {
-          calls.push(`ack:${agentId}:${jobId}:${revokedEpoch}:${proof}`);
-          return true;
+      });
+      const acknowledgement = create(AgentMessageSchema, {
+        payload: {
+          case: "cancelJobAck",
+          value: create(CancelJobAckSchema, {
+            jobId: "job-1",
+            revokedEpoch: 7n,
+            installationsStopped,
+          }),
         },
-      },
-    });
-    const acknowledgement = create(AgentMessageSchema, {
-      payload: {
-        case: "cancelJobAck",
-        value: create(CancelJobAckSchema, {
-          jobId: "job-1",
-          revokedEpoch: 7n,
-          installationsStopped,
-        }),
-      },
-    });
+      });
 
-    if (!handlers.connect) throw new Error("connect handler not registered");
-    await drain(handlers.connect(iter(registerMsg("agent-1"), acknowledgement)));
+      if (!handlers.connect) throw new Error("connect handler not registered");
+      await drain(handlers.connect(iter(registerMsg("agent-1"), acknowledgement)));
 
-    expect(calls).toEqual(["redeliver:agent-1", `ack:agent-1:job-1:7:${installationsStopped}`]);
-  });
+      expect(calls).toEqual(["redeliver:agent-1", `ack:agent-1:job-1:7:${installationsStopped}`]);
+    },
+  );
   test("redelivers Job work-root releases and accepts the registered Agent ACK", async () => {
     const calls: string[] = [];
     const { router, handlers } = createMockRouter();
@@ -801,92 +801,92 @@ describe("agent-handler identity pinning", () => {
       },
     ]);
   });
-  test.each([
-    false,
-    true,
-  ])("partUrlsRequest supports legacy and correlated upload bindings (new=%s)", async (correlated) => {
-    const mintCalls: Array<{
-      requestId: string;
-      partNumbers: number[];
-      agentId?: string;
-      uploadId?: string;
-    }> = [];
-    const minted = [
-      { partNumber: 1, url: "https://minio/part-1" },
-      { partNumber: 2, url: "https://minio/part-2" },
-    ];
-    const fakeMinter = {
-      mintPartUrlsFor: async (
-        requestId: string,
-        partNumbers: number[],
-        agentId?: string,
-        uploadId?: string,
-      ) => {
-        mintCalls.push({ requestId, partNumbers, agentId, uploadId });
-        return minted;
-      },
-    };
+  test.each([false, true])(
+    "partUrlsRequest supports legacy and correlated upload bindings (new=%s)",
+    async (correlated) => {
+      const mintCalls: Array<{
+        requestId: string;
+        partNumbers: number[];
+        agentId?: string;
+        uploadId?: string;
+      }> = [];
+      const minted = [
+        { partNumber: 1, url: "https://minio/part-1" },
+        { partNumber: 2, url: "https://minio/part-2" },
+      ];
+      const fakeMinter = {
+        mintPartUrlsFor: async (
+          requestId: string,
+          partNumbers: number[],
+          agentId?: string,
+          uploadId?: string,
+        ) => {
+          mintCalls.push({ requestId, partNumbers, agentId, uploadId });
+          return minted;
+        },
+      };
 
-    const pushed: Array<{
-      agentId: string;
-      requestId: string;
-      urls: { partNumber: number; url: string }[];
-      correlationId: string;
-      uploadId: string;
-    }> = [];
-    class RecordingDispatcher extends AgentDispatcher {
-      override pushPartUrlsResponse(
-        agentId: string,
-        requestId: string,
-        urls: { partNumber: number; url: string }[],
-        correlationId = "",
-        uploadId = "",
-      ): boolean {
-        pushed.push({ agentId, requestId, urls, correlationId, uploadId });
-        return true;
+      const pushed: Array<{
+        agentId: string;
+        requestId: string;
+        urls: { partNumber: number; url: string }[];
+        correlationId: string;
+        uploadId: string;
+      }> = [];
+      class RecordingDispatcher extends AgentDispatcher {
+        override pushPartUrlsResponse(
+          agentId: string,
+          requestId: string,
+          urls: { partNumber: number; url: string }[],
+          correlationId = "",
+          uploadId = "",
+        ): boolean {
+          pushed.push({ agentId, requestId, urls, correlationId, uploadId });
+          return true;
+        }
       }
-    }
-    const fakeDispatcher = new RecordingDispatcher();
+      const fakeDispatcher = new RecordingDispatcher();
 
-    const { router, handlers } = createMockRouter();
-    registerAgentHandler(router, {
-      agentManager: { register: async () => undefined } as unknown as AgentManager,
-      jobService: {} as unknown as JobService,
-      logger: silent,
-      dispatcher: fakeDispatcher,
-      partUrlMinter: fakeMinter,
-    });
+      const { router, handlers } = createMockRouter();
+      registerAgentHandler(router, {
+        agentManager: { register: async () => undefined } as unknown as AgentManager,
+        jobService: {} as unknown as JobService,
+        logger: silent,
+        dispatcher: fakeDispatcher,
+        partUrlMinter: fakeMinter,
+      });
 
-    const req = create(AgentMessageSchema, {
-      payload: {
-        case: "partUrlsRequest",
-        value: create(PartUrlsRequestSchema, {
+      const req = create(AgentMessageSchema, {
+        payload: {
+          case: "partUrlsRequest",
+          value: create(PartUrlsRequestSchema, {
+            requestId: "transfer-9",
+            partNumbers: [1, 2],
+            correlationId: correlated ? "correlation-1" : "",
+            uploadId: correlated ? "upload-1" : "",
+          }),
+        },
+      });
+
+      if (!handlers.connect) throw new Error("connect handler not registered");
+      await drain(handlers.connect(iter(registerMsg("agent-1"), req)));
+
+      expect(mintCalls).toEqual([
+        {
           requestId: "transfer-9",
           partNumbers: [1, 2],
-          correlationId: correlated ? "correlation-1" : "",
-          uploadId: correlated ? "upload-1" : "",
-        }),
-      },
-    });
-
-    if (!handlers.connect) throw new Error("connect handler not registered");
-    await drain(handlers.connect(iter(registerMsg("agent-1"), req)));
-
-    expect(mintCalls).toEqual([
-      {
-        requestId: "transfer-9",
-        partNumbers: [1, 2],
-        agentId: "agent-1",
-        uploadId: correlated ? "upload-1" : undefined,
-      },
-    ]);
-    expect(pushed).toHaveLength(1);
-    expect(pushed[0]?.agentId).toBe("agent-1");
-    expect(pushed[0]?.requestId).toBe("transfer-9");
-    expect(pushed[0]?.urls).toEqual(minted);
-    expect(pushed[0]?.correlationId).toBe(correlated ? "correlation-1" : "");
-    expect(pushed[0]?.uploadId).toBe(correlated ? "upload-1" : "");
-  });
+          agentId: "agent-1",
+          uploadId: correlated ? "upload-1" : undefined,
+        },
+      ]);
+      expect(pushed).toHaveLength(1);
+      expect(pushed[0]?.agentId).toBe("agent-1");
+      expect(pushed[0]?.requestId).toBe("transfer-9");
+      expect(pushed[0]?.urls).toEqual(minted);
+      expect(pushed[0]?.correlationId).toBe(correlated ? "correlation-1" : "");
+      expect(pushed[0]?.uploadId).toBe(correlated ? "upload-1" : "");
+    },
+  );
   test("partUrlsRequest before register is ignored (minter not called)", async () => {
     let called = false;
     const fakeMinter = {

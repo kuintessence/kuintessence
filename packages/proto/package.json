@@ -21,11 +21,11 @@
     "clean": "rm -rf src/generated dist"
   },
   "dependencies": {
-    "@bufbuild/protobuf": "^2.12.0",
-    "@connectrpc/connect": "^2.1.1"
+    "@bufbuild/protobuf": "^2.17.0",
+    "@connectrpc/connect": "^2.3.0"
   },
   "devDependencies": {
-    "@bufbuild/buf": "^1.68.4",
-    "@bufbuild/protoc-gen-es": "^2.12.0"
+    "@bufbuild/buf": "^1.75.0",
+    "@bufbuild/protoc-gen-es": "^2.17.0"
   }
 }

@@ -203,7 +203,7 @@ bash deploy/pr-test/run.sh slurm --spack-web-samtools
    只读 verify 不通过重导入或修复掩盖持久化失败。
 
 此路径不调用旧 `publish.ts` / `export-lock.ts`，不重新制作 lock 或源码，
-不修改生产协议与 worker。仅 Web matrix 条目使用 host Bun 1.4.2、frozen install、
+不修改生产协议与 worker。仅 Web matrix 条目使用 host Bun 1.4.5、frozen install、
 protobuf generate 和 `packages/web` 的 `e2e:install`（Patchright Chromium）；
 旧 managed/native/scheduler 路径不增加 host 依赖。AppArmor、总超时、清理和无上传
 门禁沿用 managed job；不部署 preview/production，不上传材料、原始日志或认证 trace。

@@ -740,64 +740,64 @@ test("federation installation requires its authorization service, lease and orig
   }
 });
 
-test.each([
-  "material-preparation",
-  "retry",
-] as const)("federation installation revoked during %s does not send or replace its durable operation", async (boundary) => {
-  const f = await fixture(true);
-  await db
-    .update(workflowRuns)
-    .set({ input: { yaml: "fixture", role: "user", federationReservationId: randomUUID() } })
-    .where(eq(workflowRuns.id, f.runId));
-  const expectedPin = f.spec.spackExecution?.pin;
-  if (!expectedPin) throw new Error("Missing fixture pin");
-  let revoked = false;
-  let prepareCount = 0;
-  const operations = new SoftwareOperationService(
-    db,
-    f.dispatcher,
-    new InstalledRegistry(db),
-    async () => {
-      if (boundary === "material-preparation") revoked = true;
-      return { spackMaterialTicket: "test", spackManifestDigest: expectedPin.manifestDigest };
-    },
-    async () => {},
-    async (runId) => {
-      expect(runId).toBe(f.runId);
-      prepareCount++;
-      return async () => {
-        if (revoked)
-          throw new WorkflowExecutionInterrupted("Federation authority revoked", {
-            retryable: false,
-          });
-        return Number.POSITIVE_INFINITY;
-      };
-    },
-  );
-  const request = { ...installationRequest(f), expectedPin };
-  try {
-    if (boundary === "material-preparation") {
-      await expect(operations.requestInstallForJob(request)).rejects.toThrow("authority revoked");
-      expect(f.sent).toHaveLength(0);
-    } else {
-      const first = await operations.requestInstallForJob(request);
-      expect(f.sent).toHaveLength(1);
-      await dueAgain(first.id);
-      revoked = true;
-      await expect(operations.requestInstallForJob(request)).rejects.toThrow("authority revoked");
-      expect(prepareCount).toBe(2);
-      expect(f.sent).toHaveLength(1);
+test.each(["material-preparation", "retry"] as const)(
+  "federation installation revoked during %s does not send or replace its durable operation",
+  async (boundary) => {
+    const f = await fixture(true);
+    await db
+      .update(workflowRuns)
+      .set({ input: { yaml: "fixture", role: "user", federationReservationId: randomUUID() } })
+      .where(eq(workflowRuns.id, f.runId));
+    const expectedPin = f.spec.spackExecution?.pin;
+    if (!expectedPin) throw new Error("Missing fixture pin");
+    let revoked = false;
+    let prepareCount = 0;
+    const operations = new SoftwareOperationService(
+      db,
+      f.dispatcher,
+      new InstalledRegistry(db),
+      async () => {
+        if (boundary === "material-preparation") revoked = true;
+        return { spackMaterialTicket: "test", spackManifestDigest: expectedPin.manifestDigest };
+      },
+      async () => {},
+      async (runId) => {
+        expect(runId).toBe(f.runId);
+        prepareCount++;
+        return async () => {
+          if (revoked)
+            throw new WorkflowExecutionInterrupted("Federation authority revoked", {
+              retryable: false,
+            });
+          return Number.POSITIVE_INFINITY;
+        };
+      },
+    );
+    const request = { ...installationRequest(f), expectedPin };
+    try {
+      if (boundary === "material-preparation") {
+        await expect(operations.requestInstallForJob(request)).rejects.toThrow("authority revoked");
+        expect(f.sent).toHaveLength(0);
+      } else {
+        const first = await operations.requestInstallForJob(request);
+        expect(f.sent).toHaveLength(1);
+        await dueAgain(first.id);
+        revoked = true;
+        await expect(operations.requestInstallForJob(request)).rejects.toThrow("authority revoked");
+        expect(prepareCount).toBe(2);
+        expect(f.sent).toHaveLength(1);
+      }
+      const rows = await db
+        .select()
+        .from(softwareOperations)
+        .where(eq(softwareOperations.agentId, agentIds[0]));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.status).toBe("queued");
+    } finally {
+      await f.lease.release();
     }
-    const rows = await db
-      .select()
-      .from(softwareOperations)
-      .where(eq(softwareOperations.agentId, agentIds[0]));
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.status).toBe("queued");
-  } finally {
-    await f.lease.release();
-  }
-});
+  },
+);
 
 async function markFederationInstallation(f: Awaited<ReturnType<typeof fixture>>) {
   await db
@@ -832,48 +832,51 @@ test.each([
   [true, true],
   [true, false],
   [false, true],
-] as const)("installation authority is not shared across jobs: federation=%s/%s", async (firstFederated, secondFederated) => {
-  const first = await fixture(true);
-  const second = await fixture(true);
-  try {
-    if (firstFederated) await markFederationInstallation(first);
-    if (secondFederated) await markFederationInstallation(second);
-    const operations = federationInstallationService(first);
-    const a = await operations.requestInstallForJob({
-      ...installationRequest(first),
-      expectedPin: first.spec.spackExecution?.pin,
-    });
-    const b = await operations.requestInstallForJob({
-      ...installationRequest(second),
-      expectedPin: second.spec.spackExecution?.pin,
-    });
-    expect(a.id).not.toBe(b.id);
-    const rows = await db
-      .select()
-      .from(softwareOperations)
-      .where(inArray(softwareOperations.id, [a.id, b.id]));
-    expect(rows.find((row) => row.id === a.id)?.federationJobId).toBe(
-      firstFederated ? first.jobId : null,
-    );
-    expect(rows.find((row) => row.id === b.id)?.federationJobId).toBe(
-      secondFederated ? second.jobId : null,
-    );
-    expect(first.sent).toHaveLength(2);
-    await dueAgain(a.id);
-    expect(
-      (
-        await operations.requestInstallForJob({
-          ...installationRequest(first),
-          expectedPin: first.spec.spackExecution?.pin,
-        })
-      ).id,
-    ).toBe(a.id);
-    expect(first.sent).toHaveLength(3);
-  } finally {
-    await first.lease.release();
-    await second.lease.release();
-  }
-});
+] as const)(
+  "installation authority is not shared across jobs: federation=%s/%s",
+  async (firstFederated, secondFederated) => {
+    const first = await fixture(true);
+    const second = await fixture(true);
+    try {
+      if (firstFederated) await markFederationInstallation(first);
+      if (secondFederated) await markFederationInstallation(second);
+      const operations = federationInstallationService(first);
+      const a = await operations.requestInstallForJob({
+        ...installationRequest(first),
+        expectedPin: first.spec.spackExecution?.pin,
+      });
+      const b = await operations.requestInstallForJob({
+        ...installationRequest(second),
+        expectedPin: second.spec.spackExecution?.pin,
+      });
+      expect(a.id).not.toBe(b.id);
+      const rows = await db
+        .select()
+        .from(softwareOperations)
+        .where(inArray(softwareOperations.id, [a.id, b.id]));
+      expect(rows.find((row) => row.id === a.id)?.federationJobId).toBe(
+        firstFederated ? first.jobId : null,
+      );
+      expect(rows.find((row) => row.id === b.id)?.federationJobId).toBe(
+        secondFederated ? second.jobId : null,
+      );
+      expect(first.sent).toHaveLength(2);
+      await dueAgain(a.id);
+      expect(
+        (
+          await operations.requestInstallForJob({
+            ...installationRequest(first),
+            expectedPin: first.spec.spackExecution?.pin,
+          })
+        ).id,
+      ).toBe(a.id);
+      expect(first.sent).toHaveLength(3);
+    } finally {
+      await first.lease.release();
+      await second.lease.release();
+    }
+  },
+);
 
 test("a foreign or legacy installation association cannot replace federation authority", async () => {
   const owner = await fixture(true);

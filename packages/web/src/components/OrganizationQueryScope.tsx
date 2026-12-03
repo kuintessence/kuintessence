@@ -45,7 +45,7 @@ function RequestedOrganizationScope({
   });
   // The location can change before the outgoing route match unmounts.
   const matchesLocation =
-    routeId !== undefined && router.getMatchedRoutes(pathname).foundRoute?.id === routeId;
+    routeId !== undefined && router.getMatchedRoutes(pathname)[2]?.id === routeId;
   const { t } = useTranslation();
   const selectionKey = ["directory-organization-scope", requested, getAuthState().revision];
   const query = useQuery({

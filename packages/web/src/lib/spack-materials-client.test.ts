@@ -151,21 +151,22 @@ describe("Spack materials client", () => {
     await expect(listSpackMaterials(page)).rejects.toMatchObject({ status: 502 });
   });
 
-  test.each([
-    "public/sources",
-    "org/research/sources",
-    "user/alice/sources",
-  ])("encodes the exact repository filter %s", async (repository) => {
-    const fetcher = vi.fn().mockResolvedValue(respond({ releases: [{ ...summary, repository }] }));
-    vi.stubGlobal("fetch", fetcher);
-    await expect(listSpackMaterials({ repository })).resolves.toEqual({
-      releases: [{ ...summary, repository }],
-    });
-    expect(fetcher).toHaveBeenCalledExactlyOnceWith(
-      `${BASE}?repository=${encodeURIComponent(repository)}`,
-      expect.objectContaining({ method: "GET" }),
-    );
-  });
+  test.each(["public/sources", "org/research/sources", "user/alice/sources"])(
+    "encodes the exact repository filter %s",
+    async (repository) => {
+      const fetcher = vi
+        .fn()
+        .mockResolvedValue(respond({ releases: [{ ...summary, repository }] }));
+      vi.stubGlobal("fetch", fetcher);
+      await expect(listSpackMaterials({ repository })).resolves.toEqual({
+        releases: [{ ...summary, repository }],
+      });
+      expect(fetcher).toHaveBeenCalledExactlyOnceWith(
+        `${BASE}?repository=${encodeURIComponent(repository)}`,
+        expect.objectContaining({ method: "GET" }),
+      );
+    },
+  );
 
   test.each([
     { repository: "" },
@@ -233,37 +234,36 @@ describe("Spack materials client", () => {
     expect(fetcher).toHaveBeenCalledOnce();
   });
 
-  test.each([
-    "public/sources",
-    "org/research/sources",
-    "user/alice/sources",
-  ])("uploads the original File with encoded repository %s", async (repository) => {
-    localStorage.setItem("kq_token", "materials-token");
-    const file = sourceFile();
-    const arrayBuffer = vi.spyOn(file, "arrayBuffer");
-    const text = vi.spyOn(file, "text");
-    const fetcher = vi.fn().mockResolvedValue(respond(blob, 201));
-    vi.stubGlobal("fetch", fetcher);
-    const { signal } = new AbortController();
+  test.each(["public/sources", "org/research/sources", "user/alice/sources"])(
+    "uploads the original File with encoded repository %s",
+    async (repository) => {
+      localStorage.setItem("kq_token", "materials-token");
+      const file = sourceFile();
+      const arrayBuffer = vi.spyOn(file, "arrayBuffer");
+      const text = vi.spyOn(file, "text");
+      const fetcher = vi.fn().mockResolvedValue(respond(blob, 201));
+      vi.stubGlobal("fetch", fetcher);
+      const { signal } = new AbortController();
 
-    await expect(uploadSpackMaterial(repository, blob, file, signal)).resolves.toEqual(blob);
-    expect(fetcher).toHaveBeenCalledExactlyOnceWith(
-      `${BASE}/blobs?repository=${encodeURIComponent(repository)}&digest=${encodeURIComponent(blob.digest)}`,
-      expect.objectContaining({
-        method: "POST",
-        credentials: "same-origin",
-        headers: expect.objectContaining({
-          Authorization: "Bearer materials-token",
-          "Content-Type": "application/octet-stream",
+      await expect(uploadSpackMaterial(repository, blob, file, signal)).resolves.toEqual(blob);
+      expect(fetcher).toHaveBeenCalledExactlyOnceWith(
+        `${BASE}/blobs?repository=${encodeURIComponent(repository)}&digest=${encodeURIComponent(blob.digest)}`,
+        expect.objectContaining({
+          method: "POST",
+          credentials: "same-origin",
+          headers: expect.objectContaining({
+            Authorization: "Bearer materials-token",
+            "Content-Type": "application/octet-stream",
+          }),
+          signal,
+          redirect: "error",
         }),
-        signal,
-        redirect: "error",
-      }),
-    );
-    expect(fetcher.mock.calls[0]?.[1].body).toBe(file);
-    expect(arrayBuffer).not.toHaveBeenCalled();
-    expect(text).not.toHaveBeenCalled();
-  });
+      );
+      expect(fetcher.mock.calls[0]?.[1].body).toBe(file);
+      expect(arrayBuffer).not.toHaveBeenCalled();
+      expect(text).not.toHaveBeenCalled();
+    },
+  );
 
   test("a changed session stops the next chunk before reading its bytes", async () => {
     const file = new File([new Uint8Array(CHUNK + 1)], "archive");
@@ -320,34 +320,31 @@ describe("Spack materials client", () => {
     ).toEqual([CHUNK, CHUNK, 3]);
   });
 
-  test.each([
-    1,
-    -1,
-    CHUNK * 2,
-  ])("rejects an invalid Registry offset %i before slicing", async (offset) => {
-    const file = new File([new Uint8Array(CHUNK + 1)], "archive");
-    const slice = vi.spyOn(file, "slice");
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(respond({ offset })));
-    await expect(
-      uploadSpackMaterial(release.repository, { ...blob, size: file.size }, file),
-    ).rejects.toMatchObject({ status: 502 });
-    expect(slice).not.toHaveBeenCalled();
-  });
+  test.each([1, -1, CHUNK * 2])(
+    "rejects an invalid Registry offset %i before slicing",
+    async (offset) => {
+      const file = new File([new Uint8Array(CHUNK + 1)], "archive");
+      const slice = vi.spyOn(file, "slice");
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(respond({ offset })));
+      await expect(
+        uploadSpackMaterial(release.repository, { ...blob, size: file.size }, file),
+      ).rejects.toMatchObject({ status: 502 });
+      expect(slice).not.toHaveBeenCalled();
+    },
+  );
 
-  test.each([
-    "",
-    "https://example.org/source",
-    "org/team/../source",
-    "public/a?org=other",
-  ])("rejects invalid repository %s before upload", async (repository) => {
-    const fetcher = vi.fn();
-    vi.stubGlobal("fetch", fetcher);
-    await expect(uploadSpackMaterial(repository, blob, sourceFile())).rejects.toMatchObject({
-      status: 422,
-      code: "VALIDATION_ERROR",
-    });
-    expect(fetcher).not.toHaveBeenCalled();
-  });
+  test.each(["", "https://example.org/source", "org/team/../source", "public/a?org=other"])(
+    "rejects invalid repository %s before upload",
+    async (repository) => {
+      const fetcher = vi.fn();
+      vi.stubGlobal("fetch", fetcher);
+      await expect(uploadSpackMaterial(repository, blob, sourceFile())).rejects.toMatchObject({
+        status: 422,
+        code: "VALIDATION_ERROR",
+      });
+      expect(fetcher).not.toHaveBeenCalled();
+    },
+  );
 
   test.each([
     { ...blob, digest: "invalid" },
@@ -522,33 +519,31 @@ describe("Spack materials client", () => {
       expect(fetcher).not.toHaveBeenCalled();
     });
 
-    test.each([
-      "fetch rejection",
-      "fetch resolution",
-      "body rejection",
-      "body resolution",
-    ])("preserves abort reason after %s", async (stage) => {
-      const controller = new AbortController();
-      const reason = new DOMException("Cancelled by user", "AbortError");
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async () => {
-          const result = respond(response);
-          if (stage.startsWith("body")) {
-            vi.spyOn(result, "json").mockImplementation(async () => {
+    test.each(["fetch rejection", "fetch resolution", "body rejection", "body resolution"])(
+      "preserves abort reason after %s",
+      async (stage) => {
+        const controller = new AbortController();
+        const reason = new DOMException("Cancelled by user", "AbortError");
+        vi.stubGlobal(
+          "fetch",
+          vi.fn(async () => {
+            const result = respond(response);
+            if (stage.startsWith("body")) {
+              vi.spyOn(result, "json").mockImplementation(async () => {
+                controller.abort(reason);
+                if (stage === "body rejection") throw reason;
+                return response;
+              });
+            } else {
               controller.abort(reason);
-              if (stage === "body rejection") throw reason;
-              return response;
-            });
-          } else {
-            controller.abort(reason);
-            if (stage === "fetch rejection") throw reason;
-          }
-          return result;
-        }),
-      );
-      await expect(run(controller.signal)).rejects.toBe(reason);
-    });
+              if (stage === "fetch rejection") throw reason;
+            }
+            return result;
+          }),
+        );
+        await expect(run(controller.signal)).rejects.toBe(reason);
+      },
+    );
 
     test("preserves a custom abort reason", async () => {
       const controller = new AbortController();

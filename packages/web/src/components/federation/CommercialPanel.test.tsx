@@ -243,12 +243,15 @@ test.each([
     /has expired/,
   ],
   [{ ...terms, createdAt: "2099-01-01T00:00:00.000Z" }, /in the future/],
-])("rejects unsupported fields, foreign sites, expired and future-dated imports", async (value, error) => {
-  mount();
-  await importTerms(value);
-  expect(screen.getByRole("alert").textContent).toMatch(error);
-  expect(api.post).not.toHaveBeenCalled();
-});
+])(
+  "rejects unsupported fields, foreign sites, expired and future-dated imports",
+  async (value, error) => {
+    mount();
+    await importTerms(value);
+    expect(screen.getByRole("alert").textContent).toMatch(error);
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
 
 test("failure retains the exact reviewed terms and identifiers for retry", async () => {
   vi.mocked(api.post).mockRejectedValueOnce(new Error("unconfirmed"));
@@ -332,26 +335,25 @@ test("submitted but unconfirmed transactions never appear recorded, and retry pr
   );
 });
 
-test.each([
-  "mobile",
-  "read",
-  "switching",
-])("%s prevents signing and counterpart changes", async (condition) => {
-  listed = true;
-  device.readOnly = condition === "mobile";
-  if (condition === "read") grants = ["agreement.read"];
-  mount(condition === "switching");
-  if (condition === "switching") {
-    const createButton = await screen.findByRole("button", { name: "New contract" });
-    expect((createButton as HTMLButtonElement).disabled).toBe(true);
-  }
-  await openDetail();
-  expect(screen.queryByRole("button", { name: "New contract" })).toBeNull();
-  const attach = screen.queryByRole("button", { name: "Verify counterparty signature" });
-  if (condition === "switching") expect((attach as HTMLButtonElement).disabled).toBe(true);
-  else expect(attach).toBeNull();
-  expect(api.post).not.toHaveBeenCalled();
-});
+test.each(["mobile", "read", "switching"])(
+  "%s prevents signing and counterpart changes",
+  async (condition) => {
+    listed = true;
+    device.readOnly = condition === "mobile";
+    if (condition === "read") grants = ["agreement.read"];
+    mount(condition === "switching");
+    if (condition === "switching") {
+      const createButton = await screen.findByRole("button", { name: "New contract" });
+      expect((createButton as HTMLButtonElement).disabled).toBe(true);
+    }
+    await openDetail();
+    expect(screen.queryByRole("button", { name: "New contract" })).toBeNull();
+    const attach = screen.queryByRole("button", { name: "Verify counterparty signature" });
+    if (condition === "switching") expect((attach as HTMLButtonElement).disabled).toBe(true);
+    else expect(attach).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
 
 test("scope-mismatched detail is rejected before showing private terms", async () => {
   listed = true;
@@ -657,22 +659,21 @@ test.each([
   { capabilities: ["agreement.read", "agreement.approve"], mobile: false, canBill: false },
   { capabilities: ["agreement.read", "billing.approve"], mobile: false, canBill: true },
   { capabilities: ["agreement.read", "billing.approve"], mobile: true, canBill: false },
-])("billing tab respects its independent permission and device policy: %j", async ({
-  capabilities,
-  mobile,
-  canBill,
-}) => {
-  listed = true;
-  row.counterpartyJws = "peer.signature";
-  grants = capabilities;
-  device.readOnly = mobile;
-  mount();
-  await openDetail();
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Bills" }), { button: 0, ctrlKey: false });
-  await screen.findByText("No approved bills");
-  expect(!!screen.queryByRole("button", { name: "Import bill" })).toBe(canBill);
-  expect(api.post).not.toHaveBeenCalled();
-});
+])(
+  "billing tab respects its independent permission and device policy: %j",
+  async ({ capabilities, mobile, canBill }) => {
+    listed = true;
+    row.counterpartyJws = "peer.signature";
+    grants = capabilities;
+    device.readOnly = mobile;
+    mount();
+    await openDetail();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Bills" }), { button: 0, ctrlKey: false });
+    await screen.findByText("No approved bills");
+    expect(!!screen.queryByRole("button", { name: "Import bill" })).toBe(canBill);
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
 
 test("latest provider report opens a bill draft without granting correction permission", async () => {
   const fixture = usageSetup();
@@ -693,25 +694,24 @@ test.each([
   },
   { capabilities: ["agreement.read", "settlement.approve"], mobile: false, canSettle: true },
   { capabilities: ["agreement.read", "settlement.approve"], mobile: true, canSettle: false },
-])("settlement tab respects independent permission and mobile policy: %j", async ({
-  capabilities,
-  mobile,
-  canSettle,
-}) => {
-  listed = true;
-  row.counterpartyJws = "peer.signature";
-  grants = capabilities;
-  device.readOnly = mobile;
-  mount();
-  await openDetail();
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Settlements" }), {
-    button: 0,
-    ctrlKey: false,
-  });
-  await screen.findByText("No approved settlements");
-  expect(!!screen.queryByRole("button", { name: "Create settlement" })).toBe(canSettle);
-  expect(api.post).not.toHaveBeenCalled();
-});
+])(
+  "settlement tab respects independent permission and mobile policy: %j",
+  async ({ capabilities, mobile, canSettle }) => {
+    listed = true;
+    row.counterpartyJws = "peer.signature";
+    grants = capabilities;
+    device.readOnly = mobile;
+    mount();
+    await openDetail();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Settlements" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    await screen.findByText("No approved settlements");
+    expect(!!screen.queryByRole("button", { name: "Create settlement" })).toBe(canSettle);
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
 
 test.each([
   {
@@ -738,29 +738,27 @@ test.each([
     bill: false,
     settlement: false,
   },
-])("closing tab separates financial permissions and keeps mobile read-only: %j", async ({
-  capabilities,
-  mobile,
-  bill,
-  settlement,
-}) => {
-  listed = true;
-  row.counterpartyJws = "peer.signature";
-  grants = capabilities;
-  device.readOnly = mobile;
-  mount();
-  await openDetail();
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Automatic approvals" }), {
-    button: 0,
-    ctrlKey: false,
-  });
-  await screen.findByText("No automatic approval authority granted");
-  expect(!!screen.queryByRole("button", { name: "Authorize bills" })).toBe(bill);
-  expect(!!screen.queryByRole("button", { name: "Authorize settlements" })).toBe(settlement);
-  expect(!!screen.queryByRole("button", { name: "Authorize cancellation refunds" })).toBe(
-    settlement,
-  );
-});
+])(
+  "closing tab separates financial permissions and keeps mobile read-only: %j",
+  async ({ capabilities, mobile, bill, settlement }) => {
+    listed = true;
+    row.counterpartyJws = "peer.signature";
+    grants = capabilities;
+    device.readOnly = mobile;
+    mount();
+    await openDetail();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Automatic approvals" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    await screen.findByText("No automatic approval authority granted");
+    expect(!!screen.queryByRole("button", { name: "Authorize bills" })).toBe(bill);
+    expect(!!screen.queryByRole("button", { name: "Authorize settlements" })).toBe(settlement);
+    expect(!!screen.queryByRole("button", { name: "Authorize cancellation refunds" })).toBe(
+      settlement,
+    );
+  },
+);
 
 test.each([
   {
@@ -770,25 +768,24 @@ test.each([
   },
   { capabilities: ["agreement.read", "adjustment.approve"], mobile: false, canAdjust: true },
   { capabilities: ["agreement.read", "adjustment.approve"], mobile: true, canAdjust: false },
-])("adjustment tab respects independent permission and mobile policy: %j", async ({
-  capabilities,
-  mobile,
-  canAdjust,
-}) => {
-  listed = true;
-  row.counterpartyJws = "peer.signature";
-  grants = capabilities;
-  device.readOnly = mobile;
-  mount();
-  await openDetail();
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Adjustments" }), {
-    button: 0,
-    ctrlKey: false,
-  });
-  await screen.findByText("No approved adjustments");
-  expect(!!screen.queryByRole("button", { name: "Create adjustment" })).toBe(canAdjust);
-  expect(api.post).not.toHaveBeenCalled();
-});
+])(
+  "adjustment tab respects independent permission and mobile policy: %j",
+  async ({ capabilities, mobile, canAdjust }) => {
+    listed = true;
+    row.counterpartyJws = "peer.signature";
+    grants = capabilities;
+    device.readOnly = mobile;
+    mount();
+    await openDetail();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Adjustments" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    await screen.findByText("No approved adjustments");
+    expect(!!screen.queryByRole("button", { name: "Create adjustment" })).toBe(canAdjust);
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
 
 test.each([
   {
@@ -798,25 +795,24 @@ test.each([
   },
   { capabilities: ["agreement.read", "settlement.approve"], mobile: false, canSettle: true },
   { capabilities: ["agreement.read", "settlement.approve"], mobile: true, canSettle: false },
-])("refund tab respects independent permission and mobile policy: %j", async ({
-  capabilities,
-  mobile,
-  canSettle,
-}) => {
-  listed = true;
-  row.counterpartyJws = "peer.signature";
-  grants = capabilities;
-  device.readOnly = mobile;
-  mount();
-  await openDetail();
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Refunds" }), {
-    button: 0,
-    ctrlKey: false,
-  });
-  await screen.findByText("No approved refunds");
-  expect(!!screen.queryByRole("button", { name: "Create refund" })).toBe(canSettle);
-  expect(api.post).not.toHaveBeenCalled();
-});
+])(
+  "refund tab respects independent permission and mobile policy: %j",
+  async ({ capabilities, mobile, canSettle }) => {
+    listed = true;
+    row.counterpartyJws = "peer.signature";
+    grants = capabilities;
+    device.readOnly = mobile;
+    mount();
+    await openDetail();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Refunds" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    await screen.findByText("No approved refunds");
+    expect(!!screen.queryByRole("button", { name: "Create refund" })).toBe(canSettle);
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
 
 test("source closing history navigates to the original refund with its filter", async () => {
   listed = true;
@@ -872,21 +868,23 @@ test.each([
   },
   { capabilities: ["agreement.read", "payment.approve"], mobile: false, canPay: true },
   { capabilities: ["agreement.read", "payment.approve"], mobile: true, canPay: false },
-])("payment tab uses its own authority and respects mobile read-only: %j", async ({
-  capabilities,
-  mobile,
-  canPay,
-}) => {
-  grants = capabilities;
-  device.readOnly = mobile;
-  listed = true;
-  row.counterpartyJws = "peer.signature";
-  mount();
-  await openDetail();
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Payments" }), { button: 0, ctrlKey: false });
-  await screen.findByText("No payment receipts yet.");
-  expect(!!screen.queryByRole("button", { name: "Record payment" })).toBe(canPay);
-});
+])(
+  "payment tab uses its own authority and respects mobile read-only: %j",
+  async ({ capabilities, mobile, canPay }) => {
+    grants = capabilities;
+    device.readOnly = mobile;
+    listed = true;
+    row.counterpartyJws = "peer.signature";
+    mount();
+    await openDetail();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Payments" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    await screen.findByText("No payment receipts yet.");
+    expect(!!screen.queryByRole("button", { name: "Record payment" })).toBe(canPay);
+  },
+);
 
 test("a usage reader can open a dispute on the exact report without acquiring correction permission", async () => {
   const fixture = usageSetup();

@@ -246,26 +246,26 @@ describe("FileService transfer dispatch lifecycle", () => {
     expect(cancelled).toEqual([created.id]);
   });
 
-  test.each([
-    "running",
-    "failed",
-  ])("rejects cancellation of a %s record when the runner has already entered terminal commit", async (state) => {
-    const service = new FileService(new InMemoryFileTransferStore());
-    service.attachRunner({
-      canHandle: () => true,
-      start: async () => undefined,
-      cancel: async () => false,
-    });
+  test.each(["running", "failed"])(
+    "rejects cancellation of a %s record when the runner has already entered terminal commit",
+    async (state) => {
+      const service = new FileService(new InMemoryFileTransferStore());
+      service.attachRunner({
+        canHandle: () => true,
+        start: async () => undefined,
+        cancel: async () => false,
+      });
 
-    const created = await service.createTransfer("user-a", transferData, "user-a");
-    await waitForTransferState(service, "user-a", "running");
-    if (state === "failed") await service.reconcileInterruptedTransfers();
-    await expect(service.cancelTransfer("user-a", created.id)).rejects.toMatchObject({
-      statusCode: 409,
-      details: { reason: "TRANSFER_CANCELLATION_NOT_ACCEPTED" },
-    });
-    expect((await service.listTransfers("user-a"))[0]?.state).toBe(state);
-  });
+      const created = await service.createTransfer("user-a", transferData, "user-a");
+      await waitForTransferState(service, "user-a", "running");
+      if (state === "failed") await service.reconcileInterruptedTransfers();
+      await expect(service.cancelTransfer("user-a", created.id)).rejects.toMatchObject({
+        statusCode: 409,
+        details: { reason: "TRANSFER_CANCELLATION_NOT_ACCEPTED" },
+      });
+      expect((await service.listTransfers("user-a"))[0]?.state).toBe(state);
+    },
+  );
 
   test("a late completion from an interrupted attempt cannot finish the resumed transfer", async () => {
     const service = new FileService(new InMemoryFileTransferStore());

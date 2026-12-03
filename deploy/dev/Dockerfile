@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.2-alpine
+FROM oven/bun:1.4.5-alpine
 
 RUN apk add --no-cache git curl ca-certificates util-linux
 ENV GIT_CONFIG_GLOBAL=/dev/null \

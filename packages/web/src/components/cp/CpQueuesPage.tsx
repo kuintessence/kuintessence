@@ -9,7 +9,6 @@ import type {
   SchedulerType,
 } from "@kuintessence/shared/browser";
 import { useQueryClient } from "@tanstack/react-query";
-import type { CellContext, ColumnDef } from "@tanstack/react-table";
 import { CircleAlert, Loader2, Pencil, Plus, Power, RefreshCw } from "lucide-react";
 import {
   createContext,
@@ -36,6 +35,7 @@ import { toUserFacingError } from "../../lib/user-facing-error";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import type { DataTableCellContext, DataTableColumn } from "../ui/data-table";
 import { DataTable } from "../ui/data-table";
 import {
   Dialog,
@@ -246,7 +246,7 @@ function ManagedQueueTable({
 }: QueueActions & { queues: QueueRegistryView[]; empty: string }) {
   const { t } = useTranslation();
   const organizationName = useOrganizationName(queues.length > 0);
-  const columns = useMemo<ColumnDef<QueueRegistryView>[]>(
+  const columns = useMemo<DataTableColumn<QueueRegistryView>[]>(
     () => [
       {
         accessorKey: "name",
@@ -354,7 +354,7 @@ function ManagedQueueTable({
 
 function ManagedQueueActions({
   row: { original: queue },
-}: CellContext<QueueRegistryView, unknown>) {
+}: DataTableCellContext<QueueRegistryView, unknown>) {
   const { t } = useTranslation();
   const actions = useContext(QueueActionsContext);
   if (!actions) return null;

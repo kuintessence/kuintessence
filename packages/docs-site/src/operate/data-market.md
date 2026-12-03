@@ -19,11 +19,11 @@ POST /api/cp/data/imports
 
 请求中的 `source` 按类型校验必填字段：
 
-| source.kind | 必填字段 | 当前行为 |
-|---|---|---|
-| `cp-local` | `agentId`、`managedRootId`、`relativePath` | 创建 import 并请求 Agent scan。管理员可以从导入记录取消排队或扫描中的任务。相对路径禁止绝对路径和 `..` traversal。 |
-| `netdrive` | `netdriveFileId` | 校验当前用户及固定对象版本，复制到 staging，校验内容摘要并发布不可变版本。 |
-| `platform-object` | `uploadSessionId` | 先完成对象 upload session、浏览器 PUT 与 SHA-256 commit；再用同一管理者、资产和版本提交会话 ID。导入回执引用已校验的不可变版本，重复请求返回原回执。 |
+| source.kind       | 必填字段                                   | 当前行为                                                                                                                                             |
+| ----------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cp-local`        | `agentId`、`managedRootId`、`relativePath` | 创建 import 并请求 Agent scan。管理员可以从导入记录取消排队或扫描中的任务。相对路径禁止绝对路径和 `..` traversal。                                   |
+| `netdrive`        | `netdriveFileId`                           | 校验当前用户及固定对象版本，复制到 staging，校验内容摘要并发布不可变版本。                                                                           |
+| `platform-object` | `uploadSessionId`                          | 先完成对象 upload session、浏览器 PUT 与 SHA-256 commit；再用同一管理者、资产和版本提交会话 ID。导入回执引用已校验的不可变版本，重复请求返回原回执。 |
 
 `/api/data-market/cp/assets/:assetId/versions` 不接受直接创建 manifest，请使用 `/api/cp/data/imports`。
 

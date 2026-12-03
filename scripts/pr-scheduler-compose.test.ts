@@ -382,20 +382,19 @@ describe("PR runner lifecycle (fake Docker, no containers)", () => {
     );
   });
 
-  test.each([
-    "rollout-activate",
-    "epoch",
-    "rollout-verify",
-  ] as const)("rollout failure %s preserves cleanup and cannot report success", async (failure) => {
-    const result = await runWithFakeDocker(["slurm", "--spack-case"], failure);
-    expect(result.code).not.toBe(0);
-    expect(result.commands).toContain("down --volumes --remove-orphans --rmi local");
-    expect(result.stdout).not.toContain("PR scheduler and material regression passed");
-    if (failure !== "rollout-verify") {
-      expect(result.commands).not.toContain("up -d --force-recreate");
-      expect(result.commands).not.toContain("rollout.ts verify");
-    }
-  });
+  test.each(["rollout-activate", "epoch", "rollout-verify"] as const)(
+    "rollout failure %s preserves cleanup and cannot report success",
+    async (failure) => {
+      const result = await runWithFakeDocker(["slurm", "--spack-case"], failure);
+      expect(result.code).not.toBe(0);
+      expect(result.commands).toContain("down --volumes --remove-orphans --rmi local");
+      expect(result.stdout).not.toContain("PR scheduler and material regression passed");
+      if (failure !== "rollout-verify") {
+        expect(result.commands).not.toContain("up -d --force-recreate");
+        expect(result.commands).not.toContain("rollout.ts verify");
+      }
+    },
+  );
 
   test("managed case refuses local execution before invoking Docker", async () => {
     for (const flag of ["--spack-managed", "--spack-samtools"]) {

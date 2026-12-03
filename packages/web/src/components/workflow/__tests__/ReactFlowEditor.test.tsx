@@ -11,12 +11,17 @@
  */
 
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { ReactFlowProps } from "@xyflow/react";
 import { describe, expect, test, vi } from "vitest";
 
 const { updateNodeInternals, fitView, viewportState } = vi.hoisted(() => ({
   updateNodeInternals: vi.fn(),
   fitView: vi.fn(),
   viewportState: { initialized: true },
+}));
+
+const { flowChanges } = vi.hoisted(() => ({
+  flowChanges: vi.fn<(props: Pick<ReactFlowProps, "onNodesChange" | "onEdgesChange">) => void>(),
 }));
 
 vi.mock("../../ThemeProvider", () => ({
@@ -38,7 +43,9 @@ vi.mock("react-i18next", () => ({
 vi.mock("@xyflow/react", () => {
   const React = require("react") as typeof import("react");
   function ReactFlow(
-    props: { children?: React.ReactNode } & {
+    props: Pick<ReactFlowProps, "onNodesChange" | "onEdgesChange"> & {
+      children?: React.ReactNode;
+    } & {
       // biome-ignore lint/suspicious/noExplicitAny: minimal stub
       onNodeClick?: (e: any, node: { id: string }) => void;
       // biome-ignore lint/suspicious/noExplicitAny: minimal stub
@@ -68,6 +75,7 @@ vi.mock("@xyflow/react", () => {
       autoPanOnConnect?: boolean;
     },
   ) {
+    flowChanges(props);
     const {
       edges,
       onConnect,
@@ -250,15 +258,6 @@ vi.mock("@xyflow/react", () => {
   function useUpdateNodeInternals() {
     return updateNodeInternals;
   }
-  // applyNodeChanges / applyEdgeChanges / addEdge are pure helpers the host
-  // calls to keep its prop-driven state in sync. We pass-through with the
-  // minimum behavior the tests touch.
-  // biome-ignore lint/suspicious/noExplicitAny: minimal stub
-  const applyNodeChanges = (_changes: any, nodes: any[]) => nodes;
-  // biome-ignore lint/suspicious/noExplicitAny: minimal stub
-  const applyEdgeChanges = (_changes: any, edges: any[]) => edges;
-  // biome-ignore lint/suspicious/noExplicitAny: minimal stub
-  const addEdge = (edge: any, edges: any[]) => [...edges, edge];
   return {
     ReactFlow,
     ReactFlowProvider,
@@ -271,9 +270,6 @@ vi.mock("@xyflow/react", () => {
     useReactFlow,
     useNodesInitialized: () => viewportState.initialized,
     useUpdateNodeInternals,
-    applyNodeChanges,
-    applyEdgeChanges,
-    addEdge,
   };
 });
 
@@ -304,6 +300,26 @@ function harness(nodes: GraphNode[], edges: GraphEdge[] = []) {
 }
 
 describe("ReactFlowEditor", () => {
+  test("applies node positions and removes the logical relation using v13 changesets", async () => {
+    const { NodeChangeset, EdgeChangeset } =
+      await vi.importActual<typeof import("@xyflow/react")>("@xyflow/react");
+    const onChange = vi.fn();
+    const nodes = [makeFlatNode("a"), makeFlatNode("b")];
+    const edges = [{ id: "a->b", source: "a", target: "b" }];
+    render(<ReactFlowEditor nodes={nodes} edges={edges} onChange={onChange} />);
+    const handlers = flowChanges.mock.lastCall?.[0];
+    const visual = screen.getByTestId(/^rf-mock-edge-/);
+    const visualId = visual.getAttribute("data-testid")?.slice("rf-mock-edge-".length);
+    if (!handlers?.onNodesChange || !handlers.onEdgesChange || !visualId)
+      throw new Error("Missing flow callbacks or edge");
+    handlers.onNodesChange(
+      new NodeChangeset([{ type: "position", id: "a", position: { x: 30, y: 45 } }]),
+    );
+    expect(onChange.mock.lastCall?.[0][0]).toMatchObject({ id: "a", position: { x: 30, y: 45 } });
+    handlers.onEdgesChange(new EdgeChangeset([{ type: "remove", id: visualId }]));
+    expect(onChange).toHaveBeenLastCalledWith(nodes, []);
+  });
+
   test("fits after every node is measured without resetting the viewport on edits", () => {
     fitView.mockClear();
     viewportState.initialized = false;

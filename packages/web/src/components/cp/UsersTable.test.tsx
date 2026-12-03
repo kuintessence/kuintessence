@@ -150,7 +150,7 @@ describe("UsersTable read-only governance", () => {
   test("clears organization A while B is loading and keeps requests scoped to B", async () => {
     let resolveA: ((response: Response) => void) | undefined;
     const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
-      const org = (init?.headers as Record<string, string>)["X-KQ-Active-Organization"];
+      const org = (init?.headers as Record<string, string>)?.["X-KQ-Active-Organization"];
       if (org === "org-a")
         return new Promise<Response>((resolve) => {
           resolveA = resolve;

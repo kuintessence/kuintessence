@@ -130,19 +130,16 @@ describe("trusted Spack install site profiles", () => {
     expect(f.calls).toHaveLength(0);
   });
 
-  test.each([
-    "",
-    "a".repeat(63),
-    "A".repeat(64),
-    `sha256:${"a".repeat(64)}`,
-    "g".repeat(64),
-  ])("rejects invalid configured digests before inspecting: %j", async (digest) => {
-    const f = fixture();
-    await expect(
-      loadSpackInstallSiteProfile({ ...f.options, sha256: digest }, new AbortController().signal),
-    ).rejects.toThrow(FAILURE);
-    expect(f.calls).toHaveLength(0);
-  });
+  test.each(["", "a".repeat(63), "A".repeat(64), `sha256:${"a".repeat(64)}`, "g".repeat(64)])(
+    "rejects invalid configured digests before inspecting: %j",
+    async (digest) => {
+      const f = fixture();
+      await expect(
+        loadSpackInstallSiteProfile({ ...f.options, sha256: digest }, new AbortController().signal),
+      ).rejects.toThrow(FAILURE);
+      expect(f.calls).toHaveLength(0);
+    },
+  );
 
   test.each([
     { sifPath: "/srv/kq/../runtime.sif" },
@@ -262,52 +259,51 @@ describe("trusted Spack install site profiles", () => {
     expect(f.calls).toHaveLength(1);
   });
 
-  test.each([
-    "/etc/os-release",
-    ...profile.hostFiles.map((file) => file.path),
-  ])("rejects a mismatched or unreadable host pin: %s", async (target) => {
-    for (const failsRead of [false, true]) {
-      const f = fixture();
-      const inspect: Inspect = async (...args) => {
-        if (args[0] === target) {
-          if (failsRead) throw new Error("token=secret /private/path");
-          return { sha256: "f".repeat(64) };
-        }
-        return f.options.inspect(...args);
-      };
-      await expect(
-        loadSpackInstallSiteProfile({ ...f.options, inspect }, new AbortController().signal),
-      ).rejects.toThrow(FAILURE);
-    }
-  });
+  test.each(["/etc/os-release", ...profile.hostFiles.map((file) => file.path)])(
+    "rejects a mismatched or unreadable host pin: %s",
+    async (target) => {
+      for (const failsRead of [false, true]) {
+        const f = fixture();
+        const inspect: Inspect = async (...args) => {
+          if (args[0] === target) {
+            if (failsRead) throw new Error("token=secret /private/path");
+            return { sha256: "f".repeat(64) };
+          }
+          return f.options.inspect(...args);
+        };
+        await expect(
+          loadSpackInstallSiteProfile({ ...f.options, inspect }, new AbortController().signal),
+        ).rejects.toThrow(FAILURE);
+      }
+    },
+  );
 
   for (const kind of ["host", "sif", "apptainer", "profile"] as const) {
-    test.each([
-      "/srv/kq/store",
-      "/srv/kq/store/pin",
-      "/srv/kq",
-    ])(`rejects ${kind} overlap in either ancestor direction: %s`, async (path) => {
-      const changed =
-        kind === "host" ? { ...profile, hostFiles: [{ path, sha256: "d".repeat(64) }] } : profile;
-      const f = fixture(changed);
-      const options: SpackInstallSiteProfileOptions = {
-        ...f.options,
-        ...(kind === "profile" ? { path } : {}),
-        runtime: {
-          ...runtime,
-          ...(kind === "sif" ? { sifPath: path } : {}),
-          ...(kind === "apptainer" ? { apptainerPath: path } : {}),
-        },
-        inspect: async (...args) => {
-          if (args[2]) return { sha256: sha256(f.bytes), bytes: f.bytes };
-          return f.options.inspect(...args);
-        },
-      };
-      await expect(
-        loadSpackInstallSiteProfile(options, new AbortController().signal),
-      ).rejects.toThrow(FAILURE);
-      expect(f.calls).toHaveLength(0);
-    });
+    test.each(["/srv/kq/store", "/srv/kq/store/pin", "/srv/kq"])(
+      `rejects ${kind} overlap in either ancestor direction: %s`,
+      async (path) => {
+        const changed =
+          kind === "host" ? { ...profile, hostFiles: [{ path, sha256: "d".repeat(64) }] } : profile;
+        const f = fixture(changed);
+        const options: SpackInstallSiteProfileOptions = {
+          ...f.options,
+          ...(kind === "profile" ? { path } : {}),
+          runtime: {
+            ...runtime,
+            ...(kind === "sif" ? { sifPath: path } : {}),
+            ...(kind === "apptainer" ? { apptainerPath: path } : {}),
+          },
+          inspect: async (...args) => {
+            if (args[2]) return { sha256: sha256(f.bytes), bytes: f.bytes };
+            return f.options.inspect(...args);
+          },
+        };
+        await expect(
+          loadSpackInstallSiteProfile(options, new AbortController().signal),
+        ).rejects.toThrow(FAILURE);
+        expect(f.calls).toHaveLength(0);
+      },
+    );
   }
 
   test("does not confuse sibling names with ancestors", async () => {
@@ -364,28 +360,27 @@ describe("trusted Spack install site profiles", () => {
     expect(f.calls).toHaveLength(0);
   });
 
-  test.each([
-    profilePath,
-    "/etc/os-release",
-    ...profile.hostFiles.map((file) => file.path),
-  ])("honors cancellation during inspection of %s", async (target) => {
-    const controller = new AbortController();
-    const f = fixture();
-    const inspect: Inspect = async (...args) => {
-      const result = await f.options.inspect(...args);
-      if (args[0] === target) controller.abort("credentials");
-      return result;
-    };
-    const error = await loadSpackInstallSiteProfile(
-      { ...f.options, inspect },
-      controller.signal,
-    ).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(Error);
-    if (!(error instanceof Error)) throw new Error("Expected an error");
-    expect(error.message).toBe(ABORTED);
-    expect(error.name).toBe("AbortError");
-    expect(f.calls.at(-1)?.path).toBe(target);
-  });
+  test.each([profilePath, "/etc/os-release", ...profile.hostFiles.map((file) => file.path)])(
+    "honors cancellation during inspection of %s",
+    async (target) => {
+      const controller = new AbortController();
+      const f = fixture();
+      const inspect: Inspect = async (...args) => {
+        const result = await f.options.inspect(...args);
+        if (args[0] === target) controller.abort("credentials");
+        return result;
+      };
+      const error = await loadSpackInstallSiteProfile(
+        { ...f.options, inspect },
+        controller.signal,
+      ).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(Error);
+      if (!(error instanceof Error)) throw new Error("Expected an error");
+      expect(error.message).toBe(ABORTED);
+      expect(error.name).toBe("AbortError");
+      expect(f.calls.at(-1)?.path).toBe(target);
+    },
+  );
 
   test("cancels an inspector that does not settle", async () => {
     const controller = new AbortController();

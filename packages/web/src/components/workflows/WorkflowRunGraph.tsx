@@ -17,7 +17,7 @@ import {
   Position,
   ReactFlow,
   useReactFlow,
-  useStore,
+  useViewportStore,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { type CSSProperties, useEffect, useMemo } from "react";
@@ -176,8 +176,8 @@ function layout(
 }
 
 function FitRunGraphOnResize({ compact }: { compact: boolean }) {
-  const width = useStore((state) => state.width);
-  const height = useStore((state) => state.height);
+  const width = useViewportStore((state) => state.width);
+  const height = useViewportStore((state) => state.height);
   const { fitView } = useReactFlow();
 
   useEffect(() => {
@@ -252,7 +252,7 @@ export function WorkflowRunGraph({
     >
       <ReactFlow
         key={compact ? "vertical" : "horizontal"}
-        colorMode={resolved}
+        forceColorMode={resolved}
         nodes={rfNodes}
         edges={rfEdges}
         nodeTypes={NODE_TYPES}

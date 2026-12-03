@@ -799,90 +799,94 @@ describe("preview test orchestration", () => {
     }
   });
 
-  test.each(workflowModes)("final gate independently enforces workflow mode %s", async (mode) => {
-    const gate = (await workflow()).jobs["all-required-tests"];
-    expect(gate?.name).toBe("all-required-tests");
-    expect(gate?.if).toBe("always() && needs.resolve.result != 'skipped'");
-    for (const result of ["success", "failure", "cancelled", "skipped"]) {
-      expect(
-        runInNewContext(gate?.if ?? "", {
-          always: () => true,
-          needs: { resolve: { result } },
-        }),
-      ).toBe(result !== "skipped");
-    }
-    expect(gate?.needs).toEqual(["resolve", "ci", "schedulers", "workflows"]);
-    const step = gate?.steps?.[0];
-    expect(step?.env).toEqual({
-      RESOLVE_RESULT: "${{ needs.resolve.result }}",
-      CI_RESULT: "${{ needs.ci.result }}",
-      SCHEDULERS_RESULT: "${{ needs.schedulers.result }}",
-      WORKFLOWS_RESULT: "${{ needs.workflows.result }}",
-      SPACK_REQUIRED: "${{ needs.resolve.outputs.spack }}",
-      SCHEDULERS_REQUIRED: "${{ needs.resolve.outputs.schedulers }}",
-      WORKFLOWS_REQUIRED: "${{ needs.resolve.outputs.workflows }}",
-    });
-    if (!step?.run) throw new Error("Missing all-required-tests gate");
-    const cases: { results: Record<string, string>; accepted: boolean }[] = [];
-    for (const spack of [false, true]) {
-      for (const schedulers of [false, true]) {
-        const success: Record<string, string> = {
-          RESOLVE_RESULT: "success",
-          CI_RESULT: "success",
-          SCHEDULERS_RESULT: spack || schedulers ? "success" : "skipped",
-          WORKFLOWS_RESULT: mode === "none" ? "skipped" : "success",
-          SPACK_REQUIRED: String(spack),
-          SCHEDULERS_REQUIRED: String(schedulers),
-          WORKFLOWS_REQUIRED: mode,
-        };
-        cases.push({ results: success, accepted: true });
-        for (const key of [
-          "RESOLVE_RESULT",
-          "CI_RESULT",
-          "SCHEDULERS_RESULT",
-          "WORKFLOWS_RESULT",
-        ]) {
-          for (const value of [
-            "success",
-            "failure",
-            "cancelled",
-            "skipped",
-            "neutral",
-            "",
-            "SUCCESS",
-            "in_progress",
+  test.each(workflowModes)(
+    "final gate independently enforces workflow mode %s",
+    async (mode) => {
+      const gate = (await workflow()).jobs["all-required-tests"];
+      expect(gate?.name).toBe("all-required-tests");
+      expect(gate?.if).toBe("always() && needs.resolve.result != 'skipped'");
+      for (const result of ["success", "failure", "cancelled", "skipped"]) {
+        expect(
+          runInNewContext(gate?.if ?? "", {
+            always: () => true,
+            needs: { resolve: { result } },
+          }),
+        ).toBe(result !== "skipped");
+      }
+      expect(gate?.needs).toEqual(["resolve", "ci", "schedulers", "workflows"]);
+      const step = gate?.steps?.[0];
+      expect(step?.env).toEqual({
+        RESOLVE_RESULT: "${{ needs.resolve.result }}",
+        CI_RESULT: "${{ needs.ci.result }}",
+        SCHEDULERS_RESULT: "${{ needs.schedulers.result }}",
+        WORKFLOWS_RESULT: "${{ needs.workflows.result }}",
+        SPACK_REQUIRED: "${{ needs.resolve.outputs.spack }}",
+        SCHEDULERS_REQUIRED: "${{ needs.resolve.outputs.schedulers }}",
+        WORKFLOWS_REQUIRED: "${{ needs.resolve.outputs.workflows }}",
+      });
+      if (!step?.run) throw new Error("Missing all-required-tests gate");
+      const cases: { results: Record<string, string>; accepted: boolean }[] = [];
+      for (const spack of [false, true]) {
+        for (const schedulers of [false, true]) {
+          const success: Record<string, string> = {
+            RESOLVE_RESULT: "success",
+            CI_RESULT: "success",
+            SCHEDULERS_RESULT: spack || schedulers ? "success" : "skipped",
+            WORKFLOWS_RESULT: mode === "none" ? "skipped" : "success",
+            SPACK_REQUIRED: String(spack),
+            SCHEDULERS_REQUIRED: String(schedulers),
+            WORKFLOWS_REQUIRED: mode,
+          };
+          cases.push({ results: success, accepted: true });
+          for (const key of [
+            "RESOLVE_RESULT",
+            "CI_RESULT",
+            "SCHEDULERS_RESULT",
+            "WORKFLOWS_RESULT",
           ]) {
-            if (value === success[key]) continue;
-            cases.push({ results: { ...success, [key]: value }, accepted: false });
+            for (const value of [
+              "success",
+              "failure",
+              "cancelled",
+              "skipped",
+              "neutral",
+              "",
+              "SUCCESS",
+              "in_progress",
+            ]) {
+              if (value === success[key]) continue;
+              cases.push({ results: { ...success, [key]: value }, accepted: false });
+            }
           }
-        }
-        for (const key of ["SPACK_REQUIRED", "SCHEDULERS_REQUIRED"]) {
-          for (const value of ["", "TRUE", "FALSE", "1", "0", "yes", "true ", "null"]) {
-            cases.push({ results: { ...success, [key]: value }, accepted: false });
+          for (const key of ["SPACK_REQUIRED", "SCHEDULERS_REQUIRED"]) {
+            for (const value of ["", "TRUE", "FALSE", "1", "0", "yes", "true ", "null"]) {
+              cases.push({ results: { ...success, [key]: value }, accepted: false });
+            }
           }
-        }
-        for (const value of ["", "true", "false", "NONE", "QUICK", "FULL", "quick ", "unknown"]) {
-          cases.push({
-            results: { ...success, WORKFLOWS_REQUIRED: value },
-            accepted: false,
-          });
+          for (const value of ["", "true", "false", "NONE", "QUICK", "FULL", "quick ", "unknown"]) {
+            cases.push({
+              results: { ...success, WORKFLOWS_REQUIRED: value },
+              accepted: false,
+            });
+          }
         }
       }
-    }
-    for (const input of cases) {
-      const child = Bun.spawn({
-        cmd: ["bash", "-euo", "pipefail", "-c", step.run],
-        env: { PATH: process.env.PATH, ...input.results },
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const [code] = await Promise.all([
-        child.exited,
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-      ]);
-      expect({ results: input.results, accepted: code === 0 }).toEqual(input);
-    }
-  }, 15000);
+      for (const input of cases) {
+        const child = Bun.spawn({
+          cmd: ["bash", "-euo", "pipefail", "-c", step.run],
+          env: { PATH: process.env.PATH, ...input.results },
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const [code] = await Promise.all([
+          child.exited,
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+        ]);
+        expect({ results: input.results, accepted: code === 0 }).toEqual(input);
+      }
+    },
+    15000,
+  );
 });

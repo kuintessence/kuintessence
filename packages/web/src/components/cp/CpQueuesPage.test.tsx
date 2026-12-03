@@ -553,8 +553,8 @@ describe("CpQueuesPage", () => {
       const init = call[1] as RequestInit | undefined;
       return url === "/platform/api/admin/queues" && init?.method === "POST";
     });
-    expect(post).toBeDefined();
-    expect(JSON.parse((post?.[1] as RequestInit).body as string)).toEqual({
+    if (!post) throw new Error("Missing request");
+    expect(JSON.parse((post[1] as RequestInit).body as string)).toEqual({
       queueId: "queue-gpu",
       name: "GPU batch",
       providerOrgId: "11111111-1111-4111-8111-111111111111",
@@ -913,7 +913,8 @@ describe("CpQueuesPage", () => {
       const init = call[1] as RequestInit | undefined;
       return url === "/platform/api/admin/queues" && init?.method === "POST";
     });
-    expect(JSON.parse((post?.[1] as RequestInit).body as string)).toMatchObject({
+    if (!post) throw new Error("Missing request");
+    expect(JSON.parse((post[1] as RequestInit).body as string)).toMatchObject({
       target: { mode: "named" },
       queueName: "workq",
       enabled: false,
@@ -943,10 +944,8 @@ describe("CpQueuesPage", () => {
       const init = call[1] as RequestInit | undefined;
       return url === "/platform/api/admin/queues" && init?.method === "POST";
     });
-    const payload = JSON.parse((post?.[1] as RequestInit).body as string) as Record<
-      string,
-      unknown
-    >;
+    if (!post) throw new Error("Missing request");
+    const payload = JSON.parse((post[1] as RequestInit).body as string) as Record<string, unknown>;
     expect(payload.target).toEqual({ mode: "default" });
     expect(payload).not.toHaveProperty("queueName");
     expect(payload.schedulerType).toBe("pbs-pro");
@@ -1034,8 +1033,8 @@ describe("CpQueuesPage", () => {
       const init = call[1] as RequestInit | undefined;
       return url === "/platform/api/admin/queues/queue-default" && init?.method === "PATCH";
     });
-    expect(patch).toBeDefined();
-    expect(JSON.parse((patch?.[1] as RequestInit).body as string)).not.toHaveProperty("queueName");
+    if (!patch) throw new Error("Missing request");
+    expect(JSON.parse((patch[1] as RequestInit).body as string)).not.toHaveProperty("queueName");
   });
 });
 

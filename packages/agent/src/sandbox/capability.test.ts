@@ -19,62 +19,62 @@ describe("buildSandboxCapability", () => {
     expect(capability.missingRequirements).toContain("sandbox-disabled");
   });
 
-  test.each([
-    "slurm",
-    "pbs-pro",
-  ])("%s reports ready only with native security evidence", (scheduler) => {
-    const digest = `sha256:${"1".repeat(64)}`;
-    const config = loadAgentConfig({
-      ...BASE,
-      AGENT_SANDBOX_ENABLED: "true",
-      AGENT_SANDBOX_EXECUTION_MODE: "self-account",
-      AGENT_SANDBOX_NETWORK_ISOLATION: "true",
-      AGENT_SANDBOX_CGROUPS: "true",
-      AGENT_SANDBOX_SECCOMP: "true",
-      AGENT_SANDBOX_SIF_SIGNATURE_VERIFICATION: "true",
-      AGENT_SANDBOX_ECL: "true",
-      AGENT_SANDBOX_PUBLIC_KEYS_JSON: JSON.stringify({ platform: "PUBLIC KEY" }),
-      AGENT_SANDBOX_RUNTIME_CACHE_JSON: JSON.stringify({
-        [digest]: { kind: "SIF", localPath: "/runtime/python.sif", signatureVerified: true },
-      }),
-    });
-    const capability = buildSandboxCapability(
-      config,
-      scheduler,
-      { username: "kqagent", uid: 2001, gid: 2001 },
-      {
-        runtimeCache: {
-          [digest]: {
-            kind: "SIF",
-            localPath: "/runtime/python.sif",
-            signatureVerified: true,
-            runtimeAttestationId: "a".repeat(64),
-            apptainerPath: "/usr/bin/apptainer",
-            seccompProfilePath: "/etc/kuintessence/seccomp.json",
-            cgroupCheck: {
-              path: "/usr/libexec/kuintessence/kq-sandbox-cgroup-check",
-              sha256: "c".repeat(64),
+  test.each(["slurm", "pbs-pro"])(
+    "%s reports ready only with native security evidence",
+    (scheduler) => {
+      const digest = `sha256:${"1".repeat(64)}`;
+      const config = loadAgentConfig({
+        ...BASE,
+        AGENT_SANDBOX_ENABLED: "true",
+        AGENT_SANDBOX_EXECUTION_MODE: "self-account",
+        AGENT_SANDBOX_NETWORK_ISOLATION: "true",
+        AGENT_SANDBOX_CGROUPS: "true",
+        AGENT_SANDBOX_SECCOMP: "true",
+        AGENT_SANDBOX_SIF_SIGNATURE_VERIFICATION: "true",
+        AGENT_SANDBOX_ECL: "true",
+        AGENT_SANDBOX_PUBLIC_KEYS_JSON: JSON.stringify({ platform: "PUBLIC KEY" }),
+        AGENT_SANDBOX_RUNTIME_CACHE_JSON: JSON.stringify({
+          [digest]: { kind: "SIF", localPath: "/runtime/python.sif", signatureVerified: true },
+        }),
+      });
+      const capability = buildSandboxCapability(
+        config,
+        scheduler,
+        { username: "kqagent", uid: 2001, gid: 2001 },
+        {
+          runtimeCache: {
+            [digest]: {
+              kind: "SIF",
+              localPath: "/runtime/python.sif",
+              signatureVerified: true,
+              runtimeAttestationId: "a".repeat(64),
+              apptainerPath: "/usr/bin/apptainer",
+              seccompProfilePath: "/etc/kuintessence/seccomp.json",
+              cgroupCheck: {
+                path: "/usr/libexec/kuintessence/kq-sandbox-cgroup-check",
+                sha256: "c".repeat(64),
+              },
+              attestedQueue: "compute",
+              attestedNodes: ["slurm-2"],
+              verifiedAtUnixMs: 1,
+              expiresAtUnixMs: Date.now() + 60_000,
             },
-            attestedQueue: "compute",
-            attestedNodes: ["slurm-2"],
-            verifiedAtUnixMs: 1,
-            expiresAtUnixMs: Date.now() + 60_000,
           },
+          networkIsolation: true,
+          cgroups: true,
+          seccomp: true,
+          sifSignatureVerification: true,
+          ecl: true,
+          missingRequirements: [],
         },
-        networkIsolation: true,
-        cgroups: true,
-        seccomp: true,
-        sifSignatureVerification: true,
-        ecl: true,
-        missingRequirements: [],
-      },
-    );
-    expect(capability.readiness).toBe("ready");
-    expect(capability.managedRoot).toBe("/var/lib/kuintessence/sandbox");
-    expect(capability.rootMode).toBe(false);
-    expect(capability.executionMode).toBe("SelfAccount");
-    expect(capability.runtimeCache[0]?.digest).toBe(digest);
-  });
+      );
+      expect(capability.readiness).toBe("ready");
+      expect(capability.managedRoot).toBe("/var/lib/kuintessence/sandbox");
+      expect(capability.rootMode).toBe(false);
+      expect(capability.executionMode).toBe("SelfAccount");
+      expect(capability.runtimeCache[0]?.digest).toBe(digest);
+    },
+  );
 
   test("refuses configured root flags without native runtime evidence on PBS Pro", () => {
     const digest = `sha256:${"2".repeat(64)}`;

@@ -134,48 +134,47 @@ test("a planned report with blocked items does not claim it is ready to import",
   expect(screen.getByText("清单摘要").closest("details")?.open).toBe(false);
 });
 
-test.each([
-  "newer",
-  "cleared",
-  "invalid",
-])("ignores an older manifest read after the selection is %s", async (selection) => {
-  vi.mocked(requestSoftwareJson).mockResolvedValue({
-    digest: "sha256:test",
-    status: "planned",
-    items: [{ id: "binding", kind: "binding", status: "planned" }],
-  });
-  let finishRead!: (value: string) => void;
-  const older = new File([], "older.json");
-  vi.spyOn(older, "text").mockImplementation(
-    () =>
-      new Promise<string>((resolve) => {
-        finishRead = resolve;
-      }),
-  );
-  render(<OfflineDeliveryImport isCurrent={() => true} canWriteRepository={() => true} />);
-  const input = screen.getByLabelText("交付清单");
-  fireEvent.change(nativeControl(input), { target: { files: [older] } });
-  const newer = new File(
-    [selection === "invalid" ? "invalid" : JSON.stringify({ ...plan, name: "newer" })],
-    "newer.json",
-  );
-  await act(async () => {
-    fireEvent.change(nativeControl(input), {
-      target: { files: selection === "cleared" ? [] : [newer] },
+test.each(["newer", "cleared", "invalid"])(
+  "ignores an older manifest read after the selection is %s",
+  async (selection) => {
+    vi.mocked(requestSoftwareJson).mockResolvedValue({
+      digest: "sha256:test",
+      status: "planned",
+      items: [{ id: "binding", kind: "binding", status: "planned" }],
     });
-  });
-  await act(async () => finishRead(JSON.stringify(plan)));
-  const preflight = screen.getByRole("button", { name: "上传并预检" });
-  if (selection === "newer") {
-    fireEvent.click(preflight);
-    await waitFor(() => expect(requestSoftwareJson).toHaveBeenCalled());
-    const options = vi.mocked(requestSoftwareJson).mock.calls[0]?.[1];
-    expect(JSON.parse(String(options?.body)).name).toBe("newer");
-  } else {
-    expect(preflight.hasAttribute("disabled")).toBe(true);
-    expect(requestSoftwareJson).not.toHaveBeenCalled();
-  }
-});
+    let finishRead!: (value: string) => void;
+    const older = new File([], "older.json");
+    vi.spyOn(older, "text").mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          finishRead = resolve;
+        }),
+    );
+    render(<OfflineDeliveryImport isCurrent={() => true} canWriteRepository={() => true} />);
+    const input = screen.getByLabelText("交付清单");
+    fireEvent.change(nativeControl(input), { target: { files: [older] } });
+    const newer = new File(
+      [selection === "invalid" ? "invalid" : JSON.stringify({ ...plan, name: "newer" })],
+      "newer.json",
+    );
+    await act(async () => {
+      fireEvent.change(nativeControl(input), {
+        target: { files: selection === "cleared" ? [] : [newer] },
+      });
+    });
+    await act(async () => finishRead(JSON.stringify(plan)));
+    const preflight = screen.getByRole("button", { name: "上传并预检" });
+    if (selection === "newer") {
+      fireEvent.click(preflight);
+      await waitFor(() => expect(requestSoftwareJson).toHaveBeenCalled());
+      const options = vi.mocked(requestSoftwareJson).mock.calls[0]?.[1];
+      expect(JSON.parse(String(options?.body)).name).toBe("newer");
+    } else {
+      expect(preflight.hasAttribute("disabled")).toBe(true);
+      expect(requestSoftwareJson).not.toHaveBeenCalled();
+    }
+  },
+);
 
 test("a failed recheck invalidates the earlier successful preflight", async () => {
   vi.mocked(requestSoftwareJson)

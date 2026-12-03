@@ -379,35 +379,38 @@ describe("CpDataPage", () => {
   test.each([
     ["dispatched", "cp.data.importDispatched"],
     ["queued", "cp.data.importQueued"],
-  ] as const)("reports an import as %s based on the dispatch result", async (dispatchState, toastKey) => {
-    client.cpAssets.mockResolvedValueOnce({
-      assets: [asset("asset-a", "Dataset A", "org-a")],
-      limit: 25,
-      offset: 0,
-      total: 1,
-    });
-    client.startCpImport.mockResolvedValue({
-      dataImport: importRecord(),
-      dispatchState,
-      replayed: false,
-      version: versionRecord(),
-    });
+  ] as const)(
+    "reports an import as %s based on the dispatch result",
+    async (dispatchState, toastKey) => {
+      client.cpAssets.mockResolvedValueOnce({
+        assets: [asset("asset-a", "Dataset A", "org-a")],
+        limit: 25,
+        offset: 0,
+        total: 1,
+      });
+      client.startCpImport.mockResolvedValue({
+        dataImport: importRecord(),
+        dispatchState,
+        replayed: false,
+        version: versionRecord(),
+      });
 
-    render(<CpDataPage />, { wrapper });
-    fireEvent.click(await screen.findByTestId("cp-data-asset-asset-a"));
-    fireEvent.change(nativeControl(screen.getByTestId("cp-data-agent-select")), {
-      target: { value: "agent-a" },
-    });
-    fireEvent.change(nativeControl(screen.getByTestId("cp-data-root-select")), {
-      target: { value: "root-a" },
-    });
-    fireEvent.change(nativeControl(screen.getByPlaceholderText("cp.data.relativePath")), {
-      target: { value: "inputs/a" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "cp.data.import" }));
+      render(<CpDataPage />, { wrapper });
+      fireEvent.click(await screen.findByTestId("cp-data-asset-asset-a"));
+      fireEvent.change(nativeControl(screen.getByTestId("cp-data-agent-select")), {
+        target: { value: "agent-a" },
+      });
+      fireEvent.change(nativeControl(screen.getByTestId("cp-data-root-select")), {
+        target: { value: "root-a" },
+      });
+      fireEvent.change(nativeControl(screen.getByPlaceholderText("cp.data.relativePath")), {
+        target: { value: "inputs/a" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "cp.data.import" }));
 
-    await waitFor(() => expect(notifications.success).toHaveBeenCalledWith(toastKey));
-  });
+      await waitFor(() => expect(notifications.success).toHaveBeenCalledWith(toastKey));
+    },
+  );
 
   test("reports a replayed failed import from its persisted terminal state", async () => {
     client.cpImports.mockResolvedValue({ imports: [], limit: 25, offset: 0, total: 0 });
@@ -479,76 +482,78 @@ describe("CpDataPage", () => {
     );
   });
 
-  test.each([
-    "retry",
-    "switch-organization",
-  ])("upload from this computer handles %s after selecting a file", async (action) => {
-    client.cpAssets.mockResolvedValueOnce({
-      assets: [asset("asset-a", "Dataset A", "org-a")],
-      total: 1,
-      limit: 25,
-      offset: 0,
-    });
-    const upload =
-      createDeferred<Awaited<ReturnType<typeof dataMarketClient.uploadAssetFileWithSession>>>();
-    client.uploadAssetFileWithSession.mockReturnValueOnce(upload.promise);
-    const page = render(<CpDataPage />, { wrapper });
-    fireEvent.click(await screen.findByTestId("cp-data-asset-asset-a"));
-    fireEvent.change(nativeControl(screen.getByLabelText(/cp.data.importSource/)), {
-      target: { value: "platform-object" },
-    });
-    const file = new File(["data"], "input.txt", { type: "text/plain" });
-    fireEvent.change(screen.getByLabelText("cp.data.platformFile"), { target: { files: [file] } });
-    const submit = screen.getByRole("button", { name: "cp.data.import" });
-    fireEvent.click(submit);
-    expect(client.uploadAssetFileWithSession).toHaveBeenCalledWith("asset-a", "v1", file);
-    if (action === "switch-organization") {
-      activeOrganization.current = "org-b";
-      page.rerender(<CpDataPage />);
-    }
-    client.startCpImport.mockRejectedValueOnce(new Error("temporary failure"));
-    await act(async () =>
-      upload.resolve({
-        session: {
-          id: "test-session",
-          assetId: "asset-a",
-          version: "v1",
-          locationKind: "platform-object",
-          objectKey: "test-key",
-          uploadUrl: "https://upload.example",
-          expiresAt: "2030-01-01T00:00:00Z",
-        },
+  test.each(["retry", "switch-organization"])(
+    "upload from this computer handles %s after selecting a file",
+    async (action) => {
+      client.cpAssets.mockResolvedValueOnce({
+        assets: [asset("asset-a", "Dataset A", "org-a")],
+        total: 1,
+        limit: 25,
+        offset: 0,
+      });
+      const upload =
+        createDeferred<Awaited<ReturnType<typeof dataMarketClient.uploadAssetFileWithSession>>>();
+      client.uploadAssetFileWithSession.mockReturnValueOnce(upload.promise);
+      const page = render(<CpDataPage />, { wrapper });
+      fireEvent.click(await screen.findByTestId("cp-data-asset-asset-a"));
+      fireEvent.change(nativeControl(screen.getByLabelText(/cp.data.importSource/)), {
+        target: { value: "platform-object" },
+      });
+      const file = new File(["data"], "input.txt", { type: "text/plain" });
+      fireEvent.change(screen.getByLabelText("cp.data.platformFile"), {
+        target: { files: [file] },
+      });
+      const submit = screen.getByRole("button", { name: "cp.data.import" });
+      fireEvent.click(submit);
+      expect(client.uploadAssetFileWithSession).toHaveBeenCalledWith("asset-a", "v1", file);
+      if (action === "switch-organization") {
+        activeOrganization.current = "org-b";
+        page.rerender(<CpDataPage />);
+      }
+      client.startCpImport.mockRejectedValueOnce(new Error("temporary failure"));
+      await act(async () =>
+        upload.resolve({
+          session: {
+            id: "test-session",
+            assetId: "asset-a",
+            version: "v1",
+            locationKind: "platform-object",
+            objectKey: "test-key",
+            uploadUrl: "https://upload.example",
+            expiresAt: "2030-01-01T00:00:00Z",
+          },
+          version: versionRecord(),
+        }),
+      );
+      if (action === "switch-organization") {
+        expect(client.startCpImport).not.toHaveBeenCalled();
+        client.startCpImport.mockReset();
+        return;
+      }
+      await waitFor(() => expect(notifications.error).toHaveBeenCalled());
+      client.startCpImport.mockResolvedValueOnce({
+        dataImport: importRecord("completed"),
+        dispatchState: "completed",
+        replayed: true,
         version: versionRecord(),
-      }),
-    );
-    if (action === "switch-organization") {
-      expect(client.startCpImport).not.toHaveBeenCalled();
-      client.startCpImport.mockReset();
-      return;
-    }
-    await waitFor(() => expect(notifications.error).toHaveBeenCalled());
-    client.startCpImport.mockResolvedValueOnce({
-      dataImport: importRecord("completed"),
-      dispatchState: "completed",
-      replayed: true,
-      version: versionRecord(),
-    });
-    fireEvent.click(submit);
-    await waitFor(() =>
-      expect(notifications.success).toHaveBeenCalledWith("cp.data.importAvailable"),
-    );
-    expect(client.uploadAssetFileWithSession).toHaveBeenCalledTimes(1);
-    expect(client.startCpImport).toHaveBeenCalledTimes(2);
-    expect(client.startCpImport).toHaveBeenLastCalledWith(
-      "asset-a",
-      "v1",
-      {
-        kind: "platform-object",
-        uploadSessionId: "test-session",
-      },
-      client.startCpImport.mock.calls[0]?.[3],
-    );
-  });
+      });
+      fireEvent.click(submit);
+      await waitFor(() =>
+        expect(notifications.success).toHaveBeenCalledWith("cp.data.importAvailable"),
+      );
+      expect(client.uploadAssetFileWithSession).toHaveBeenCalledTimes(1);
+      expect(client.startCpImport).toHaveBeenCalledTimes(2);
+      expect(client.startCpImport).toHaveBeenLastCalledWith(
+        "asset-a",
+        "v1",
+        {
+          kind: "platform-object",
+          uploadSessionId: "test-session",
+        },
+        client.startCpImport.mock.calls[0]?.[3],
+      );
+    },
+  );
 
   test("polls active imports until completion and labels completed imports as available", async () => {
     vi.useFakeTimers();
@@ -576,75 +581,83 @@ describe("CpDataPage", () => {
     ["completed", "ready"],
     ["failed", "failed"],
     ["canceled", "draft"],
-  ] as const)("refreshes version and replica details after an import is %s", async (status, versionStatus) => {
-    vi.useFakeTimers();
-    client.cpAssets.mockResolvedValueOnce({
-      assets: [asset("asset-a", "Dataset A", "org-a")],
-      limit: 25,
-      offset: 0,
-      total: 1,
-    });
-    client.cpImports
-      .mockReset()
-      .mockResolvedValue({ imports: [], limit: 25, offset: 0, total: 0 })
-      .mockResolvedValueOnce({ imports: [importRecord("running")], limit: 25, offset: 0, total: 1 })
-      .mockResolvedValueOnce({ imports: [importRecord(status)], limit: 25, offset: 0, total: 1 });
-    client.cpVersions
-      .mockReset()
-      .mockResolvedValue({ versions: [], limit: 25, offset: 0, total: 0 })
-      .mockResolvedValueOnce({
-        versions: [{ ...versionRecord(), status: "validating" }],
-        limit: 25,
-        offset: 0,
-        total: 1,
-      })
-      .mockResolvedValueOnce({
-        versions: [{ ...versionRecord(), status: versionStatus }],
+  ] as const)(
+    "refreshes version and replica details after an import is %s",
+    async (status, versionStatus) => {
+      vi.useFakeTimers();
+      client.cpAssets.mockResolvedValueOnce({
+        assets: [asset("asset-a", "Dataset A", "org-a")],
         limit: 25,
         offset: 0,
         total: 1,
       });
+      client.cpImports
+        .mockReset()
+        .mockResolvedValue({ imports: [], limit: 25, offset: 0, total: 0 })
+        .mockResolvedValueOnce({
+          imports: [importRecord("running")],
+          limit: 25,
+          offset: 0,
+          total: 1,
+        })
+        .mockResolvedValueOnce({ imports: [importRecord(status)], limit: 25, offset: 0, total: 1 });
+      client.cpVersions
+        .mockReset()
+        .mockResolvedValue({ versions: [], limit: 25, offset: 0, total: 0 })
+        .mockResolvedValueOnce({
+          versions: [{ ...versionRecord(), status: "validating" }],
+          limit: 25,
+          offset: 0,
+          total: 1,
+        })
+        .mockResolvedValueOnce({
+          versions: [{ ...versionRecord(), status: versionStatus }],
+          limit: 25,
+          offset: 0,
+          total: 1,
+        });
 
-    const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const otherScope = ["cp-data", "org-b", "versions", "asset-b"];
-    cache.setQueryData(otherScope, { versions: [] });
-    render(
-      <QueryClientProvider client={cache}>
-        <CpDataPage />
-      </QueryClientProvider>,
-    );
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(100);
-    });
-    fireEvent.click(screen.getByTestId("cp-data-asset-asset-a"));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(100);
-    });
-    const item = screen.getByTestId("cp-data-version-version-a");
-    expect(item.textContent).toContain("validating");
-    fireEvent.click(item);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(100);
-    });
-    expect(client.cpReplicas).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(6_000);
-    });
+      const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const otherScope = ["cp-data", "org-b", "versions", "asset-b"];
+      cache.setQueryData(otherScope, { versions: [] });
+      render(
+        <QueryClientProvider client={cache}>
+          <CpDataPage />
+        </QueryClientProvider>,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      fireEvent.click(screen.getByTestId("cp-data-asset-asset-a"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      const item = screen.getByTestId("cp-data-version-version-a");
+      expect(item.textContent).toContain("validating");
+      fireEvent.click(item);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(client.cpReplicas).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6_000);
+      });
 
-    expect(cache.getQueryState(otherScope)?.isInvalidated).toBe(false);
-    expect(item.textContent).toContain(versionStatus);
-    expect(client.cpReplicas).toHaveBeenCalledTimes(2);
-    expect(client.cpVersions).toHaveBeenCalledTimes(2);
-    expect(client.cpImports).toHaveBeenCalledTimes(2);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
-    expect(client.cpImports).toHaveBeenCalledTimes(2);
-    expect(client.cpVersions).toHaveBeenCalledTimes(2);
-    client.cpVersions
-      .mockReset()
-      .mockResolvedValue({ versions: [], limit: 25, offset: 0, total: 0 });
-  });
+      expect(cache.getQueryState(otherScope)?.isInvalidated).toBe(false);
+      expect(item.textContent).toContain(versionStatus);
+      expect(client.cpReplicas).toHaveBeenCalledTimes(2);
+      expect(client.cpVersions).toHaveBeenCalledTimes(2);
+      expect(client.cpImports).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(client.cpImports).toHaveBeenCalledTimes(2);
+      expect(client.cpVersions).toHaveBeenCalledTimes(2);
+      client.cpVersions
+        .mockReset()
+        .mockResolvedValue({ versions: [], limit: 25, offset: 0, total: 0 });
+    },
+  );
 
   test("labels failed imports without exposing scan details", async () => {
     client.cpImports.mockReset().mockResolvedValueOnce({

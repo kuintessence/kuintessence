@@ -9,7 +9,7 @@
 // YAML is plain text to Monaco — there's no language-specific worker to load.
 // If we ever add JSON/TS/CSS Monaco features, register their workers here too.
 import * as monaco from "monaco-editor";
-import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
+import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
 import { registerWorkflowYamlDiagnostics } from "./monaco-workflow-diagnostics";
 
 declare global {

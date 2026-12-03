@@ -284,24 +284,27 @@ describe("Software detail pages", () => {
   test.each([
     [yaml.replace("id: a", "id: invalid-slug"), "spec.nodeDrafts.0.id"],
     [`${yaml}advanced: {skipStaticValidation: true}`, "cannot skip static validation"],
-  ])("shows a rejected template's diagnostic and prevents loading it", async (yamlContent, diagnostic) => {
-    softwareClient.getWorkflowTemplate.mockResolvedValueOnce({
-      id: "invalid",
-      name: "Calibration",
-      version: "1",
-      tags: [],
-      yamlContent,
-      createdAt: "2026-06-11",
-    });
-    render(<SoftwareWorkflowTemplateDetailPage templateId="invalid" />, { wrapper: wrapper() });
-    expect((await screen.findByRole("alert")).textContent).toContain(diagnostic);
-    expect(screen.queryByText("Nodes")).toBeNull();
-    expect(screen.queryByTestId("mock-react-flow")).toBeNull();
-    const button = screen.getByTestId("software-use-invalid") as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    fireEvent.click(button);
-    expect(softwareClient.stashPendingTemplate).not.toHaveBeenCalled();
-  });
+  ])(
+    "shows a rejected template's diagnostic and prevents loading it",
+    async (yamlContent, diagnostic) => {
+      softwareClient.getWorkflowTemplate.mockResolvedValueOnce({
+        id: "invalid",
+        name: "Calibration",
+        version: "1",
+        tags: [],
+        yamlContent,
+        createdAt: "2026-06-11",
+      });
+      render(<SoftwareWorkflowTemplateDetailPage templateId="invalid" />, { wrapper: wrapper() });
+      expect((await screen.findByRole("alert")).textContent).toContain(diagnostic);
+      expect(screen.queryByText("Nodes")).toBeNull();
+      expect(screen.queryByTestId("mock-react-flow")).toBeNull();
+      const button = screen.getByTestId("software-use-invalid") as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      fireEvent.click(button);
+      expect(softwareClient.stashPendingTemplate).not.toHaveBeenCalled();
+    },
+  );
 
   test("renders workflow template query errors instead of not found", async () => {
     softwareClient.getWorkflowTemplate.mockRejectedValueOnce(new Error("templates forbidden"));
@@ -491,26 +494,26 @@ describe("Software detail pages", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  test.each([
-    "denied",
-    "unavailable",
-  ])("reports %s clipboard access and permits retry", async (access) => {
-    vi.stubGlobal("navigator", {
-      clipboard:
-        access === "denied"
-          ? { writeText: vi.fn().mockRejectedValue(new Error("Denied")) }
-          : undefined,
-    });
-    render(<SoftwareSpackDetailPage name="openfoam" source="upstream" />, { wrapper: wrapper() });
-    fireEvent.click(await screen.findByRole("button", { name: "Copy spec" }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("software.detail.copyFailed"));
-    expect(screen.queryByRole("button", { name: "software.detail.copied" })).toBeNull();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal("navigator", { clipboard: { writeText } });
-    fireEvent.click(screen.getByRole("button", { name: "Copy spec" }));
-    await screen.findByRole("button", { name: "software.detail.copied" });
-    expect(writeText).toHaveBeenCalledWith("openfoam@2312");
-  });
+  test.each(["denied", "unavailable"])(
+    "reports %s clipboard access and permits retry",
+    async (access) => {
+      vi.stubGlobal("navigator", {
+        clipboard:
+          access === "denied"
+            ? { writeText: vi.fn().mockRejectedValue(new Error("Denied")) }
+            : undefined,
+      });
+      render(<SoftwareSpackDetailPage name="openfoam" source="upstream" />, { wrapper: wrapper() });
+      fireEvent.click(await screen.findByRole("button", { name: "Copy spec" }));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith("software.detail.copyFailed"));
+      expect(screen.queryByRole("button", { name: "software.detail.copied" })).toBeNull();
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal("navigator", { clipboard: { writeText } });
+      fireEvent.click(screen.getByRole("button", { name: "Copy spec" }));
+      await screen.findByRole("button", { name: "software.detail.copied" });
+      expect(writeText).toHaveBeenCalledWith("openfoam@2312");
+    },
+  );
 
   test("renders Spack catalog query errors instead of not found", async () => {
     softwareClient.listSpackCatalog.mockRejectedValueOnce(new Error("catalog forbidden"));

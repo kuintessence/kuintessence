@@ -22,37 +22,37 @@ describe("formatRunDetail", () => {
     }
   });
 
-  test.each([
-    undefined,
-    null,
-  ])("renders graph nodes and submitted jobs without result (%s)", (result) => {
-    const graph = {
-      nodes: [
-        { id: "solve", name: "Solve", kind: "SoftwareUsecaseComputing" },
-        { id: "collect", name: "Collect", kind: "NoAction" },
-      ],
-      edges: [],
-    };
-    const out = formatRunDetail({
-      id: "active",
-      name: "computing",
-      status: "running",
-      createdAt: "t",
-      description: null,
-      graph,
-      stepJobs: { orphan: "job-outside", solve: "job-solve" },
-      result,
-    });
-    expect(out).toEqual([
-      "Workflow: computing (active)",
-      "Status: running",
-      "Description: -",
-      "Nodes:",
-      "  - solve: unknown  job job-solve",
-      "  - collect: unknown",
-    ]);
-    expect(graph.edges).toEqual([]);
-  });
+  test.each([undefined, null])(
+    "renders graph nodes and submitted jobs without result (%s)",
+    (result) => {
+      const graph = {
+        nodes: [
+          { id: "solve", name: "Solve", kind: "SoftwareUsecaseComputing" },
+          { id: "collect", name: "Collect", kind: "NoAction" },
+        ],
+        edges: [],
+      };
+      const out = formatRunDetail({
+        id: "active",
+        name: "computing",
+        status: "running",
+        createdAt: "t",
+        description: null,
+        graph,
+        stepJobs: { orphan: "job-outside", solve: "job-solve" },
+        result,
+      });
+      expect(out).toEqual([
+        "Workflow: computing (active)",
+        "Status: running",
+        "Description: -",
+        "Nodes:",
+        "  - solve: unknown  job job-solve",
+        "  - collect: unknown",
+      ]);
+      expect(graph.edges).toEqual([]);
+    },
+  );
 
   test("renders graph nodes when no jobs have been submitted", () => {
     const out = formatRunDetail({

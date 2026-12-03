@@ -196,30 +196,29 @@ test("keeps exact amounts and distinguishes local signature from absent ledger e
   expect(screen.queryByText("Evidence committed")).toBeNull();
   expect(api.get).toHaveBeenCalledWith(`${base}/bills?limit=20&offset=0`, scope);
 });
-test.each([
-  "pending",
-  "committed",
-  "needs_review",
-] as const)("shows %s as ledger status, independently of both approvals", async (state) => {
-  first().bill.counterpartyJws = "peer.bill.signature";
-  first().ledger = {
-    id: billId,
-    state,
-    lastError: state === "needs_review" ? "UNTRUSTED_IDENTITY" : null,
-  };
-  mount();
-  await openBill();
-  expect(screen.getByText("Confirmed by both institutions")).toBeTruthy();
-  expect(
-    screen.getByText(
-      {
-        pending: "Evidence pending",
-        committed: "Evidence committed",
-        needs_review: "Evidence needs review",
-      }[state],
-    ),
-  ).toBeTruthy();
-});
+test.each(["pending", "committed", "needs_review"] as const)(
+  "shows %s as ledger status, independently of both approvals",
+  async (state) => {
+    first().bill.counterpartyJws = "peer.bill.signature";
+    first().ledger = {
+      id: billId,
+      state,
+      lastError: state === "needs_review" ? "UNTRUSTED_IDENTITY" : null,
+    };
+    mount();
+    await openBill();
+    expect(screen.getByText("Confirmed by both institutions")).toBeTruthy();
+    expect(
+      screen.getByText(
+        {
+          pending: "Evidence pending",
+          committed: "Evidence committed",
+          needs_review: "Evidence needs review",
+        }[state],
+      ),
+    ).toBeTruthy();
+  },
+);
 test("direct bills never describe ledger absence as pending", async () => {
   const direct = structuredClone(approval);
   direct.terms.agreement.mode = "bilateral_direct";
@@ -269,20 +268,19 @@ test("unknown approval response preserves the exact original for retry", async (
   await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
   expect(vi.mocked(api.post).mock.calls[0]).toEqual(vi.mocked(api.post).mock.calls[1]);
 });
-test.each([
-  "domainId",
-  "agreementDigest",
-  "priceVersionId",
-] as const)("rejects an imported bill with mismatched %s", async (field) => {
-  mount();
-  await importBill({
-    ...bill,
-    [field]: field === "agreementDigest" ? `sha256:${"f".repeat(64)}` : source,
-  });
-  expect(screen.getByText(/Invalid bill or contract mismatch/)).toBeTruthy();
-  expect(api.post).not.toHaveBeenCalled();
-  expect(screen.queryByRole("button", { name: "Review and approve" })).toBeNull();
-});
+test.each(["domainId", "agreementDigest", "priceVersionId"] as const)(
+  "rejects an imported bill with mismatched %s",
+  async (field) => {
+    mount();
+    await importBill({
+      ...bill,
+      [field]: field === "agreementDigest" ? `sha256:${"f".repeat(64)}` : source,
+    });
+    expect(screen.getByText(/Invalid bill or contract mismatch/)).toBeTruthy();
+    expect(api.post).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Review and approve" })).toBeNull();
+  },
+);
 test("rejects bill data from another organization", async () => {
   first().bill.localOrgId = target;
   mount();

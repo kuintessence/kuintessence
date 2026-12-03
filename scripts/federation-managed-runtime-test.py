@@ -414,7 +414,7 @@ class SchedulerDownloadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             script = script.replace("/tmp/", directory + "/")
-            env = {**os.environ, "BUN_VERSION": "1.4.2", "bun_arch": "x64", "SPACK_REF": "v1.0.3",
+            env = {**os.environ, "BUN_VERSION": "1.4.5", "bun_arch": "x64", "SPACK_REF": "v1.0.3",
                    "OPENPBS_REF": "v23.06.06", variable: "", **(overrides or {}),
                    "DOWNLOAD_MARKER": str(root / "downloaded"), "UNPACK_MARKER": str(root / "unpacked")}
             helpers = '''curl() { printf 'fixture archive' > "${@: -1}"; touch "$DOWNLOAD_MARKER"; }
@@ -440,8 +440,8 @@ tar() { touch "$UNPACK_MARKER"; }
 
     def test_known_versions_keep_their_official_archive_pins(self):
         pins = (
-            ("BUN", {"bun_arch": "x64"}, "36368faef7527875d5ffa52e53cd48021741f2a83eb6208a8dd64068d422a913"),
-            ("BUN", {"bun_arch": "aarch64"}, "54328bbc2d9c8e0c9f892c544d66c57a83b84139e34909e5ee81758f1ac8fda7"),
+            ("BUN", {"bun_arch": "x64"}, "94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb"),
+            ("BUN", {"bun_arch": "aarch64"}, "18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84"),
             ("SPACK", {"SPACK_REF": "v1.0.3"}, "84cb2f2ef0230d9b3913277202f5fa53ad26ae8fdbc6d46985bbc3f866031581"),
             ("SPACK", {"SPACK_REF": "v1.0.0"}, "70dceb9abdf1225d596714522a0fc4d0290e8c5496f1bae8192ffe611b60cfa1"),
             ("OPENPBS", {}, "689df6caa101422237118d81f9cfb0e6cad432209c77a6b3b8021cf984a91a90"),
