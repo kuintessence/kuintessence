@@ -21,6 +21,7 @@ import {
 } from "@kuintessence/shared";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { moduleInit } from "./module-inventory";
 import { type NativeBuild, sitePath } from "./native-spack-builds";
 import { currentNativePlan, trialPlan, trialSamples } from "./native-trial";
 
@@ -138,7 +139,9 @@ export async function requireProfileQueue(
 function activationCommand(p: NativeProfile, evidence: z.infer<typeof receipt>) {
   const config = frozenConfig(p);
   return [
-    ...(p.modules.length ? [`module load ${moduleLoadOrder(p.modules).join(" ")} || exit 1`] : []),
+    ...(p.modules.length
+      ? [moduleInit, `module load ${moduleLoadOrder(p.modules).join(" ")} || exit 1`]
+      : []),
     'SPACK_USER_CONFIG_PATH=$(mktemp -d "$PWD/.kq-spack.XXXXXXXX") || exit 1',
     "export SPACK_USER_CONFIG_PATH",
     `printf '%s\\n' '${config.packages}' > "$SPACK_USER_CONFIG_PATH/packages.yaml" || exit 1`,

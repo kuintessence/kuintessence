@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  agentModuleInventories,
   agents,
   auditLog,
   computeCenters,
@@ -40,7 +44,7 @@ test("queue profiles require an attributed successful receipt; activation and ro
     store: "/site/store",
     workRoot: "/work",
     releaseRoot: "/release",
-    modules: [],
+    modules: [{ name: "tool/1" }],
     files: ["native-build.py"],
     resources: { cpus: 1, memoryMb: 512 },
     profileTools: { trees: ["/site/upstream"], spack: "/bin/spack", probe: ["bin/check"] },
@@ -91,6 +95,9 @@ test("queue profiles require an attributed successful receipt; activation and ro
       schedulerVersion: "1",
       providerOrgId: org,
     });
+    await db
+      .insert(agentModuleInventories)
+      .values({ agentId: id, providerOrgId: org, revision: 1, modules: plan.modules });
     await db.insert(computeCenters).values({
       id: zone,
       orgId: org,
@@ -137,6 +144,27 @@ test("queue profiles require an attributed successful receipt; activation and ro
     await applyNativeProfile(db, org, id, first, 0, actor, [plan]);
     const pinned = await db.transaction((tx) => loadQueueProfile(tx, q, first));
     expect(pinned.command).toContain("/site/store/example/bin");
+    const cwd = await mkdtemp(join(tmpdir(), "kq-profile-"));
+    try {
+      const init = join(cwd, "modules.sh");
+      await writeFile(init, 'module() { export LOADEDMODULES="$2"; }');
+      expect(
+        await Bun.spawn(
+          [
+            "bash",
+            "--noprofile",
+            "--norc",
+            "-c",
+            `unset -f module
+${pinned.command}
+test "$LOADEDMODULES" = tool/1`,
+          ],
+          { cwd, env: { PATH: "/usr/bin:/bin", KQ_MODULE_INIT: init } },
+        ).exited,
+      ).toBe(0);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
     const second = await verify("completed", {
       ...base,
       upstream: "/site/upstream",
@@ -204,6 +232,19 @@ test("queue profiles require an attributed successful receipt; activation and ro
         { ...request, digest: "b".repeat(64) },
       ),
     ).rejects.toThrow("different native inputs");
+    const trialRequest = { id: crypto.randomUUID(), digest: "c".repeat(64) };
+    const retried = await Promise.all(
+      [1, 2].map(() =>
+        service.submitNativeOnce(
+          { ...spec, nativeProfileJobId: first },
+          actor,
+          { trial: { orgId: org, agentId: id } },
+          trialRequest,
+        ),
+      ),
+    );
+    expect(retried[0]?.job.id).toBe(retried[1]?.job.id);
+    expect(retried[0]?.job.trialProfileJobId).toBe(first);
     for (const [actual, passed] of [
       ["6", false],
       ["5", true],

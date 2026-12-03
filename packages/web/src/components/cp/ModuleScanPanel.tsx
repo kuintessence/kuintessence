@@ -65,10 +65,12 @@ export function ModuleScanPanel({
     .filter((o) => !o.error)
     .flatMap((o) => o.names.map((name) => (o.scope.length ? { name, scope: o.scope } : { name })));
   const observed = new Set(discovered.map(moduleKey));
-  const missing =
-    result?.observations.length && result.observations.every((o) => !o.error)
-      ? inventory.modules.filter((row) => !observed.has(moduleKey(row)))
-      : [];
+  const completedScopes = new Set(
+    result?.observations.filter((o) => !o.error).map((o) => JSON.stringify(o.scope)),
+  );
+  const missing = inventory.modules.filter(
+    (row) => completedScopes.has(JSON.stringify(row.scope ?? [])) && !observed.has(moduleKey(row)),
+  );
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>{t("cp.modules.scan")}</summary>

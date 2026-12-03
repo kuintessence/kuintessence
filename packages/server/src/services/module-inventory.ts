@@ -1,7 +1,14 @@
-import { agents, agentModuleInventories as inventories, type PgDb } from "@kuintessence/db";
+import {
+  agentModuleScans,
+  agents,
+  agentModuleInventories as inventories,
+  type PgDb,
+} from "@kuintessence/db";
 import { AppError, ErrorCode, type ModuleInventory } from "@kuintessence/shared";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { CpScope } from "../middleware/cp-rbac";
+
+export const moduleInit = `if ! type module >/dev/null 2>&1 && test -n "\${KQ_MODULE_INIT:-}"; then . "$KQ_MODULE_INIT" || exit 1; fi`;
 
 export class ModuleInventoryService {
   constructor(private readonly db: PgDb) {}
@@ -9,7 +16,7 @@ export class ModuleInventoryService {
   async snapshot(
     scope: CpScope,
     agentId: string,
-    update?: ModuleInventory & { actor: string },
+    update?: ModuleInventory & { actor: string; scanAttempt?: string },
   ): Promise<ModuleInventory> {
     return this.db.transaction(async (tx) => {
       const [agent] = await tx
@@ -34,6 +41,21 @@ export class ModuleInventoryService {
           "Module inventory changed. Reload the current inventory before saving.",
           409,
         );
+      if (update.scanAttempt) {
+        // The scanner locks the same Agent before publishing observations and inventory.
+        const [scan] = await tx
+          .select({ lastAttempt: agentModuleScans.lastAttempt })
+          .from(agentModuleScans)
+          .where(
+            and(eq(agentModuleScans.agentId, agentId), eq(agentModuleScans.providerOrgId, orgId)),
+          );
+        if (scan?.lastAttempt?.toISOString() !== update.scanAttempt)
+          throw new AppError(
+            ErrorCode.VALIDATION_ERROR,
+            "Scan changed. Refresh the scan and review this mapping again.",
+            409,
+          );
+      }
       const values = {
         providerOrgId: orgId,
         modules: update.modules,

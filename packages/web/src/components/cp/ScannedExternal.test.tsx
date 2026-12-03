@@ -17,6 +17,7 @@ test("confirm a discovered external against the current inventory revision and p
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ScannedExternal
+        observedAt="scan-1"
         scope={["provider", "site"]}
         agentId="site"
         modules={[{ name: "example/1" }]}
@@ -30,6 +31,7 @@ test("confirm a discovered external against the current inventory revision and p
   fireEvent.click(screen.getByRole("button", { name: "cp.modules.save" }));
   await waitFor(() =>
     expect(saveModuleInventory).toHaveBeenCalledWith("site", {
+      scanAttempt: "scan-1",
       revision: 7,
       modules: [
         { name: "other/1" },
@@ -51,6 +53,7 @@ test("batch confirmation preserves separate scopes and excludes ambiguous same-s
     <QueryClientProvider client={new QueryClient()}>
       <ScannedExternal
         agentId="site"
+        observedAt="scan-2"
         scope={["batch"]}
         modules={modules}
         inventory={{ revision: 2, modules }}
@@ -65,6 +68,7 @@ test("batch confirmation preserves separate scopes and excludes ambiguous same-s
   fireEvent.click(screen.getByRole("button", { name: "cp.modules.confirmBatch" }));
   await waitFor(() =>
     expect(saveModuleInventory).toHaveBeenCalledWith("site", {
+      scanAttempt: "scan-2",
       revision: 2,
       modules: modules.map((m) =>
         m.scope ? { ...m, external: { spec: "x@1", prefix: "/site/example" } } : m,

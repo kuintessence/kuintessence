@@ -13,6 +13,7 @@ import {
   spackModulePackages,
 } from "@kuintessence/shared";
 import { z } from "zod";
+import { moduleInit } from "./module-inventory";
 import verify from "./native-external-check.py" with { type: "text" };
 import { type NativeBuild, nativeBuildRevision } from "./native-spack-builds";
 
@@ -70,7 +71,7 @@ export function externalVerification(
     "set -eo pipefail",
     "umask 077",
     'test -n "$SLURM_JOB_ID"',
-    'if ! type module >/dev/null 2>&1 && test -n "$KQ_MODULE_INIT"; then source "$KQ_MODULE_INIT"; fi',
+    moduleInit,
     `module load ${moduleLoadOrder(modules).join(" ")}`,
     `python3 -I - <<'KQ_EXTERNAL_CHECK'\n${verify}\nKQ_EXTERNAL_CHECK`,
   ].join("\n");

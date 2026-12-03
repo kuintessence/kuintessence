@@ -586,12 +586,19 @@ export function buildCpRouter(deps: CpRoutesDeps) {
           })
           .parse(await c.req.json())
       : undefined;
-    const key = body && c.req.header("Idempotency-Key");
+    const trial =
+      c.req.method === "POST" && c.req.query("trial") === "1" && !c.req.query("access")
+        ? z
+            .strictObject({ jobId: z.uuid(), sample: z.string().min(1).max(100) })
+            .parse(await c.req.json())
+        : undefined;
+    const intent = body ?? trial;
+    const key = intent && c.req.header("Idempotency-Key");
     const request = key
       ? {
           id: z.uuid().parse(key),
           digest: createHash("sha256")
-            .update(JSON.stringify([view.providerOrgId, agentId, body]))
+            .update(JSON.stringify([view.providerOrgId, agentId, intent]))
             .digest("hex"),
         }
       : undefined;
@@ -766,10 +773,8 @@ export function buildCpRouter(deps: CpRoutesDeps) {
         }),
       );
     }
-    if (write && c.req.query("trial") === "1" && backend && deps.moduleInventory) {
-      const { jobId, sample } = z
-        .strictObject({ jobId: z.uuid(), sample: z.string().min(1).max(100) })
-        .parse(await c.req.json());
+    if (trial && backend && deps.moduleInventory) {
+      const { jobId, sample } = trial;
       const [j] = await backend.db
         .select()
         .from(jobs)
@@ -801,6 +806,7 @@ export function buildCpRouter(deps: CpRoutesDeps) {
         trialJob(jobId, p, plan, evidence.prefix, sample),
         undefined,
         { orgId: view.providerOrgId, agentId },
+        request,
       );
       return c.json({ id: submitted.id }, 201);
     }
@@ -994,7 +1000,9 @@ export function buildCpRouter(deps: CpRoutesDeps) {
       throw new AppError(ErrorCode.INTERNAL_ERROR, "Module inventory unavailable");
     const update = write
       ? {
-          ...ModuleInventorySnapshotSchema.parse(await c.req.json()),
+          ...ModuleInventorySnapshotSchema.extend({
+            scanAttempt: z.iso.datetime().optional(),
+          }).parse(await c.req.json()),
           actor: requireCanonicalCpActor(c),
         }
       : undefined;

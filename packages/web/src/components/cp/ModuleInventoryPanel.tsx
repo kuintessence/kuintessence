@@ -23,7 +23,7 @@ import {
   listNativeBuilds,
   listNativeHistory,
   type NativeBuildIntent,
-  type NativeSource,
+  type NativeTrialIntent,
   runNativeTrial,
   saveModuleInventory,
   submitNativeBuild,
@@ -257,26 +257,27 @@ function NativeBuilds({
         : false,
   });
   const pendingKey = JSON.stringify(["native-submit", ...scope]);
-  type Pending = { requestId: string; intent: NativeBuildIntent };
+  type Intent = NativeTrialIntent | NativeBuildIntent;
+  type Pending = { requestId: string; intent: Intent };
   const [pending, setPending] = useState<Pending | null>(() => {
     const saved = sessionStorage.getItem(pendingKey);
     return saved ? JSON.parse(saved) : null;
   });
   const run = useMutation({
-    mutationFn: async (input: { plan: CpNativeBuild; source?: NativeSource } | "resume") => {
+    mutationFn: async (input: Intent | "resume") => {
       const stored = sessionStorage.getItem(pendingKey);
       const previous: Pending | null = stored ? JSON.parse(stored) : null;
-      const intent =
-        input === "resume"
-          ? previous?.intent
-          : { spec: input.plan.spec, revision: input.plan.revision, ...input.source };
+      const intent = input === "resume" ? previous?.intent : input;
       if (!intent || (previous && JSON.stringify(intent) !== JSON.stringify(previous.intent)))
         throw new Error(t("cp.modules.resumeFirst"));
       const request = previous ?? { requestId: crypto.randomUUID(), intent };
       sessionStorage.setItem(pendingKey, JSON.stringify(request));
       setPending(request);
       try {
-        const result = await submitNativeBuild(agentId, intent, request.requestId);
+        const result =
+          "jobId" in intent
+            ? await runNativeTrial(agentId, intent, request.requestId)
+            : await submitNativeBuild(agentId, intent, request.requestId);
         sessionStorage.removeItem(pendingKey);
         setPending(null);
         return result;
@@ -290,12 +291,6 @@ function NativeBuilds({
     },
     retry: false,
     onSuccess: () => q.refetch(),
-  });
-  const trial = useMutation({
-    mutationFn: ({ id, sample }: { id: string; sample: string }) =>
-      runNativeTrial(agentId, id, sample),
-    onSuccess: () => q.refetch(),
-    retry: false,
   });
   const apply = useMutation({
     mutationFn: (profile: CpNativeProfile) => applyNativeBuild(agentId, profile),
@@ -317,12 +312,36 @@ function NativeBuilds({
   const history = q.data?.history ?? [];
   if (!q.data) return null;
 
+  function upstreamChecks(plan: CpNativeBuild, baseJobId?: string) {
+    if (!plan.trees?.length) return null;
+    return (
+      <fieldset key={plan.revision}>
+        <legend>{t("cp.modules.upstream")}</legend>
+        {plan.trees.map((tree) => (
+          <Button
+            key={tree}
+            type="button"
+            disabled={!baseJobId || !canManage || run.isPending}
+            onClick={() =>
+              baseJobId &&
+              run.mutate({ spec: plan.spec, revision: plan.revision, upstream: tree, baseJobId })
+            }
+          >
+            {tree}
+          </Button>
+        ))}
+        {!baseJobId && <p>{t("cp.modules.baseFirst")}</p>}
+      </fieldset>
+    );
+  }
+
   return (
     <section className="space-y-3">
       <h4>{t("cp.modules.native")}</h4>
       {pending && canManage && (
         <Button disabled={run.isPending} onClick={() => run.mutate("resume")}>
-          {t("cp.modules.resumeSubmission")} · {pending.intent.spec}
+          {t("cp.modules.resumeSubmission")} ·{" "}
+          {"jobId" in pending.intent ? pending.intent.sample : pending.intent.spec}
         </Button>
       )}
       {!q.data.items.length && <p>{t("cp.modules.noRecipes")}</p>}
@@ -362,7 +381,11 @@ function NativeBuilds({
               {JSON.stringify(spackModulePackages(plan.modules ?? []), null, 2)}
             </pre>
             {canManage && (
-              <Button type="button" disabled={run.isPending} onClick={() => run.mutate({ plan })}>
+              <Button
+                type="button"
+                disabled={run.isPending}
+                onClick={() => run.mutate({ spec: plan.spec, revision: plan.revision })}
+              >
                 {t("cp.modules.approve")}
               </Button>
             )}
@@ -384,28 +407,12 @@ function NativeBuilds({
                     plan.externalRoots.some((r) => allowedExternalPrefix(m.external?.prefix, r)),
                 )}
                 busy={run.isPending}
-                submit={(externals) => run.mutate({ plan, source: { externals } })}
+                submit={(externals) =>
+                  run.mutate({ spec: plan.spec, revision: plan.revision, externals })
+                }
               />
             )}
-            {!!plan.trees?.length && (
-              <fieldset>
-                <legend>{t("cp.modules.upstream")}</legend>
-                {plan.trees.map((tree) => (
-                  <Button
-                    type="button"
-                    key={tree}
-                    disabled={!base || !canManage || run.isPending}
-                    onClick={() =>
-                      base &&
-                      run.mutate({ plan, source: { upstream: tree, baseJobId: base.jobId } })
-                    }
-                  >
-                    {tree}
-                  </Button>
-                ))}
-                {!base && <p>{t("cp.modules.baseFirst")}</p>}
-              </fieldset>
-            )}
+            {upstreamChecks(plan, base?.jobId)}
           </details>
         );
       })}
@@ -475,8 +482,8 @@ function NativeBuilds({
             h.samples?.map((label) => (
               <Button
                 key={label}
-                disabled={trial.isPending}
-                onClick={() => trial.mutate({ id: h.jobId, sample: label })}
+                disabled={run.isPending}
+                onClick={() => run.mutate({ jobId: h.jobId, sample: label })}
               >
                 {t("cp.modules.trial")} ·{" "}
                 {label === "activation" ? t("cp.modules.activation") : label}
@@ -512,6 +519,12 @@ function NativeBuilds({
                 )}
               </div>
             ))}
+          {browse &&
+            h.verified &&
+            h.kind === "build" &&
+            q.data?.items
+              .filter((plan) => plan.queueId === h.queueId && plan.revision === h.revision)
+              .map((plan) => upstreamChecks(plan, h.jobId))}
           {h.upstream && <p>{h.upstream}</p>}
           {h.verified && !h.active && canManage && (
             <Button disabled={apply.isPending} onClick={() => apply.mutate(h)}>
@@ -538,7 +551,6 @@ function NativeBuilds({
           {t("cp.modules.job")} {run.data.id}
         </Link>
       )}
-      {trial.error && <p role="alert">{trial.error.message}</p>}
       {(run.error || apply.error) && <p role="alert">{(run.error ?? apply.error)?.message}</p>}
     </section>
   );

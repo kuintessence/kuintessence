@@ -32,7 +32,7 @@
       "allQueues": "所有队列",
       "upgrade": "请更新 Agent 并通过 mTLS 重新连接以启用扫描。",
       "native": "从本站批准的配方提交原生 Spack 构建作业",
-      "job": "查看构建作业",
+      "job": "查看作业",
       "title": "本地 Environment Modules",
       "help": "可粘贴 module -t avail 的输出，每行保留一个完整模块名。配置 Spack external 时，用制表符分隔模块名、spec 和绝对 prefix。保存将替换当前清单。",
       "count": "{{count}} 个模块，{{external}} 个已配置 Spack external",
