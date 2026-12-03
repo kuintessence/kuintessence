@@ -71,47 +71,48 @@ test("production host identity is stable, process start is checked and tokens ar
   expect(await executionState({ ...a, host: "0".repeat(64) }, b)).toBe("unknown");
 });
 
-test.each([
-  "pid",
-  "uts",
-  "unreadable",
-])("untrusted %s identity permits fresh writes and normal release only", async (kind) => {
-  const namespace = spyOn(fs, "readlink");
-  if (kind === "unreadable") namespace.mockRejectedValue(new Error("identity unavailable"));
-  else {
-    namespace.mockResolvedValue(`${kind}:[9999999999]`);
-    if (kind === "uts") namespace.mockResolvedValueOnce("pid:[4026531836]");
-  }
-  try {
-    const identity = await executionIdentity();
-    const next = await executionIdentity();
-    expect(identity).toMatchObject({ host: null, boot: null, start: null });
-    expect(identity.instance).toBe(next.instance);
-    expect(identity.token).not.toBe(next.token);
-    expect(await executionState(identity, next)).toBe("alive");
-    const store = new SpackInstallStore(root);
-    await store.withLock(async () => {
-      const record = await store.create(input);
-      await installWorkerExecution.getStore()?.start(record.id);
-      await expect(new SpackInstallStore(root).withLock(async () => {})).rejects.toThrow(LOCK_HELD);
-      await installWorkerExecution.getStore()?.finish();
-    });
-    const owner = JSON.parse(await readFile(join(generation(0), "owner.json"), "utf8"));
-    expect(owner.identity.instance).toBe(identity.instance);
-    expect(JSON.parse(await readFile(join(generation(0), "released.json"), "utf8"))).toBe(
-      owner.identity.token,
-    );
-    // A new instance can advance a normally released lock without claiming the old process died.
-    const restarted = { ...next, instance: randomUUID() };
-    expect(await executionState(identity, restarted)).toBe("unknown");
-    await softwareExecution.run(
-      { identity: restarted, operationId: randomUUID(), bindStore: async () => {} },
-      () => new SpackInstallStore(root).withLock(async () => {}),
-    );
-  } finally {
-    namespace.mockRestore();
-  }
-});
+test.each(["pid", "uts", "unreadable"])(
+  "untrusted %s identity permits fresh writes and normal release only",
+  async (kind) => {
+    const namespace = spyOn(fs, "readlink");
+    if (kind === "unreadable") namespace.mockRejectedValue(new Error("identity unavailable"));
+    else {
+      namespace.mockResolvedValue(`${kind}:[9999999999]`);
+      if (kind === "uts") namespace.mockResolvedValueOnce("pid:[4026531836]");
+    }
+    try {
+      const identity = await executionIdentity();
+      const next = await executionIdentity();
+      expect(identity).toMatchObject({ host: null, boot: null, start: null });
+      expect(identity.instance).toBe(next.instance);
+      expect(identity.token).not.toBe(next.token);
+      expect(await executionState(identity, next)).toBe("alive");
+      const store = new SpackInstallStore(root);
+      await store.withLock(async () => {
+        const record = await store.create(input);
+        await installWorkerExecution.getStore()?.start(record.id);
+        await expect(new SpackInstallStore(root).withLock(async () => {})).rejects.toThrow(
+          LOCK_HELD,
+        );
+        await installWorkerExecution.getStore()?.finish();
+      });
+      const owner = JSON.parse(await readFile(join(generation(0), "owner.json"), "utf8"));
+      expect(owner.identity.instance).toBe(identity.instance);
+      expect(JSON.parse(await readFile(join(generation(0), "released.json"), "utf8"))).toBe(
+        owner.identity.token,
+      );
+      // A new instance can advance a normally released lock without claiming the old process died.
+      const restarted = { ...next, instance: randomUUID() };
+      expect(await executionState(identity, restarted)).toBe("unknown");
+      await softwareExecution.run(
+        { identity: restarted, operationId: randomUUID(), bindStore: async () => {} },
+        () => new SpackInstallStore(root).withLock(async () => {}),
+      );
+    } finally {
+      namespace.mockRestore();
+    }
+  },
+);
 
 test.each([false, true])("unknown instance is never recovered, worker=%s", async (worker) => {
   const store = await abandoned(

@@ -63,7 +63,7 @@ vi.mock("@xyflow/react", () => {
     MarkerType: { ArrowClosed: "arrowclosed" },
     Position: { Left: "left", Right: "right", Top: "top", Bottom: "bottom" },
     useReactFlow: () => ({ fitView: vi.fn() }),
-    useStore: () => 0,
+    useViewportStore: () => 0,
   };
 });
 

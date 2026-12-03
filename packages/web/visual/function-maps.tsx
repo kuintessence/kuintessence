@@ -11,6 +11,7 @@ import { NativeSelect } from "../src/components/ui/native-select";
 import { PageHeader, PageShell } from "../src/components/ui/page";
 import { setLang } from "../src/lib/i18n";
 import "./function-maps.css";
+
 const models = catalog as FunctionMap[];
 const params = new URLSearchParams(window.location.search);
 function Preview() {

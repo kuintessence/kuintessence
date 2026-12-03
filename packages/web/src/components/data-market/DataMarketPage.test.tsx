@@ -336,35 +336,35 @@ describe("DataMarketPage", () => {
     expect(screen.queryByText("dataMarket.requestAccess")).toBeNull();
   });
 
-  test.each([
-    "rejected",
-    "approved",
-  ])("allows an ordinary request asset to be requested again after %s without active use", async (status) => {
-    catalog.mockResolvedValue({
-      assets: [
-        {
-          accessMode: "request",
-          id: "asset-request",
-          kind: "scientific-dataset",
-          lifecycle: "published",
-          name: "Request data",
-          visibility: "organization",
-        },
-      ],
-      limit: 25,
-      offset: 0,
-      total: 1,
-    });
-    myAccessRequests.mockResolvedValue({
-      activeUseAssetIds: [],
-      requests: [{ assetId: "asset-request", id: "request-1", status }],
-    });
-    render(<DataMarketPage />, { wrapper });
+  test.each(["rejected", "approved"])(
+    "allows an ordinary request asset to be requested again after %s without active use",
+    async (status) => {
+      catalog.mockResolvedValue({
+        assets: [
+          {
+            accessMode: "request",
+            id: "asset-request",
+            kind: "scientific-dataset",
+            lifecycle: "published",
+            name: "Request data",
+            visibility: "organization",
+          },
+        ],
+        limit: 25,
+        offset: 0,
+        total: 1,
+      });
+      myAccessRequests.mockResolvedValue({
+        activeUseAssetIds: [],
+        requests: [{ assetId: "asset-request", id: "request-1", status }],
+      });
+      render(<DataMarketPage />, { wrapper });
 
-    fireEvent.click(await screen.findByTestId("data-asset-asset-request"));
+      fireEvent.click(await screen.findByTestId("data-asset-asset-request"));
 
-    expect(await screen.findByText("dataMarket.requestAccess")).toBeTruthy();
-  });
+      expect(await screen.findByText("dataMarket.requestAccess")).toBeTruthy();
+    },
+  );
 });
 
 vi.mock("../function-maps/FunctionMaps", () => ({ FunctionMaps: () => null }));

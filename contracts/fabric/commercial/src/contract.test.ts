@@ -1241,85 +1241,86 @@ async function terminalFixture(prepared?: Awaited<ReturnType<typeof reservationF
   return { ...f, gate, gateKey, active, terminal, record };
 }
 
-test.each([
-  "completed",
-  "failed",
-  "cancelled",
-] as const)("terminal %s requires bilateral evidence and never settles money", async (outcome) => {
-  const f = await terminalFixture();
-  if (outcome === "cancelled")
-    f.stub.market = {
-      ...f.active,
-      status: "STOPPING",
-      version: 4,
-      stopRequest: {
-        demandId: f.reservation.demandId,
-        stopId: randomUUID(),
-        issuerSiteId: sites[1],
-        activationId: f.active.activation.activationId,
-        expectedVersion: 3,
-      },
-    };
-  const budget = f.budget(),
-    publicState = new Map(f.stub.state);
-  // Historical execution expiry does not prevent acknowledging already completed work.
-  f.stub.timestamp = new Date(+now + 86400000);
-  const value = { ...f.terminal, outcome, issuedAt: f.stub.timestamp.toISOString() };
-  const receipt = await f.record(value);
-  const after = new Map(f.stub.privateState);
-  expect(await f.record(value)).toEqual(receipt);
-  expect(f.stub.privateState).toEqual(after);
-  expect(f.stub.state).toEqual(publicState);
-  expect(f.budget()).toEqual(budget);
-  const closed = MarketExecutionGateSchema.parse(
-    JSON.parse(Buffer.from(await f.stub.getPrivateData("commercial_AB_v1", f.gateKey)).toString()),
-  );
-  expect(closed).toMatchObject({
-    state: "TERMINAL",
-    version: 2,
-    terminal: { terminalId: value.terminalId, activationId: value.activationId },
-  });
-  for (const secret of [
-    "outcome",
-    "executionEvidenceDigest",
-    "resultManifestDigest",
-    "amount",
-    "salt",
-  ])
-    expect(JSON.stringify(closed)).not.toContain(secret);
-  await expect(f.record({ ...value, terminalId: randomUUID() })).rejects.toThrow(
-    "OPERATION_CONFLICT",
-  );
-  await expect(
-    f.record({ ...value, executionEvidenceDigest: `sha256:${"d".repeat(64)}` }),
-  ).rejects.toThrow("OPERATION_CONFLICT");
-  await f.reserve();
-  expect(await f.stub.getPrivateData("commercial_AB_v1", f.gateKey)).toEqual(
-    Buffer.from(JSON.stringify(closed)),
-  );
-  const release = CommercialReleaseSchema.parse({
-    protocolVersion: 1,
-    kind: "commercial-release",
-    releaseId: randomUUID(),
-    domainId,
-    reservationId: value.reservationId,
-    reservationDigest: value.reservationDigest,
-    sourceSiteId: sites[0],
-    targetSiteId: sites[1],
-    expectedGateVersion: 2,
-    issuedAt: f.stub.timestamp.toISOString(),
-    salt: randomBytes(32).toString("hex"),
-    reason: "A terminal declaration cannot refund funds",
-  });
-  await expect(
-    f.call(
-      "ReleaseExecution",
-      release.releaseId,
-      await bilateral(CommercialReleaseSchema, release),
-    ),
-  ).rejects.toThrow("OPERATION_CONFLICT");
-  expect(f.budget()).toEqual(budget);
-});
+test.each(["completed", "failed", "cancelled"] as const)(
+  "terminal %s requires bilateral evidence and never settles money",
+  async (outcome) => {
+    const f = await terminalFixture();
+    if (outcome === "cancelled")
+      f.stub.market = {
+        ...f.active,
+        status: "STOPPING",
+        version: 4,
+        stopRequest: {
+          demandId: f.reservation.demandId,
+          stopId: randomUUID(),
+          issuerSiteId: sites[1],
+          activationId: f.active.activation.activationId,
+          expectedVersion: 3,
+        },
+      };
+    const budget = f.budget(),
+      publicState = new Map(f.stub.state);
+    // Historical execution expiry does not prevent acknowledging already completed work.
+    f.stub.timestamp = new Date(+now + 86400000);
+    const value = { ...f.terminal, outcome, issuedAt: f.stub.timestamp.toISOString() };
+    const receipt = await f.record(value);
+    const after = new Map(f.stub.privateState);
+    expect(await f.record(value)).toEqual(receipt);
+    expect(f.stub.privateState).toEqual(after);
+    expect(f.stub.state).toEqual(publicState);
+    expect(f.budget()).toEqual(budget);
+    const closed = MarketExecutionGateSchema.parse(
+      JSON.parse(
+        Buffer.from(await f.stub.getPrivateData("commercial_AB_v1", f.gateKey)).toString(),
+      ),
+    );
+    expect(closed).toMatchObject({
+      state: "TERMINAL",
+      version: 2,
+      terminal: { terminalId: value.terminalId, activationId: value.activationId },
+    });
+    for (const secret of [
+      "outcome",
+      "executionEvidenceDigest",
+      "resultManifestDigest",
+      "amount",
+      "salt",
+    ])
+      expect(JSON.stringify(closed)).not.toContain(secret);
+    await expect(f.record({ ...value, terminalId: randomUUID() })).rejects.toThrow(
+      "OPERATION_CONFLICT",
+    );
+    await expect(
+      f.record({ ...value, executionEvidenceDigest: `sha256:${"d".repeat(64)}` }),
+    ).rejects.toThrow("OPERATION_CONFLICT");
+    await f.reserve();
+    expect(await f.stub.getPrivateData("commercial_AB_v1", f.gateKey)).toEqual(
+      Buffer.from(JSON.stringify(closed)),
+    );
+    const release = CommercialReleaseSchema.parse({
+      protocolVersion: 1,
+      kind: "commercial-release",
+      releaseId: randomUUID(),
+      domainId,
+      reservationId: value.reservationId,
+      reservationDigest: value.reservationDigest,
+      sourceSiteId: sites[0],
+      targetSiteId: sites[1],
+      expectedGateVersion: 2,
+      issuedAt: f.stub.timestamp.toISOString(),
+      salt: randomBytes(32).toString("hex"),
+      reason: "A terminal declaration cannot refund funds",
+    });
+    await expect(
+      f.call(
+        "ReleaseExecution",
+        release.releaseId,
+        await bilateral(CommercialReleaseSchema, release),
+      ),
+    ).rejects.toThrow("OPERATION_CONFLICT");
+    expect(f.budget()).toEqual(budget);
+  },
+);
 
 test("terminal binds exact activation and both signatures; third parties and early declarations are rejected", async () => {
   const f = await terminalFixture();
@@ -2102,50 +2103,52 @@ async function paymentFixture(coordinated = false) {
     );
   return { ...f, payment, billReceipt, record };
 }
-test.each([
-  false,
-  true,
-])("external payment receipts preserve budgets and originals, coordinated=%s", async (coordinated) => {
-  const f = await paymentFixture(coordinated),
-    original = new Map(f.stub.privateState),
-    publicState = new Map(f.stub.state);
-  const receipt = CommercialReceiptSchema.parse(JSON.parse((await f.record()).toString()));
-  expect(receipt.recordId).toBe(f.payment.receiptId);
-  expect(f.stub.privateState.size).toBe(original.size + 4);
-  for (const [key, value] of original) expect(f.stub.privateState.get(key)).toEqual(value);
-  expect(f.stub.state).toEqual(publicState);
-  expect(JSON.stringify(receipt)).not.toContain("PRIVATE-BANK-RECEIPT");
-  const after = new Map(f.stub.privateState);
-  expect(CommercialReceiptSchema.parse(JSON.parse((await f.record()).toString()))).toEqual(receipt);
-  expect(f.stub.privateState).toEqual(after);
-  await expect(f.record({ ...f.payment, amount: "1" })).rejects.toThrow("OPERATION_CONFLICT");
-  const correction = CommercialPaymentSchema.parse({
-    ...f.payment,
-    receiptId: randomUUID(),
-    amount: "0",
-    previous: { receiptId: receipt.recordId, digest: receipt.digest },
-    reason: "Incorrect external payment report",
-    salt: randomBytes(32).toString("hex"),
-  });
-  const changed = CommercialReceiptSchema.parse(
-    JSON.parse((await f.record(correction)).toString()),
-  );
-  expect(f.stub.privateState.size).toBe(original.size + 5);
-  for (const [key, value] of original) expect(f.stub.privateState.get(key)).toEqual(value);
-  const total = f.stub.privateState.get(
-    `commercial_AB_v1:${f.stub.createCompositeKey("bill-payments", [domainId, f.bill.billId])}`,
-  );
-  expect(JSON.parse(Buffer.from(total ?? []).toString()).amount).toBe("0");
-  await f.record();
-  const head = f.stub.privateState.get(
-    `commercial_AB_v1:${f.stub.createCompositeKey("payment-head", [domainId, f.payment.paymentId])}`,
-  );
-  expect(head).toBeDefined();
-  expect(JSON.parse(Buffer.from(head ?? []).toString())).toEqual(changed);
-  await expect(f.record({ ...correction, receiptId: randomUUID() })).rejects.toThrow(
-    "OPERATION_CONFLICT",
-  );
-});
+test.each([false, true])(
+  "external payment receipts preserve budgets and originals, coordinated=%s",
+  async (coordinated) => {
+    const f = await paymentFixture(coordinated),
+      original = new Map(f.stub.privateState),
+      publicState = new Map(f.stub.state);
+    const receipt = CommercialReceiptSchema.parse(JSON.parse((await f.record()).toString()));
+    expect(receipt.recordId).toBe(f.payment.receiptId);
+    expect(f.stub.privateState.size).toBe(original.size + 4);
+    for (const [key, value] of original) expect(f.stub.privateState.get(key)).toEqual(value);
+    expect(f.stub.state).toEqual(publicState);
+    expect(JSON.stringify(receipt)).not.toContain("PRIVATE-BANK-RECEIPT");
+    const after = new Map(f.stub.privateState);
+    expect(CommercialReceiptSchema.parse(JSON.parse((await f.record()).toString()))).toEqual(
+      receipt,
+    );
+    expect(f.stub.privateState).toEqual(after);
+    await expect(f.record({ ...f.payment, amount: "1" })).rejects.toThrow("OPERATION_CONFLICT");
+    const correction = CommercialPaymentSchema.parse({
+      ...f.payment,
+      receiptId: randomUUID(),
+      amount: "0",
+      previous: { receiptId: receipt.recordId, digest: receipt.digest },
+      reason: "Incorrect external payment report",
+      salt: randomBytes(32).toString("hex"),
+    });
+    const changed = CommercialReceiptSchema.parse(
+      JSON.parse((await f.record(correction)).toString()),
+    );
+    expect(f.stub.privateState.size).toBe(original.size + 5);
+    for (const [key, value] of original) expect(f.stub.privateState.get(key)).toEqual(value);
+    const total = f.stub.privateState.get(
+      `commercial_AB_v1:${f.stub.createCompositeKey("bill-payments", [domainId, f.bill.billId])}`,
+    );
+    expect(JSON.parse(Buffer.from(total ?? []).toString()).amount).toBe("0");
+    await f.record();
+    const head = f.stub.privateState.get(
+      `commercial_AB_v1:${f.stub.createCompositeKey("payment-head", [domainId, f.payment.paymentId])}`,
+    );
+    expect(head).toBeDefined();
+    expect(JSON.parse(Buffer.from(head ?? []).toString())).toEqual(changed);
+    await expect(f.record({ ...correction, receiptId: randomUUID() })).rejects.toThrow(
+      "OPERATION_CONFLICT",
+    );
+  },
+);
 test("payment receipts require matching two signatures, a confirmed paid bill and original scope", async () => {
   const f = await paymentFixture(),
     before = new Map(f.stub.privateState);

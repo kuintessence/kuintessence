@@ -167,41 +167,42 @@ function confirmed() {
   first().payment.current = true;
 }
 
-test.each([
-  "pending",
-  "committed",
-  "needs_review",
-] as const)("confirmed amount remains independent of %s evidence", async (state) => {
-  confirmed();
-  first().ledger = { id: receiptId, state, lastError: null };
-  mount();
-  await openPayment();
-  expect(screen.getByText("9007199254740993 credit.micro")).toBeTruthy();
-  expect(screen.getByText("Current confirmed amount", { exact: true })).toBeTruthy();
-  expect(
-    screen.getByText(
-      {
-        pending: "Evidence pending",
-        committed: "Evidence committed",
-        needs_review: "Evidence needs review",
-      }[state],
-    ),
-  ).toBeTruthy();
-});
-test.each([
-  "bilateral_attested",
-  "ledger_coordinated",
-] as const)("source %s does not imply ledger confirmation", async (mode) => {
-  confirmed();
-  first().payment.localSiteId = source;
-  const contract = structuredClone(approval);
-  contract.localSiteId = source;
-  contract.terms.agreement.mode = mode;
-  mount({ approval: contract });
-  await openPayment();
-  expect(screen.getByText("Compute Center submits evidence; status not synchronized")).toBeTruthy();
-  expect(screen.getByText("Current confirmed amount", { exact: true })).toBeTruthy();
-});
+test.each(["pending", "committed", "needs_review"] as const)(
+  "confirmed amount remains independent of %s evidence",
+  async (state) => {
+    confirmed();
+    first().ledger = { id: receiptId, state, lastError: null };
+    mount();
+    await openPayment();
+    expect(screen.getByText("9007199254740993 credit.micro")).toBeTruthy();
+    expect(screen.getByText("Current confirmed amount", { exact: true })).toBeTruthy();
+    expect(
+      screen.getByText(
+        {
+          pending: "Evidence pending",
+          committed: "Evidence committed",
+          needs_review: "Evidence needs review",
+        }[state],
+      ),
+    ).toBeTruthy();
+  },
+);
+test.each(["bilateral_attested", "ledger_coordinated"] as const)(
+  "source %s does not imply ledger confirmation",
+  async (mode) => {
+    confirmed();
+    first().payment.localSiteId = source;
+    const contract = structuredClone(approval);
+    contract.localSiteId = source;
+    contract.terms.agreement.mode = mode;
+    mount({ approval: contract });
+    await openPayment();
+    expect(
+      screen.getByText("Compute Center submits evidence; status not synchronized"),
+    ).toBeTruthy();
+    expect(screen.getByText("Current confirmed amount", { exact: true })).toBeTruthy();
+  },
+);
 test("history keeps superseded amount distinct and retains bill filter", async () => {
   confirmed();
   first().payment.current = false;

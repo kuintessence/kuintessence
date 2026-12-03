@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import ts from "typescript";
+import { parse as parseTypeScript } from "@babel/parser";
+import * as ast from "@babel/types";
 import { isSeq, parse, parseDocument } from "yaml";
 import {
   verifyWebInstallHistory,
@@ -20,29 +21,28 @@ const backendId = "c".repeat(64);
 const controlId = "d".repeat(64);
 
 function onlyReadOnlyFetch(source: string): boolean {
-  const file = ts.createSourceFile("browser.ts", source, ts.ScriptTarget.Latest, true);
-  const calls: ts.CallExpression[] = [];
-  function visit(node: ts.Node) {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === "fetch"
-    ) {
+  const file = parseTypeScript(source, {
+    sourceType: "module",
+    plugins: ["typescript"],
+    allowReturnOutsideFunction: true,
+    allowAwaitOutsideFunction: true,
+  });
+  const calls: ast.CallExpression[] = [];
+  ast.traverseFast(file, (node) => {
+    if (ast.isCallExpression(node) && ast.isIdentifier(node.callee, { name: "fetch" }))
       calls.push(node);
-    }
-    ts.forEachChild(node, visit);
-  }
-  visit(file);
+  });
   if (calls.length !== 1) return false;
   const options = calls[0]?.arguments[1];
   return (
-    options !== undefined &&
-    ts.isObjectLiteralExpression(options) &&
+    ast.isObjectExpression(options) &&
     options.properties.every(
       (property) =>
-        ts.isPropertyAssignment(property) &&
-        ts.isIdentifier(property.name) &&
-        !["method", "body"].includes(property.name.text),
+        ast.isObjectProperty(property) &&
+        !property.computed &&
+        !property.shorthand &&
+        ast.isIdentifier(property.key) &&
+        !["method", "body"].includes(property.key.name),
     )
   );
 }
@@ -708,7 +708,7 @@ describe("Web-to-managed overlays and workflow", () => {
       }
       const steps = job?.steps ?? [];
       const bun = steps.find((step) => step.uses?.startsWith("oven-sh/setup-bun@"));
-      expect(bun?.with).toEqual({ "bun-version": "1.4.2" });
+      expect(bun?.with).toEqual({ "bun-version": "1.4.5" });
       const install = steps.find((step) => step.run?.includes("bun install --frozen-lockfile"));
       const proto = steps.find((step) => step.run?.includes("proto generate"));
       const browser = steps.find((step) => step.run?.includes("bun run e2e:install"));
@@ -824,9 +824,10 @@ describe("Hello browser receipt contract", () => {
     [{ ...operation, status: "failed" }],
     [{ ...operation, status: "rejected" }],
   ].map((items) => ({ items }));
-  test.each(
-    mismatchedHistories,
-  )("rejects mismatched, duplicate or nonterminal history %#", (history) => {
-    expect(() => verifyWebInstallHistory(receipt, history)).toThrow();
-  });
+  test.each(mismatchedHistories)(
+    "rejects mismatched, duplicate or nonterminal history %#",
+    (history) => {
+      expect(() => verifyWebInstallHistory(receipt, history)).toThrow();
+    },
+  );
 });

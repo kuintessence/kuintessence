@@ -195,26 +195,25 @@ test.each([
   },
   { status: 503, code: "REGISTRY_UNREACHABLE", message: "Could not load material catalog" },
   { status: 502, code: "REGISTRY_INVALID_RESPONSE", message: "Could not load material catalog" },
-])("a $status read error removes old rows and allows an explicit retry", async ({
-  status,
-  code,
-  message,
-}) => {
-  vi.mocked(client.listSpackMaterials)
-    .mockResolvedValueOnce(catalog())
-    .mockRejectedValueOnce(new SoftwareError(status, code, "token=private-internal"))
-    .mockResolvedValueOnce({ releases: [] });
-  mount();
-  await screen.findByText("source-0@1.0");
-  fireEvent.click(screen.getByRole("button", { name: "Refresh materials" }));
-  expect((await screen.findByRole("alert")).textContent).toContain(message);
-  expect(screen.queryByText("source-0@1.0")).toBeNull();
-  expect(screen.queryByText("No materials found")).toBeNull();
-  expect(screen.queryByText("token=private-internal")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Refresh materials" }));
-  await screen.findByText("No materials found");
-  expect(screen.queryByRole("alert")).toBeNull();
-});
+])(
+  "a $status read error removes old rows and allows an explicit retry",
+  async ({ status, code, message }) => {
+    vi.mocked(client.listSpackMaterials)
+      .mockResolvedValueOnce(catalog())
+      .mockRejectedValueOnce(new SoftwareError(status, code, "token=private-internal"))
+      .mockResolvedValueOnce({ releases: [] });
+    mount();
+    await screen.findByText("source-0@1.0");
+    fireEvent.click(screen.getByRole("button", { name: "Refresh materials" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(message);
+    expect(screen.queryByText("source-0@1.0")).toBeNull();
+    expect(screen.queryByText("No materials found")).toBeNull();
+    expect(screen.queryByText("token=private-internal")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh materials" }));
+    await screen.findByText("No materials found");
+    expect(screen.queryByRole("alert")).toBeNull();
+  },
+);
 
 test("language changes translate the catalog without refreshing or resetting its page", async () => {
   vi.mocked(client.listSpackMaterials)

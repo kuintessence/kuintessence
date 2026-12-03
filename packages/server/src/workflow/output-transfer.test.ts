@@ -198,19 +198,19 @@ test("terminal failure is durably recorded and the same transfer can resume", as
   expect(h.activations).toBe(2);
 });
 
-test.each([
-  "cancelled",
-  "succeeded",
-])("activation cannot overwrite a concurrent %s terminal record", async (state) => {
-  const h = fixture();
-  h.deps.store.activate = async () => {
-    if (h.row) h.row.state = state;
-    return false;
-  };
-  await expect(waitForOutputTransfer(h.deps, input)).rejects.toThrow("changed before dispatch");
-  expect(h.row?.state).toBe(state);
-  expect(h.starts).toBe(0);
-});
+test.each(["cancelled", "succeeded"])(
+  "activation cannot overwrite a concurrent %s terminal record",
+  async (state) => {
+    const h = fixture();
+    h.deps.store.activate = async () => {
+      if (h.row) h.row.state = state;
+      return false;
+    };
+    await expect(waitForOutputTransfer(h.deps, input)).rejects.toThrow("changed before dispatch");
+    expect(h.row?.state).toBe(state);
+    expect(h.starts).toBe(0);
+  },
+);
 
 test("cancellation that wins durable terminal save cannot be reported as success", async () => {
   const h = fixture();

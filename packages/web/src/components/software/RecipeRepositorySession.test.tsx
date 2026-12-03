@@ -135,24 +135,24 @@ test("a new account in the same organization never sees the previous account's c
   expect(await screen.findByText("No recipe repositories")).toBeTruthy();
 });
 
-test.each([
-  "platform_admin",
-  "user",
-])("a same-email session refresh with role %s resets private caches and selected detail", async (role) => {
-  const queryClient = mount();
-  await inspectPrivateRepository();
-  const previousKeys = recipeQueries(queryClient).map((query) => query.queryHash);
-  vi.mocked(client.listRecipeRepositories).mockResolvedValue([]);
+test.each(["platform_admin", "user"])(
+  "a same-email session refresh with role %s resets private caches and selected detail",
+  async (role) => {
+    const queryClient = mount();
+    await inspectPrivateRepository();
+    const previousKeys = recipeQueries(queryClient).map((query) => query.queryHash);
+    vi.mocked(client.listRecipeRepositories).mockResolvedValue([]);
 
-  await act(async () => setAuth({ email: "alice@example.test", role }));
+    await act(async () => setAuth({ email: "alice@example.test", role }));
 
-  expect(await screen.findByText("No recipe repositories")).toBeTruthy();
-  expect(screen.queryByText("Alice private diagnostic")).toBeNull();
-  expect(recipeQueries(queryClient).some((query) => previousKeys.includes(query.queryHash))).toBe(
-    false,
-  );
-  expect(client.listRecipeRepositories).toHaveBeenCalledTimes(2);
-});
+    expect(await screen.findByText("No recipe repositories")).toBeTruthy();
+    expect(screen.queryByText("Alice private diagnostic")).toBeNull();
+    expect(recipeQueries(queryClient).some((query) => previousKeys.includes(query.queryHash))).toBe(
+      false,
+    );
+    expect(client.listRecipeRepositories).toHaveBeenCalledTimes(2);
+  },
+);
 
 test("role changes with the same auth revision still invalidate recipe visibility", async () => {
   mount();

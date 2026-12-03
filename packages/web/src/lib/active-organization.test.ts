@@ -14,24 +14,24 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-test.each([
-  "read",
-  "write",
-])("stale %s response cannot replace a newer institution selection", async (action) => {
-  const response = Promise.withResolvers<Response>();
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(() => response.promise),
-  );
-  const request =
-    action === "read" ? getActiveOrganizationContext() : setActiveOrganization("org-b");
-  localStorage.setItem(ACTIVE_ORGANIZATION_STORAGE_KEY, "org-c");
-  response.resolve(
-    new Response(JSON.stringify({ activeOrganizationId: "org-b", organizations: [] })),
-  );
-  await expect(request).rejects.toMatchObject({ code: "ORGANIZATION_CONTEXT_CHANGED" });
-  expect(getStoredActiveOrganizationId()).toBe("org-c");
-});
+test.each(["read", "write"])(
+  "stale %s response cannot replace a newer institution selection",
+  async (action) => {
+    const response = Promise.withResolvers<Response>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => response.promise),
+    );
+    const request =
+      action === "read" ? getActiveOrganizationContext() : setActiveOrganization("org-b");
+    localStorage.setItem(ACTIVE_ORGANIZATION_STORAGE_KEY, "org-c");
+    response.resolve(
+      new Response(JSON.stringify({ activeOrganizationId: "org-b", organizations: [] })),
+    );
+    await expect(request).rejects.toMatchObject({ code: "ORGANIZATION_CONTEXT_CHANGED" });
+    expect(getStoredActiveOrganizationId()).toBe("org-c");
+  },
+);
 
 test("an earlier login cannot overwrite the new login's institution", async () => {
   const response = Promise.withResolvers<Response>();

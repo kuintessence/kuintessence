@@ -166,27 +166,26 @@ test("keeps exact amounts and distinguishes signatures, evidence and accounting"
   expect(screen.getByText("Awaiting both signatures")).toBeTruthy();
   expect(screen.queryByText("Applied")).toBeNull();
 });
-test.each([
-  "pending",
-  "committed",
-  "needs_review",
-] as const)("attested local accounting is independent of %s evidence", async (state) => {
-  first().settlement.counterpartyJws = "peer.signature";
-  first().settlement.appliedAt = settlement.issuedAt;
-  first().ledger = { id: settlementId, state, lastError: null };
-  mount();
-  await openSettlement();
-  expect(screen.getByText("Applied")).toBeTruthy();
-  expect(
-    screen.getByText(
-      {
-        pending: "Evidence pending",
-        committed: "Evidence committed",
-        needs_review: "Evidence needs review",
-      }[state],
-    ),
-  ).toBeTruthy();
-});
+test.each(["pending", "committed", "needs_review"] as const)(
+  "attested local accounting is independent of %s evidence",
+  async (state) => {
+    first().settlement.counterpartyJws = "peer.signature";
+    first().settlement.appliedAt = settlement.issuedAt;
+    first().ledger = { id: settlementId, state, lastError: null };
+    mount();
+    await openSettlement();
+    expect(screen.getByText("Applied")).toBeTruthy();
+    expect(
+      screen.getByText(
+        {
+          pending: "Evidence pending",
+          committed: "Evidence committed",
+          needs_review: "Evidence needs review",
+        }[state],
+      ),
+    ).toBeTruthy();
+  },
+);
 test("direct settlement has no chain wait", async () => {
   const direct = structuredClone(approval);
   direct.terms.agreement.mode = "bilateral_direct";
@@ -244,31 +243,27 @@ test("a lost approval response retries the same original body", async () => {
   await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
   expect(vi.mocked(api.post).mock.calls[0]).toEqual(vi.mocked(api.post).mock.calls[1]);
 });
-test.each([
-  "domainId",
-  "agreementRevisionId",
-  "sourceSiteId",
-  "unit",
-  "chargedAmount",
-])("rejects imported mismatched %s", async (field) => {
-  mount();
-  await importSettlement({
-    ...settlement,
-    [field]: field === "chargedAmount" ? "1" : field === "unit" ? "other" : orgId,
-  });
-  expect(screen.getByText(/Invalid settlement, amounts or contract mismatch/)).toBeTruthy();
-  expect(api.post).not.toHaveBeenCalled();
-});
-test.each([
-  "localOrgId",
-  "localSiteId",
-  "billId",
-] as const)("rejects mismatched response %s", async (field) => {
-  first().settlement[field] = revisionId;
-  mount();
-  await screen.findByRole("alert");
-  expect(screen.queryByText(settlementId)).toBeNull();
-});
+test.each(["domainId", "agreementRevisionId", "sourceSiteId", "unit", "chargedAmount"])(
+  "rejects imported mismatched %s",
+  async (field) => {
+    mount();
+    await importSettlement({
+      ...settlement,
+      [field]: field === "chargedAmount" ? "1" : field === "unit" ? "other" : orgId,
+    });
+    expect(screen.getByText(/Invalid settlement, amounts or contract mismatch/)).toBeTruthy();
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
+test.each(["localOrgId", "localSiteId", "billId"] as const)(
+  "rejects mismatched response %s",
+  async (field) => {
+    first().settlement[field] = revisionId;
+    mount();
+    await screen.findByRole("alert");
+    expect(screen.queryByText(settlementId)).toBeNull();
+  },
+);
 test("read-only users inspect amounts without approval, signature import or retry", async () => {
   first().ledger = { id: settlementId, state: "needs_review", lastError: null };
   mount({ writable: false });
@@ -286,20 +281,20 @@ test("revoking settlement permission clears a pending approval", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(api.post).not.toHaveBeenCalled();
 });
-test.each([
-  "organizationId",
-  "authRevision",
-] as const)("switching %s clears private drafts", async (field) => {
-  const page = mount();
-  await importSettlement();
-  page.rerender(
-    page.view({ scope: { ...scope, [field]: field === "organizationId" ? userId : "login-2" } }),
-  );
-  await waitFor(() =>
-    expect(screen.queryByRole("button", { name: "Review and approve" })).toBeNull(),
-  );
-  expect(api.post).not.toHaveBeenCalled();
-});
+test.each(["organizationId", "authRevision"] as const)(
+  "switching %s clears private drafts",
+  async (field) => {
+    const page = mount();
+    await importSettlement();
+    page.rerender(
+      page.view({ scope: { ...scope, [field]: field === "organizationId" ? userId : "login-2" } }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Review and approve" })).toBeNull(),
+    );
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
 test("manual attachment requires confirmation and preserves institution scope", async () => {
   mount();
   await openSettlement();

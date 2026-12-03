@@ -12,10 +12,7 @@ export function optionalText(value: string): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-export function sourceLabel(
-  t: (key: string, opts?: Record<string, unknown>) => string,
-  source: SpackCatalogSourceFilter,
-): string {
+export function sourceLabel(t: (key: string) => string, source: SpackCatalogSourceFilter): string {
   const keys: Record<SpackCatalogSourceFilter, string> = {
     all: "software.manage.sourceAll",
     upstream: "software.manage.sourceUpstream",

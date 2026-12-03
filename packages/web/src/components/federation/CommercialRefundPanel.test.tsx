@@ -168,28 +168,27 @@ async function importRefund(value: unknown = refund) {
 function confirm() {
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
 }
-test.each([
-  "pending",
-  "committed",
-  "needs_review",
-] as const)("exact local refund is independent of %s evidence", async (state) => {
-  first().counterpartyJws = "peer.signature";
-  first().appliedAt = refund.issuedAt;
-  first().ledger = { id: refundId, state, lastError: null };
-  mount();
-  await openRefund();
-  expect(screen.getByText("9007199254740993 credit.micro")).toBeTruthy();
-  expect(screen.getByText("Returned", { exact: true })).toBeTruthy();
-  expect(
-    screen.getByText(
-      {
-        pending: "Evidence pending",
-        committed: "Evidence committed",
-        needs_review: "Evidence needs review",
-      }[state],
-    ),
-  ).toBeTruthy();
-});
+test.each(["pending", "committed", "needs_review"] as const)(
+  "exact local refund is independent of %s evidence",
+  async (state) => {
+    first().counterpartyJws = "peer.signature";
+    first().appliedAt = refund.issuedAt;
+    first().ledger = { id: refundId, state, lastError: null };
+    mount();
+    await openRefund();
+    expect(screen.getByText("9007199254740993 credit.micro")).toBeTruthy();
+    expect(screen.getByText("Returned", { exact: true })).toBeTruthy();
+    expect(
+      screen.getByText(
+        {
+          pending: "Evidence pending",
+          committed: "Evidence committed",
+          needs_review: "Evidence needs review",
+        }[state],
+      ),
+    ).toBeTruthy();
+  },
+);
 test("source evidence remains unsynchronized", async () => {
   first().localSiteId = source;
   mount({ approval: { ...approval, localSiteId: source } });
@@ -240,25 +239,22 @@ test("provider imports the original without source-only drafting", async () => {
     expect(api.post).toHaveBeenCalledWith(`${base}/refunds/approve`, refund, scope),
   );
 });
-test.each([
-  "domain",
-  "digest",
-  "mode",
-  "party",
-  "amount",
-])("rejects changed %s before approval", async (field) => {
-  const value = structuredClone(refund);
-  if (field === "domain") value.domainId = source;
-  if (field === "digest") value.agreementDigest = `sha256:${"f".repeat(64)}`;
-  if (field === "mode") value.request.mode = "bilateral_direct";
-  if (field === "party") value.request.senderSiteId = orgId;
-  if (field === "amount") value.releasedAmount = "1";
-  mount();
-  await importRefund(value);
-  expect(screen.queryByRole("button", { name: "Review and approve" })).toBeNull();
-  expect(screen.getByText(/Invalid refund or contract mismatch/)).toBeTruthy();
-  expect(api.post).not.toHaveBeenCalled();
-});
+test.each(["domain", "digest", "mode", "party", "amount"])(
+  "rejects changed %s before approval",
+  async (field) => {
+    const value = structuredClone(refund);
+    if (field === "domain") value.domainId = source;
+    if (field === "digest") value.agreementDigest = `sha256:${"f".repeat(64)}`;
+    if (field === "mode") value.request.mode = "bilateral_direct";
+    if (field === "party") value.request.senderSiteId = orgId;
+    if (field === "amount") value.releasedAmount = "1";
+    mount();
+    await importRefund(value);
+    expect(screen.queryByRole("button", { name: "Review and approve" })).toBeNull();
+    expect(screen.getByText(/Invalid refund or contract mismatch/)).toBeTruthy();
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
 test("changed approval response preserves the unconfirmed intent", async () => {
   vi.mocked(api.post).mockResolvedValue({ data: { ...saved, operationId: source } });
   mount();

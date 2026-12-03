@@ -224,44 +224,44 @@ test("an incomplete oversized request receives a complete 413 and server EOF", a
   }
 }, 15_000);
 
-test.each([
-  false,
-  true,
-])("material byte limits still reject socket uploads (chunked=%s)", async (chunked) => {
-  const f = await materialFixture({ maxBlobBytes: 1024 });
-  const path = join(f.root, "oversized-source");
-  const digest = await writeChunkedFixture(path, 1025);
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    ...createRegistryHttpHandler(f.app.fetch, f.store.limits.maxBlobBytes),
-  });
-  try {
-    const response = await fetch(
-      new URL(
-        `${BASE}/blobs?repository=${encodeURIComponent(f.input.repository)}&digest=${digest}`,
-        server.url,
-      ),
-      {
-        method: "POST",
-        headers: headers(OWNER, "application/octet-stream"),
-        body: chunked
-          ? Bun.file(path).stream().pipeThrough(new TransformStream<Uint8Array, Uint8Array>())
-          : Bun.file(path),
-        signal: AbortSignal.timeout(10_000),
-      },
-    );
-    expect(response.status).toBe(413);
-    expect(response.headers.get("Connection")).toBe("close");
-    expect(await response.json()).toMatchObject({ error: { code: "PAYLOAD_TOO_LARGE" } });
-    expect((await readdir(f.root)).sort()).toEqual(
-      chunked ? ["oversized-source", "staging"] : ["oversized-source"],
-    );
-    if (chunked) expect(await readdir(join(f.root, "staging"))).toEqual([]);
-  } finally {
-    await server.stop(true);
-  }
-});
+test.each([false, true])(
+  "material byte limits still reject socket uploads (chunked=%s)",
+  async (chunked) => {
+    const f = await materialFixture({ maxBlobBytes: 1024 });
+    const path = join(f.root, "oversized-source");
+    const digest = await writeChunkedFixture(path, 1025);
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      ...createRegistryHttpHandler(f.app.fetch, f.store.limits.maxBlobBytes),
+    });
+    try {
+      const response = await fetch(
+        new URL(
+          `${BASE}/blobs?repository=${encodeURIComponent(f.input.repository)}&digest=${digest}`,
+          server.url,
+        ),
+        {
+          method: "POST",
+          headers: headers(OWNER, "application/octet-stream"),
+          body: chunked
+            ? Bun.file(path).stream().pipeThrough(new TransformStream<Uint8Array, Uint8Array>())
+            : Bun.file(path),
+          signal: AbortSignal.timeout(10_000),
+        },
+      );
+      expect(response.status).toBe(413);
+      expect(response.headers.get("Connection")).toBe("close");
+      expect(await response.json()).toMatchObject({ error: { code: "PAYLOAD_TOO_LARGE" } });
+      expect((await readdir(f.root)).sort()).toEqual(
+        chunked ? ["oversized-source", "staging"] : ["oversized-source"],
+      );
+      if (chunked) expect(await readdir(join(f.root, "staging"))).toEqual([]);
+    } finally {
+      await server.stop(true);
+    }
+  },
+);
 
 test("the enlarged listener preserves both 2 MiB material JSON limits", async () => {
   const f = await materialFixture();
@@ -381,33 +381,33 @@ async function digestFile(path: string): Promise<string> {
   }
 }
 
-test.each([
-  false,
-  true,
-])("reader cleanup cannot replace consumption outcome (failure=%s)", async (failure) => {
-  const bytes = new Uint8Array([1, 2, 3]);
-  const stream = byteStream(bytes);
-  const reader = stream.getReader();
-  const getReader = spyOn(stream, "getReader").mockReturnValue(reader);
-  const release = reader.releaseLock.bind(reader);
-  const releaseLock = spyOn(reader, "releaseLock").mockImplementation(() => {
-    throw new TypeError("fixture cleanup error");
-  });
-  const original = new Error("fixture consumption error");
-  try {
-    const consumed = consumeMaterialStream(
-      stream,
-      { maxBytes: 3, totalTimeoutMs: 1000, idleTimeoutMs: 1000 },
-      async (chunk) => {
-        expect(chunk).toEqual(bytes);
-        if (failure) throw original;
-      },
-    );
-    if (failure) await expect(consumed).rejects.toBe(original);
-    else expect(await consumed).toBe(bytes.length);
-  } finally {
-    getReader.mockRestore();
-    releaseLock.mockRestore();
-    release();
-  }
-});
+test.each([false, true])(
+  "reader cleanup cannot replace consumption outcome (failure=%s)",
+  async (failure) => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    const stream = byteStream(bytes);
+    const reader = stream.getReader();
+    const getReader = spyOn(stream, "getReader").mockReturnValue(reader);
+    const release = reader.releaseLock.bind(reader);
+    const releaseLock = spyOn(reader, "releaseLock").mockImplementation(() => {
+      throw new TypeError("fixture cleanup error");
+    });
+    const original = new Error("fixture consumption error");
+    try {
+      const consumed = consumeMaterialStream(
+        stream,
+        { maxBytes: 3, totalTimeoutMs: 1000, idleTimeoutMs: 1000 },
+        async (chunk) => {
+          expect(chunk).toEqual(bytes);
+          if (failure) throw original;
+        },
+      );
+      if (failure) await expect(consumed).rejects.toBe(original);
+      else expect(await consumed).toBe(bytes.length);
+    } finally {
+      getReader.mockRestore();
+      releaseLock.mockRestore();
+      release();
+    }
+  },
+);

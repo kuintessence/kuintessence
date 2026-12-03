@@ -55,45 +55,40 @@ test("dispatch renewal changes only existing lease credentials", () => {
   expect(renewed.dataDeliveries[0]?.leaseId).toBe("new");
 });
 
-test.each([
-  "version",
-  "digest",
-  "path",
-  "ordinary-url",
-  "new-lease",
-  "order",
-  "removed-input",
-])("credential renewal rejects changed %s", (field) => {
-  const renewed = clone(DispatchJobSchema, original);
-  const binding = renewed.dataDeliveries[0];
-  const entry = binding?.selectedEntries[0];
-  const ordinary = renewed.inputStaging[1];
-  if (!binding || !entry || !ordinary) throw new Error("Missing fixture");
-  switch (field) {
-    case "version":
-      binding.versionId = "other";
-      break;
-    case "digest":
-      entry.sha256 = "other";
-      break;
-    case "path":
-      entry.path = "other";
-      break;
-    case "ordinary-url":
-      ordinary.sourceUrl = "https://objects.test/other";
-      break;
-    case "new-lease":
-      ordinary.deliveryLeaseId = "new";
-      break;
-    case "order":
-      renewed.inputStaging.reverse();
-      break;
-    case "removed-input":
-      renewed.inputStaging.pop();
-      break;
-  }
-  expect(sameDispatchIntent(original, renewed)).toBe(false);
-});
+test.each(["version", "digest", "path", "ordinary-url", "new-lease", "order", "removed-input"])(
+  "credential renewal rejects changed %s",
+  (field) => {
+    const renewed = clone(DispatchJobSchema, original);
+    const binding = renewed.dataDeliveries[0];
+    const entry = binding?.selectedEntries[0];
+    const ordinary = renewed.inputStaging[1];
+    if (!binding || !entry || !ordinary) throw new Error("Missing fixture");
+    switch (field) {
+      case "version":
+        binding.versionId = "other";
+        break;
+      case "digest":
+        entry.sha256 = "other";
+        break;
+      case "path":
+        entry.path = "other";
+        break;
+      case "ordinary-url":
+        ordinary.sourceUrl = "https://objects.test/other";
+        break;
+      case "new-lease":
+        ordinary.deliveryLeaseId = "new";
+        break;
+      case "order":
+        renewed.inputStaging.reverse();
+        break;
+      case "removed-input":
+        renewed.inputStaging.pop();
+        break;
+    }
+    expect(sameDispatchIntent(original, renewed)).toBe(false);
+  },
+);
 
 test("Sandbox renewal changes only envelope credentials and requires the original signed content", () => {
   const dispatch = clone(DispatchJobSchema, original);

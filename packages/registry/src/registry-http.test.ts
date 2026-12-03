@@ -15,18 +15,14 @@ test("only an enabled material store raises the bounded Bun listener ceiling", (
   );
 });
 
-test.each([
-  0,
-  -1,
-  1.5,
-  Number.NaN,
-  Number.POSITIVE_INFINITY,
-  MATERIAL_MAX_BLOB_BYTES + 1,
-])("rejects an invalid material transport budget: %s", (limit) => {
-  expect(() => createRegistryHttpHandler(() => new Response(), limit)).toThrow(
-    "Invalid Registry material HTTP body limit",
-  );
-});
+test.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, MATERIAL_MAX_BLOB_BYTES + 1])(
+  "rejects an invalid material transport budget: %s",
+  (limit) => {
+    expect(() => createRegistryHttpHandler(() => new Response(), limit)).toThrow(
+      "Invalid Registry material HTTP body limit",
+    );
+  },
+);
 
 test("passes exact raw material uploads unchanged to the existing route checks", async () => {
   const response = new Response("existing authorization result", { status: 403 });
@@ -88,51 +84,51 @@ test("a disabled material store cannot opt out of the original body limit", asyn
   expect(handle).not.toHaveBeenCalled();
 });
 
-test.each([
-  false,
-  true,
-])("bounds actual legacy bytes with a forged small length=%s", async (forged) => {
-  const chunk = new Uint8Array(64 * 1024);
-  let sent = 0;
-  let received = 0;
-  const body = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      const size = Math.min(chunk.length, REGISTRY_LEGACY_BODY_BYTES + 1 - sent);
-      if (!size) controller.close();
-      else {
-        sent += size;
-        controller.enqueue(chunk.subarray(0, size));
+test.each([false, true])(
+  "bounds actual legacy bytes with a forged small length=%s",
+  async (forged) => {
+    const chunk = new Uint8Array(64 * 1024);
+    let sent = 0;
+    let received = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const size = Math.min(chunk.length, REGISTRY_LEGACY_BODY_BYTES + 1 - sent);
+        if (!size) controller.close();
+        else {
+          sent += size;
+          controller.enqueue(chunk.subarray(0, size));
+        }
+      },
+    });
+    const http = createRegistryHttpHandler(async (request) => {
+      const reader = request.body?.getReader();
+      if (!reader) throw new Error("Missing request body");
+      try {
+        for (;;) {
+          const item = await reader.read();
+          if (item.done) return new Response("unexpected success");
+          received += item.value.byteLength;
+        }
+      } catch {
+        return new Response("parser translated the error", { status: 400 });
+      } finally {
+        reader.releaseLock();
       }
-    },
-  });
-  const http = createRegistryHttpHandler(async (request) => {
-    const reader = request.body?.getReader();
-    if (!reader) throw new Error("Missing request body");
-    try {
-      for (;;) {
-        const item = await reader.read();
-        if (item.done) return new Response("unexpected success");
-        received += item.value.byteLength;
-      }
-    } catch {
-      return new Response("parser translated the error", { status: 400 });
-    } finally {
-      reader.releaseLock();
-    }
-  }, MATERIAL_MAX_BLOB_BYTES);
-  const init: RequestInit = {
-    method: "PATCH",
-    body,
-    duplex: "half",
-    headers: forged ? { "Content-Length": "1" } : undefined,
-  };
-  const response = await http.fetch(
-    new Request("http://localhost/v2/public/test/blobs/uploads/id", init),
-  );
-  expect(response.status).toBe(413);
-  expect(response.headers.get("Connection")).toBe("close");
-  expect(received).toBe(REGISTRY_LEGACY_BODY_BYTES);
-});
+    }, MATERIAL_MAX_BLOB_BYTES);
+    const init: RequestInit = {
+      method: "PATCH",
+      body,
+      duplex: "half",
+      headers: forged ? { "Content-Length": "1" } : undefined,
+    };
+    const response = await http.fetch(
+      new Request("http://localhost/v2/public/test/blobs/uploads/id", init),
+    );
+    expect(response.status).toBe(413);
+    expect(response.headers.get("Connection")).toBe("close");
+    expect(received).toBe(REGISTRY_LEGACY_BODY_BYTES);
+  },
+);
 
 test.each([
   { path: UPLOAD, type: "application/octet-stream" },

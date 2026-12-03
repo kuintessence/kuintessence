@@ -174,40 +174,35 @@ describe("material bootstrap", () => {
     expect(f.recipes.archive).not.toHaveBeenCalled();
   });
 
-  test.each([
-    "missing",
-    "size",
-    "symlink",
-    "hardlink",
-    "directory",
-    "writable",
-    "escape",
-  ] as const)("validates all file layouts before uploading: %s", async (kind) => {
-    const f = await fixture();
-    const upload = spyOn(f.store, "upload");
-    if (kind === "missing") await rm(f.sourcePath);
-    if (kind === "size") await writeFile(f.sourcePath, "short");
-    if (kind === "directory") {
-      await rm(f.sourcePath);
-      await mkdir(f.sourcePath);
-    }
-    if (kind === "writable") await chmod(f.sourcePath, 0o666);
-    if (kind === "symlink" || kind === "hardlink") {
-      const outside = join(await realpath(f.root), "outside");
-      await writeFile(outside, SOURCE);
-      await rm(f.sourcePath);
-      if (kind === "symlink") await symlink(outside, f.sourcePath);
-      else await link(outside, f.sourcePath);
-    }
-    if (kind === "escape") {
-      const file = f.pack.files[0];
-      if (!file) throw new Error("Missing fixture");
-      file.path = "../outside";
-      await f.save();
-    }
-    await expect(bootstrapSpackMaterials(f.store, f.manifestPath)).rejects.toThrow();
-    expect(upload).not.toHaveBeenCalled();
-  });
+  test.each(["missing", "size", "symlink", "hardlink", "directory", "writable", "escape"] as const)(
+    "validates all file layouts before uploading: %s",
+    async (kind) => {
+      const f = await fixture();
+      const upload = spyOn(f.store, "upload");
+      if (kind === "missing") await rm(f.sourcePath);
+      if (kind === "size") await writeFile(f.sourcePath, "short");
+      if (kind === "directory") {
+        await rm(f.sourcePath);
+        await mkdir(f.sourcePath);
+      }
+      if (kind === "writable") await chmod(f.sourcePath, 0o666);
+      if (kind === "symlink" || kind === "hardlink") {
+        const outside = join(await realpath(f.root), "outside");
+        await writeFile(outside, SOURCE);
+        await rm(f.sourcePath);
+        if (kind === "symlink") await symlink(outside, f.sourcePath);
+        else await link(outside, f.sourcePath);
+      }
+      if (kind === "escape") {
+        const file = f.pack.files[0];
+        if (!file) throw new Error("Missing fixture");
+        file.path = "../outside";
+        await f.save();
+      }
+      await expect(bootstrapSpackMaterials(f.store, f.manifestPath)).rejects.toThrow();
+      expect(upload).not.toHaveBeenCalled();
+    },
+  );
 
   test("rejects malformed, oversized and symlinked manifests before uploads", async () => {
     const f = await fixture();
@@ -284,46 +279,45 @@ describe("material bootstrap", () => {
     expect(f.recipes.archive).not.toHaveBeenCalled();
   });
 
-  test.each([
-    "recipe-check",
-    "archive-open",
-    "archive-read",
-  ] as const)("does not commit a release canceled during publication: %s", async (stage) => {
-    const f = await fixture();
-    const controller = new AbortController();
-    const originalArchive = f.recipes.archive;
-    if (stage === "recipe-check") {
-      f.recipes.get.mockImplementation(async () => {
-        controller.abort();
-        return f.recipe;
-      });
-    } else {
-      const archive = await originalArchive(f.recipe.id, f.input.recipes[0]?.commit ?? "");
-      const bytes = new Uint8Array(await new Response(archive.stream).arrayBuffer());
-      f.recipes.archive.mockImplementation(async () => {
-        if (stage === "archive-open") controller.abort();
-        return {
-          size: bytes.byteLength,
-          stream: new ReadableStream<Uint8Array>(
-            {
-              pull(stream) {
-                if (stage === "archive-read") controller.abort();
-                stream.enqueue(bytes);
-                stream.close();
+  test.each(["recipe-check", "archive-open", "archive-read"] as const)(
+    "does not commit a release canceled during publication: %s",
+    async (stage) => {
+      const f = await fixture();
+      const controller = new AbortController();
+      const originalArchive = f.recipes.archive;
+      if (stage === "recipe-check") {
+        f.recipes.get.mockImplementation(async () => {
+          controller.abort();
+          return f.recipe;
+        });
+      } else {
+        const archive = await originalArchive(f.recipe.id, f.input.recipes[0]?.commit ?? "");
+        const bytes = new Uint8Array(await new Response(archive.stream).arrayBuffer());
+        f.recipes.archive.mockImplementation(async () => {
+          if (stage === "archive-open") controller.abort();
+          return {
+            size: bytes.byteLength,
+            stream: new ReadableStream<Uint8Array>(
+              {
+                pull(stream) {
+                  if (stage === "archive-read") controller.abort();
+                  stream.enqueue(bytes);
+                  stream.close();
+                },
               },
-            },
-            { highWaterMark: 0 },
-          ),
-        };
-      });
-      f.recipes.archive.mockClear();
-    }
-    await expect(
-      bootstrapSpackMaterials(f.store, f.manifestPath, controller.signal),
-    ).rejects.toThrow();
-    expect((await readdir(f.root)).includes("manifests")).toBe(false);
-    if (stage === "recipe-check") expect(f.recipes.archive).not.toHaveBeenCalled();
-  });
+              { highWaterMark: 0 },
+            ),
+          };
+        });
+        f.recipes.archive.mockClear();
+      }
+      await expect(
+        bootstrapSpackMaterials(f.store, f.manifestPath, controller.signal),
+      ).rejects.toThrow();
+      expect((await readdir(f.root)).includes("manifests")).toBe(false);
+      if (stage === "recipe-check") expect(f.recipes.archive).not.toHaveBeenCalled();
+    },
+  );
 
   test("cancellation after a committed release is not reported as a successful batch", async () => {
     const f = await fixture();

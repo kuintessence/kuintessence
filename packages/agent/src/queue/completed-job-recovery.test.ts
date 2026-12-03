@@ -44,106 +44,106 @@ const accounting = {
   allocatedCpus: "1",
 };
 
-test.each([
-  false,
-  true,
-])("durable completion survives SQLite reopen and purged scheduler history without resubmission (accounting=%s)", async (withAccounting) => {
-  const root = await mkdtemp(join(tmpdir(), "kq-completed-recovery-"));
-  let sqlite = new Database(join(root, "agent.db"));
-  try {
-    sqlite.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
-    runSqliteMigrations(sqlite);
-    let store = new ActiveRemoteJobs(drizzle(sqlite));
-    const original = { ...spec, workingDir: root };
-    await writeFile(join(root, "result.txt"), "scientific result");
-    await store.recordSubmitted({
-      spec: original,
-      schedulerJobId: "123",
-      expectedOutputs: outputs,
-    });
-    let captured = false;
-    const firstAdapter = adapter();
-    firstAdapter.status = async () => ({
-      status: "completed",
-      exitCode: 0,
-      node: "compute-1",
-      accounting: withAccounting ? accounting : undefined,
-    });
-    let released = false;
-    firstAdapter.releaseJob = async () => {
-      released = true;
-    };
-    let first: JobRunner;
-    first = new JobRunner({
-      adapter: firstAdapter,
-      sleep: noSleep,
-      onStatusUpdate: () => {},
-      onSchedulerCompleted: async (spec, schedulerJobId, expectedOutputs, result) => {
-        await store.recordCompleted({ spec, schedulerJobId, expectedOutputs }, result);
-        captured = true;
-      },
-      collectOutputs: async () => {
-        expect(captured).toBe(true);
-        first.cancel();
-        throw Object.assign(new Error("shared filesystem unavailable"), { code: "EIO" });
-      },
-      onJobFinished: async () => {
-        throw new Error("must retain the completed worker");
-      },
-    });
-    await first.resume(original, "123", outputs);
-    expect(released).toBe(false);
-    expect((await store.get(spec.jobId))?.completionSnapshot?.result.status).toBe("completed");
-    sqlite.close();
-    sqlite = new Database(join(root, "agent.db"));
-    store = new ActiveRemoteJobs(drizzle(sqlite));
-    const recovered = await store.get(spec.jobId);
-    if (!recovered?.completionSnapshot) throw new Error("Missing durable completion");
-    expect(recovered.completionSnapshot.result.accounting).toEqual(
-      withAccounting ? accounting : undefined,
-    );
-    const reports: JobStatusReport[] = [];
-    let schedulerQueries = 0;
-    const purged = adapter();
-    purged.status = async () => {
-      schedulerQueries++;
-      throw new Error("accounting purged");
-    };
-    purged.prepareResume = async () => {
-      throw new Error("must not require purged scheduler metadata");
-    };
-    purged.releaseJob = async () => {
-      released = true;
-    };
-    await new JobRunner({
-      adapter: purged,
-      sleep: noSleep,
-      onStatusUpdate: (report) => {
-        reports.push(report);
-      },
-      collectOutputs: async (_, workingDir) => ({
-        result: await readFile(join(workingDir, "result.txt"), "utf8"),
-      }),
-      onJobFinished: (jobId) => store.markFinished(jobId),
-    }).resume(
-      recovered.spec,
-      recovered.schedulerJobId,
-      recovered.expectedOutputs,
-      undefined,
-      recovered.completionSnapshot,
-    );
-    expect(schedulerQueries).toBe(0);
-    expect(reports).toMatchObject([
-      { status: "completed", schedulerJobId: "123", collected: { result: "scientific result" } },
-    ]);
-    expect(released).toBe(true);
-    expect(reports[0]?.accounting).toEqual(withAccounting ? accounting : undefined);
-    expect(await store.get(spec.jobId)).toBeUndefined();
-  } finally {
-    sqlite.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
+test.each([false, true])(
+  "durable completion survives SQLite reopen and purged scheduler history without resubmission (accounting=%s)",
+  async (withAccounting) => {
+    const root = await mkdtemp(join(tmpdir(), "kq-completed-recovery-"));
+    let sqlite = new Database(join(root, "agent.db"));
+    try {
+      sqlite.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
+      runSqliteMigrations(sqlite);
+      let store = new ActiveRemoteJobs(drizzle(sqlite));
+      const original = { ...spec, workingDir: root };
+      await writeFile(join(root, "result.txt"), "scientific result");
+      await store.recordSubmitted({
+        spec: original,
+        schedulerJobId: "123",
+        expectedOutputs: outputs,
+      });
+      let captured = false;
+      const firstAdapter = adapter();
+      firstAdapter.status = async () => ({
+        status: "completed",
+        exitCode: 0,
+        node: "compute-1",
+        accounting: withAccounting ? accounting : undefined,
+      });
+      let released = false;
+      firstAdapter.releaseJob = async () => {
+        released = true;
+      };
+      let first: JobRunner;
+      first = new JobRunner({
+        adapter: firstAdapter,
+        sleep: noSleep,
+        onStatusUpdate: () => {},
+        onSchedulerCompleted: async (spec, schedulerJobId, expectedOutputs, result) => {
+          await store.recordCompleted({ spec, schedulerJobId, expectedOutputs }, result);
+          captured = true;
+        },
+        collectOutputs: async () => {
+          expect(captured).toBe(true);
+          first.cancel();
+          throw Object.assign(new Error("shared filesystem unavailable"), { code: "EIO" });
+        },
+        onJobFinished: async () => {
+          throw new Error("must retain the completed worker");
+        },
+      });
+      await first.resume(original, "123", outputs);
+      expect(released).toBe(false);
+      expect((await store.get(spec.jobId))?.completionSnapshot?.result.status).toBe("completed");
+      sqlite.close();
+      sqlite = new Database(join(root, "agent.db"));
+      store = new ActiveRemoteJobs(drizzle(sqlite));
+      const recovered = await store.get(spec.jobId);
+      if (!recovered?.completionSnapshot) throw new Error("Missing durable completion");
+      expect(recovered.completionSnapshot.result.accounting).toEqual(
+        withAccounting ? accounting : undefined,
+      );
+      const reports: JobStatusReport[] = [];
+      let schedulerQueries = 0;
+      const purged = adapter();
+      purged.status = async () => {
+        schedulerQueries++;
+        throw new Error("accounting purged");
+      };
+      purged.prepareResume = async () => {
+        throw new Error("must not require purged scheduler metadata");
+      };
+      purged.releaseJob = async () => {
+        released = true;
+      };
+      await new JobRunner({
+        adapter: purged,
+        sleep: noSleep,
+        onStatusUpdate: (report) => {
+          reports.push(report);
+        },
+        collectOutputs: async (_, workingDir) => ({
+          result: await readFile(join(workingDir, "result.txt"), "utf8"),
+        }),
+        onJobFinished: (jobId) => store.markFinished(jobId),
+      }).resume(
+        recovered.spec,
+        recovered.schedulerJobId,
+        recovered.expectedOutputs,
+        undefined,
+        recovered.completionSnapshot,
+      );
+      expect(schedulerQueries).toBe(0);
+      expect(reports).toMatchObject([
+        { status: "completed", schedulerJobId: "123", collected: { result: "scientific result" } },
+      ]);
+      expect(released).toBe(true);
+      expect(reports[0]?.accounting).toEqual(withAccounting ? accounting : undefined);
+      expect(await store.get(spec.jobId)).toBeUndefined();
+    } finally {
+      sqlite.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test("completion accounting rejects another job, malformed quantities and unknown fields", async () => {
   const db: SqliteDb = drizzle(new Database(":memory:"));

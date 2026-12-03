@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import ts from "typescript";
+import { parse } from "@babel/parser";
+import * as ast from "@babel/types";
 
 const root = resolve(import.meta.dirname, "..");
 const sourceRoot = "packages/web/src";
@@ -30,7 +31,9 @@ function files(directory: string): string[] {
 }
 
 export function checkSource(text: string, file = "surface.tsx") {
-  const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const tree = parse(text, { sourceType: "module", plugins: ["typescript", "jsx"] });
+  const surfaceNodes = new Set<ast.Node>();
+  const source = (node: ast.Node) => text.slice(node.start ?? 0, node.end ?? 0);
   const violations: string[] = [];
   const fields: {
     line: number;
@@ -40,20 +43,22 @@ export function checkSource(text: string, file = "surface.tsx") {
     reason: string;
   }[] = [];
   const sections: { line: number; component: string }[] = [];
-  function walk(node: ts.Node, boundary: boolean) {
-    let inside = boundary;
-    if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const opening = ts.isJsxElement(node) ? node.openingElement : node;
-      const tag = opening.tagName.getText(ast);
-      const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
-      const attrs = opening.attributes.properties;
-      const attribute = (name: string) =>
-        attrs
-          .find(
-            (attr): attr is ts.JsxAttribute =>
-              ts.isJsxAttribute(attr) && attr.name.getText(ast) === name,
-          )
-          ?.initializer?.getText(ast) ?? "";
+  ast.traverse(tree, (node, ancestors) => {
+    if (ast.isJSXElement(node)) {
+      const opening = node.openingElement;
+      const tag = source(opening.name);
+      const line = node.loc?.start.line ?? 1;
+      const boundary = ancestors.some((ancestor) => surfaceNodes.has(ancestor.node));
+      if (surfaces.has(tag)) surfaceNodes.add(node);
+      const findAttribute = (name: string) =>
+        opening.attributes.find(
+          (attr): attr is ast.JSXAttribute =>
+            ast.isJSXAttribute(attr) && ast.isJSXIdentifier(attr.name, { name }),
+        );
+      const attribute = (name: string) => {
+        const value = findAttribute(name)?.value;
+        return value ? source(value) : "";
+      };
       if (surfaces.has(tag)) sections.push({ line, component: tag });
       if (tag === "Card" && boundary)
         violations.push(`${file}:${line} 显式 Card 嵌套；改为透明 section。`);
@@ -154,21 +159,10 @@ export function checkSource(text: string, file = "surface.tsx") {
       ) {
         // Inspect all string branches, including template expressions and cn(...).
         const classValues: string[] = [];
-        const attr = attrs.find(
-          (entry): entry is ts.JsxAttribute =>
-            ts.isJsxAttribute(entry) && entry.name.getText(ast) === "className",
-        );
-        function strings(n: ts.Node) {
-          if (
-            ts.isStringLiteralLike(n) ||
-            ts.isTemplateHead(n) ||
-            ts.isTemplateMiddle(n) ||
-            ts.isTemplateTail(n)
-          )
-            classValues.push(n.text);
-          ts.forEachChild(n, strings);
-        }
-        if (attr) strings(attr);
+        ast.traverseFast(findAttribute("className"), (child) => {
+          if (ast.isStringLiteral(child)) classValues.push(child.value);
+          if (ast.isTemplateElement(child)) classValues.push(child.value.cooked ?? child.value.raw);
+        });
         if (
           classValues.some((value) =>
             /(?:^|\s)(?:[\w-]+:)*(?:rounded(?:-\S+)?|shadow(?:-\S+)?|bg-(?!transparent)\S+|border(?:-[0248])?)(?:\s|$)/.test(
@@ -178,12 +172,8 @@ export function checkSource(text: string, file = "surface.tsx") {
         )
           violations.push(`${file}:${line} 内层结构容器含框线、底色、圆角或阴影：${cls}`);
       }
-      inside = boundary || surfaces.has(tag);
-      if (tag === "DialogContent" || tag === "SheetContent") inside = true;
     }
-    ts.forEachChild(node, (child) => walk(child, inside));
-  }
-  walk(ast, false);
+  });
   return { fields, sections, violations };
 }
 

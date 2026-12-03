@@ -1063,42 +1063,42 @@ const mediaAuthorization = {
   revocationReason: null,
 };
 
-test.each([
-  "task-input",
-  "task-result",
-])("media CLI approves original %s selector without starting export or printing private fields", async (kind) => {
-  const input = {
-    packageId: mediaPackageId,
-    recipientSiteId: target,
-    agreementRevisionId: revisionId,
-    kind,
-    operationId: userId,
-    agentId: "storage-agent",
-    expiresAt: "2099-01-01T00:00:00Z",
-  };
-  const file = join(directory, "approve.json");
-  await writeFile(file, JSON.stringify(input));
-  respond = () =>
-    Response.json({
-      data: {
-        ...mediaExport,
-        taskSelection: { ...mediaExport.taskSelection, kind },
-        manifest: { ...mediaManifest, subject: { ...mediaManifest.subject, kind } },
-        identityEncrypted: "private-sentinel",
-        source: { storageKey: "private-sentinel" },
-      },
+test.each(["task-input", "task-result"])(
+  "media CLI approves original %s selector without starting export or printing private fields",
+  async (kind) => {
+    const input = {
+      packageId: mediaPackageId,
+      recipientSiteId: target,
+      agreementRevisionId: revisionId,
+      kind,
+      operationId: userId,
+      agentId: "storage-agent",
+      expiresAt: "2099-01-01T00:00:00Z",
+    };
+    const file = join(directory, "approve.json");
+    await writeFile(file, JSON.stringify(input));
+    respond = () =>
+      Response.json({
+        data: {
+          ...mediaExport,
+          taskSelection: { ...mediaExport.taskSelection, kind },
+          manifest: { ...mediaManifest, subject: { ...mediaManifest.subject, kind } },
+          identityEncrypted: "private-sentinel",
+          source: { storageKey: "private-sentinel" },
+        },
+      });
+    await run(["--json", "media", "exports", "approve", file]);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      path: "/api/federation/media/exports",
+      method: "POST",
+      org: orgId,
+      body: input,
     });
-  await run(["--json", "media", "exports", "approve", file]);
-  expect(requests).toHaveLength(1);
-  expect(requests[0]).toMatchObject({
-    path: "/api/federation/media/exports",
-    method: "POST",
-    org: orgId,
-    body: input,
-  });
-  expect(JSON.stringify(output.mock.calls)).not.toContain("private-sentinel");
-  expect(JSON.parse(output.mock.calls[0]?.[0] ?? "{}").taskSelection.kind).toBe(kind);
-});
+    expect(JSON.stringify(output.mock.calls)).not.toContain("private-sentinel");
+    expect(JSON.parse(output.mock.calls[0]?.[0] ?? "{}").taskSelection.kind).toBe(kind);
+  },
+);
 
 test("media manifest export preserves registration signature in a new private file and refuses overwrite", async () => {
   respond = () => Response.json({ data: mediaExport });

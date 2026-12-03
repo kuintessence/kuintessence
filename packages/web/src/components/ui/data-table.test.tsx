@@ -1,7 +1,7 @@
-import type { ColumnDef } from "@tanstack/react-table";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { nativeControl } from "../../lib/test-resource-field";
+import type { DataTableColumn } from "./data-table";
 import { DataTable } from "./data-table";
 
 vi.mock("react-i18next", () => ({
@@ -13,7 +13,7 @@ const data = Array.from({ length: 32 }, (_, id) => ({
   id,
   name: `Job ${String(id).padStart(2, "0")}`,
 }));
-const columns: ColumnDef<(typeof data)[number]>[] = [{ accessorKey: "name", header: "Name" }];
+const columns: DataTableColumn<(typeof data)[number]>[] = [{ accessorKey: "name", header: "Name" }];
 
 test("filtering retains pagination when the selected page size is smaller than the default", async () => {
   const rows = data.map((row) => ({

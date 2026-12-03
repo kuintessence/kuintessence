@@ -37,22 +37,22 @@ function setup(failed: string | null) {
     },
   };
 }
-test.each([
-  "/policy?",
-  "/quota-requests?",
-])("failed %s read cannot expose zero defaults or mutations; retry recovers", async (failure) => {
-  const { client, unmount, recover } = setup(failure);
-  await screen.findByRole("alert");
-  expect(screen.queryByRole("button", { name: "保存策略" })).toBeNull();
-  expect(screen.queryByText("待审批 0")).toBeNull();
-  expect(api.put).not.toHaveBeenCalled();
-  recover();
-  fireEvent.click(screen.getByRole("button", { name: "重试" }));
-  await screen.findByRole("button", { name: "保存策略" });
-  expect(nativeControl(screen.getByLabelText("默认配额（GB）"))).toHaveProperty("value", "40");
-  unmount();
-  client.clear();
-});
+test.each(["/policy?", "/quota-requests?"])(
+  "failed %s read cannot expose zero defaults or mutations; retry recovers",
+  async (failure) => {
+    const { client, unmount, recover } = setup(failure);
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("button", { name: "保存策略" })).toBeNull();
+    expect(screen.queryByText("待审批 0")).toBeNull();
+    expect(api.put).not.toHaveBeenCalled();
+    recover();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await screen.findByRole("button", { name: "保存策略" });
+    expect(nativeControl(screen.getByLabelText("默认配额（GB）"))).toHaveProperty("value", "40");
+    unmount();
+    client.clear();
+  },
+);
 test("blank default and invalid approval limit are rejected; explicit zero remains supported", async () => {
   const { client, unmount } = setup(null);
   await screen.findByRole("button", { name: "保存策略" });

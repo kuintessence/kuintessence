@@ -1,6 +1,6 @@
 import { ApiError } from "@kuintessence/shared/browser";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ColumnDef, PaginationState, SortingState } from "@tanstack/react-table";
+import type { PaginationState, SortingState } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +12,7 @@ import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import type { DataTableColumn } from "../ui/data-table";
 import { DataTable } from "../ui/data-table";
 import {
   Dialog,
@@ -123,7 +124,7 @@ export function PlatformUsersTable() {
     typeof errorDetails === "object" && errorDetails && "reason" in errorDetails
       ? errorDetails.reason
       : null;
-  const columns: ColumnDef<PlatformUser>[] = [
+  const columns: DataTableColumn<PlatformUser>[] = [
     {
       id: "member",
       accessorFn: (user) => user.displayName || user.email,
@@ -276,7 +277,7 @@ export function PlatformUsersTable() {
           </Button>
         </div>
       ) : (
-        <DataTable<PlatformUser, unknown>
+        <DataTable<PlatformUser>
           columns={columns}
           data={items}
           getRowId={(user) => user.id}

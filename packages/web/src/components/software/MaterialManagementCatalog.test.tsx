@@ -105,19 +105,18 @@ test("requires an explicit manageable repository and search, with all/10 default
   expect(props.onManage).toHaveBeenCalledExactlyOnceWith(f.binding);
 });
 
-test.each([
-  "",
-  "public/materials?state=all",
-  "org/org-b/private",
-])("does not request invalid or forbidden repository %s, even on form submission", (name) => {
-  mount();
-  const input = screen.getByLabelText(labels.managementRepository);
-  fireEvent.change(nativeControl(input), { target: { value: name } });
-  const form = input.closest("form");
-  if (!form) throw new Error("Missing management form");
-  fireEvent.submit(form);
-  expect(client.listSpackMaterialManagement).not.toHaveBeenCalled();
-});
+test.each(["", "public/materials?state=all", "org/org-b/private"])(
+  "does not request invalid or forbidden repository %s, even on form submission",
+  (name) => {
+    mount();
+    const input = screen.getByLabelText(labels.managementRepository);
+    fireEvent.change(nativeControl(input), { target: { value: name } });
+    const form = input.closest("form");
+    if (!form) throw new Error("Missing management form");
+    fireEvent.submit(form);
+    expect(client.listSpackMaterialManagement).not.toHaveBeenCalled();
+  },
+);
 
 test("uses opaque cursor history across empty filtered pages and refetches previous pages", async () => {
   vi.mocked(client.listSpackMaterialManagement)
@@ -158,139 +157,136 @@ test("uses opaque cursor history across empty filtered pages and refetches previ
   ]);
 });
 
-test.each([
-  "repository",
-  "state",
-  "limit",
-])("editing %s aborts pending reads, clears rows and cursors, and never searches automatically", async (field) => {
-  const pending = deferred<SpackMaterialManagementCatalog>();
-  vi.mocked(client.listSpackMaterialManagement)
-    .mockResolvedValueOnce(catalog(token("z")))
-    .mockReturnValueOnce(pending.promise);
-  const { props } = mount();
-  search();
-  await screen.findByRole("table", { name: labels.managementTitle });
-  fireEvent.click(screen.getByRole("button", { name: labels.managementNext }));
-  const signal = vi.mocked(client.listSpackMaterialManagement).mock.calls[1]?.[1];
-  expect(screen.queryByRole("table")).toBeNull();
-  const changes = {
-    repository: [labels.managementRepository, "org/org-a/other"],
-    state: [labels.managementState, "available"],
-    limit: [labels.managementPageSize, "5"],
-  };
-  const change = changes[field as keyof typeof changes];
-  const [label, value] = change;
-  if (!label || !value) throw new Error("Missing filter change");
-  fireEvent.change(nativeControl(screen.getByLabelText(label)), { target: { value } });
-  expect(signal?.aborted).toBe(true);
-  await act(async () => pending.resolve(catalog()));
-  expect(screen.queryByRole("table")).toBeNull();
-  expect(screen.queryByText(labels.managementLoading)).toBeNull();
-  expect(screen.queryByRole("button", { name: labels.managementNext })).toBeNull();
-  expect(client.listSpackMaterialManagement).toHaveBeenCalledTimes(2);
-  expect(props.onFilterChange).toHaveBeenLastCalledWith(
-    expect.objectContaining({ [field]: field === "limit" ? 5 : value }),
-  );
-});
-
-test.each([
-  400, 401, 403, 422, 502, 503,
-])("HTTP %i on a cursor page clears results and retries from page one", async (status) => {
-  vi.mocked(client.listSpackMaterialManagement)
-    .mockResolvedValueOnce(catalog(token("z")))
-    .mockRejectedValueOnce(new SoftwareError(status, "CURSOR_INVALID", "token=private-detail"))
-    .mockResolvedValueOnce(catalog());
-  mount();
-  search();
-  await screen.findByRole("table", { name: labels.managementTitle });
-  fireEvent.click(screen.getByRole("button", { name: labels.managementNext }));
-  await screen.findByRole("alert");
-  expect(screen.queryByRole("table")).toBeNull();
-  expect(screen.queryByRole("button", { name: labels.managementPrevious })).toBeNull();
-  expect(screen.queryByText(/token=private-detail/)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: labels.managementRefresh }));
-  await screen.findByText("Page 1");
-  expect(client.listSpackMaterialManagement).toHaveBeenLastCalledWith(
-    { repository, state: "all", limit: 10 },
-    expect.any(AbortSignal),
-  );
-  expect(screen.queryByRole("alert")).toBeNull();
-});
-
-test.each([
-  "resolve",
-  "reject",
-])("superseded requests cannot %s over new results", async (outcome) => {
-  const old = deferred<SpackMaterialManagementCatalog>();
-  const latest = deferred<SpackMaterialManagementCatalog>();
-  vi.mocked(client.listSpackMaterialManagement)
-    .mockImplementationOnce(async () => {
-      const result = await old.promise;
-      if (outcome === "reject") throw new Error("private old error");
-      return result;
-    })
-    .mockReturnValueOnce(latest.promise);
-  mount();
-  search();
-  const signal = vi.mocked(client.listSpackMaterialManagement).mock.calls[0]?.[1];
-  fireEvent.click(screen.getByRole("button", { name: labels.managementRefresh }));
-  expect(signal?.aborted).toBe(true);
-  await act(async () => old.resolve(catalog()));
-  expect(screen.queryByRole("table")).toBeNull();
-  expect(screen.queryByRole("alert")).toBeNull();
-  expect(screen.getByText(labels.managementLoading)).toBeTruthy();
-  await act(async () => latest.resolve({ releases: [], nextCursor: null }));
-  expect(screen.getByText(labels.managementEmpty)).toBeTruthy();
-});
-
-test.each([
-  "session",
-  "repository",
-])("%s guard is checked before and after calls and selections", async (guard) => {
-  const pending = deferred<SpackMaterialManagementCatalog>();
-  vi.mocked(client.listSpackMaterialManagement).mockReturnValueOnce(pending.promise);
-  const { props } = mount();
-  search();
-  if (guard === "session") props.isCurrent.mockReturnValue(false);
-  else props.canInspectRepository.mockReturnValue(false);
-  await act(async () => pending.resolve(catalog()));
-  expect(screen.queryByRole("table")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: labels.managementRefresh }));
-  expect(client.listSpackMaterialManagement).toHaveBeenCalledTimes(1);
-  expect(props.onManage).not.toHaveBeenCalled();
-});
-
-test.each([
-  "session",
-  "repository",
-  "locked",
-  "edit",
-  "refresh",
-])("%s prevents selection of a previously rendered row", async (mode) => {
-  const { props, rerender } = mount();
-  search();
-  await screen.findByRole("table", { name: labels.managementTitle });
-  const button = screen.getByRole("button", { name: labels.managementManage });
-  if (mode === "session") props.isCurrent.mockReturnValue(false);
-  if (mode === "repository") props.canInspectRepository.mockReturnValue(false);
-  if (mode === "locked") {
-    rerender(<MaterialManagementCatalog {...props} inspectionDisabled />);
-    expect(button).toHaveProperty("disabled", true);
-  }
-  if (mode === "edit") {
-    fireEvent.change(nativeControl(screen.getByLabelText(labels.managementState)), {
-      target: { value: "available" },
-    });
-  }
-  if (mode === "refresh") {
-    vi.mocked(client.listSpackMaterialManagement).mockReturnValueOnce(
-      deferred<SpackMaterialManagementCatalog>().promise,
+test.each(["repository", "state", "limit"])(
+  "editing %s aborts pending reads, clears rows and cursors, and never searches automatically",
+  async (field) => {
+    const pending = deferred<SpackMaterialManagementCatalog>();
+    vi.mocked(client.listSpackMaterialManagement)
+      .mockResolvedValueOnce(catalog(token("z")))
+      .mockReturnValueOnce(pending.promise);
+    const { props } = mount();
+    search();
+    await screen.findByRole("table", { name: labels.managementTitle });
+    fireEvent.click(screen.getByRole("button", { name: labels.managementNext }));
+    const signal = vi.mocked(client.listSpackMaterialManagement).mock.calls[1]?.[1];
+    expect(screen.queryByRole("table")).toBeNull();
+    const changes = {
+      repository: [labels.managementRepository, "org/org-a/other"],
+      state: [labels.managementState, "available"],
+      limit: [labels.managementPageSize, "5"],
+    };
+    const change = changes[field as keyof typeof changes];
+    const [label, value] = change;
+    if (!label || !value) throw new Error("Missing filter change");
+    fireEvent.change(nativeControl(screen.getByLabelText(label)), { target: { value } });
+    expect(signal?.aborted).toBe(true);
+    await act(async () => pending.resolve(catalog()));
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByText(labels.managementLoading)).toBeNull();
+    expect(screen.queryByRole("button", { name: labels.managementNext })).toBeNull();
+    expect(client.listSpackMaterialManagement).toHaveBeenCalledTimes(2);
+    expect(props.onFilterChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ [field]: field === "limit" ? 5 : value }),
     );
+  },
+);
+
+test.each([400, 401, 403, 422, 502, 503])(
+  "HTTP %i on a cursor page clears results and retries from page one",
+  async (status) => {
+    vi.mocked(client.listSpackMaterialManagement)
+      .mockResolvedValueOnce(catalog(token("z")))
+      .mockRejectedValueOnce(new SoftwareError(status, "CURSOR_INVALID", "token=private-detail"))
+      .mockResolvedValueOnce(catalog());
+    mount();
+    search();
+    await screen.findByRole("table", { name: labels.managementTitle });
+    fireEvent.click(screen.getByRole("button", { name: labels.managementNext }));
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("button", { name: labels.managementPrevious })).toBeNull();
+    expect(screen.queryByText(/token=private-detail/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: labels.managementRefresh }));
-  }
-  fireEvent.click(button);
-  expect(props.onManage).not.toHaveBeenCalled();
-});
+    await screen.findByText("Page 1");
+    expect(client.listSpackMaterialManagement).toHaveBeenLastCalledWith(
+      { repository, state: "all", limit: 10 },
+      expect.any(AbortSignal),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  },
+);
+
+test.each(["resolve", "reject"])(
+  "superseded requests cannot %s over new results",
+  async (outcome) => {
+    const old = deferred<SpackMaterialManagementCatalog>();
+    const latest = deferred<SpackMaterialManagementCatalog>();
+    vi.mocked(client.listSpackMaterialManagement)
+      .mockImplementationOnce(async () => {
+        const result = await old.promise;
+        if (outcome === "reject") throw new Error("private old error");
+        return result;
+      })
+      .mockReturnValueOnce(latest.promise);
+    mount();
+    search();
+    const signal = vi.mocked(client.listSpackMaterialManagement).mock.calls[0]?.[1];
+    fireEvent.click(screen.getByRole("button", { name: labels.managementRefresh }));
+    expect(signal?.aborted).toBe(true);
+    await act(async () => old.resolve(catalog()));
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(labels.managementLoading)).toBeTruthy();
+    await act(async () => latest.resolve({ releases: [], nextCursor: null }));
+    expect(screen.getByText(labels.managementEmpty)).toBeTruthy();
+  },
+);
+
+test.each(["session", "repository"])(
+  "%s guard is checked before and after calls and selections",
+  async (guard) => {
+    const pending = deferred<SpackMaterialManagementCatalog>();
+    vi.mocked(client.listSpackMaterialManagement).mockReturnValueOnce(pending.promise);
+    const { props } = mount();
+    search();
+    if (guard === "session") props.isCurrent.mockReturnValue(false);
+    else props.canInspectRepository.mockReturnValue(false);
+    await act(async () => pending.resolve(catalog()));
+    expect(screen.queryByRole("table")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: labels.managementRefresh }));
+    expect(client.listSpackMaterialManagement).toHaveBeenCalledTimes(1);
+    expect(props.onManage).not.toHaveBeenCalled();
+  },
+);
+
+test.each(["session", "repository", "locked", "edit", "refresh"])(
+  "%s prevents selection of a previously rendered row",
+  async (mode) => {
+    const { props, rerender } = mount();
+    search();
+    await screen.findByRole("table", { name: labels.managementTitle });
+    const button = screen.getByRole("button", { name: labels.managementManage });
+    if (mode === "session") props.isCurrent.mockReturnValue(false);
+    if (mode === "repository") props.canInspectRepository.mockReturnValue(false);
+    if (mode === "locked") {
+      rerender(<MaterialManagementCatalog {...props} inspectionDisabled />);
+      expect(button).toHaveProperty("disabled", true);
+    }
+    if (mode === "edit") {
+      fireEvent.change(nativeControl(screen.getByLabelText(labels.managementState)), {
+        target: { value: "available" },
+      });
+    }
+    if (mode === "refresh") {
+      vi.mocked(client.listSpackMaterialManagement).mockReturnValueOnce(
+        deferred<SpackMaterialManagementCatalog>().promise,
+      );
+      fireEvent.click(screen.getByRole("button", { name: labels.managementRefresh }));
+    }
+    fireEvent.click(button);
+    expect(props.onManage).not.toHaveBeenCalled();
+  },
+);
 
 test("StrictMode never auto-loads a preserved filter and aborts on unmount", async () => {
   const pending = deferred<SpackMaterialManagementCatalog>();

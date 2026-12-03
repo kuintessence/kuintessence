@@ -117,7 +117,7 @@ async function observeRecipeReceipt(page: Page): Promise<void> {
     window.__kqArtifactRecipeReceipt = receipt;
     window.fetch = observedFetch;
   }
-  await page.evaluate(install, recipeApi, false);
+  await page.evaluate(install, recipeApi, undefined, false);
 }
 
 function recipeReceiptReady(): boolean {
@@ -319,9 +319,11 @@ test("real artifact import through the application", async ({ page }) => {
       });
       const payload = await stage("recipe-receipt-read", async () => {
         await expect
-          .poll(() => page.evaluate(recipeReceiptReady, undefined, false), { timeout: 30_000 })
+          .poll(() => page.evaluate(recipeReceiptReady, undefined, undefined, false), {
+            timeout: 30_000,
+          })
           .toBe(true);
-        const receipt = await page.evaluate(observedRecipeReceipt, undefined, false);
+        const receipt = await page.evaluate(observedRecipeReceipt, undefined, undefined, false);
         assert.equal(receipt.state, "captured");
         assert.equal(receipt.count, 1);
         return receipt.payload;
@@ -352,7 +354,7 @@ test("real artifact import through the application", async ({ page }) => {
       });
     } finally {
       await stage("recipe-capture-cleanup", async () => {
-        await page.evaluate(restoreRecipeReceipt, undefined, false);
+        await page.evaluate(restoreRecipeReceipt, undefined, undefined, false);
       });
     }
   });

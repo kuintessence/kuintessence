@@ -122,19 +122,19 @@ describe("createAuthorizedNetDriveDownloadMint", () => {
     expect(h.platformAdminDegrades).toEqual([true]);
   });
 
-  test.each([
-    "off",
-    "shadow",
-  ] as const)("fails closed for shared files when AUTHZ_MODE is %s", async (mode) => {
-    const h = harness({ mode });
+  test.each(["off", "shadow"] as const)(
+    "fails closed for shared files when AUTHZ_MODE is %s",
+    async (mode) => {
+      const h = harness({ mode });
 
-    await expect(h.mint(SHARED_ACTOR_ID, FILE_ID)).rejects.toThrow(
-      "NetDrive input file is unavailable or no longer authorized",
-    );
-    expect(h.checks).toEqual([]);
-    expect(h.resolveActors).toEqual([]);
-    expect(h.mints).toEqual([]);
-  });
+      await expect(h.mint(SHARED_ACTOR_ID, FILE_ID)).rejects.toThrow(
+        "NetDrive input file is unavailable or no longer authorized",
+      );
+      expect(h.checks).toEqual([]);
+      expect(h.resolveActors).toEqual([]);
+      expect(h.mints).toEqual([]);
+    },
+  );
 
   test("fails closed when shared netdrive_file#use is denied", async () => {
     const h = harness({ permissionError: new Error("denied") });

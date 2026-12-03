@@ -193,57 +193,59 @@ test("imports a directory using relative paths and ignores only its selected man
   );
 });
 
-test.each([
-  "wrong-size",
-  "extra",
-  "duplicate",
-])("blocks a %s file selection before sending any bytes", async (kind) => {
-  const f = materialFixture();
-  mount();
-  await selectManifest(f.pack);
-  const files = [f.sourceFile, f.lockFile];
-  if (kind === "wrong-size") files[0] = new File(["bad"], "source.tar.gz");
-  if (kind === "extra") files.push(new File(["extra"], "extra.tar.gz"));
-  if (kind === "duplicate") files.push(f.sourceFile);
-  selectFiles(files);
-  expect(screen.getByRole("alert").textContent).toContain(materialsEn.materials.invalidFiles);
-  confirmImport();
-  expect(screen.getByRole("button", { name: "Import materials" })).toHaveProperty("disabled", true);
-  expectNoWrites();
-});
+test.each(["wrong-size", "extra", "duplicate"])(
+  "blocks a %s file selection before sending any bytes",
+  async (kind) => {
+    const f = materialFixture();
+    mount();
+    await selectManifest(f.pack);
+    const files = [f.sourceFile, f.lockFile];
+    if (kind === "wrong-size") files[0] = new File(["bad"], "source.tar.gz");
+    if (kind === "extra") files.push(new File(["extra"], "extra.tar.gz"));
+    if (kind === "duplicate") files.push(f.sourceFile);
+    selectFiles(files);
+    expect(screen.getByRole("alert").textContent).toContain(materialsEn.materials.invalidFiles);
+    confirmImport();
+    expect(screen.getByRole("button", { name: "Import materials" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expectNoWrites();
+  },
+);
 
-test.each([
-  "malformed",
-  "schema",
-  "unsafe-path",
-  "missing-binding",
-  "oversized",
-])("rejects a %s manifest and removes a previously valid queue and confirmation", async (kind) => {
-  const f = materialFixture();
-  mount();
-  await prepareImport(f);
-  fireEvent.click(screen.getByRole("checkbox"));
-  if (kind === "unsafe-path") f.pack.files[0] = { path: "../source.tar.gz", blob: f.source };
-  if (kind === "missing-binding") f.pack.files.pop();
-  const content =
-    kind === "malformed"
-      ? "{"
-      : kind === "schema"
-        ? '{"version":2}'
-        : kind === "oversized"
-          ? " ".repeat(2 * 1024 ** 2 + 1)
-          : JSON.stringify(f.pack);
-  fireEvent.change(screen.getByLabelText("Material manifest (JSON)"), {
-    target: { files: [new File([content], "invalid.json")] },
-  });
-  expect((await screen.findByRole("alert")).textContent).toContain(
-    materialsEn.materials.invalidManifest,
-  );
-  expect(screen.queryByRole("table", { name: "Material import queue" })).toBeNull();
-  expect(screen.getByRole("checkbox")).toHaveProperty("checked", false);
-  expect(screen.getByRole("button", { name: "Import materials" })).toHaveProperty("disabled", true);
-  expectNoWrites();
-});
+test.each(["malformed", "schema", "unsafe-path", "missing-binding", "oversized"])(
+  "rejects a %s manifest and removes a previously valid queue and confirmation",
+  async (kind) => {
+    const f = materialFixture();
+    mount();
+    await prepareImport(f);
+    fireEvent.click(screen.getByRole("checkbox"));
+    if (kind === "unsafe-path") f.pack.files[0] = { path: "../source.tar.gz", blob: f.source };
+    if (kind === "missing-binding") f.pack.files.pop();
+    const content =
+      kind === "malformed"
+        ? "{"
+        : kind === "schema"
+          ? '{"version":2}'
+          : kind === "oversized"
+            ? " ".repeat(2 * 1024 ** 2 + 1)
+            : JSON.stringify(f.pack);
+    fireEvent.change(screen.getByLabelText("Material manifest (JSON)"), {
+      target: { files: [new File([content], "invalid.json")] },
+    });
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      materialsEn.materials.invalidManifest,
+    );
+    expect(screen.queryByRole("table", { name: "Material import queue" })).toBeNull();
+    expect(screen.getByRole("checkbox")).toHaveProperty("checked", false);
+    expect(screen.getByRole("button", { name: "Import materials" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expectNoWrites();
+  },
+);
 
 test("reselecting files requires fresh redistribution confirmation", async () => {
   const f = materialFixture();
@@ -337,60 +339,63 @@ test("a failed retry cannot clear an earlier unconfirmed publication outcome", a
   expect(screen.queryByText("Publication outcome unconfirmed")).toBeNull();
 });
 
-test.each([
-  "network",
-  "503",
-])("keeps a lost %s publication response uncertain until explicit retry", async (kind) => {
-  const f = materialFixture();
-  vi.mocked(client.publishSpackMaterial).mockRejectedValueOnce(
-    kind === "network" ? new TypeError("response lost") : new SoftwareError(503, "UNAVAILABLE"),
-  );
-  mount();
-  await prepareImport(f);
-  confirmImport();
-  await screen.findByText("0 published, 0 failed, 1 unconfirmed");
-  expect(screen.getByText("Publication outcome unconfirmed")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Copy release binding" })).toBeNull();
-  expect(client.publishSpackMaterial).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("button", { name: "Retry unfinished releases" }));
-  await screen.findByText("1 published, 0 failed, 0 unconfirmed");
-  expect(client.publishSpackMaterial).toHaveBeenCalledTimes(2);
-});
+test.each(["network", "503"])(
+  "keeps a lost %s publication response uncertain until explicit retry",
+  async (kind) => {
+    const f = materialFixture();
+    vi.mocked(client.publishSpackMaterial).mockRejectedValueOnce(
+      kind === "network" ? new TypeError("response lost") : new SoftwareError(503, "UNAVAILABLE"),
+    );
+    mount();
+    await prepareImport(f);
+    confirmImport();
+    await screen.findByText("0 published, 0 failed, 1 unconfirmed");
+    expect(screen.getByText("Publication outcome unconfirmed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Copy release binding" })).toBeNull();
+    expect(client.publishSpackMaterial).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Retry unfinished releases" }));
+    await screen.findByText("1 published, 0 failed, 0 unconfirmed");
+    expect(client.publishSpackMaterial).toHaveBeenCalledTimes(2);
+  },
+);
 
-test.each([
-  "upload",
-  "publish",
-])("stop aborts the %s signal and prevents queued writes after a late response", async (stage) => {
-  const f = materialFixture("public/materials", 2);
-  const upload = deferred<SpackMaterialBlob>();
-  const publish = deferred<typeof f.binding>();
-  if (stage === "upload") vi.mocked(client.uploadSpackMaterial).mockReturnValueOnce(upload.promise);
-  else vi.mocked(client.publishSpackMaterial).mockReturnValueOnce(publish.promise);
-  mount();
-  await prepareImport(f);
-  confirmImport();
-  await waitFor(() =>
+test.each(["upload", "publish"])(
+  "stop aborts the %s signal and prevents queued writes after a late response",
+  async (stage) => {
+    const f = materialFixture("public/materials", 2);
+    const upload = deferred<SpackMaterialBlob>();
+    const publish = deferred<typeof f.binding>();
+    if (stage === "upload")
+      vi.mocked(client.uploadSpackMaterial).mockReturnValueOnce(upload.promise);
+    else vi.mocked(client.publishSpackMaterial).mockReturnValueOnce(publish.promise);
+    mount();
+    await prepareImport(f);
+    confirmImport();
+    await waitFor(() =>
+      expect(
+        stage === "upload" ? client.uploadSpackMaterial : client.publishSpackMaterial,
+      ).toHaveBeenCalledTimes(1),
+    );
+    const signal =
+      stage === "upload"
+        ? vi.mocked(client.uploadSpackMaterial).mock.calls[0]?.[3]
+        : vi.mocked(client.publishSpackMaterial).mock.calls[0]?.[1];
+    fireEvent.click(screen.getByRole("button", { name: "Stop import" }));
+    expect(signal?.aborted).toBe(true);
+    await act(async () => {
+      upload.resolve(f.lock);
+      publish.resolve(f.binding);
+    });
     expect(
-      stage === "upload" ? client.uploadSpackMaterial : client.publishSpackMaterial,
-    ).toHaveBeenCalledTimes(1),
-  );
-  const signal =
-    stage === "upload"
-      ? vi.mocked(client.uploadSpackMaterial).mock.calls[0]?.[3]
-      : vi.mocked(client.publishSpackMaterial).mock.calls[0]?.[1];
-  fireEvent.click(screen.getByRole("button", { name: "Stop import" }));
-  expect(signal?.aborted).toBe(true);
-  await act(async () => {
-    upload.resolve(f.lock);
-    publish.resolve(f.binding);
-  });
-  expect(
-    await screen.findByText(stage === "upload" ? "Interrupted" : "Publication outcome unconfirmed"),
-  ).toBeTruthy();
-  expect(client.uploadSpackMaterial).toHaveBeenCalledTimes(stage === "upload" ? 1 : 2);
-  expect(client.publishSpackMaterial).toHaveBeenCalledTimes(stage === "upload" ? 0 : 1);
-  expect(screen.queryByRole("button", { name: "Inspect release" })).toBeNull();
-});
+      await screen.findByText(
+        stage === "upload" ? "Interrupted" : "Publication outcome unconfirmed",
+      ),
+    ).toBeTruthy();
+    expect(client.uploadSpackMaterial).toHaveBeenCalledTimes(stage === "upload" ? 1 : 2);
+    expect(client.publishSpackMaterial).toHaveBeenCalledTimes(stage === "upload" ? 0 : 1);
+    expect(screen.queryByRole("button", { name: "Inspect release" })).toBeNull();
+  },
+);
 
 test("inspects and copies the returned binding and paginates the fetched manifest", async () => {
   const f = materialFixture();
@@ -438,66 +443,63 @@ test("inspects and copies the returned binding and paginates the fetched manifes
   expect(client.getSpackMaterial).toHaveBeenCalledTimes(1);
 });
 
-test.each([
-  false,
-  true,
-])("ordinary users remain read-only with canManage=%s but can inspect bindings", async (canManage) => {
-  access.data = capabilities("user");
-  mount(canManage);
-  expect(screen.queryByLabelText("Material manifest (JSON)")).toBeNull();
-  findRelease(materialFixture().binding);
-  await screen.findByTestId("material-release-detail");
-  expectNoWrites();
-});
-
-test.each([
-  "public/materials",
-  "org/org-b/materials",
-  "org/org-a/materials",
-])("checks every org_admin batch destination including %s", async (repository) => {
-  access.data = capabilities("org_admin");
-  localStorage.setItem("kq_active_organization_id", "org-a");
-  const f = materialFixture("org/org-a/materials", 2);
-  const first = f.pack.releases[0];
-  if (!first) throw new Error("Missing release fixture");
-  f.pack.releases[1] = {
-    ...first,
-    repository,
-    spec: "second@1.0",
-  };
-  mount();
-  await prepareImport(f);
-  confirmImport();
-  if (repository === "org/org-a/materials") {
-    await screen.findByText("2 published, 0 failed, 0 unconfirmed");
-    expect(client.publishSpackMaterial).toHaveBeenCalledTimes(2);
-  } else {
-    expect(screen.getByRole("alert").textContent).toContain(materialsEn.materials.accessChanged);
-    expect(screen.getByRole("button", { name: "Import materials" })).toHaveProperty(
-      "disabled",
-      true,
-    );
+test.each([false, true])(
+  "ordinary users remain read-only with canManage=%s but can inspect bindings",
+  async (canManage) => {
+    access.data = capabilities("user");
+    mount(canManage);
+    expect(screen.queryByLabelText("Material manifest (JSON)")).toBeNull();
+    findRelease(materialFixture().binding);
+    await screen.findByTestId("material-release-detail");
     expectNoWrites();
-  }
-});
+  },
+);
 
-test.each([
-  "loading",
-  "error",
-  "revoked",
-  "non-member",
-])("fails closed for %s capabilities despite stored admin role", async (state) => {
-  access.data = capabilities("org_admin");
-  localStorage.setItem("kq_active_organization_id", "org-a");
-  if (state === "loading" || state === "error") access.status = state;
-  if (state === "revoked") access.data.capabilities = [];
-  if (state === "non-member") access.data.contexts = [];
-  mount();
-  await screen.findByText("No materials found");
-  expect(screen.queryByLabelText("Material manifest (JSON)")).toBeNull();
-  expect(screen.getByRole("button", { name: "Find release" })).toHaveProperty("disabled", true);
-  expectNoWrites();
-});
+test.each(["public/materials", "org/org-b/materials", "org/org-a/materials"])(
+  "checks every org_admin batch destination including %s",
+  async (repository) => {
+    access.data = capabilities("org_admin");
+    localStorage.setItem("kq_active_organization_id", "org-a");
+    const f = materialFixture("org/org-a/materials", 2);
+    const first = f.pack.releases[0];
+    if (!first) throw new Error("Missing release fixture");
+    f.pack.releases[1] = {
+      ...first,
+      repository,
+      spec: "second@1.0",
+    };
+    mount();
+    await prepareImport(f);
+    confirmImport();
+    if (repository === "org/org-a/materials") {
+      await screen.findByText("2 published, 0 failed, 0 unconfirmed");
+      expect(client.publishSpackMaterial).toHaveBeenCalledTimes(2);
+    } else {
+      expect(screen.getByRole("alert").textContent).toContain(materialsEn.materials.accessChanged);
+      expect(screen.getByRole("button", { name: "Import materials" })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      expectNoWrites();
+    }
+  },
+);
+
+test.each(["loading", "error", "revoked", "non-member"])(
+  "fails closed for %s capabilities despite stored admin role",
+  async (state) => {
+    access.data = capabilities("org_admin");
+    localStorage.setItem("kq_active_organization_id", "org-a");
+    if (state === "loading" || state === "error") access.status = state;
+    if (state === "revoked") access.data.capabilities = [];
+    if (state === "non-member") access.data.contexts = [];
+    mount();
+    await screen.findByText("No materials found");
+    expect(screen.queryByLabelText("Material manifest (JSON)")).toBeNull();
+    expect(screen.getByRole("button", { name: "Find release" })).toHaveProperty("disabled", true);
+    expectNoWrites();
+  },
+);
 
 test.each(["anonymous", "local"])("%s mode offers no material operations or requests", (mode) => {
   if (mode === "anonymous") clearAuth();

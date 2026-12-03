@@ -54,25 +54,21 @@ class UnrelatedClassName(Package):
     );
   });
 
-  test.each([
-    "global",
-    "pass",
-    "async",
-    "await",
-    "class",
-    "yield",
-  ])("decodes the native v2 Python keyword escape for %s", async (name) => {
-    const result = await inspect({
-      "repo.yaml": repoYaml(),
-      [`packages/_${name}/package.py`]: "class Escaped(Package): pass",
-      "packages/consumer/package.py": `depends_on("${name}")\ndepends_on("builtin.${name}")`,
-    });
-    expect(result.roots[0]?.packageCount).toBe(2);
-    expect(result.diagnostics.filter((item) => item.severity === "error")).toEqual([]);
-    expect(result.diagnostics.filter((item) => item.code === "dependency-not-in-bundle")).toEqual(
-      [],
-    );
-  });
+  test.each(["global", "pass", "async", "await", "class", "yield"])(
+    "decodes the native v2 Python keyword escape for %s",
+    async (name) => {
+      const result = await inspect({
+        "repo.yaml": repoYaml(),
+        [`packages/_${name}/package.py`]: "class Escaped(Package): pass",
+        "packages/consumer/package.py": `depends_on("${name}")\ndepends_on("builtin.${name}")`,
+      });
+      expect(result.roots[0]?.packageCount).toBe(2);
+      expect(result.diagnostics.filter((item) => item.severity === "error")).toEqual([]);
+      expect(result.diagnostics.filter((item) => item.code === "dependency-not-in-bundle")).toEqual(
+        [],
+      );
+    },
+  );
 
   test.each([
     "global",
@@ -95,26 +91,27 @@ class UnrelatedClassName(Package):
     );
   });
 
-  test.each([
-    "v2.0",
-    "v2.1",
-    "v2.2",
-  ])("preserves known API %s without asserting engine compatibility", async (api) => {
-    const result = await inspect({
-      "repo.yaml": `repo:\n  namespace: local_recipes\n  api: ${api}\n`,
-      "packages/example/package.py": "class Example(Package): pass",
-    });
-    expect(result.roots).toEqual([{ path: ".", namespace: "local_recipes", api, packageCount: 1 }]);
-    expect(result.diagnostics).toEqual([
-      expect.objectContaining({
-        severity: "warning",
-        code: "static-only",
-        message: expect.stringContaining("Engine compatibility is not verified."),
-      }),
-    ]);
-    expect(result.diagnostics[0]?.message).toContain("Python is not imported or executed");
-    expect(result.diagnostics[0]?.message).toContain("concretization are not performed");
-  });
+  test.each(["v2.0", "v2.1", "v2.2"])(
+    "preserves known API %s without asserting engine compatibility",
+    async (api) => {
+      const result = await inspect({
+        "repo.yaml": `repo:\n  namespace: local_recipes\n  api: ${api}\n`,
+        "packages/example/package.py": "class Example(Package): pass",
+      });
+      expect(result.roots).toEqual([
+        { path: ".", namespace: "local_recipes", api, packageCount: 1 },
+      ]);
+      expect(result.diagnostics).toEqual([
+        expect.objectContaining({
+          severity: "warning",
+          code: "static-only",
+          message: expect.stringContaining("Engine compatibility is not verified."),
+        }),
+      ]);
+      expect(result.diagnostics[0]?.message).toContain("Python is not imported or executed");
+      expect(result.diagnostics[0]?.message).toContain("concretization are not performed");
+    },
+  );
 
   test("accepts the archived official builtin v2.2 repo.yaml without networking", async () => {
     // spack/spack-packages@459a8f72a7dae98acf30eef103f9361cbfc4126d:
@@ -135,43 +132,37 @@ class UnrelatedClassName(Package):
     ]);
   });
 
-  test.each([
-    "v2.3",
-    "v2.10",
-    "v3.0",
-    "v2",
-    "v2.2.0",
-    "V2.2",
-    "v2.2-preview",
-    " v2.2 ",
-  ])("blocks unrecognized API %s instead of accepting all v2 declarations", async (api) => {
-    const result = await inspect({
-      "repo.yaml": `repo:\n  namespace: builtin\n  api: ${JSON.stringify(api)}\n`,
-    });
-    expect(result.roots[0]?.api).toBe(api);
-    expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({
-        severity: "error",
-        code: "unsupported-repo-api",
-        path: "repo.yaml",
-      }),
-    );
-  });
+  test.each(["v2.3", "v2.10", "v3.0", "v2", "v2.2.0", "V2.2", "v2.2-preview", " v2.2 "])(
+    "blocks unrecognized API %s instead of accepting all v2 declarations",
+    async (api) => {
+      const result = await inspect({
+        "repo.yaml": `repo:\n  namespace: builtin\n  api: ${JSON.stringify(api)}\n`,
+      });
+      expect(result.roots[0]?.api).toBe(api);
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: "error",
+          code: "unsupported-repo-api",
+          path: "repo.yaml",
+        }),
+      );
+    },
+  );
 
-  test.each([
-    ".",
-    "arbitrary/native/path",
-  ])("accepts an empty standard repo at %s", async (root) => {
-    const prefix = root === "." ? "" : `${root}/`;
-    const result = await inspect({
-      [`${prefix}repo.yaml`]: repoYaml("local_recipes"),
-      [`${prefix}README.md`]: "An empty repository",
-    });
-    expect(result.roots).toEqual([
-      { path: root, namespace: "local_recipes", api: "v2.0", packageCount: 0 },
-    ]);
-    expect(result.diagnostics.filter((item) => item.severity === "error")).toEqual([]);
-  });
+  test.each([".", "arbitrary/native/path"])(
+    "accepts an empty standard repo at %s",
+    async (root) => {
+      const prefix = root === "." ? "" : `${root}/`;
+      const result = await inspect({
+        [`${prefix}repo.yaml`]: repoYaml("local_recipes"),
+        [`${prefix}README.md`]: "An empty repository",
+      });
+      expect(result.roots).toEqual([
+        { path: root, namespace: "local_recipes", api: "v2.0", packageCount: 0 },
+      ]);
+      expect(result.diagnostics.filter((item) => item.severity === "error")).toEqual([]);
+    },
+  );
 
   test("requires a repo.yaml instead of treating loose package.py files as a repo", async () => {
     const result = await inspect({ "packages/example/package.py": "class Example(Package): pass" });
@@ -375,27 +366,27 @@ provides("mpi", "blas", "lapack", when="not-a-provider")
     expect(result.diagnostics).toHaveLength(1);
   });
 
-  test.each([
-    "repo.yaml",
-    "packages/huge/package.py",
-  ])("rejects an oversized %s before reading it and preserves the path", async (oversizedPath) => {
-    const input = tree({
-      "repo.yaml": repoYaml(),
-      "packages/huge/package.py": "class Huge(Package): pass",
-    });
-    const files = input.files.map((file) =>
-      file.path === oversizedPath ? { ...file, size: 16 * 1024 * 1024 } : file,
-    );
-    const result = await inspectRecipeTree(files, input.readText);
-    expect(input.reads).not.toContain(oversizedPath);
-    expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({
-        severity: "error",
-        code: "recipe-file-too-large",
-        path: oversizedPath,
-      }),
-    );
-  });
+  test.each(["repo.yaml", "packages/huge/package.py"])(
+    "rejects an oversized %s before reading it and preserves the path",
+    async (oversizedPath) => {
+      const input = tree({
+        "repo.yaml": repoYaml(),
+        "packages/huge/package.py": "class Huge(Package): pass",
+      });
+      const files = input.files.map((file) =>
+        file.path === oversizedPath ? { ...file, size: 16 * 1024 * 1024 } : file,
+      );
+      const result = await inspectRecipeTree(files, input.readText);
+      expect(input.reads).not.toContain(oversizedPath);
+      expect(result.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: "error",
+          code: "recipe-file-too-large",
+          path: oversizedPath,
+        }),
+      );
+    },
+  );
 
   test("leaves read and fatal UTF-8 failures to the caller instead of hiding them", async () => {
     const input = tree({ "repo.yaml": repoYaml() });
@@ -617,28 +608,23 @@ def invalid syntax here !!
     );
   });
 
-  test.each([
-    "r",
-    "u",
-    "b",
-    "f",
-    "fr",
-    "rf",
-    "RB",
-  ])("keeps %s-prefixed strings and member calls opaque while preserving literal candidates", async (prefix) => {
-    const result = await inspect({
-      "repo.yaml": repoYaml(),
-      "packages/example/package.py": [
-        `${prefix}"depends_on('hidden-in-string')"`,
-        `depends_on(${prefix}"prefixed-argument")`,
-        "obj.depends_on('member-call')",
-        'depends_on("real-candidate")',
-      ].join("\r\n"),
-    });
-    expect(result.diagnostics.filter((item) => item.code === "dependency-not-in-bundle")).toEqual([
-      expect.objectContaining({ message: expect.stringContaining('"real-candidate"') }),
-    ]);
-  });
+  test.each(["r", "u", "b", "f", "fr", "rf", "RB"])(
+    "keeps %s-prefixed strings and member calls opaque while preserving literal candidates",
+    async (prefix) => {
+      const result = await inspect({
+        "repo.yaml": repoYaml(),
+        "packages/example/package.py": [
+          `${prefix}"depends_on('hidden-in-string')"`,
+          `depends_on(${prefix}"prefixed-argument")`,
+          "obj.depends_on('member-call')",
+          'depends_on("real-candidate")',
+        ].join("\r\n"),
+      });
+      expect(result.diagnostics.filter((item) => item.code === "dependency-not-in-bundle")).toEqual(
+        [expect.objectContaining({ message: expect.stringContaining('"real-candidate"') })],
+      );
+    },
+  );
 
   test("keeps escaped triple-quote delimiters inside a single opaque string", async () => {
     const result = await inspect({

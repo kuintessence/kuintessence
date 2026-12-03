@@ -31,43 +31,41 @@ describe("resolveJobReadScope", () => {
     ).toBe("consumer_admin");
   });
 
-  test.each([
-    "member",
-    "viewer",
-    "operator",
-  ] as const)("rejects consumer organization %s membership", (role) => {
-    expect(
-      resolveJobReadScope(
-        principal("consumer-user", "user", [{ orgId: "consumer-org", role }]),
-        resource,
-      ),
-    ).toBeNull();
-  });
+  test.each(["member", "viewer", "operator"] as const)(
+    "rejects consumer organization %s membership",
+    (role) => {
+      expect(
+        resolveJobReadScope(
+          principal("consumer-user", "user", [{ orgId: "consumer-org", role }]),
+          resource,
+        ),
+      ).toBeNull();
+    },
+  );
 
-  test.each([
-    "owner",
-    "admin",
-    "operator",
-  ] as const)("allows provider organization %s membership", (role) => {
-    expect(
-      resolveJobReadScope(
-        principal("provider-operator", "user", [{ orgId: "provider-org", role }]),
-        resource,
-      ),
-    ).toBe("provider_operator");
-  });
+  test.each(["owner", "admin", "operator"] as const)(
+    "allows provider organization %s membership",
+    (role) => {
+      expect(
+        resolveJobReadScope(
+          principal("provider-operator", "user", [{ orgId: "provider-org", role }]),
+          resource,
+        ),
+      ).toBe("provider_operator");
+    },
+  );
 
-  test.each([
-    "member",
-    "viewer",
-  ] as const)("rejects provider organization %s membership", (role) => {
-    expect(
-      resolveJobReadScope(
-        principal("provider-user", "user", [{ orgId: "provider-org", role }]),
-        resource,
-      ),
-    ).toBeNull();
-  });
+  test.each(["member", "viewer"] as const)(
+    "rejects provider organization %s membership",
+    (role) => {
+      expect(
+        resolveJobReadScope(
+          principal("provider-user", "user", [{ orgId: "provider-org", role }]),
+          resource,
+        ),
+      ).toBeNull();
+    },
+  );
 
   test("allows platform administrators without organization membership", () => {
     expect(resolveJobReadScope(principal("platform-user", "platform_admin"), resource)).toBe(

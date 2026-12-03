@@ -477,53 +477,53 @@ test("loads a separate listing when two picker agents share a site name", async 
   expect(screen.queryByText("agent-a.txt")).toBeNull();
 });
 
-test.each([
-  "cloud",
-  "cluster",
-] as const)("disables current-directory selection after a %s refresh fails", async (location) => {
-  let failed = false;
-  vi.mocked(api.get).mockImplementation(async (path: string) => {
-    if (path === "/agents")
-      return {
-        agents: [
-          {
-            agentId: "agent-a",
-            siteName: "site",
-            status: "online",
-            schedulerType: "slurm",
-            schedulerVersion: "23",
-          },
-        ],
-      };
-    if (failed) throw new Error("permission unavailable");
-    return location === "cloud"
-      ? { success: true, data: { files: [], total: 0 } }
-      : { siteId: "site", path: "/root", roots: ["/root"], entries: [] };
-  });
-  const onSelect = vi.fn();
-  const client = renderWithClient(
-    <PathPickerSheet
-      open
-      onOpenChange={() => {}}
-      mode="directory"
-      locations={[location]}
-      title="Directory"
-      description="Choose"
-      onSelect={onSelect}
-    />,
-  );
-  const button = await screen.findByTestId(`path-picker-${location}-current`);
-  await waitFor(() => expect(button).toHaveProperty("disabled", false));
-  failed = true;
-  await act(async () => {
-    await client.invalidateQueries({
-      queryKey: [location === "cloud" ? "files-cloud" : "files-cluster"],
+test.each(["cloud", "cluster"] as const)(
+  "disables current-directory selection after a %s refresh fails",
+  async (location) => {
+    let failed = false;
+    vi.mocked(api.get).mockImplementation(async (path: string) => {
+      if (path === "/agents")
+        return {
+          agents: [
+            {
+              agentId: "agent-a",
+              siteName: "site",
+              status: "online",
+              schedulerType: "slurm",
+              schedulerVersion: "23",
+            },
+          ],
+        };
+      if (failed) throw new Error("permission unavailable");
+      return location === "cloud"
+        ? { success: true, data: { files: [], total: 0 } }
+        : { siteId: "site", path: "/root", roots: ["/root"], entries: [] };
     });
-  });
-  await waitFor(() => expect(button).toHaveProperty("disabled", true));
-  fireEvent.click(button);
-  expect(onSelect).not.toHaveBeenCalled();
-});
+    const onSelect = vi.fn();
+    const client = renderWithClient(
+      <PathPickerSheet
+        open
+        onOpenChange={() => {}}
+        mode="directory"
+        locations={[location]}
+        title="Directory"
+        description="Choose"
+        onSelect={onSelect}
+      />,
+    );
+    const button = await screen.findByTestId(`path-picker-${location}-current`);
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    failed = true;
+    await act(async () => {
+      await client.invalidateQueries({
+        queryKey: [location === "cloud" ? "files-cloud" : "files-cluster"],
+      });
+    });
+    await waitFor(() => expect(button).toHaveProperty("disabled", true));
+    fireEvent.click(button);
+    expect(onSelect).not.toHaveBeenCalled();
+  },
+);
 
 test("preserves navigation and selection when the parent recreates the locations array", async () => {
   vi.mocked(api.get).mockResolvedValue({

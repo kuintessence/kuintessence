@@ -177,24 +177,25 @@ async function expectError(
 }
 
 describe("material lifecycle authentication and authorization", () => {
-  test.each(
-    METHODS,
-  )("%s requires authentication and an explicit lifecycle backend", async (method) => {
-    const f = await materialFixture();
-    const path = `${releasePath({
-      repositoryId: SpackMaterialStore.repositoryId(f.input.repository),
-      manifestDigest: SOURCE_BLOB.digest,
-    })}/lifecycle`;
-    const request = {
-      method,
-      ...(method === "POST" ? { body: JSON.stringify(WITHDRAW) } : {}),
-    };
-    await expectError(await f.app.request(path, request), 401, "UNAUTHORIZED");
-    const unavailable = await f.app.request(path, { ...request, headers: headers(OWNER) });
-    await expectError(unavailable, 503, "MATERIAL_LIFECYCLE_UNAVAILABLE");
-    expect(unavailable.headers.get("Cache-Control")).toBe("private, no-store");
-    expect((await f.app.request("/api/health")).status).toBe(200);
-  });
+  test.each(METHODS)(
+    "%s requires authentication and an explicit lifecycle backend",
+    async (method) => {
+      const f = await materialFixture();
+      const path = `${releasePath({
+        repositoryId: SpackMaterialStore.repositoryId(f.input.repository),
+        manifestDigest: SOURCE_BLOB.digest,
+      })}/lifecycle`;
+      const request = {
+        method,
+        ...(method === "POST" ? { body: JSON.stringify(WITHDRAW) } : {}),
+      };
+      await expectError(await f.app.request(path, request), 401, "UNAUTHORIZED");
+      const unavailable = await f.app.request(path, { ...request, headers: headers(OWNER) });
+      await expectError(unavailable, 503, "MATERIAL_LIFECYCLE_UNAVAILABLE");
+      expect(unavailable.headers.get("Cache-Control")).toBe("private, no-store");
+      expect((await f.app.request("/api/health")).status).toBe(200);
+    },
+  );
 
   test.each([
     { name: "org member reader", actor: USER, status: 403 },
@@ -334,45 +335,44 @@ describe("material lifecycle authentication and authorization", () => {
     );
   });
 
-  test.each([
-    "namespace",
-    "visibility",
-    "snapshot",
-    "roots",
-    "diagnostics",
-  ])("rechecks referenced recipe %s even when inspecting a withdrawn release", async (change) => {
-    const f = await fixture();
-    expect((await f.request("POST")).status).toBe(200);
-    if (change === "namespace" || change === "visibility") {
-      f.recipe.repository = `org/${OTHER_ORG}/recipes`;
-      if (change === "visibility") {
-        f.control.canonical = { ...OWNER, orgIds: [ORG, OTHER_ORG] };
-      }
-    } else if (change === "snapshot") {
-      f.recipe.snapshots = [];
-    } else {
-      const snapshot = f.recipe.snapshots[0];
-      if (!snapshot) throw new Error("Missing fixture snapshot");
-      if (change === "roots") {
-        snapshot.roots = [];
+  test.each(["namespace", "visibility", "snapshot", "roots", "diagnostics"])(
+    "rechecks referenced recipe %s even when inspecting a withdrawn release",
+    async (change) => {
+      const f = await fixture();
+      expect((await f.request("POST")).status).toBe(200);
+      if (change === "namespace" || change === "visibility") {
+        f.recipe.repository = `org/${OTHER_ORG}/recipes`;
+        if (change === "visibility") {
+          f.control.canonical = { ...OWNER, orgIds: [ORG, OTHER_ORG] };
+        }
+      } else if (change === "snapshot") {
+        f.recipe.snapshots = [];
       } else {
-        snapshot.diagnostics = [{ severity: "error", code: "INVALID", message: "Invalid recipe" }];
+        const snapshot = f.recipe.snapshots[0];
+        if (!snapshot) throw new Error("Missing fixture snapshot");
+        if (change === "roots") {
+          snapshot.roots = [];
+        } else {
+          snapshot.diagnostics = [
+            { severity: "error", code: "INVALID", message: "Invalid recipe" },
+          ];
+        }
       }
-    }
-    f.port.inspect.mockClear();
-    f.port.transition.mockClear();
-    await expectError(await f.request("GET"), 403, "MATERIAL_LIFECYCLE_FORBIDDEN", f.identity);
-    await expectError(
-      await f.request("POST", OWNER, RESTORE),
-      403,
-      "MATERIAL_LIFECYCLE_FORBIDDEN",
-      f.identity,
-    );
-    if (change === "snapshot") {
-      expect(f.port.inspect).not.toHaveBeenCalled();
-      expect(f.port.transition).not.toHaveBeenCalled();
-    }
-  });
+      f.port.inspect.mockClear();
+      f.port.transition.mockClear();
+      await expectError(await f.request("GET"), 403, "MATERIAL_LIFECYCLE_FORBIDDEN", f.identity);
+      await expectError(
+        await f.request("POST", OWNER, RESTORE),
+        403,
+        "MATERIAL_LIFECYCLE_FORBIDDEN",
+        f.identity,
+      );
+      if (change === "snapshot") {
+        expect(f.port.inspect).not.toHaveBeenCalled();
+        expect(f.port.transition).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   test("revoked canonical membership cannot inspect withdrawn history or restore", async () => {
     const f = await fixture();

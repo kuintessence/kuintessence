@@ -444,52 +444,52 @@ test.each([
   { state: "FAILED", code: "1:0", reason: undefined, accounting: false },
   { state: "CANCELLED", code: "0:9", reason: undefined, accounting: true },
   { state: "COMPLETED", code: "0:0", reason: undefined, accounting: false },
-])("classifies only proven scheduler terminal status: %j", async ({
-  state,
-  code,
-  reason,
-  accounting,
-}) => {
-  const cwd = await mkdtemp(join(tmpdir(), "kq-terminal-reason-"));
-  try {
-    const worker = slurmSpackProcess("cn", {
-      run: async (argv) => {
-        if (argv[0]?.endsWith("sbatch")) {
-          await writeFile(join(cwd, "slurm.stderr"), "OUT_OF_MEMORY private path /secret");
-          return { exitCode: 0, stdout: "123", stderr: "" };
-        }
-        if (argv[0]?.endsWith("scontrol") && argv.includes("show")) {
-          if (accounting) return purged;
-          const journal = JSON.parse(await readFile(join(cwd, "slurm.json"), "utf8"));
+])(
+  "classifies only proven scheduler terminal status: %j",
+  async ({ state, code, reason, accounting }) => {
+    const cwd = await mkdtemp(join(tmpdir(), "kq-terminal-reason-"));
+    try {
+      const worker = slurmSpackProcess("cn", {
+        run: async (argv) => {
+          if (argv[0]?.endsWith("sbatch")) {
+            await writeFile(join(cwd, "slurm.stderr"), "OUT_OF_MEMORY private path /secret");
+            return { exitCode: 0, stdout: "123", stderr: "" };
+          }
+          if (argv[0]?.endsWith("scontrol") && argv.includes("show")) {
+            if (accounting) return purged;
+            const journal = JSON.parse(await readFile(join(cwd, "slurm.json"), "utf8"));
+            return {
+              exitCode: 0,
+              stdout: `JobId=123 JobName=${journal.name} JobState=${state} ExitCode=${code} Requeue=0`,
+              stderr: "",
+            };
+          }
           return {
             exitCode: 0,
-            stdout: `JobId=123 JobName=${journal.name} JobState=${state} ExitCode=${code} Requeue=0`,
+            stdout: argv[0]?.endsWith("sacct") ? `123|${state}|${code}\n` : "",
             stderr: "",
           };
-        }
-        return {
-          exitCode: 0,
-          stdout: argv[0]?.endsWith("sacct") ? `123|${state}|${code}\n` : "",
-          stderr: "",
-        };
-      },
-    });
-    const result = await worker.run(["/usr/bin/apptainer"], {
-      cwd,
-      env: {},
-      timeoutMs: 60000,
-      maxOutputBytes: 4096,
-    });
-    expect(result.exitCode).toBe(state === "COMPLETED" ? 0 : 1);
-    expect(result.terminationReason).toBe(reason);
-    expect(result.scheduler).toEqual(state === "COMPLETED" ? undefined : { state, exitCode: code });
-    const journal = JSON.parse(await readFile(join(cwd, "slurm.json"), "utf8"));
-    expect(journal.phase).toBe(state);
-    expect(journal.schedulerExitCode).toBe(code);
-  } finally {
-    await rm(cwd, { recursive: true, force: true });
-  }
-});
+        },
+      });
+      const result = await worker.run(["/usr/bin/apptainer"], {
+        cwd,
+        env: {},
+        timeoutMs: 60000,
+        maxOutputBytes: 4096,
+      });
+      expect(result.exitCode).toBe(state === "COMPLETED" ? 0 : 1);
+      expect(result.terminationReason).toBe(reason);
+      expect(result.scheduler).toEqual(
+        state === "COMPLETED" ? undefined : { state, exitCode: code },
+      );
+      const journal = JSON.parse(await readFile(join(cwd, "slurm.json"), "utf8"));
+      expect(journal.phase).toBe(state);
+      expect(journal.schedulerExitCode).toBe(code);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  },
+);
 
 test("rejects reservations larger than the configured Slurm site limit before submission", () => {
   expect(() =>

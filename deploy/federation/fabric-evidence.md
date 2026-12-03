@@ -130,7 +130,7 @@ Unix HTTP 测试验证路由与字段白名单和错误脱敏。
 
 Adapter 按以下方式分类错误：来自实际链码的明确身份、策略、内容或顺序拒绝转换为脱敏错误码，交由现有 Server worker 进入人工复核；未知/混合错误、网络故障和私有数据等待仍重试。不会返回原始 Peer 错误详情。
 
-需要 Linux x86_64、Bun 1.4.2、Node 22.12+、Python 3、OpenSSL、tar，以及已经校验的官方 Fabric 3.1.5 解压目录。无需 Docker 或现有联盟链：
+需要 Linux x86_64、Bun 1.4.5、Node 22.12+、Python 3、OpenSSL、tar，以及已经校验的官方 Fabric 3.1.5 解压目录。无需 Docker 或现有联盟链：
 
 ```sh
 KQ_FABRIC_TOOLS=/path/to/fabric-3.1.5 \

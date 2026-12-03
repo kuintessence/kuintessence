@@ -2252,7 +2252,7 @@ const federationMediaInventory = config.FEDERATION_SITE_ID
         : undefined,
     )
   : undefined;
-const federationMediaImportOperations =
+const federationMediaImportOperations: FederationMediaImportOperations | undefined =
   federationSigningKey && federationSender && federationMediaInventory
     ? new FederationMediaImportOperations(
         db,

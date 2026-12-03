@@ -116,7 +116,7 @@ Server 拉取材料；进入后续运行检查前恢复 Server 内部网络。sa
 构建依赖为：
 
 ```text
-scheduler-base (现有 base/Dockerfile, Spack 1.0.0, Bun 1.4.2)
+scheduler-base (现有 base/Dockerfile, Spack 1.0.0, Bun 1.4.5)
   ├─ scheduler-runtime (现有 slurm 或 pbs Dockerfile)
   └─ test-workspace (当前代码、锁定依赖、生成的 protobuf)
        └─ scheduler (scheduler-runtime + test-workspace)
@@ -202,7 +202,7 @@ Recipe bundle 导入和快照导出使用 base 镜像自带的 Git 验证，覆�
 managed matrix 包含六项：原有 GNU Hello、samtools，各自标明 `artifact bootstrap`
 的两条同一 delivery 安装链路，以及两条 `Web import` 链路；Hello native 和默认
 Slurm/PBS matrix 保持独立。仅 `matrix.web: true` 的两个 Web 条目安装 host
-Bun 1.4.2、frozen 依赖、生成 protobuf 并调用 `packages/web` 的 `e2e:install`
+Bun 1.4.5、frozen 依赖、生成 protobuf 并调用 `packages/web` 的 `e2e:install`
 安装 Patchright Chromium；其余条目不增加 host 依赖。
 所有 managed 条目沿用 AppArmor profile 安装/清理、70 分钟 job 总超时、
 65 分钟入口 timeout 和无 artifact 上传门禁。

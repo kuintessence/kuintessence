@@ -1984,50 +1984,50 @@ test("cancellation late worker cannot overwrite recovered stop confirmation", as
   });
 });
 
-test.each([
-  false,
-  true,
-])("cancellation preserves late acceptance without restarting refunded status polling (refunded=%s)", async (refunded) => {
-  const f = await cancellationFixture();
-  let release!: () => void, entered!: () => void;
-  const blocked = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const started = new Promise<void>((resolve) => {
-    entered = resolve;
-  });
-  const slow = f.service(async (endpoint, jws) => {
-    const receipt = await f.receive(endpoint, jws);
-    entered();
-    await blocked;
-    return receipt;
-  });
-  const sending = slow.deliverNext();
-  try {
-    await started;
-    await f.source.cancellations.request(actor, f.request.operationId);
-    await f.source.cancellations.deliverNext();
-    await f.monitor.tick();
-    time = new Date(time.getTime() + 11_000);
-    await f.source.cancellations.deliverNext();
-    if (refunded) {
-      // Model the local refund checkpoint; financial approval/application is covered by refund tests.
-      await db
-        .update(federationOutbound)
-        .set({ settledAmount: "0", statusClaim: null, statusNextAttemptAt: null })
-        .where(eq(federationOutbound.operationId, f.request.operationId));
+test.each([false, true])(
+  "cancellation preserves late acceptance without restarting refunded status polling (refunded=%s)",
+  async (refunded) => {
+    const f = await cancellationFixture();
+    let release!: () => void, entered!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const slow = f.service(async (endpoint, jws) => {
+      const receipt = await f.receive(endpoint, jws);
+      entered();
+      await blocked;
+      return receipt;
+    });
+    const sending = slow.deliverNext();
+    try {
+      await started;
+      await f.source.cancellations.request(actor, f.request.operationId);
+      await f.source.cancellations.deliverNext();
+      await f.monitor.tick();
+      time = new Date(time.getTime() + 11_000);
+      await f.source.cancellations.deliverNext();
+      if (refunded) {
+        // Model the local refund checkpoint; financial approval/application is covered by refund tests.
+        await db
+          .update(federationOutbound)
+          .set({ settledAmount: "0", statusClaim: null, statusNextAttemptAt: null })
+          .where(eq(federationOutbound.operationId, f.request.operationId));
+      }
+    } finally {
+      release();
+      await sending;
     }
-  } finally {
-    release();
-    await sending;
-  }
-  const saved = await row(f.request.operationId);
-  expect(saved).toMatchObject({ state: "accepted", cancelState: "stopped", amount: "60" });
-  if (!saved.receipt || !saved.cancelReceipt?.reservationId)
-    throw new Error("Missing matching remote receipts");
-  expect(saved.receipt.reservationId).toBe(saved.cancelReceipt.reservationId);
-  expect(saved.statusNextAttemptAt === null).toBe(refunded);
-});
+    const saved = await row(f.request.operationId);
+    expect(saved).toMatchObject({ state: "accepted", cancelState: "stopped", amount: "60" });
+    if (!saved.receipt || !saved.cancelReceipt?.reservationId)
+      throw new Error("Missing matching remote receipts");
+    expect(saved.receipt.reservationId).toBe(saved.cancelReceipt.reservationId);
+    expect(saved.statusNextAttemptAt === null).toBe(refunded);
+  },
+);
 
 const resultPolicy: NonNullable<FederationAgreement["resultPolicy"]> = {
   scope: "persistent-files",
@@ -3384,64 +3384,64 @@ test("concurrent result completions cannot mark a successfully assembled object 
   expect(f.objects.size).toBe(1);
 });
 
-test.each([
-  "import",
-  "ordinary-upload",
-] as const)("result quota serializes remaining capacity against %s", async (competitor) => {
-  const first = await resultImportFixture();
-  const second = await resultImportFixture();
-  await first.imports.cancel(actor, first.imported.id);
-  await second.imports.cancel(actor, second.imported.id);
-  const quota = new StorageQuotaService(db, clock);
-  const before = await quota.getSummary(actor.userId);
-  const limit = before.usedBytes + (before.reservedBytes ?? 0) + 3;
-  const [policy] = await db
-    .insert(storageQuotaPolicies)
-    .values({ scope: "cloud", scopeId: "global", defaultQuotaBytes: limit })
-    .returning();
-  if (!policy) throw new Error("Missing quota policy");
-  const firstId = crypto.randomUUID(),
-    secondId = crypto.randomUUID();
-  try {
-    const backend = new FakeMinioBackend();
-    const service = new NetDriveService(db, backend, {
-      commitSecret: "result-quota-test-commit-secret-for-isolated-fixture",
-    });
-    const upload = async () => {
-      const path = `result-quota/${crypto.randomUUID()}`;
-      const minted = await service.mintUploadUrl(actor.userId, { path, size: 3 });
-      await backend.putBlob(minted.storageKey, Buffer.from("abc"), "text/plain");
-      return service.commitFile(actor.userId, {
-        path,
-        size: 3,
-        sha256: new Bun.CryptoHasher("sha256").update("abc").digest("hex"),
-        storageKey: minted.storageKey,
-        commitToken: minted.commitToken,
+test.each(["import", "ordinary-upload"] as const)(
+  "result quota serializes remaining capacity against %s",
+  async (competitor) => {
+    const first = await resultImportFixture();
+    const second = await resultImportFixture();
+    await first.imports.cancel(actor, first.imported.id);
+    await second.imports.cancel(actor, second.imported.id);
+    const quota = new StorageQuotaService(db, clock);
+    const before = await quota.getSummary(actor.userId);
+    const limit = before.usedBytes + (before.reservedBytes ?? 0) + 3;
+    const [policy] = await db
+      .insert(storageQuotaPolicies)
+      .values({ scope: "cloud", scopeId: "global", defaultQuotaBytes: limit })
+      .returning();
+    if (!policy) throw new Error("Missing quota policy");
+    const firstId = crypto.randomUUID(),
+      secondId = crypto.randomUUID();
+    try {
+      const backend = new FakeMinioBackend();
+      const service = new NetDriveService(db, backend, {
+        commitSecret: "result-quota-test-commit-secret-for-isolated-fixture",
       });
-    };
-    const results = await Promise.allSettled([
-      first.imports.enqueue(actor, first.imported.operationId, firstId),
-      competitor === "import"
-        ? second.imports.enqueue(actor, second.imported.operationId, secondId)
-        : upload(),
-    ]);
-    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-    const rejected = results.find((result) => result.status === "rejected");
-    if (rejected?.status !== "rejected") throw new Error("Expected quota conflict");
-    expect(rejected.reason).toMatchObject({ code: "STORAGE_QUOTA_EXCEEDED" });
-    const after = await quota.getSummary(actor.userId);
-    expect(after.usedBytes + (after.reservedBytes ?? 0)).toBe(limit);
-    expect(after.availableBytes).toBe(0);
-    for (const [index, result] of results.entries())
-      if (result.status === "fulfilled") {
-        if (competitor === "ordinary-upload" && index === 1)
-          await service.deleteFile(actor.userId, result.value.id);
-        else await first.imports.cancel(actor, result.value.id);
-      }
-  } finally {
-    await db.delete(storageQuotaPolicies).where(eq(storageQuotaPolicies.id, policy.id));
-  }
-});
+      const upload = async () => {
+        const path = `result-quota/${crypto.randomUUID()}`;
+        const minted = await service.mintUploadUrl(actor.userId, { path, size: 3 });
+        await backend.putBlob(minted.storageKey, Buffer.from("abc"), "text/plain");
+        return service.commitFile(actor.userId, {
+          path,
+          size: 3,
+          sha256: new Bun.CryptoHasher("sha256").update("abc").digest("hex"),
+          storageKey: minted.storageKey,
+          commitToken: minted.commitToken,
+        });
+      };
+      const results = await Promise.allSettled([
+        first.imports.enqueue(actor, first.imported.operationId, firstId),
+        competitor === "import"
+          ? second.imports.enqueue(actor, second.imported.operationId, secondId)
+          : upload(),
+      ]);
+      expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+      const rejected = results.find((result) => result.status === "rejected");
+      if (rejected?.status !== "rejected") throw new Error("Expected quota conflict");
+      expect(rejected.reason).toMatchObject({ code: "STORAGE_QUOTA_EXCEEDED" });
+      const after = await quota.getSummary(actor.userId);
+      expect(after.usedBytes + (after.reservedBytes ?? 0)).toBe(limit);
+      expect(after.availableBytes).toBe(0);
+      for (const [index, result] of results.entries())
+        if (result.status === "fulfilled") {
+          if (competitor === "ordinary-upload" && index === 1)
+            await service.deleteFile(actor.userId, result.value.id);
+          else await first.imports.cancel(actor, result.value.id);
+        }
+    } finally {
+      await db.delete(storageQuotaPolicies).where(eq(storageQuotaPolicies.id, policy.id));
+    }
+  },
+);
 
 test("result quota stays reserved until cancelled attempts are actually cleaned", async () => {
   const f = await resultStorageFixture();
@@ -7196,36 +7196,36 @@ test("input verification cleanup reconciles positive completion evidence but nev
   }
 });
 
-test.each([
-  "size",
-  "version",
-] as const)("input verification quarantines invalid %s on completed objects for cleanup", async (failure) => {
-  const f = await inputVerificationFixture();
-  try {
-    const complete = f.backend.completeMultipartUpload;
-    f.backend.completeMultipartUpload = async (...args) => {
-      await complete(...args);
-      const object = f.object();
-      if (!object) throw new Error("Missing completed object");
-      if (failure === "size") object.size++;
-      else delete object.versionId;
-      return { etag: object.etag, versionId: object.versionId };
-    };
-    await f.transfers.copied(f.agentId, f.copied);
-    await expect(f.storage.assemble(f.agentId, f.binding.generation)).rejects.toThrow(
-      "POLICY_DENIED",
-    );
-    const attempt = await f.attempt();
-    if (!attempt) throw new Error("Missing attempt");
-    expect(attempt.state).toBe("cleanup_pending");
-    expect(attempt.verifiedAt).toBeNull();
-    expect(attempt.completionSettledAt).toBeInstanceOf(Date);
-    time = new Date(attempt.leaseUntil.getTime() + 1);
-    expect(await f.storage.cleanup()).toBe(1);
-  } finally {
-    await f.lease.release();
-  }
-});
+test.each(["size", "version"] as const)(
+  "input verification quarantines invalid %s on completed objects for cleanup",
+  async (failure) => {
+    const f = await inputVerificationFixture();
+    try {
+      const complete = f.backend.completeMultipartUpload;
+      f.backend.completeMultipartUpload = async (...args) => {
+        await complete(...args);
+        const object = f.object();
+        if (!object) throw new Error("Missing completed object");
+        if (failure === "size") object.size++;
+        else delete object.versionId;
+        return { etag: object.etag, versionId: object.versionId };
+      };
+      await f.transfers.copied(f.agentId, f.copied);
+      await expect(f.storage.assemble(f.agentId, f.binding.generation)).rejects.toThrow(
+        "POLICY_DENIED",
+      );
+      const attempt = await f.attempt();
+      if (!attempt) throw new Error("Missing attempt");
+      expect(attempt.state).toBe("cleanup_pending");
+      expect(attempt.verifiedAt).toBeNull();
+      expect(attempt.completionSettledAt).toBeInstanceOf(Date);
+      time = new Date(attempt.leaseUntil.getTime() + 1);
+      expect(await f.storage.cleanup()).toBe(1);
+    } finally {
+      await f.lease.release();
+    }
+  },
+);
 
 test("input verification retains verified objects until cancellation cleanup is confirmed", async () => {
   const f = await inputVerificationFixture();
@@ -7997,84 +7997,84 @@ test("input publication waits for every FileBatch member and publishes the compl
   }
 });
 
-test.each([
-  undefined,
-  "media",
-] as const)("workflow file slots create signed source snapshots with %s delivery through the ordinary Federation executor", async (delivery) => {
-  const f = await inputInventoryFixture();
-  try {
-    const remote = new FederationWorkflowExecutor(db, a.signing.siteId, f.source, clock);
-    const execute = createUsecaseExecutor({
-      resolvePackage: async () => {
-        throw new Error("No local package expected");
-      },
-      submitJob: async () => {
-        throw new Error("No local job expected");
-      },
-      executeFederation: (node, invocation, parameters, files) =>
-        remote.execute(actor, f.lease, node, invocation ?? f.invocation, parameters, files),
-    });
-    const node = workflowDsl.WorkflowNodeSchema.parse({
-      id: "remote",
-      name: "Remote files",
-      type: "Federation",
-      agreementRevisionId: f.terms.agreementRevisionId,
-      template: f.request.template,
-      inputManifestDigest: f.request.inputManifestDigest,
-      inputDelivery: delivery,
-      resultDelivery: delivery,
-      environmentLockDigest: f.request.environmentLockDigest,
-      resources: f.request.resources,
-      maxAmount: "1",
-      inputSlots: [
+test.each([undefined, "media"] as const)(
+  "workflow file slots create signed source snapshots with %s delivery through the ordinary Federation executor",
+  async (delivery) => {
+    const f = await inputInventoryFixture();
+    try {
+      const remote = new FederationWorkflowExecutor(db, a.signing.siteId, f.source, clock);
+      const execute = createUsecaseExecutor({
+        resolvePackage: async () => {
+          throw new Error("No local package expected");
+        },
+        submitJob: async () => {
+          throw new Error("No local job expected");
+        },
+        executeFederation: (node, invocation, parameters, files) =>
+          remote.execute(actor, f.lease, node, invocation ?? f.invocation, parameters, files),
+      });
+      const node = workflowDsl.WorkflowNodeSchema.parse({
+        id: "remote",
+        name: "Remote files",
+        type: "Federation",
+        agreementRevisionId: f.terms.agreementRevisionId,
+        template: f.request.template,
+        inputManifestDigest: f.request.inputManifestDigest,
+        inputDelivery: delivery,
+        resultDelivery: delivery,
+        environmentLockDigest: f.request.environmentLockDigest,
+        resources: f.request.resources,
+        maxAmount: "1",
+        inputSlots: [
+          {
+            descriptor: "input",
+            type: "File",
+            from: { param: "file" },
+            expectedFileName: "input.dat",
+          },
+        ],
+      });
+      const context = {
+        params: { file: { fileMetadataId: f.fileId, fileMetadataName: "private/source.dat" } },
+      };
+      for (let i = 0; i < 2; i++)
+        await expect(execute(node, context, f.invocation)).rejects.toThrow("REMOTE_WAITING");
+      const snapshots = await db
+        .select()
+        .from(federationWorkflowInputExports)
+        .where(eq(federationWorkflowInputExports.runId, f.runId));
+      expect(snapshots).toHaveLength(1);
+      expect(snapshots[0]?.manifest.inputs).toEqual([
         {
           descriptor: "input",
           type: "File",
-          from: { param: "file" },
-          expectedFileName: "input.dat",
+          files: [{ path: "input.dat", sizeBytes: 4, sha256: "a".repeat(64) }],
         },
-      ],
-    });
-    const context = {
-      params: { file: { fileMetadataId: f.fileId, fileMetadataName: "private/source.dat" } },
-    };
-    for (let i = 0; i < 2; i++)
-      await expect(execute(node, context, f.invocation)).rejects.toThrow("REMOTE_WAITING");
-    const snapshots = await db
-      .select()
-      .from(federationWorkflowInputExports)
-      .where(eq(federationWorkflowInputExports.runId, f.runId));
-    expect(snapshots).toHaveLength(1);
-    expect(snapshots[0]?.manifest.inputs).toEqual([
-      {
-        descriptor: "input",
-        type: "File",
-        files: [{ path: "input.dat", sizeBytes: 4, sha256: "a".repeat(64) }],
-      },
-    ]);
-    expect(JSON.stringify(snapshots[0]?.manifest)).not.toContain(f.fileId);
-    expect(JSON.stringify(snapshots[0]?.manifest)).not.toContain("private/");
-    await f.source.deliverNext();
-    const [sent] = await db
-      .select()
-      .from(federationOutbound)
-      .where(eq(federationOutbound.agreementRevisionId, f.terms.agreementRevisionId));
-    expect(sent?.receipt?.status).toBe("RESERVED");
-    expect(sent?.request.inputFilesDigest).toBe(snapshots[0]?.manifestDigest);
-    expect(sent?.request.inputDelivery).toBe(delivery);
-    expect(sent?.request.resultDelivery).toBe(delivery);
-    await db
-      .update(netdriveFiles)
-      .set({ storageVersionId: "replaced" })
-      .where(eq(netdriveFiles.id, f.fileId));
-    expect(await execute(node, context, f.invocation)).toMatchObject({
-      status: "Failed",
-      failure: { message: "Federation execution refused: OPERATION_CONFLICT" },
-    });
-  } finally {
-    await f.lease.release();
-  }
-});
+      ]);
+      expect(JSON.stringify(snapshots[0]?.manifest)).not.toContain(f.fileId);
+      expect(JSON.stringify(snapshots[0]?.manifest)).not.toContain("private/");
+      await f.source.deliverNext();
+      const [sent] = await db
+        .select()
+        .from(federationOutbound)
+        .where(eq(federationOutbound.agreementRevisionId, f.terms.agreementRevisionId));
+      expect(sent?.receipt?.status).toBe("RESERVED");
+      expect(sent?.request.inputFilesDigest).toBe(snapshots[0]?.manifestDigest);
+      expect(sent?.request.inputDelivery).toBe(delivery);
+      expect(sent?.request.resultDelivery).toBe(delivery);
+      await db
+        .update(netdriveFiles)
+        .set({ storageVersionId: "replaced" })
+        .where(eq(netdriveFiles.id, f.fileId));
+      expect(await execute(node, context, f.invocation)).toMatchObject({
+        status: "Failed",
+        failure: { message: "Federation execution refused: OPERATION_CONFLICT" },
+      });
+    } finally {
+      await f.lease.release();
+    }
+  },
+);
 
 async function prepareInputExecution(
   f: Pick<

@@ -121,55 +121,54 @@ describe("SandboxManifestVerifier", () => {
     await expect(verifier.verify(manifest.jobId, manifest)).rejects.toThrow("nonce replay");
   });
 
-  test.each([
-    "missing",
-    "replaced",
-    "expired",
-    "checker",
-    "nodes",
-  ] as const)("root HPC rejects %s runtime evidence before consuming a nonce", async (change) => {
-    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-    const value = unsigned();
-    const runtime: SandboxRuntimeCacheFact = {
-      kind: "SIF",
-      localPath: "/managed/runtime.sif",
-      signatureVerified: true,
-      runtimeAttestationId: "a".repeat(64),
-      apptainerPath: "/usr/bin/apptainer",
-      seccompProfilePath: "/etc/kuintessence/seccomp.json",
-      cgroupCheck: { path: "/usr/libexec/kq-check", sha256: "c".repeat(64) },
-      attestedQueue: "compute",
-      attestedNodes: ["node-1"],
-      expiresAtUnixMs: NOW + 60_000,
-    };
-    if (change === "missing") delete value.runtimeAttestationId;
-    if (change === "replaced") runtime.runtimeAttestationId = "b".repeat(64);
-    if (change === "expired") runtime.expiresAtUnixMs = NOW;
-    if (change === "checker") delete runtime.cgroupCheck;
-    if (change === "nodes") runtime.attestedNodes = [];
-    let consumed = false;
-    const verifier = new SandboxManifestVerifier({
-      publicKeys: { "platform-key": publicKey.export({ type: "spki", format: "pem" }).toString() },
-      runtimeCache: { [value.runtime.digest]: runtime },
-      nonceConsumer: {
-        consume: async () => {
-          consumed = true;
-          return true;
+  test.each(["missing", "replaced", "expired", "checker", "nodes"] as const)(
+    "root HPC rejects %s runtime evidence before consuming a nonce",
+    async (change) => {
+      const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+      const value = unsigned();
+      const runtime: SandboxRuntimeCacheFact = {
+        kind: "SIF",
+        localPath: "/managed/runtime.sif",
+        signatureVerified: true,
+        runtimeAttestationId: "a".repeat(64),
+        apptainerPath: "/usr/bin/apptainer",
+        seccompProfilePath: "/etc/kuintessence/seccomp.json",
+        cgroupCheck: { path: "/usr/libexec/kq-check", sha256: "c".repeat(64) },
+        attestedQueue: "compute",
+        attestedNodes: ["node-1"],
+        expiresAtUnixMs: NOW + 60_000,
+      };
+      if (change === "missing") delete value.runtimeAttestationId;
+      if (change === "replaced") runtime.runtimeAttestationId = "b".repeat(64);
+      if (change === "expired") runtime.expiresAtUnixMs = NOW;
+      if (change === "checker") delete runtime.cgroupCheck;
+      if (change === "nodes") runtime.attestedNodes = [];
+      let consumed = false;
+      const verifier = new SandboxManifestVerifier({
+        publicKeys: {
+          "platform-key": publicKey.export({ type: "spki", format: "pem" }).toString(),
         },
-      },
-      accountVerifier: { verify: async () => true },
-      adapterType: "pbs-pro",
-      localExecutionMode: "RootImpersonation",
-      processIdentity: { username: "root", uid: 0, gid: 0 },
-      rootImpersonationEnabled: true,
-      sharedServiceAllowed: false,
-      now: () => NOW,
-    });
-    await expect(verifier.verify(value.jobId, signed(privateKey, value))).rejects.toThrow(
-      "runtime attestation",
-    );
-    expect(consumed).toBe(false);
-  });
+        runtimeCache: { [value.runtime.digest]: runtime },
+        nonceConsumer: {
+          consume: async () => {
+            consumed = true;
+            return true;
+          },
+        },
+        accountVerifier: { verify: async () => true },
+        adapterType: "pbs-pro",
+        localExecutionMode: "RootImpersonation",
+        processIdentity: { username: "root", uid: 0, gid: 0 },
+        rootImpersonationEnabled: true,
+        sharedServiceAllowed: false,
+        now: () => NOW,
+      });
+      await expect(verifier.verify(value.jobId, signed(privateKey, value))).rejects.toThrow(
+        "runtime attestation",
+      );
+      expect(consumed).toBe(false);
+    },
+  );
 
   test("rejects expiry, unsigned runtime cache, uid0 and root-mode downgrade", async () => {
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -280,132 +279,89 @@ describe("SandboxManifestVerifier", () => {
     );
   });
 
-  test.each([
-    "slurm",
-    "pbs-pro",
-  ] as const)("%s requires a current non-root account and matching runtime proof", async (scheduler) => {
-    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-    const processIdentity = { username: "kqagent", uid: 2001, gid: 2001 };
-    const value = unsigned();
-    value.executionMode = "SelfAccount";
-    value.runtimeAttestationId = "a".repeat(64);
-    if (value.identity.backend !== "Unix") throw new Error("expected Unix fixture");
-    value.identity = {
-      ...value.identity,
-      username: processIdentity.username,
-      uid: processIdentity.uid,
-      gid: processIdentity.gid,
-    };
-    const runtime: SandboxRuntimeCacheFact = {
-      kind: "SIF",
-      localPath: "/managed/runtime.sif",
-      signatureVerified: true,
-      runtimeAttestationId: value.runtimeAttestationId,
-      apptainerPath: "/usr/bin/apptainer",
-      seccompProfilePath: "/etc/kuintessence/seccomp.json",
-      cgroupCheck: {
-        path: "/usr/libexec/kuintessence/kq-sandbox-cgroup-check",
-        sha256: "c".repeat(64),
-      },
-      attestedQueue: "compute",
-      attestedNodes: ["slurm-2"],
-      expiresAtUnixMs: NOW + 60_000,
-    };
-    let consumed = 0;
-    const verifier = new SandboxManifestVerifier({
-      publicKeys: {
-        "platform-key": publicKey.export({ type: "spki", format: "pem" }).toString(),
-      },
-      runtimeCache: { [`sha256:${"1".repeat(64)}`]: runtime },
-      nonceConsumer: {
-        consume: async () => {
-          consumed++;
-          return true;
+  test.each(["slurm", "pbs-pro"] as const)(
+    "%s requires a current non-root account and matching runtime proof",
+    async (scheduler) => {
+      const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+      const processIdentity = { username: "kqagent", uid: 2001, gid: 2001 };
+      const value = unsigned();
+      value.executionMode = "SelfAccount";
+      value.runtimeAttestationId = "a".repeat(64);
+      if (value.identity.backend !== "Unix") throw new Error("expected Unix fixture");
+      value.identity = {
+        ...value.identity,
+        username: processIdentity.username,
+        uid: processIdentity.uid,
+        gid: processIdentity.gid,
+      };
+      const runtime: SandboxRuntimeCacheFact = {
+        kind: "SIF",
+        localPath: "/managed/runtime.sif",
+        signatureVerified: true,
+        runtimeAttestationId: value.runtimeAttestationId,
+        apptainerPath: "/usr/bin/apptainer",
+        seccompProfilePath: "/etc/kuintessence/seccomp.json",
+        cgroupCheck: {
+          path: "/usr/libexec/kuintessence/kq-sandbox-cgroup-check",
+          sha256: "c".repeat(64),
         },
-      },
-      accountVerifier: { verify: async () => true },
-      adapterType: scheduler,
-      localExecutionMode: "SelfAccount",
-      processIdentity,
-      rootImpersonationEnabled: false,
-      sharedServiceAllowed: false,
-      now: () => NOW + 1,
-    });
-
-    await expect(verifier.verify(value.jobId, signed(privateKey, value))).resolves.toMatchObject({
-      runtimeAttestationId: value.runtimeAttestationId,
-      apptainerPath: "/usr/bin/apptainer",
-      seccompProfilePath: "/etc/kuintessence/seccomp.json",
-      cgroupCheck: {
-        path: "/usr/libexec/kuintessence/kq-sandbox-cgroup-check",
-        sha256: "c".repeat(64),
-      },
-      attestedQueue: "compute",
-    });
-
-    const originalCheck = runtime.cgroupCheck;
-    runtime.cgroupCheck = undefined;
-    await expect(verifier.verify(value.jobId, signed(privateKey, value))).rejects.toThrow(
-      "attestation is missing",
-    );
-    expect(consumed).toBe(1);
-    runtime.cgroupCheck = originalCheck;
-    runtime.attestedQueue = undefined;
-    await expect(verifier.verify(value.jobId, signed(privateKey, value))).rejects.toThrow(
-      "attestation is missing",
-    );
-    expect(consumed).toBe(1);
-    runtime.attestedQueue = "compute";
-
-    const wrongAdapter = new SandboxManifestVerifier({
-      publicKeys: {
-        "platform-key": publicKey.export({ type: "spki", format: "pem" }).toString(),
-      },
-      runtimeCache: {
-        [`sha256:${"1".repeat(64)}`]: {
-          kind: "SIF",
-          localPath: "/managed/runtime.sif",
-          signatureVerified: true,
-          runtimeAttestationId: value.runtimeAttestationId,
-          apptainerPath: "/usr/bin/apptainer",
-          seccompProfilePath: "/etc/kuintessence/seccomp.json",
-          cgroupCheck: {
-            path: "/usr/libexec/kuintessence/kq-sandbox-cgroup-check",
-            sha256: "c".repeat(64),
+        attestedQueue: "compute",
+        attestedNodes: ["slurm-2"],
+        expiresAtUnixMs: NOW + 60_000,
+      };
+      let consumed = 0;
+      const verifier = new SandboxManifestVerifier({
+        publicKeys: {
+          "platform-key": publicKey.export({ type: "spki", format: "pem" }).toString(),
+        },
+        runtimeCache: { [`sha256:${"1".repeat(64)}`]: runtime },
+        nonceConsumer: {
+          consume: async () => {
+            consumed++;
+            return true;
           },
-          attestedQueue: "compute",
-          attestedNodes: ["slurm-2"],
-          expiresAtUnixMs: NOW + 60_000,
         },
-      },
-      nonceConsumer: { consume: async () => true },
-      accountVerifier: { verify: async () => true },
-      adapterType: "torque",
-      localExecutionMode: "SelfAccount",
-      processIdentity,
-      rootImpersonationEnabled: false,
-      sharedServiceAllowed: false,
-      now: () => NOW + 1,
-    });
-    await expect(wrongAdapter.verify(value.jobId, signed(privateKey, value))).rejects.toThrow(
-      "supported only by Slurm and PBS Pro adapters",
-    );
+        accountVerifier: { verify: async () => true },
+        adapterType: scheduler,
+        localExecutionMode: "SelfAccount",
+        processIdentity,
+        rootImpersonationEnabled: false,
+        sharedServiceAllowed: false,
+        now: () => NOW + 1,
+      });
 
-    const differentAccount = structuredClone(value);
-    if (differentAccount.identity.backend !== "Unix") throw new Error("expected Unix fixture");
-    differentAccount.identity.uid = 2002;
-    await expect(
-      verifier.verify(value.jobId, signed(privateKey, differentAccount)),
-    ).rejects.toThrow("does not match the current Agent process account");
+      await expect(verifier.verify(value.jobId, signed(privateKey, value))).resolves.toMatchObject({
+        runtimeAttestationId: value.runtimeAttestationId,
+        apptainerPath: "/usr/bin/apptainer",
+        seccompProfilePath: "/etc/kuintessence/seccomp.json",
+        cgroupCheck: {
+          path: "/usr/libexec/kuintessence/kq-sandbox-cgroup-check",
+          sha256: "c".repeat(64),
+        },
+        attestedQueue: "compute",
+      });
 
-    const staleRuntime = new SandboxManifestVerifier({
-      ...{
+      const originalCheck = runtime.cgroupCheck;
+      runtime.cgroupCheck = undefined;
+      await expect(verifier.verify(value.jobId, signed(privateKey, value))).rejects.toThrow(
+        "attestation is missing",
+      );
+      expect(consumed).toBe(1);
+      runtime.cgroupCheck = originalCheck;
+      runtime.attestedQueue = undefined;
+      await expect(verifier.verify(value.jobId, signed(privateKey, value))).rejects.toThrow(
+        "attestation is missing",
+      );
+      expect(consumed).toBe(1);
+      runtime.attestedQueue = "compute";
+
+      const wrongAdapter = new SandboxManifestVerifier({
         publicKeys: {
           "platform-key": publicKey.export({ type: "spki", format: "pem" }).toString(),
         },
         runtimeCache: {
           [`sha256:${"1".repeat(64)}`]: {
-            kind: "SIF" as const,
+            kind: "SIF",
             localPath: "/managed/runtime.sif",
             signatureVerified: true,
             runtimeAttestationId: value.runtimeAttestationId,
@@ -417,21 +373,64 @@ describe("SandboxManifestVerifier", () => {
             },
             attestedQueue: "compute",
             attestedNodes: ["slurm-2"],
-            expiresAtUnixMs: NOW,
+            expiresAtUnixMs: NOW + 60_000,
           },
         },
         nonceConsumer: { consume: async () => true },
         accountVerifier: { verify: async () => true },
-        adapterType: "slurm" as const,
-        localExecutionMode: "SelfAccount" as const,
+        adapterType: "torque",
+        localExecutionMode: "SelfAccount",
         processIdentity,
         rootImpersonationEnabled: false,
         sharedServiceAllowed: false,
         now: () => NOW + 1,
-      },
-    });
-    await expect(staleRuntime.verify(value.jobId, signed(privateKey, value))).rejects.toThrow(
-      "runtime attestation",
-    );
-  });
+      });
+      await expect(wrongAdapter.verify(value.jobId, signed(privateKey, value))).rejects.toThrow(
+        "supported only by Slurm and PBS Pro adapters",
+      );
+
+      const differentAccount = structuredClone(value);
+      if (differentAccount.identity.backend !== "Unix") throw new Error("expected Unix fixture");
+      differentAccount.identity.uid = 2002;
+      await expect(
+        verifier.verify(value.jobId, signed(privateKey, differentAccount)),
+      ).rejects.toThrow("does not match the current Agent process account");
+
+      const staleRuntime = new SandboxManifestVerifier({
+        ...{
+          publicKeys: {
+            "platform-key": publicKey.export({ type: "spki", format: "pem" }).toString(),
+          },
+          runtimeCache: {
+            [`sha256:${"1".repeat(64)}`]: {
+              kind: "SIF" as const,
+              localPath: "/managed/runtime.sif",
+              signatureVerified: true,
+              runtimeAttestationId: value.runtimeAttestationId,
+              apptainerPath: "/usr/bin/apptainer",
+              seccompProfilePath: "/etc/kuintessence/seccomp.json",
+              cgroupCheck: {
+                path: "/usr/libexec/kuintessence/kq-sandbox-cgroup-check",
+                sha256: "c".repeat(64),
+              },
+              attestedQueue: "compute",
+              attestedNodes: ["slurm-2"],
+              expiresAtUnixMs: NOW,
+            },
+          },
+          nonceConsumer: { consume: async () => true },
+          accountVerifier: { verify: async () => true },
+          adapterType: "slurm" as const,
+          localExecutionMode: "SelfAccount" as const,
+          processIdentity,
+          rootImpersonationEnabled: false,
+          sharedServiceAllowed: false,
+          now: () => NOW + 1,
+        },
+      });
+      await expect(staleRuntime.verify(value.jobId, signed(privateKey, value))).rejects.toThrow(
+        "runtime attestation",
+      );
+    },
+  );
 });

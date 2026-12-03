@@ -52,24 +52,23 @@ function setup(failed: string | null) {
   };
 }
 afterEach(() => vi.clearAllMocks());
-test.each([
-  "/policy",
-  "/overview",
-  "/quota-requests",
-])("failed %s reads cannot display fabricated zeros or save defaults; retry recovers", async (path) => {
-  const { client, unmount, recover } = setup(path);
-  await screen.findByRole("alert");
-  expect(screen.queryByRole("button", { name: "保存策略" })).toBeNull();
-  expect(screen.queryByText("当前没有待审批的配额申请。")).toBeNull();
-  expect(screen.queryByText("0 KB")).toBeNull();
-  expect(api.put).not.toHaveBeenCalled();
-  recover();
-  fireEvent.click(screen.getByRole("button", { name: "重试" }));
-  await screen.findByRole("button", { name: "保存策略" });
-  expect(nativeControl(screen.getByLabelText("默认配额（GB）"))).toHaveProperty("value", "80");
-  unmount();
-  client.clear();
-});
+test.each(["/policy", "/overview", "/quota-requests"])(
+  "failed %s reads cannot display fabricated zeros or save defaults; retry recovers",
+  async (path) => {
+    const { client, unmount, recover } = setup(path);
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("button", { name: "保存策略" })).toBeNull();
+    expect(screen.queryByText("当前没有待审批的配额申请。")).toBeNull();
+    expect(screen.queryByText("0 KB")).toBeNull();
+    expect(api.put).not.toHaveBeenCalled();
+    recover();
+    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    await screen.findByRole("button", { name: "保存策略" });
+    expect(nativeControl(screen.getByLabelText("默认配额（GB）"))).toHaveProperty("value", "80");
+    unmount();
+    client.clear();
+  },
+);
 test("a cleared quota is not silently saved as zero", async () => {
   const { client, unmount } = setup(null);
   await screen.findByRole("button", { name: "保存策略" });

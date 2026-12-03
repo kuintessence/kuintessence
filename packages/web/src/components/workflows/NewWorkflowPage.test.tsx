@@ -1085,42 +1085,42 @@ describe("draft loading and save races", () => {
     expect(post).toHaveBeenCalledTimes(1);
   });
 
-  test.each([
-    "success",
-    "failure",
-  ])("keeps navigation intact when a pending draft save settles with %s after leaving", async (outcome) => {
-    let finishSave: ((value: typeof draft) => void) | undefined;
-    let failSave: ((error: Error) => void) | undefined;
-    post.mockImplementationOnce(
-      () =>
-        new Promise((resolve, reject) => {
-          finishSave = resolve;
-          failSave = reject;
-        }),
-    );
-    const client = new QueryClient({
-      defaultOptions: { queries: { retry: false, gcTime: Infinity } },
-    });
-    client.setQueryData(["workflow-drafts"], { drafts: [] });
-    const page = render(
-      <QueryClientProvider client={client}>
-        <NewWorkflowPage />
-      </QueryClientProvider>,
-    );
-    fireEvent.click(screen.getByTestId("workflow-save-draft"));
-    expect(post).toHaveBeenCalledTimes(1);
-    page.unmount();
-    window.history.replaceState({}, "", "/workflows?status=completed");
-    await act(async () => {
-      if (outcome === "success") finishSave?.(draft);
-      else failSave?.(new Error("Network error"));
-    });
-    expect(window.location.pathname + window.location.search).toBe("/workflows?status=completed");
-    expect(toast.success).not.toHaveBeenCalled();
-    expect(toast.error).not.toHaveBeenCalled();
-    expect(client.getQueryState(["workflow-drafts"])?.isInvalidated).toBe(outcome === "success");
-    client.clear();
-  });
+  test.each(["success", "failure"])(
+    "keeps navigation intact when a pending draft save settles with %s after leaving",
+    async (outcome) => {
+      let finishSave: ((value: typeof draft) => void) | undefined;
+      let failSave: ((error: Error) => void) | undefined;
+      post.mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) => {
+            finishSave = resolve;
+            failSave = reject;
+          }),
+      );
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+      });
+      client.setQueryData(["workflow-drafts"], { drafts: [] });
+      const page = render(
+        <QueryClientProvider client={client}>
+          <NewWorkflowPage />
+        </QueryClientProvider>,
+      );
+      fireEvent.click(screen.getByTestId("workflow-save-draft"));
+      expect(post).toHaveBeenCalledTimes(1);
+      page.unmount();
+      window.history.replaceState({}, "", "/workflows?status=completed");
+      await act(async () => {
+        if (outcome === "success") finishSave?.(draft);
+        else failSave?.(new Error("Network error"));
+      });
+      expect(window.location.pathname + window.location.search).toBe("/workflows?status=completed");
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(client.getQueryState(["workflow-drafts"])?.isInvalidated).toBe(outcome === "success");
+      client.clear();
+    },
+  );
 
   test("invalidates the draft list after saving so navigation shows the new draft", async () => {
     const client = new QueryClient({

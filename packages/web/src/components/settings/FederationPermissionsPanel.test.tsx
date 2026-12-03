@@ -161,33 +161,33 @@ test("mobile users can inspect grants but cannot create or remove them", async (
   expect(api.put).not.toHaveBeenCalled();
 });
 
-test.each([
-  "hard",
-  "transport",
-])("%s refresh failure blocks writes without trapping a draft", async (kind) => {
-  const client = mount();
-  await open();
-  await startGrant();
-  vi.mocked(api.get).mockImplementation(async (path) => {
-    if (path.startsWith(`${root}?`))
-      throw kind === "transport" ? new TypeError("offline") : new Error("invalid response");
-    return members;
-  });
-  await client.invalidateQueries({ queryKey: ["federation", "grants", orgId, 0] });
-  if (kind === "transport") {
-    await screen.findByText("Refresh failed. Showing the previously loaded data.");
-    expect(screen.getByRole("button", { name: "Remove grant" }).hasAttribute("disabled")).toBe(
-      true,
-    );
-  } else {
-    await screen.findByRole("alert");
-    expect(screen.queryByRole("button", { name: "Remove grant" })).toBeNull();
-  }
-  expect(screen.getByRole("button", { name: "Cancel" }).hasAttribute("disabled")).toBe(false);
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(screen.queryByLabelText("Permission")).toBeNull();
-  expect(api.put).not.toHaveBeenCalled();
-});
+test.each(["hard", "transport"])(
+  "%s refresh failure blocks writes without trapping a draft",
+  async (kind) => {
+    const client = mount();
+    await open();
+    await startGrant();
+    vi.mocked(api.get).mockImplementation(async (path) => {
+      if (path.startsWith(`${root}?`))
+        throw kind === "transport" ? new TypeError("offline") : new Error("invalid response");
+      return members;
+    });
+    await client.invalidateQueries({ queryKey: ["federation", "grants", orgId, 0] });
+    if (kind === "transport") {
+      await screen.findByText("Refresh failed. Showing the previously loaded data.");
+      expect(screen.getByRole("button", { name: "Remove grant" }).hasAttribute("disabled")).toBe(
+        true,
+      );
+    } else {
+      await screen.findByRole("alert");
+      expect(screen.queryByRole("button", { name: "Remove grant" })).toBeNull();
+    }
+    expect(screen.getByRole("button", { name: "Cancel" }).hasAttribute("disabled")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Permission")).toBeNull();
+    expect(api.put).not.toHaveBeenCalled();
+  },
+);
 
 test("switching organizations cannot show a late response from the previous organization", async () => {
   let finish: (value: unknown) => void = () => {

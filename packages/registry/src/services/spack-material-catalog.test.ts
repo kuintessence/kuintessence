@@ -171,23 +171,23 @@ describe("material catalog persistent scan", () => {
     await expect(f.store.list({}, USER)).rejects.toMatchObject({ status: 500 });
   });
 
-  test.each([
-    "root",
-    "repository",
-  ])("rejects a symlink %s directory on both query paths", async (kind) => {
-    const f = await published();
-    const path =
-      kind === "root"
-        ? join(f.root, "manifests")
-        : join(f.root, "manifests", f.binding.repositoryId);
-    const moved = join(f.root, "relocated");
-    await rename(path, moved);
-    await symlink(moved, path);
-    await expect(f.store.list({}, USER)).rejects.toMatchObject({ status: 500 });
-    await expect(f.store.list({ repository: "public/materials" }, USER)).rejects.toMatchObject({
-      status: 500,
-    });
-  });
+  test.each(["root", "repository"])(
+    "rejects a symlink %s directory on both query paths",
+    async (kind) => {
+      const f = await published();
+      const path =
+        kind === "root"
+          ? join(f.root, "manifests")
+          : join(f.root, "manifests", f.binding.repositoryId);
+      const moved = join(f.root, "relocated");
+      await rename(path, moved);
+      await symlink(moved, path);
+      await expect(f.store.list({}, USER)).rejects.toMatchObject({ status: 500 });
+      await expect(f.store.list({ repository: "public/materials" }, USER)).rejects.toMatchObject({
+        status: 500,
+      });
+    },
+  );
 
   test("malformed filter and an already aborted request do not touch the store", async () => {
     const f = await published();
@@ -231,45 +231,44 @@ describe("material catalog persistent scan", () => {
 });
 
 describe("catalog resource budgets", () => {
-  test.each([
-    "symlink",
-    "larger",
-    "directory",
-  ])("rejects a %s replacement between scan and read", async (replacement) => {
-    const f = await published();
-    const directory = join(f.root, "manifests", f.binding.repositoryId);
-    const path = join(directory, `${f.binding.manifestDigest.slice(7)}.json`);
-    const original = await readFile(path);
-    const target = join(f.root, "replaced.json");
-    await writeFile(
-      target,
-      replacement === "larger" ? Buffer.concat([original, original]) : original,
-    );
-    const getManifest = async (
-      id: string,
-      digest: string,
-      options?: MaterialMetadataReadOptions,
-    ) => {
-      if (replacement === "directory") {
-        const moved = join(f.root, "moved-repository");
-        await rename(directory, moved);
-        await symlink(moved, directory);
-      } else {
-        await rm(path);
-        if (replacement === "symlink") await symlink(target, path);
-        else await writeFile(path, Buffer.concat([original, original]));
-      }
-      return f.store.getManifest(id, digest, options);
-    };
-    const reader = new SpackMaterialCatalogReader(
-      f.root,
-      { getManifest, authorizeManifest: f.store.authorizeManifest.bind(f.store) },
-      { maxMetadataBytes: original.byteLength },
-    );
-    await expect(reader.list({}, USER)).rejects.toMatchObject({
-      status: replacement === "larger" ? 503 : 500,
-    });
-  });
+  test.each(["symlink", "larger", "directory"])(
+    "rejects a %s replacement between scan and read",
+    async (replacement) => {
+      const f = await published();
+      const directory = join(f.root, "manifests", f.binding.repositoryId);
+      const path = join(directory, `${f.binding.manifestDigest.slice(7)}.json`);
+      const original = await readFile(path);
+      const target = join(f.root, "replaced.json");
+      await writeFile(
+        target,
+        replacement === "larger" ? Buffer.concat([original, original]) : original,
+      );
+      const getManifest = async (
+        id: string,
+        digest: string,
+        options?: MaterialMetadataReadOptions,
+      ) => {
+        if (replacement === "directory") {
+          const moved = join(f.root, "moved-repository");
+          await rename(directory, moved);
+          await symlink(moved, directory);
+        } else {
+          await rm(path);
+          if (replacement === "symlink") await symlink(target, path);
+          else await writeFile(path, Buffer.concat([original, original]));
+        }
+        return f.store.getManifest(id, digest, options);
+      };
+      const reader = new SpackMaterialCatalogReader(
+        f.root,
+        { getManifest, authorizeManifest: f.store.authorizeManifest.bind(f.store) },
+        { maxMetadataBytes: original.byteLength },
+      );
+      await expect(reader.list({}, USER)).rejects.toMatchObject({
+        status: replacement === "larger" ? 503 : 500,
+      });
+    },
+  );
 
   test("cancellation after a pending recipe lookup prevents all subsequent lookups", async () => {
     const f = await published();

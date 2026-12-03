@@ -244,27 +244,27 @@ describe("detectScheduler – no scheduler found", () => {
   });
 });
 
-test.each([
-  "torque",
-  "pbs-pro",
-] as const)("omits memory when %s rejects the resource during discovery", async (forceType) => {
-  const spawner = routedSpawner({
-    qmgr: { exitCode: 1, stdout: "", stderr: "qmgr: Unknown resource: mem" },
-  });
-  const adapter = await detectScheduler({ spawner, forceType, memoryMode: "auto" });
-  if (!(adapter instanceof TorqueAdapter || adapter instanceof PbsProAdapter))
-    throw Error("Expected PBS");
-  const script = adapter.buildSubmitScript({
-    jobId: "fixture",
-    name: "fixture",
-    cpus: 2,
-    memoryMb: 512,
-    gpus: 0,
-    wallTimeSec: 60,
-    workingDir: "/work",
-    envVars: {},
-    command: "true",
-  });
-  expect(script).not.toMatch(/(?:^|[: ])mem=/m);
-  expect(script).toContain("#PBS -l");
-});
+test.each(["torque", "pbs-pro"] as const)(
+  "omits memory when %s rejects the resource during discovery",
+  async (forceType) => {
+    const spawner = routedSpawner({
+      qmgr: { exitCode: 1, stdout: "", stderr: "qmgr: Unknown resource: mem" },
+    });
+    const adapter = await detectScheduler({ spawner, forceType, memoryMode: "auto" });
+    if (!(adapter instanceof TorqueAdapter || adapter instanceof PbsProAdapter))
+      throw Error("Expected PBS");
+    const script = adapter.buildSubmitScript({
+      jobId: "fixture",
+      name: "fixture",
+      cpus: 2,
+      memoryMb: 512,
+      gpus: 0,
+      wallTimeSec: 60,
+      workingDir: "/work",
+      envVars: {},
+      command: "true",
+    });
+    expect(script).not.toMatch(/(?:^|[: ])mem=/m);
+    expect(script).toContain("#PBS -l");
+  },
+);

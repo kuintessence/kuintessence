@@ -212,17 +212,17 @@ test("federation has a standalone domain, stable module links and protected admi
   ).toBe(false);
 });
 
-test.each([
-  "platform-operations",
-  "provider-operations",
-] as const)("%s exposes distinct resource pages and highlights only the current view", (identity) => {
-  const base = identity === "platform-operations" ? "/interconnect" : "/cp/interconnect";
-  const items = getWorkspaceIdentity(identity)
-    .sections.flatMap((section) => section.items)
-    .filter((item) => item.to === base);
-  for (const hash of ["", "#overview", "#availability-zones", "#clusters", "#links"]) {
-    const active = items.filter((item) => isWorkspaceNavItemActive(item, base, hash));
-    expect(active).toHaveLength(1);
-    expect(active[0]?.hash).toBe(hash.replace(/^#/, "") || "overview");
-  }
-});
+test.each(["platform-operations", "provider-operations"] as const)(
+  "%s exposes distinct resource pages and highlights only the current view",
+  (identity) => {
+    const base = identity === "platform-operations" ? "/interconnect" : "/cp/interconnect";
+    const items = getWorkspaceIdentity(identity)
+      .sections.flatMap((section) => section.items)
+      .filter((item) => item.to === base);
+    for (const hash of ["", "#overview", "#availability-zones", "#clusters", "#links"]) {
+      const active = items.filter((item) => isWorkspaceNavItemActive(item, base, hash));
+      expect(active).toHaveLength(1);
+      expect(active[0]?.hash).toBe(hash.replace(/^#/, "") || "overview");
+    }
+  },
+);

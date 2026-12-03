@@ -44,34 +44,36 @@ beforeEach(() => setLang("zh"));
 
 afterEach(() => vi.restoreAllMocks());
 
-test.each([
-  "zh",
-  "en",
-] as const)("%s edits the selected member by name and preserves the target identity", async (lang) => {
-  setLang(lang);
-  const { put } = setup();
-  fireEvent.click(
-    await screen.findByRole("button", {
-      name: lang === "zh" ? "编辑 Alice 的组织权限" : "Edit organization permissions for Alice",
-    }),
-  );
-  const dialog = screen.getByRole("dialog");
-  expect(within(dialog).getByText("研究中心")).toBeTruthy();
-  fireEvent.change(
-    nativeControl(within(dialog).getByLabelText(lang === "zh" ? "组织角色" : "Organization role")),
-    { target: { value: "operator" } },
-  );
-  fireEvent.click(within(dialog).getByRole("button", { name: lang === "zh" ? "保存" : "Save" }));
-  await waitFor(() =>
-    expect(put).toHaveBeenCalledWith("/admin/authz/memberships", {
-      userId: "user-1",
-      orgId: "org-1",
-      role: "operator",
-      createOnly: false,
-    }),
-  );
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-});
+test.each(["zh", "en"] as const)(
+  "%s edits the selected member by name and preserves the target identity",
+  async (lang) => {
+    setLang(lang);
+    const { put } = setup();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: lang === "zh" ? "编辑 Alice 的组织权限" : "Edit organization permissions for Alice",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("研究中心")).toBeTruthy();
+    fireEvent.change(
+      nativeControl(
+        within(dialog).getByLabelText(lang === "zh" ? "组织角色" : "Organization role"),
+      ),
+      { target: { value: "operator" } },
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: lang === "zh" ? "保存" : "Save" }));
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith("/admin/authz/memberships", {
+        userId: "user-1",
+        orgId: "org-1",
+        role: "operator",
+        createOnly: false,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+);
 
 test("adds by names and keeps an existing membership conflict visible without closing the form", async () => {
   const { put } = setup();

@@ -111,13 +111,13 @@ describe("getInstalledList", () => {
     await expect(getInstalledList(cli)).rejects.toThrow(/spack: not found/);
   });
 
-  test.each([
-    "[{}]",
-    '[{"name":"hello","version":"1.0","hash":"h1"},{}]',
-  ])("does not accept incomplete CLI-success output as authoritative: %s", async (stdout) => {
-    const cli = new SpackCli({ spawner: mockSpawner([{ exitCode: 0, stdout }]) });
-    await expect(getInstalledList(cli)).rejects.toThrow(
-      "parseSpackFindJson: invalid installed entry",
-    );
-  });
+  test.each(["[{}]", '[{"name":"hello","version":"1.0","hash":"h1"},{}]'])(
+    "does not accept incomplete CLI-success output as authoritative: %s",
+    async (stdout) => {
+      const cli = new SpackCli({ spawner: mockSpawner([{ exitCode: 0, stdout }]) });
+      await expect(getInstalledList(cli)).rejects.toThrow(
+        "parseSpackFindJson: invalid installed entry",
+      );
+    },
+  );
 });

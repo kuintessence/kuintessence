@@ -32,6 +32,13 @@ function setRole(role: string | null) {
   if (role) localStorage.setItem("kq_role", role);
 }
 
+function Draft() {
+  const [value, setValue] = useState("");
+  return (
+    <input aria-label="draft" value={value} onChange={(event) => setValue(event.target.value)} />
+  );
+}
+
 describe("CpLayout", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -45,43 +52,34 @@ describe("CpLayout", () => {
     localStorage.clear();
   });
 
-  test.each([
-    "same tab",
-    "another tab",
-  ])("clears provider drafts when organization changes in %s", (source) => {
-    capabilityAccess.allowed = true;
-    localStorage.setItem("kq_active_organization_id", "org-a");
-    function Draft() {
-      const [value, setValue] = useState("");
-      return (
-        <input
-          aria-label="draft"
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-        />
+  test.each(["same tab", "another tab"])(
+    "clears provider drafts when organization changes in %s",
+    (source) => {
+      capabilityAccess.allowed = true;
+      localStorage.setItem("kq_active_organization_id", "org-a");
+
+      render(
+        <CpLayout>
+          <Draft />
+        </CpLayout>,
       );
-    }
-    render(
-      <CpLayout>
-        <Draft />
-      </CpLayout>,
-    );
-    fireEvent.change(nativeControl(screen.getByLabelText("draft")), {
-      target: { value: "old organization draft" },
-    });
-    localStorage.setItem("kq_active_organization_id", "org-b");
-    fireEvent(
-      window,
-      source === "same tab"
-        ? new Event("kq:active-organization-change")
-        : new StorageEvent("storage", {
-            key: "kq_active_organization_id",
-            newValue: "org-b",
-            storageArea: localStorage,
-          }),
-    );
-    expect(nativeControl(screen.getByLabelText("draft"))).toHaveProperty("value", "");
-  });
+      fireEvent.change(nativeControl(screen.getByLabelText("draft")), {
+        target: { value: "old organization draft" },
+      });
+      localStorage.setItem("kq_active_organization_id", "org-b");
+      fireEvent(
+        window,
+        source === "same tab"
+          ? new Event("kq:active-organization-change")
+          : new StorageEvent("storage", {
+              key: "kq_active_organization_id",
+              newValue: "org-b",
+              storageArea: localStorage,
+            }),
+      );
+      expect(nativeControl(screen.getByLabelText("draft"))).toHaveProperty("value", "");
+    },
+  );
 
   test("denies a principal without provider view capability", () => {
     setRole("user");

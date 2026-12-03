@@ -37,16 +37,19 @@ test("manual choices are remembered and both views keep their mounted state", ()
   render(dual());
   expect(screen.getByRole("tab", { name: "资源关系" }).getAttribute("aria-selected")).toBe("true");
 });
-test.each([
-  "fixed",
-  "recommended",
-] as const)("manual changes do not rewrite %s defaults", (mode) => {
-  const stored = { ...DEFAULT_MAP_PREFERENCES, dual: { mode, fixed: "data" } };
-  localStorage.setItem(key, JSON.stringify(stored));
-  render(dual());
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "资源关系" }), { button: 0, ctrlKey: false });
-  expect(JSON.parse(localStorage.getItem(key) ?? "{}")).toEqual(stored);
-});
+test.each(["fixed", "recommended"] as const)(
+  "manual changes do not rewrite %s defaults",
+  (mode) => {
+    const stored = { ...DEFAULT_MAP_PREFERENCES, dual: { mode, fixed: "data" } };
+    localStorage.setItem(key, JSON.stringify(stored));
+    render(dual());
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "资源关系" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    expect(JSON.parse(localStorage.getItem(key) ?? "{}")).toEqual(stored);
+  },
+);
 test("a collapsed diagram keeps an accessible recovery control and retains content", () => {
   render(<FunctionMapRegion page="D05" title="个人中心" type="dependency" diagram={diagram} />);
   fireEvent.click(screen.getByRole("button", { name: "收起" }));

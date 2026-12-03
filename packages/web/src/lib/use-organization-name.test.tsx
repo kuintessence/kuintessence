@@ -10,15 +10,16 @@ vi.mock("./active-organization", () => ({
   }),
 }));
 
+function Names() {
+  const name = useOrganizationName();
+  return (
+    <div>
+      {name("allowed-org")} / {name("other-org")}
+    </div>
+  );
+}
+
 test("resolves authorized organization names and preserves unknown identifiers", async () => {
-  function Names() {
-    const name = useOrganizationName();
-    return (
-      <div>
-        {name("allowed-org")} / {name("other-org")}
-      </div>
-    );
-  }
   render(
     <QueryClientProvider client={new QueryClient()}>
       <Names />

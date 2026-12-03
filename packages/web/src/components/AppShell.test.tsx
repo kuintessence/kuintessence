@@ -401,13 +401,13 @@ describe("AppShell auth metadata", () => {
   });
 });
 
-test.each([
-  "/cp/profile",
-  "/operations",
-])("organization switching lives below the sidebar heading on %s", (pathname) => {
-  router.pathname = pathname;
-  render(<AppShell />);
-  const selector = screen.getByTestId("sidebar-organization-selector");
-  expect(selector.closest("aside")).toBeTruthy();
-  expect(selector.closest("main")).toBeNull();
-});
+test.each(["/cp/profile", "/operations"])(
+  "organization switching lives below the sidebar heading on %s",
+  (pathname) => {
+    router.pathname = pathname;
+    render(<AppShell />);
+    const selector = screen.getByTestId("sidebar-organization-selector");
+    expect(selector.closest("aside")).toBeTruthy();
+    expect(selector.closest("main")).toBeNull();
+  },
+);

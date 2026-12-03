@@ -113,22 +113,23 @@ async function changeScope(change: (typeof changes)[number], view: ReturnType<ty
   });
 }
 
-test.each(
-  changes,
-)("%s aborts catalog loading and suppresses late private responses", async (change) => {
-  const pending = deferred<SpackMaterialCatalog>();
-  vi.mocked(client.listSpackMaterials).mockReturnValueOnce(pending.promise);
-  const view = mount();
-  const signal = vi.mocked(client.listSpackMaterials).mock.calls[0]?.[1];
-  expect(signal?.aborted).toBe(false);
-  await changeScope(change, view);
-  expect(signal?.aborted).toBe(true);
-  await act(async () => pending.resolve(privateCatalog));
-  expect(screen.queryByText("private-source@1.0")).toBeNull();
-  expect(screen.queryByRole("alert")).toBeNull();
-  expect(client.listSpackMaterials).toHaveBeenCalledTimes(change === "logout" ? 1 : 2);
-  expectNoWrites();
-});
+test.each(changes)(
+  "%s aborts catalog loading and suppresses late private responses",
+  async (change) => {
+    const pending = deferred<SpackMaterialCatalog>();
+    vi.mocked(client.listSpackMaterials).mockReturnValueOnce(pending.promise);
+    const view = mount();
+    const signal = vi.mocked(client.listSpackMaterials).mock.calls[0]?.[1];
+    expect(signal?.aborted).toBe(false);
+    await changeScope(change, view);
+    expect(signal?.aborted).toBe(true);
+    await act(async () => pending.resolve(privateCatalog));
+    expect(screen.queryByText("private-source@1.0")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(client.listSpackMaterials).toHaveBeenCalledTimes(change === "logout" ? 1 : 2);
+    expectNoWrites();
+  },
+);
 
 test.each(changes)("%s clears loaded private rows, filters and selected detail", async (change) => {
   vi.mocked(client.listSpackMaterials).mockResolvedValueOnce(privateCatalog);
@@ -149,32 +150,32 @@ test.each(changes)("%s clears loaded private rows, filters and selected detail",
   if (input) expect(input).toHaveProperty("value", "");
 });
 
-test.each([
-  "resolve",
-  "reject",
-])("a superseded request cannot %s over a newer pending request", async (outcome) => {
-  const old = deferred<SpackMaterialCatalog>();
-  const next = deferred<SpackMaterialCatalog>();
-  vi.mocked(client.listSpackMaterials)
-    .mockReturnValueOnce(
-      old.promise.then((value) => {
-        if (outcome === "reject") throw new Error("private-old-error");
-        return value;
-      }),
-    )
-    .mockReturnValueOnce(next.promise);
-  mount();
-  const oldSignal = vi.mocked(client.listSpackMaterials).mock.calls[0]?.[1];
-  fireEvent.click(screen.getByRole("button", { name: "Refresh materials" }));
-  expect(oldSignal?.aborted).toBe(true);
-  await act(async () => old.resolve(privateCatalog));
-  expect(screen.getByText("Loading material catalog")).toBeTruthy();
-  expect(screen.queryByText("private-source@1.0")).toBeNull();
-  expect(screen.queryByRole("alert")).toBeNull();
-  await act(async () => next.resolve({ releases: [] }));
-  expect(screen.getByText("No materials found")).toBeTruthy();
-  expect(screen.queryByText("Loading material catalog")).toBeNull();
-});
+test.each(["resolve", "reject"])(
+  "a superseded request cannot %s over a newer pending request",
+  async (outcome) => {
+    const old = deferred<SpackMaterialCatalog>();
+    const next = deferred<SpackMaterialCatalog>();
+    vi.mocked(client.listSpackMaterials)
+      .mockReturnValueOnce(
+        old.promise.then((value) => {
+          if (outcome === "reject") throw new Error("private-old-error");
+          return value;
+        }),
+      )
+      .mockReturnValueOnce(next.promise);
+    mount();
+    const oldSignal = vi.mocked(client.listSpackMaterials).mock.calls[0]?.[1];
+    fireEvent.click(screen.getByRole("button", { name: "Refresh materials" }));
+    expect(oldSignal?.aborted).toBe(true);
+    await act(async () => old.resolve(privateCatalog));
+    expect(screen.getByText("Loading material catalog")).toBeTruthy();
+    expect(screen.queryByText("private-source@1.0")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => next.resolve({ releases: [] }));
+    expect(screen.getByText("No materials found")).toBeTruthy();
+    expect(screen.queryByText("Loading material catalog")).toBeNull();
+  },
+);
 
 test("an older filtered result cannot replace a completed reset", async () => {
   const old = deferred<SpackMaterialCatalog>();

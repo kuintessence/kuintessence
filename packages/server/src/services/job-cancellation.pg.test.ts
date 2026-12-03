@@ -176,18 +176,18 @@ test("adding installation stop requirements invalidates an earlier ordinary ACK 
   expect((await receipts(jobId)).find((row) => row.agentId === installerB)?.revokedEpoch).toBe(3);
 });
 
-test.each([
-  "failed",
-  "completed",
-])("Workflow cancellation fences lingering installations without rewriting a %s Job", async (status) => {
-  const jobId = await fixture(status, compute);
-  const job = await service.updateStatus(jobId, "cancelled");
-  expect(job.status).toBe(status);
-  expect(job.revokedEpoch).toBe(3);
-  expect((await receipts(jobId)).map((row) => row.agentId).sort()).toEqual(
-    [installerA, installerB].sort(),
-  );
-});
+test.each(["failed", "completed"])(
+  "Workflow cancellation fences lingering installations without rewriting a %s Job",
+  async (status) => {
+    const jobId = await fixture(status, compute);
+    const job = await service.updateStatus(jobId, "cancelled");
+    expect(job.status).toBe(status);
+    expect(job.revokedEpoch).toBe(3);
+    expect((await receipts(jobId)).map((row) => row.agentId).sort()).toEqual(
+      [installerA, installerB].sort(),
+    );
+  },
+);
 
 test("failure saving installation cancellation rolls back the Job status too", async () => {
   const jobId = await fixture();
@@ -222,137 +222,137 @@ test("new cancellation epoch supersedes only its own recipient and rejects an ob
   ).toMatchObject([{ revokedEpoch: 2, acknowledgedAt: null }]);
 });
 
-test.each([
-  "asset",
-  "grant",
-])("%s revocation cancels installations even before compute placement", async (kind) => {
-  const jobId = await fixture();
-  const assetId = crypto.randomUUID();
-  const versionId = crypto.randomUUID();
-  const grantId = crypto.randomUUID();
-  await db.insert(dataAssets).values({
-    id: assetId,
-    ownerKind: "user",
-    ownerUserId: userId,
-    kind: "reference-data",
-    name: "cancel fixture",
-    lifecycle: "published",
-    visibility: "private",
-    accessMode: "request",
-    sensitivity: "internal",
-  });
-  await db.insert(dataAssetVersions).values({
-    id: versionId,
-    dataAssetId: assetId,
-    version: "1",
-    status: "ready",
-    immutableAt: new Date(),
-    manifestDigest: `sha256:${"b".repeat(64)}`,
-  });
-  await db.insert(dataGrants).values({
-    id: grantId,
-    dataAssetId: assetId,
-    dataAssetVersionId: versionId,
-    subjectKind: "user",
-    subjectId: userId,
-    capabilities: ["use"],
-  });
-  await db.insert(jobDataBindings).values({
-    jobId,
-    inputDescriptor: "data",
-    source: "data-market",
-    assetId,
-    versionId,
-    manifestDigest: `sha256:${"b".repeat(64)}`,
-    authorizationSubjectIds: [`user:${userId}`],
-  });
-  try {
-    if (kind === "asset")
-      expect(
-        await revokeDataDeliveryJobs({
-          db,
-          assetId,
-          reasonCode: "ASSET_REVOKED",
-          dispatcher: {
-            pushDataDeliveryRevoke: () => {
-              throw new Error("Unplaced Job cannot have a compute recipient");
-            },
-          },
-        }),
-      ).toBe(1);
-    else
-      await new DataGrantRevocationCoordinator(db, {
-        redeliver: async () => {
-          throw new Error("Unplaced Job cannot have a compute recipient");
-        },
-      }).revoke({ grantId, reason: "fixture" });
-    expect((await service.getById(jobId))?.status).toBe("cancelled");
-    expect((await receipts(jobId)).map((row) => row.agentId).sort()).toEqual(
-      [installerA, installerB].sort(),
-    );
-    expect((await receipts(jobId)).every((row) => row.requiresInstallationStop)).toBe(true);
-
-    const registry = new WorkflowRunRegistry(db);
-    const runId = await registry.createRun(
-      "revoked input",
-      userId,
-      { nodes: [], edges: [] },
-      { yaml: "name: fixture\nspec:\n  nodeDrafts: []\n", role: "user" },
-    );
-    const cancellations = new JobCancellationOutbox(db, new AgentDispatcher());
-    const scheduled: (() => Promise<void>)[] = [];
-    const nodeStatus = kind === "asset" ? "Cancelled" : "Failed";
-    const result = {
-      status: { install: nodeStatus },
-      values: { install: { status: nodeStatus, values: {} } },
-    } as const;
-    const runner = new WorkflowAsyncRunner({
-      registry,
-      schedule: (task) => scheduled.push(task),
-      makeRunner: (_user, _role, id) => async () => {
-        if (!id) throw new Error("Workflow ID missing");
-        await registry.recordStepJob(id, "install", jobId);
-        return result;
-      },
-      cancelSubmittedJobs: (id) =>
-        cancelWorkflowJobs(id, registry, service, cancellations, {
-          complete: () => {},
-        }),
+test.each(["asset", "grant"])(
+  "%s revocation cancels installations even before compute placement",
+  async (kind) => {
+    const jobId = await fixture();
+    const assetId = crypto.randomUUID();
+    const versionId = crypto.randomUUID();
+    const grantId = crypto.randomUUID();
+    await db.insert(dataAssets).values({
+      id: assetId,
+      ownerKind: "user",
+      ownerUserId: userId,
+      kind: "reference-data",
+      name: "cancel fixture",
+      lifecycle: "published",
+      visibility: "private",
+      accessMode: "request",
+      sensitivity: "internal",
+    });
+    await db.insert(dataAssetVersions).values({
+      id: versionId,
+      dataAssetId: assetId,
+      version: "1",
+      status: "ready",
+      immutableAt: new Date(),
+      manifestDigest: `sha256:${"b".repeat(64)}`,
+    });
+    await db.insert(dataGrants).values({
+      id: grantId,
+      dataAssetId: assetId,
+      dataAssetVersionId: versionId,
+      subjectKind: "user",
+      subjectId: userId,
+      capabilities: ["use"],
+    });
+    await db.insert(jobDataBindings).values({
+      jobId,
+      inputDescriptor: "data",
+      source: "data-market",
+      assetId,
+      versionId,
+      manifestDigest: `sha256:${"b".repeat(64)}`,
+      authorizationSubjectIds: [`user:${userId}`],
     });
     try {
-      await registry.queueAuthorizedRun(runId);
-      await runner.resumeAfterApproval(runId);
-      const execute = scheduled.shift();
-      if (!execute) throw new Error("Execution not scheduled");
-      const finishing = execute();
-      for (let attempt = 0; attempt < 200; attempt++) {
-        if ((await registry.getById(runId))?.status === "cancelling") break;
-        await Bun.sleep(5);
+      if (kind === "asset")
+        expect(
+          await revokeDataDeliveryJobs({
+            db,
+            assetId,
+            reasonCode: "ASSET_REVOKED",
+            dispatcher: {
+              pushDataDeliveryRevoke: () => {
+                throw new Error("Unplaced Job cannot have a compute recipient");
+              },
+            },
+          }),
+        ).toBe(1);
+      else
+        await new DataGrantRevocationCoordinator(db, {
+          redeliver: async () => {
+            throw new Error("Unplaced Job cannot have a compute recipient");
+          },
+        }).revoke({ grantId, reason: "fixture" });
+      expect((await service.getById(jobId))?.status).toBe("cancelled");
+      expect((await receipts(jobId)).map((row) => row.agentId).sort()).toEqual(
+        [installerA, installerB].sort(),
+      );
+      expect((await receipts(jobId)).every((row) => row.requiresInstallationStop)).toBe(true);
+
+      const registry = new WorkflowRunRegistry(db);
+      const runId = await registry.createRun(
+        "revoked input",
+        userId,
+        { nodes: [], edges: [] },
+        { yaml: "name: fixture\nspec:\n  nodeDrafts: []\n", role: "user" },
+      );
+      const cancellations = new JobCancellationOutbox(db, new AgentDispatcher());
+      const scheduled: (() => Promise<void>)[] = [];
+      const nodeStatus = kind === "asset" ? "Cancelled" : "Failed";
+      const result = {
+        status: { install: nodeStatus },
+        values: { install: { status: nodeStatus, values: {} } },
+      } as const;
+      const runner = new WorkflowAsyncRunner({
+        registry,
+        schedule: (task) => scheduled.push(task),
+        makeRunner: (_user, _role, id) => async () => {
+          if (!id) throw new Error("Workflow ID missing");
+          await registry.recordStepJob(id, "install", jobId);
+          return result;
+        },
+        cancelSubmittedJobs: (id) =>
+          cancelWorkflowJobs(id, registry, service, cancellations, {
+            complete: () => {},
+          }),
+      });
+      try {
+        await registry.queueAuthorizedRun(runId);
+        await runner.resumeAfterApproval(runId);
+        const execute = scheduled.shift();
+        if (!execute) throw new Error("Execution not scheduled");
+        const finishing = execute();
+        for (let attempt = 0; attempt < 200; attempt++) {
+          if ((await registry.getById(runId))?.status === "cancelling") break;
+          await Bun.sleep(5);
+        }
+        expect(await registry.getById(runId)).toMatchObject({
+          status: "cancelling",
+          completedAt: null,
+          result,
+        });
+        const epoch = (await service.getById(jobId))?.revokedEpoch ?? 0;
+        expect(await cancellations.acknowledge(installerA, jobId, epoch, true)).toBe(true);
+        await Bun.sleep(25);
+        expect((await registry.getById(runId))?.status).toBe("cancelling");
+        expect(await cancellations.acknowledge(installerB, jobId, epoch, true)).toBe(true);
+        await finishing;
+        expect(await registry.getById(runId)).toMatchObject({
+          status: kind === "asset" ? "cancelled" : "failed",
+          result,
+          errorCode: kind === "asset" ? null : "WORKFLOW_NODE_FAILED",
+        });
+      } finally {
+        await runner.stop();
+        await db.delete(workflowRuns).where(eq(workflowRuns.id, runId));
       }
-      expect(await registry.getById(runId)).toMatchObject({
-        status: "cancelling",
-        completedAt: null,
-        result,
-      });
-      const epoch = (await service.getById(jobId))?.revokedEpoch ?? 0;
-      expect(await cancellations.acknowledge(installerA, jobId, epoch, true)).toBe(true);
-      await Bun.sleep(25);
-      expect((await registry.getById(runId))?.status).toBe("cancelling");
-      expect(await cancellations.acknowledge(installerB, jobId, epoch, true)).toBe(true);
-      await finishing;
-      expect(await registry.getById(runId)).toMatchObject({
-        status: kind === "asset" ? "cancelled" : "failed",
-        result,
-        errorCode: kind === "asset" ? null : "WORKFLOW_NODE_FAILED",
-      });
     } finally {
-      await runner.stop();
-      await db.delete(workflowRuns).where(eq(workflowRuns.id, runId));
+      await db.delete(dataAssets).where(eq(dataAssets.id, assetId));
     }
-  } finally {
-    await db.delete(dataAssets).where(eq(dataAssets.id, assetId));
-  }
-});
+  },
+);
 
 test("production Workflow cancellation coordinator waits for every installer before marking the run cancelled", async () => {
   const jobId = await fixture();

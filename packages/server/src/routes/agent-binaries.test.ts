@@ -51,22 +51,22 @@ describe("Server-matched Agent downloads", () => {
     expect((await app.request("/api/agents")).status).toBe(401);
   });
 
-  test.each([
-    "bun-linux-x64",
-    "bun-linux-arm64",
-  ])("streams the exact %s executable with pinned revision", async (target) => {
-    const response = await app.request(
-      `/api/agent-binaries/kq-agent-${target}?revision=${revision}`,
-    );
-    expect(response.status).toBe(200);
-    expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
-    expect(response.headers.get("Content-Type")).toBe("application/octet-stream");
-    expect(response.headers.get("Content-Disposition")).toBe(
-      `attachment; filename="kq-agent-${target}"`,
-    );
-    expect(response.headers.get("X-Kuintessence-Revision")).toBe(revision);
-    expect(response.headers.get("ETag")).toBe(`"${hash}"`);
-  });
+  test.each(["bun-linux-x64", "bun-linux-arm64"])(
+    "streams the exact %s executable with pinned revision",
+    async (target) => {
+      const response = await app.request(
+        `/api/agent-binaries/kq-agent-${target}?revision=${revision}`,
+      );
+      expect(response.status).toBe(200);
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+      expect(response.headers.get("Content-Type")).toBe("application/octet-stream");
+      expect(response.headers.get("Content-Disposition")).toBe(
+        `attachment; filename="kq-agent-${target}"`,
+      );
+      expect(response.headers.get("X-Kuintessence-Revision")).toBe(revision);
+      expect(response.headers.get("ETag")).toBe(`"${hash}"`);
+    },
+  );
 
   test("HEAD exposes the size without sending a binary body", async () => {
     const response = await app.request("/api/agent-binaries/kq-agent-bun-linux-x64", {
@@ -84,24 +84,21 @@ describe("Server-matched Agent downloads", () => {
     ).toBe(409);
   });
 
-  test.each([
-    "manifest.json",
-    "SHA256SUMS",
-  ])("downloads original checksum metadata %s", async (name) => {
-    const response = await app.request(`/api/agent-binaries/${name}`);
-    expect(response.status).toBe(200);
-    expect(await response.text()).toBe(await Bun.file(join(directory, name)).text());
-  });
+  test.each(["manifest.json", "SHA256SUMS"])(
+    "downloads original checksum metadata %s",
+    async (name) => {
+      const response = await app.request(`/api/agent-binaries/${name}`);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(await Bun.file(join(directory, name)).text());
+    },
+  );
 
-  test.each([
-    ".env",
-    "ca.key",
-    "unknown",
-    "..%2Fsecret",
-    "%2e%2e%2fsecret",
-  ])("does not serve arbitrary path %s", async (name) => {
-    expect((await app.request(`/api/agent-binaries/${name}`)).status).toBe(404);
-  });
+  test.each([".env", "ca.key", "unknown", "..%2Fsecret", "%2e%2e%2fsecret"])(
+    "does not serve arbitrary path %s",
+    async (name) => {
+      expect((await app.request(`/api/agent-binaries/${name}`)).status).toBe(404);
+    },
+  );
 
   test("source deployments without a bundle return 404", async () => {
     await rm(join(directory, "manifest.json"));

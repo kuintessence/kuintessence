@@ -501,29 +501,26 @@ test.each([
   expect(Boolean(screen.queryByText("Read-only"))).toBe(!writable);
 });
 
-test.each([
-  "loading",
-  "error",
-  "non-publisher",
-  "non-member",
-  "no-active-org",
-])("fails closed for %s capability context despite broad manage access", async (state) => {
-  if (!access.data) throw new Error("Missing capability fixture");
-  access.data.principal.role = "org_admin";
-  localStorage.setItem("kq_active_organization_id", "org-a");
-  if (state === "loading" || state === "error") access.status = state;
-  if (state === "non-publisher") access.data.capabilities = ["workspace.provider.manage"];
-  if (state === "non-member") access.data.contexts = [];
-  if (state === "no-active-org") localStorage.removeItem("kq_active_organization_id");
-  const row = { ...repository(), repository: "org/org-a/builtin" };
-  vi.mocked(client.listRecipeRepositories).mockResolvedValue([row]);
-  vi.mocked(client.getRecipeRepository).mockResolvedValue(row);
-  mount();
-  fireEvent.click(await screen.findByRole("button", { name: "Inspect org/org-a/builtin" }));
-  await screen.findByRole("table", { name: "Commit history" });
-  expect(screen.queryByLabelText("Git bundles")).toBeNull();
-  expect(screen.queryByRole("button", { name: /Activate|Roll back|Deactivate/ })).toBeNull();
-});
+test.each(["loading", "error", "non-publisher", "non-member", "no-active-org"])(
+  "fails closed for %s capability context despite broad manage access",
+  async (state) => {
+    if (!access.data) throw new Error("Missing capability fixture");
+    access.data.principal.role = "org_admin";
+    localStorage.setItem("kq_active_organization_id", "org-a");
+    if (state === "loading" || state === "error") access.status = state;
+    if (state === "non-publisher") access.data.capabilities = ["workspace.provider.manage"];
+    if (state === "non-member") access.data.contexts = [];
+    if (state === "no-active-org") localStorage.removeItem("kq_active_organization_id");
+    const row = { ...repository(), repository: "org/org-a/builtin" };
+    vi.mocked(client.listRecipeRepositories).mockResolvedValue([row]);
+    vi.mocked(client.getRecipeRepository).mockResolvedValue(row);
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Inspect org/org-a/builtin" }));
+    await screen.findByRole("table", { name: "Commit history" });
+    expect(screen.queryByLabelText("Git bundles")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Activate|Roll back|Deactivate/ })).toBeNull();
+  },
+);
 
 test("validates every upload destination against namespace access", async () => {
   if (!access.data) throw new Error("Missing capability fixture");

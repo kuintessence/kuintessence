@@ -14,10 +14,10 @@
   },
   "dependencies": {
     "@kuintessence/shared": "workspace:*",
-    "zod": "^4.3.6",
+    "zod": "^4.6.7",
     "fabric-shim": "2.5.8"
   },
   "devDependencies": {
-    "jose": "^6.2.2"
+    "jose": "^6.2.19"
   }
 }

@@ -66,7 +66,8 @@ test("defaults to all/10 with authenticated, uncached, non-redirecting same-orig
     }),
   );
   expect(hash).toHaveBeenCalledExactlyOnceWith("SHA-256", new TextEncoder().encode(repository));
-  expect((fetcher.mock.calls[0]?.[1] as RequestInit).body).toBeUndefined();
+  expect(fetcher.mock.calls[0]?.[1]).toBeDefined();
+  expect((fetcher.mock.calls[0]?.[1] as RequestInit | undefined)?.body).toBeUndefined();
 });
 
 test("serializes state, limit and opaque cursor from a snapshot of the query", async () => {
@@ -249,16 +250,16 @@ test.each([
   await expect(listSpackMaterialManagement({ repository }, controller.signal)).rejects.toBe(reason);
 });
 
-test.each([
-  "missing",
-  "failure",
-])("fails closed on %s crypto without leaking details", async (mode) => {
-  if (mode === "missing") vi.stubGlobal("crypto", undefined);
-  else vi.spyOn(crypto.subtle, "digest").mockRejectedValue(new Error("private crypto detail"));
-  const fetcher = stub({ releases: [release()], nextCursor: null });
-  await expect(listSpackMaterialManagement({ repository })).rejects.toMatchObject({
-    ...invalidResponse,
-    message: "Invalid Spack material management response",
-  });
-  expect(fetcher).toHaveBeenCalledOnce();
-});
+test.each(["missing", "failure"])(
+  "fails closed on %s crypto without leaking details",
+  async (mode) => {
+    if (mode === "missing") vi.stubGlobal("crypto", undefined);
+    else vi.spyOn(crypto.subtle, "digest").mockRejectedValue(new Error("private crypto detail"));
+    const fetcher = stub({ releases: [release()], nextCursor: null });
+    await expect(listSpackMaterialManagement({ repository })).rejects.toMatchObject({
+      ...invalidResponse,
+      message: "Invalid Spack material management response",
+    });
+    expect(fetcher).toHaveBeenCalledOnce();
+  },
+);

@@ -603,58 +603,58 @@ test("destination verification rejects same-size corruption, wrong versions, ful
   }
 });
 
-test.each([
-  false,
-  true,
-])("result client verifies destination with target-only configuration: %s", async (targetOnly) => {
-  const { f, task, options } = await verificationFixture();
-  const completed = Promise.withResolvers<FederationResultCopyReport>();
-  const client = new FederationResultClient(
-    { ...f.options, allowedSourceOrigins: targetOnly ? [] : f.options.allowedSourceOrigins },
-    (request) => {
-      expect(request.bindingJson).toBe("");
-      void options
-        .authorize(JSON.parse(request.verificationJson), new AbortController().signal)
-        .then((grant) =>
-          client.receive(
-            create(FederationResultGrantResponseSchema, {
-              requestId: request.requestId,
-              grantJson: JSON.stringify(grant),
-              leaseExpiresAtUnixMs: BigInt(Date.now() + 90_000),
-            }),
-          ),
+test.each([false, true])(
+  "result client verifies destination with target-only configuration: %s",
+  async (targetOnly) => {
+    const { f, task, options } = await verificationFixture();
+    const completed = Promise.withResolvers<FederationResultCopyReport>();
+    const client = new FederationResultClient(
+      { ...f.options, allowedSourceOrigins: targetOnly ? [] : f.options.allowedSourceOrigins },
+      (request) => {
+        expect(request.bindingJson).toBe("");
+        void options
+          .authorize(JSON.parse(request.verificationJson), new AbortController().signal)
+          .then((grant) =>
+            client.receive(
+              create(FederationResultGrantResponseSchema, {
+                requestId: request.requestId,
+                grantJson: JSON.stringify(grant),
+                leaseExpiresAtUnixMs: BigInt(Date.now() + 90_000),
+              }),
+            ),
+          );
+        return true;
+      },
+      (report) => completed.resolve(report),
+      copyFederationResultFile,
+      (opts) => verifyFederationResultFile({ ...opts, fetcher: options.fetcher }),
+    );
+    try {
+      expect(client.supportsCopy).toBe(!targetOnly);
+      const sourceBefore = sourceRequests;
+      if (targetOnly)
+        client.start(
+          create(FederationResultCopySchema, {
+            taskJson: JSON.stringify(f.options.task),
+            leaseExpiresAtUnixMs: BigInt(Date.now() + 90_000),
+          }),
         );
-      return true;
-    },
-    (report) => completed.resolve(report),
-    copyFederationResultFile,
-    (opts) => verifyFederationResultFile({ ...opts, fetcher: options.fetcher }),
-  );
-  try {
-    expect(client.supportsCopy).toBe(!targetOnly);
-    const sourceBefore = sourceRequests;
-    if (targetOnly)
-      client.start(
-        create(FederationResultCopySchema, {
-          taskJson: JSON.stringify(f.options.task),
+      client.startVerification(
+        create(FederationResultVerifySchema, {
+          taskJson: JSON.stringify(task),
           leaseExpiresAtUnixMs: BigInt(Date.now() + 90_000),
         }),
       );
-    client.startVerification(
-      create(FederationResultVerifySchema, {
-        taskJson: JSON.stringify(task),
-        leaseExpiresAtUnixMs: BigInt(Date.now() + 90_000),
-      }),
-    );
-    const result = await completed.promise;
-    expect(result.failed).toBe(false);
-    expect(sourceRequests).toBe(sourceBefore);
-    expect(result.copiedJson).toBe("");
-    expect(JSON.parse(result.verifiedJson).sha256).toBe(hash(content));
-  } finally {
-    await client.disconnect();
-  }
-});
+      const result = await completed.promise;
+      expect(result.failed).toBe(false);
+      expect(sourceRequests).toBe(sourceBefore);
+      expect(result.copiedJson).toBe("");
+      expect(JSON.parse(result.verifiedJson).sha256).toBe(hash(content));
+    } finally {
+      await client.disconnect();
+    }
+  },
+);
 
 function inputFixture(bytes = Buffer.from("input")) {
   const calls: string[] = [];

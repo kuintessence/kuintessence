@@ -789,23 +789,23 @@ test("logistics: return history is pageable, terminal replays do not reclaim a r
   ).rejects.toMatchObject({ code: "OPERATION_CONFLICT" });
 });
 
-test.each([
-  "lost",
-  "damaged",
-] as const)("logistics: %s retires devices without deleting packages or replicas", async (state) => {
-  const { input, device, manifest } = await shipmentFixture();
-  await logistics().recordHandoff(actor, input.shipmentId, handoff("dispatched", 1));
-  await logistics().recordHandoff(actor, input.shipmentId, handoff(state, 2));
-  const [row] = await db
-    .select()
-    .from(federationMediaDevices)
-    .where(eq(federationMediaDevices.deviceId, device.deviceId));
-  expect(row?.state).toBe("retired");
-  await expect(
-    logistics().registerShipment(actor, { ...input, shipmentId: crypto.randomUUID() }),
-  ).rejects.toMatchObject({ code: "OPERATION_CONFLICT" });
-  expect((await service.details(actor, manifest.packageId)).manifest).toEqual(manifest);
-});
+test.each(["lost", "damaged"] as const)(
+  "logistics: %s retires devices without deleting packages or replicas",
+  async (state) => {
+    const { input, device, manifest } = await shipmentFixture();
+    await logistics().recordHandoff(actor, input.shipmentId, handoff("dispatched", 1));
+    await logistics().recordHandoff(actor, input.shipmentId, handoff(state, 2));
+    const [row] = await db
+      .select()
+      .from(federationMediaDevices)
+      .where(eq(federationMediaDevices.deviceId, device.deviceId));
+    expect(row?.state).toBe("retired");
+    await expect(
+      logistics().registerShipment(actor, { ...input, shipmentId: crypto.randomUUID() }),
+    ).rejects.toMatchObject({ code: "OPERATION_CONFLICT" });
+    expect((await service.details(actor, manifest.packageId)).manifest).toEqual(manifest);
+  },
+);
 
 test("logistics: custody updates rollback together with audit failure", async () => {
   const { input, device } = await shipmentFixture();

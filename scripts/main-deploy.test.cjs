@@ -276,17 +276,16 @@ describe("main SSH deployment", () => {
     expect(result.files.deployed).toBe(result.remote);
   });
 
-  test.each([
-    { failSSH: true },
-    { corruptArchive: true },
-    { missingExecutable: true },
-  ])("connection, transfer and remote prerequisite errors prevent deployment: %j", (options) => {
-    const result = deploy(options);
-    expect(result.status).not.toBe(0);
-    expect(result.files["compose.yml"]).toBe("old compose");
-    expect(result.files.deployed).toBeUndefined();
-    expect(result.temporaryFiles).toEqual([]);
-  });
+  test.each([{ failSSH: true }, { corruptArchive: true }, { missingExecutable: true }])(
+    "connection, transfer and remote prerequisite errors prevent deployment: %j",
+    (options) => {
+      const result = deploy(options);
+      expect(result.status).not.toBe(0);
+      expect(result.files["compose.yml"]).toBe("old compose");
+      expect(result.files.deployed).toBeUndefined();
+      expect(result.temporaryFiles).toEqual([]);
+    },
+  );
 
   test("remote deployment failure propagates to the job", () => {
     const result = deploy({ runExit: 42 });
@@ -319,33 +318,28 @@ describe("main SSH deployment", () => {
     expect(deploy({ missingCompose: true }).call).toBeUndefined();
   });
 
-  test.each([
-    "FAIL_PULL",
-    "FAIL_SAVE",
-    "FAIL_IMAGE_INSPECT",
-    "WRONG_REVISION",
-    "WRONG_PLATFORM",
-  ])("%s prevents transfer of an invalid or incomplete build", (name) => {
-    const result = deploy({ env: { [name]: "true" } });
-    expect(result.status).not.toBe(0);
-    expect(result.call).toBeUndefined();
-    expect(result.files.deployed).toBeUndefined();
-    expect(result.temporaryFiles).toEqual([]);
-  });
+  test.each(["FAIL_PULL", "FAIL_SAVE", "FAIL_IMAGE_INSPECT", "WRONG_REVISION", "WRONG_PLATFORM"])(
+    "%s prevents transfer of an invalid or incomplete build",
+    (name) => {
+      const result = deploy({ env: { [name]: "true" } });
+      expect(result.status).not.toBe(0);
+      expect(result.call).toBeUndefined();
+      expect(result.files.deployed).toBeUndefined();
+      expect(result.temporaryFiles).toEqual([]);
+    },
+  );
 
-  test.each([
-    "CORRUPT_IMAGE",
-    "FAIL_LOAD",
-    "WRONG_IMAGE_LAYERS",
-    "WRONG_LOADED_REVISION",
-  ])("%s prevents configuration replacement and deployment", (name) => {
-    const result = deploy({ env: { [name]: "true" } });
-    expect(result.status).not.toBe(0);
-    expect(result.files["compose.yml"]).toBe("old compose");
-    expect(result.files.deployed).toBeUndefined();
-    if (name === "CORRUPT_IMAGE") expect(result.imagesLoaded).toBe(false);
-    expect(result.temporaryFiles).toEqual([]);
-  });
+  test.each(["CORRUPT_IMAGE", "FAIL_LOAD", "WRONG_IMAGE_LAYERS", "WRONG_LOADED_REVISION"])(
+    "%s prevents configuration replacement and deployment",
+    (name) => {
+      const result = deploy({ env: { [name]: "true" } });
+      expect(result.status).not.toBe(0);
+      expect(result.files["compose.yml"]).toBe("old compose");
+      expect(result.files.deployed).toBeUndefined();
+      if (name === "CORRUPT_IMAGE") expect(result.imagesLoaded).toBe(false);
+      expect(result.temporaryFiles).toEqual([]);
+    },
+  );
 });
 
 describe("main deployment wiring", () => {

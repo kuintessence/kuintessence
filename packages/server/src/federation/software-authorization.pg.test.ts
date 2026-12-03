@@ -389,23 +389,23 @@ test("an in-progress material revocation refuses a permit without waiting on the
   await f.check();
 });
 
-test.each([
-  false,
-  true,
-])("software authorization returns the entitlement deadline (install=%s)", async (install) => {
-  const deadline = new Date(Date.now() + 5_000);
-  await db
-    .update(licenseEntitlementClaims)
-    .set({ expiresAt: deadline })
-    .where(eq(licenseEntitlementClaims.id, claimId));
-  const fence = await prepareFederationSoftware(
-    intent,
-    identity,
-    install ? { ...delivery, kind: "install", spec } : delivery,
-    software,
-  );
-  expect(await db.transaction((tx) => fence(tx, identity.orgId))).toBe(deadline.getTime());
-});
+test.each([false, true])(
+  "software authorization returns the entitlement deadline (install=%s)",
+  async (install) => {
+    const deadline = new Date(Date.now() + 5_000);
+    await db
+      .update(licenseEntitlementClaims)
+      .set({ expiresAt: deadline })
+      .where(eq(licenseEntitlementClaims.id, claimId));
+    const fence = await prepareFederationSoftware(
+      intent,
+      identity,
+      install ? { ...delivery, kind: "install", spec } : delivery,
+      software,
+    );
+    expect(await db.transaction((tx) => fence(tx, identity.orgId))).toBe(deadline.getTime());
+  },
+);
 
 test("compute authorization holds license and release evidence until delivery commits", async () => {
   const fence = await prepareFederationSoftware(intent, identity, delivery, software);
@@ -427,22 +427,24 @@ test("compute authorization holds license and release evidence until delivery co
   });
 });
 
-test.each([
-  "revoked",
-  "expired",
-] as const)("license %s after preparation blocks final delivery", async (change) => {
-  const fence = await prepareFederationSoftware(intent, identity, delivery, software);
-  await db
-    .update(licenseEntitlementClaims)
-    .set(change === "revoked" ? { status: "revoked" } : { expiresAt: new Date(Date.now() - 1000) })
-    .where(eq(licenseEntitlementClaims.id, claimId));
-  await expect(db.transaction((tx) => fence(tx, identity.orgId))).rejects.toMatchObject({
-    code: "POLICY_DENIED",
-  });
-  await expect(
-    prepareFederationSoftware(intent, identity, delivery, software),
-  ).rejects.toMatchObject({ code: "POLICY_DENIED" });
-});
+test.each(["revoked", "expired"] as const)(
+  "license %s after preparation blocks final delivery",
+  async (change) => {
+    const fence = await prepareFederationSoftware(intent, identity, delivery, software);
+    await db
+      .update(licenseEntitlementClaims)
+      .set(
+        change === "revoked" ? { status: "revoked" } : { expiresAt: new Date(Date.now() - 1000) },
+      )
+      .where(eq(licenseEntitlementClaims.id, claimId));
+    await expect(db.transaction((tx) => fence(tx, identity.orgId))).rejects.toMatchObject({
+      code: "POLICY_DENIED",
+    });
+    await expect(
+      prepareFederationSoftware(intent, identity, delivery, software),
+    ).rejects.toMatchObject({ code: "POLICY_DENIED" });
+  },
+);
 
 test("withdrawn license policy blocks the final fence", async () => {
   const fence = await prepareFederationSoftware(intent, identity, delivery, software);
@@ -537,56 +539,54 @@ test("missing asset, missing service, wrong target and undeclared installation f
   ).rejects.toMatchObject({ code: "OPERATION_CONFLICT" });
 });
 
-test.each([
-  false,
-  true,
-])("running software preserves authority while Agent/inventory is unavailable (installing=%s)", async (installing) => {
-  await db.update(agents).set({ status: "offline" }).where(eq(agents.agentId, agentId));
-  await db.delete(agentInstalledSoftware).where(eq(agentInstalledSoftware.agentId, agentId));
-  const target = installing ? { ...delivery, kind: "install" as const, spec } : delivery;
-  const fence = await prepareFederationSoftware(intent, identity, target, software, true);
-  await db.transaction((tx) => fence(tx, identity.orgId));
-  await db
-    .update(licenseEntitlementClaims)
-    .set({ expiresAt: new Date(Date.now() - 1000) })
-    .where(eq(licenseEntitlementClaims.id, claimId));
-  await expect(db.transaction((tx) => fence(tx, identity.orgId))).rejects.toMatchObject({
-    code: "POLICY_DENIED",
-  });
-});
+test.each([false, true])(
+  "running software preserves authority while Agent/inventory is unavailable (installing=%s)",
+  async (installing) => {
+    await db.update(agents).set({ status: "offline" }).where(eq(agents.agentId, agentId));
+    await db.delete(agentInstalledSoftware).where(eq(agentInstalledSoftware.agentId, agentId));
+    const target = installing ? { ...delivery, kind: "install" as const, spec } : delivery;
+    const fence = await prepareFederationSoftware(intent, identity, target, software, true);
+    await db.transaction((tx) => fence(tx, identity.orgId));
+    await db
+      .update(licenseEntitlementClaims)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(licenseEntitlementClaims.id, claimId));
+    await expect(db.transaction((tx) => fence(tx, identity.orgId))).rejects.toMatchObject({
+      code: "POLICY_DENIED",
+    });
+  },
+);
 
-test.each([
-  "permission",
-  "lifecycle",
-  "policy",
-  "install-permission",
-] as const)("running software checks current %s without placement discovery", async (change) => {
-  const target =
-    change === "install-permission" ? { ...delivery, kind: "install" as const, spec } : delivery;
-  await prepareFederationSoftware(intent, identity, target, software, true);
-  if (change === "permission")
-    await db
-      .update(softwareAssets)
-      .set({ ownerUserId: null, visibility: "private" })
-      .where(eq(softwareAssets.id, assetId));
-  if (change === "lifecycle")
-    await db
-      .update(softwareAssets)
-      .set({ lifecycle: "revoked" })
-      .where(eq(softwareAssets.id, assetId));
-  if (change === "install-permission")
-    await db
-      .update(softwareAssets)
-      .set({ ownerUserId: null })
-      .where(eq(softwareAssets.id, assetId));
-  if (change === "policy")
-    await db
-      .insert(softwarePolicies)
-      .values({ agentId, denyList: [spec], version: "runtime-revoked" });
-  await expect(
-    prepareFederationSoftware(intent, identity, target, software, true),
-  ).rejects.toMatchObject({ statusCode: 403 });
-});
+test.each(["permission", "lifecycle", "policy", "install-permission"] as const)(
+  "running software checks current %s without placement discovery",
+  async (change) => {
+    const target =
+      change === "install-permission" ? { ...delivery, kind: "install" as const, spec } : delivery;
+    await prepareFederationSoftware(intent, identity, target, software, true);
+    if (change === "permission")
+      await db
+        .update(softwareAssets)
+        .set({ ownerUserId: null, visibility: "private" })
+        .where(eq(softwareAssets.id, assetId));
+    if (change === "lifecycle")
+      await db
+        .update(softwareAssets)
+        .set({ lifecycle: "revoked" })
+        .where(eq(softwareAssets.id, assetId));
+    if (change === "install-permission")
+      await db
+        .update(softwareAssets)
+        .set({ ownerUserId: null })
+        .where(eq(softwareAssets.id, assetId));
+    if (change === "policy")
+      await db
+        .insert(softwarePolicies)
+        .values({ agentId, denyList: [spec], version: "runtime-revoked" });
+    await expect(
+      prepareFederationSoftware(intent, identity, target, software, true),
+    ).rejects.toMatchObject({ statusCode: 403 });
+  },
+);
 
 test("incomplete placement retries without masking withdrawn material authorization", async () => {
   const f = await materialJob();

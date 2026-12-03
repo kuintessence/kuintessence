@@ -216,71 +216,71 @@ describe("SshRecordingPlayer", () => {
     expect(screen.getByTestId("ssh-rec-delete")).toHaveProperty("disabled", false);
   });
 
-  test.each([
-    "playback failure",
-    "deletion",
-  ])("clears a deleted terminal when %s completes first", async (first) => {
-    const { downloads, deletion, play, fetchMock } = await controlledPlayback();
-    await play("a");
-    await act(async () => downloads.a.resolve(timedCast("A")));
-    fireEvent.click(screen.getByTestId("ssh-rec-delete"));
-    await play("b");
+  test.each(["playback failure", "deletion"])(
+    "clears a deleted terminal when %s completes first",
+    async (first) => {
+      const { downloads, deletion, play, fetchMock } = await controlledPlayback();
+      await play("a");
+      await act(async () => downloads.a.resolve(timedCast("A")));
+      fireEvent.click(screen.getByTestId("ssh-rec-delete"));
+      await play("b");
 
-    const finishDeletion = () => act(async () => deletion.resolve(Response.json({ ok: true })));
-    const failPlayback = () => act(async () => downloads.b.reject(new Error("download failed")));
+      const finishDeletion = () => act(async () => deletion.resolve(Response.json({ ok: true })));
+      const failPlayback = () => act(async () => downloads.b.reject(new Error("download failed")));
 
-    if (first === "playback failure") {
-      await failPlayback();
+      if (first === "playback failure") {
+        await failPlayback();
+        expect(screen.getByTestId("ssh-rec-error")).toBeTruthy();
+        await finishDeletion();
+      } else {
+        await finishDeletion();
+        expect(screen.getByTestId("ssh-rec-play")).toHaveProperty("disabled", true);
+        await failPlayback();
+      }
+
+      expect(terminalDisposals[0]).toHaveBeenCalledOnce();
+      expect(screen.queryByTestId("ssh-rec-delete")).toBeNull();
       expect(screen.getByTestId("ssh-rec-error")).toBeTruthy();
-      await finishDeletion();
-    } else {
-      await finishDeletion();
-      expect(screen.getByTestId("ssh-rec-play")).toHaveProperty("disabled", true);
-      await failPlayback();
-    }
+      expect(screen.getByTestId("ssh-rec-play")).toHaveProperty("disabled", false);
+      const activeDownload = fetchMock.mock.calls.find(
+        ([url]) => url === "https://recordings.local/b",
+      );
+      expect(activeDownload?.[1]?.signal?.aborted).toBe(false);
+    },
+  );
 
-    expect(terminalDisposals[0]).toHaveBeenCalledOnce();
-    expect(screen.queryByTestId("ssh-rec-delete")).toBeNull();
-    expect(screen.getByTestId("ssh-rec-error")).toBeTruthy();
-    expect(screen.getByTestId("ssh-rec-play")).toHaveProperty("disabled", false);
-    const activeDownload = fetchMock.mock.calls.find(
-      ([url]) => url === "https://recordings.local/b",
-    );
-    expect(activeDownload?.[1]?.signal?.aborted).toBe(false);
-  });
+  test.each(["replay", "deletion"])(
+    "clears a replay of the deleted recording when %s completes first",
+    async (first) => {
+      const { downloads, deletion, replay, play, fetchMock } = await controlledPlayback();
+      await play("a");
+      await act(async () => downloads.a.resolve(timedCast("A")));
+      fireEvent.click(screen.getByTestId("ssh-rec-delete"));
+      await play("a");
 
-  test.each([
-    "replay",
-    "deletion",
-  ])("clears a replay of the deleted recording when %s completes first", async (first) => {
-    const { downloads, deletion, replay, play, fetchMock } = await controlledPlayback();
-    await play("a");
-    await act(async () => downloads.a.resolve(timedCast("A")));
-    fireEvent.click(screen.getByTestId("ssh-rec-delete"));
-    await play("a");
+      if (first === "replay") {
+        await act(async () => replay.resolve(timedCast("A again")));
+        expect(terminalDisposals).toHaveLength(2);
+      }
+      await act(async () => deletion.resolve(Response.json({ ok: true })));
 
-    if (first === "replay") {
-      await act(async () => replay.resolve(timedCast("A again")));
-      expect(terminalDisposals).toHaveLength(2);
-    }
-    await act(async () => deletion.resolve(Response.json({ ok: true })));
-
-    const activeDownload = fetchMock.mock.calls
-      .filter(([url]) => url === "https://recordings.local/a")
-      .at(-1);
-    expect(activeDownload?.[1]?.signal?.aborted).toBe(true);
-    expect(screen.queryByTestId("ssh-rec-delete")).toBeNull();
-    expect(screen.getByTestId("ssh-rec-play")).toHaveProperty("disabled", false);
-    if (first === "deletion") {
-      await act(async () => replay.resolve(timedCast("A late")));
-      expect(terminalDisposals).toHaveLength(1);
-    }
-    for (const dispose of terminalDisposals) expect(dispose).toHaveBeenCalledOnce();
-    act(() => vi.advanceTimersByTime(1000));
-    expect(writes).toEqual([]);
-    expect(screen.queryByTestId("ssh-rec-delete")).toBeNull();
-    expect(screen.queryByTestId("ssh-rec-error")).toBeNull();
-  });
+      const activeDownload = fetchMock.mock.calls
+        .filter(([url]) => url === "https://recordings.local/a")
+        .at(-1);
+      expect(activeDownload?.[1]?.signal?.aborted).toBe(true);
+      expect(screen.queryByTestId("ssh-rec-delete")).toBeNull();
+      expect(screen.getByTestId("ssh-rec-play")).toHaveProperty("disabled", false);
+      if (first === "deletion") {
+        await act(async () => replay.resolve(timedCast("A late")));
+        expect(terminalDisposals).toHaveLength(1);
+      }
+      for (const dispose of terminalDisposals) expect(dispose).toHaveBeenCalledOnce();
+      act(() => vi.advanceTimersByTime(1000));
+      expect(writes).toEqual([]);
+      expect(screen.queryByTestId("ssh-rec-delete")).toBeNull();
+      expect(screen.queryByTestId("ssh-rec-error")).toBeNull();
+    },
+  );
 
   test("shows a disabled state when recording is not configured", async () => {
     vi.stubGlobal(

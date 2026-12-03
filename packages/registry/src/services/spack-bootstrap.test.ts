@@ -24,39 +24,39 @@ describe("configured Spack bootstrap", () => {
     expect(materials).not.toHaveBeenCalled();
   });
 
-  test.each([
-    "imported",
-    "skipped-existing",
-  ] as const)("waits for recipe bootstrap before materials: %s", async (status) => {
-    const f = await materialFixture();
-    const calls: string[] = [];
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const recipes = mock(async (): Promise<RecipeBootstrapResult[]> => {
-      calls.push("recipes");
-      await gate;
-      calls.push("recipes-finished");
-      return [{ repository: f.input.repository, status }];
-    });
-    const materials = mock(async (): Promise<MaterialBootstrapResult[]> => {
-      calls.push("materials");
-      return [];
-    });
-    const running = bootstrapConfiguredSpack(
-      {
-        ...paths,
-        recipeStore: f.recipes,
-        materialStore: f.store,
-      },
-      { recipes, materials },
-    );
-    expect(calls).toEqual(["recipes"]);
-    release();
-    expect((await running).status).toBe("completed");
-    expect(calls).toEqual(["recipes", "recipes-finished", "materials"]);
-  });
+  test.each(["imported", "skipped-existing"] as const)(
+    "waits for recipe bootstrap before materials: %s",
+    async (status) => {
+      const f = await materialFixture();
+      const calls: string[] = [];
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const recipes = mock(async (): Promise<RecipeBootstrapResult[]> => {
+        calls.push("recipes");
+        await gate;
+        calls.push("recipes-finished");
+        return [{ repository: f.input.repository, status }];
+      });
+      const materials = mock(async (): Promise<MaterialBootstrapResult[]> => {
+        calls.push("materials");
+        return [];
+      });
+      const running = bootstrapConfiguredSpack(
+        {
+          ...paths,
+          recipeStore: f.recipes,
+          materialStore: f.store,
+        },
+        { recipes, materials },
+      );
+      expect(calls).toEqual(["recipes"]);
+      release();
+      expect((await running).status).toBe("completed");
+      expect(calls).toEqual(["recipes", "recipes-finished", "materials"]);
+    },
+  );
 
   test("recipe failure prevents material import and redacts the underlying error", async () => {
     const f = await materialFixture();

@@ -268,34 +268,32 @@ test.each(["stop", "timeout"])("%s aborts writes and discards late receipts", as
   expect(client.changeSpackMaterialVisibility).toHaveBeenCalledOnce();
 });
 
-test.each([
-  "edit",
-  "unmount",
-  "session",
-  "permission",
-])("%s discards a late read", async (change) => {
-  const pending = deferred<SpackMaterialVisibilityView>();
-  vi.mocked(client.getSpackMaterialVisibility).mockReturnValueOnce(pending.promise);
-  let current = true;
-  let permitted = true;
-  const view = mount({ isCurrent: () => current, canInspectRepository: () => permitted });
-  inspectVisibility();
-  const signal = vi.mocked(client.getSpackMaterialVisibility).mock.calls[0]?.[1];
-  if (change === "edit") {
-    fireEvent.change(
-      nativeControl(visibilityUi().getByLabelText(labels.visibilityManifestDigest)),
-      {
-        target: { value: "" },
-      },
-    );
-  }
-  if (change === "unmount") view.unmount();
-  if (change === "session") current = false;
-  if (change === "permission") permitted = false;
-  await act(async () => pending.resolve(visibilityFixture().atRevision(1)));
-  expect(screen.queryByTestId("material-visibility-detail")).toBeNull();
-  if (change === "edit" || change === "unmount") expect(signal?.aborted).toBe(true);
-});
+test.each(["edit", "unmount", "session", "permission"])(
+  "%s discards a late read",
+  async (change) => {
+    const pending = deferred<SpackMaterialVisibilityView>();
+    vi.mocked(client.getSpackMaterialVisibility).mockReturnValueOnce(pending.promise);
+    let current = true;
+    let permitted = true;
+    const view = mount({ isCurrent: () => current, canInspectRepository: () => permitted });
+    inspectVisibility();
+    const signal = vi.mocked(client.getSpackMaterialVisibility).mock.calls[0]?.[1];
+    if (change === "edit") {
+      fireEvent.change(
+        nativeControl(visibilityUi().getByLabelText(labels.visibilityManifestDigest)),
+        {
+          target: { value: "" },
+        },
+      );
+    }
+    if (change === "unmount") view.unmount();
+    if (change === "session") current = false;
+    if (change === "permission") permitted = false;
+    await act(async () => pending.resolve(visibilityFixture().atRevision(1)));
+    expect(screen.queryByTestId("material-visibility-detail")).toBeNull();
+    if (change === "edit" || change === "unmount") expect(signal?.aborted).toBe(true);
+  },
+);
 
 test("503 GET has no snapshot or write form and never auto-retries", async () => {
   vi.mocked(client.getSpackMaterialVisibility).mockRejectedValue(

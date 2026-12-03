@@ -169,31 +169,30 @@ test("runtime takeover retains acknowledged deadline and fences old renewal, can
   });
 });
 
-test.each([
-  "expired",
-  "stopping",
-  "legacy",
-] as const)("runtime recovery never revives %s receipts", async (kind) => {
-  let now = Date.now();
-  const acks = new InboundAcks(freshDb(), { now: () => new Date(now) });
-  await acks.persistInbound({
-    dispatchId: "job:4",
-    jobId: "job",
-    payload: { federationExecution: true },
-  });
-  await acks.markSubmissionStarted(
-    "job:4",
-    undefined,
-    kind === "legacy" ? undefined : { owner: "old", expiresAt: now + 1000, state: "active" },
-  );
-  if (kind === "stopping") await acks.setRuntimeState("job:4", "old", "stopping");
-  if (kind === "expired") now += 1001;
-  const claimed = await acks.claimRuntime("job:4");
-  expect(claimed.state).toBe("stopping");
-  await expect(acks.renewRuntime("job:4", claimed.owner, now + 2000)).rejects.toThrow("expired");
-  expect(await acks.setRuntimeState("job:4", claimed.owner, "finished")).toBe(true);
-  expect((await acks.claimRuntime("job:4")).state).toBe("finished");
-});
+test.each(["expired", "stopping", "legacy"] as const)(
+  "runtime recovery never revives %s receipts",
+  async (kind) => {
+    let now = Date.now();
+    const acks = new InboundAcks(freshDb(), { now: () => new Date(now) });
+    await acks.persistInbound({
+      dispatchId: "job:4",
+      jobId: "job",
+      payload: { federationExecution: true },
+    });
+    await acks.markSubmissionStarted(
+      "job:4",
+      undefined,
+      kind === "legacy" ? undefined : { owner: "old", expiresAt: now + 1000, state: "active" },
+    );
+    if (kind === "stopping") await acks.setRuntimeState("job:4", "old", "stopping");
+    if (kind === "expired") now += 1001;
+    const claimed = await acks.claimRuntime("job:4");
+    expect(claimed.state).toBe("stopping");
+    await expect(acks.renewRuntime("job:4", claimed.owner, now + 2000)).rejects.toThrow("expired");
+    expect(await acks.setRuntimeState("job:4", claimed.owner, "finished")).toBe(true);
+    expect((await acks.claimRuntime("job:4")).state).toBe("finished");
+  },
+);
 
 test("expiry at the persistence boundary rejects late grants without changing another epoch", async () => {
   let now = Date.now();

@@ -383,7 +383,7 @@ describe("PropertiesPanel", () => {
     const [, patch] = onPatch.mock.calls.at(-1) ?? [];
     expect(patch?.raw).toMatchObject({ requirements: { nodeCount: 2 } });
     expect(
-      (patch?.raw as { requirements?: Record<string, unknown> }).requirements,
+      (patch?.raw as { requirements?: Record<string, unknown> })?.requirements,
     ).not.toHaveProperty("cpuCores");
   });
 
@@ -527,7 +527,7 @@ describe("PropertiesPanel", () => {
     expect(onPatch).toHaveBeenCalled();
     const [nodeId, patch] = onPatch.mock.calls.at(-1) ?? [];
     expect(nodeId).toBe("s");
-    const cases = (patch?.raw as { cases?: unknown[] }).cases;
+    const cases = (patch?.raw as { cases?: unknown[] })?.cases;
     expect(cases).toHaveLength(2);
     expect(cases?.[1]).toMatchObject({ to: "", when: { expr: "", lang: "cel" } });
   });
@@ -541,7 +541,7 @@ describe("PropertiesPanel", () => {
     fireEvent.blur(to);
 
     const [, patch] = onPatch.mock.calls.at(-1) ?? [];
-    expect((patch?.raw as { cases?: { to?: string }[] }).cases?.[0]?.to).toBe("other");
+    expect((patch?.raw as { cases?: { to?: string }[] })?.cases?.[0]?.to).toBe("other");
   });
 
   test("Switch removing a case keeps at least one case", () => {
@@ -632,7 +632,7 @@ describe("PropertiesPanel", () => {
 
     expect(onPatch).toHaveBeenCalled();
     const [, patch] = onPatch.mock.calls.at(-1) ?? [];
-    const ref = (patch?.raw as { ref?: Record<string, unknown> }).ref;
+    const ref = (patch?.raw as { ref?: Record<string, unknown> })?.ref;
     expect(ref).toMatchObject({ kind: "Inline" });
     expect(ref).not.toHaveProperty("workflowVersionId");
     expect(ref).toHaveProperty("body");

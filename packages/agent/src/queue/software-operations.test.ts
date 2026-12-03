@@ -102,23 +102,23 @@ test("online saved success survives queue loss, reopen, replay and a late failur
   expect(await results()).toEqual([success]);
 });
 
-test.each([
-  false,
-  true,
-])("stopped receipt without store: started=%s is explicit and idempotent", async (started) => {
-  const request = input();
-  await ledger.receive(request);
-  const db = drizzle(sqlite);
-  await db
-    .update(softwareExecutions)
-    .set({ started, identity: { ...(await executionIdentity()), start: "0" } })
-    .where(eq(softwareExecutions.operationId, request.operationId));
-  await ledger.recover();
-  await ledger.recover();
-  expect(await results()).toMatchObject([
-    { ...request, status: Status.FAILED, error: started ? RECOVERY_REQUIRED : INTERRUPTED },
-  ]);
-});
+test.each([false, true])(
+  "stopped receipt without store: started=%s is explicit and idempotent",
+  async (started) => {
+    const request = input();
+    await ledger.receive(request);
+    const db = drizzle(sqlite);
+    await db
+      .update(softwareExecutions)
+      .set({ started, identity: { ...(await executionIdentity()), start: "0" } })
+      .where(eq(softwareExecutions.operationId, request.operationId));
+    await ledger.recover();
+    await ledger.recover();
+    expect(await results()).toMatchObject([
+      { ...request, status: Status.FAILED, error: started ? RECOVERY_REQUIRED : INTERRUPTED },
+    ]);
+  },
+);
 
 test("a reboot reconciles the linked store and reports interrupted, never succeeded", async () => {
   const request = input();
@@ -304,51 +304,53 @@ test("federation install receipts cannot be reassigned or downgraded on replay",
   );
 });
 
-test.each([
-  false,
-  true,
-])("installation cancellation requires store stop proof across reopen: confirmed=%s", async (confirmed) => {
-  const request = { ...durable(), federationJobId: randomUUID() };
-  const identity = await ledger.receive(request);
-  if (!identity) throw new Error("Missing receipt");
-  await ledger.start(request.operationId);
-  const store = new SpackInstallStore(join(base, "store"));
-  await store.initialize();
-  await softwareExecution.run(
-    {
-      identity,
-      operationId: request.operationId,
-      bindStore: (root) => ledger.bindStore(request.operationId, root),
-    },
-    () =>
-      store.withLock(async () => {
-        const worker = installWorkerExecution.getStore();
-        if (!worker) throw new Error("Missing worker fence");
-        await worker.start(randomUUID());
-        if (confirmed) await worker.finish();
-      }),
-  );
-  await ledger.finish({ ...request, status: Status.FAILED, error: RECOVERY_REQUIRED });
-  await new JobRevocationTombstones(drizzle(sqlite)).record(request.federationJobId, 1);
-  sqlite.close();
-  sqlite = new Database(join(base, "agent.db"));
-  ledger = new SoftwareOperations(drizzle(sqlite));
-  expect(await ledger.revokedJobs()).toEqual([{ jobId: request.federationJobId, revokedEpoch: 1 }]);
-  if (confirmed) {
-    await ledger.assertJobStopped(request.federationJobId);
-    expect(await ledger.revokedJobs()).toEqual([]);
-    const first = sqlite.query("SELECT stopped_at FROM software_executions").get();
-    await ledger.assertJobStopped(request.federationJobId);
-    expect(sqlite.query("SELECT stopped_at FROM software_executions").get()).toEqual(first);
-  } else {
-    await expect(ledger.assertJobStopped(request.federationJobId)).rejects.toThrow(
-      RECOVERY_REQUIRED,
+test.each([false, true])(
+  "installation cancellation requires store stop proof across reopen: confirmed=%s",
+  async (confirmed) => {
+    const request = { ...durable(), federationJobId: randomUUID() };
+    const identity = await ledger.receive(request);
+    if (!identity) throw new Error("Missing receipt");
+    await ledger.start(request.operationId);
+    const store = new SpackInstallStore(join(base, "store"));
+    await store.initialize();
+    await softwareExecution.run(
+      {
+        identity,
+        operationId: request.operationId,
+        bindStore: (root) => ledger.bindStore(request.operationId, root),
+      },
+      () =>
+        store.withLock(async () => {
+          const worker = installWorkerExecution.getStore();
+          if (!worker) throw new Error("Missing worker fence");
+          await worker.start(randomUUID());
+          if (confirmed) await worker.finish();
+        }),
     );
-    expect(sqlite.query("SELECT stopped_at FROM software_executions").get()).toEqual({
-      stopped_at: null,
-    });
-  }
-});
+    await ledger.finish({ ...request, status: Status.FAILED, error: RECOVERY_REQUIRED });
+    await new JobRevocationTombstones(drizzle(sqlite)).record(request.federationJobId, 1);
+    sqlite.close();
+    sqlite = new Database(join(base, "agent.db"));
+    ledger = new SoftwareOperations(drizzle(sqlite));
+    expect(await ledger.revokedJobs()).toEqual([
+      { jobId: request.federationJobId, revokedEpoch: 1 },
+    ]);
+    if (confirmed) {
+      await ledger.assertJobStopped(request.federationJobId);
+      expect(await ledger.revokedJobs()).toEqual([]);
+      const first = sqlite.query("SELECT stopped_at FROM software_executions").get();
+      await ledger.assertJobStopped(request.federationJobId);
+      expect(sqlite.query("SELECT stopped_at FROM software_executions").get()).toEqual(first);
+    } else {
+      await expect(ledger.assertJobStopped(request.federationJobId)).rejects.toThrow(
+        RECOVERY_REQUIRED,
+      );
+      expect(sqlite.query("SELECT stopped_at FROM software_executions").get()).toEqual({
+        stopped_at: null,
+      });
+    }
+  },
+);
 
 test("pending and failed started installation receipts cannot be mistaken for a stopped unknown job", async () => {
   const request = { ...durable(), federationJobId: randomUUID() };
@@ -448,45 +450,45 @@ test("cancelling persisted waits settles only the original Job and prevents resu
   expect(await ledger.receive(other)).toBeDefined();
 });
 
-test.each([
-  false,
-  true,
-])("dead Agent retains federation authorization wait after restart (store checkpoint=%s)", async (checkpoint) => {
-  const request = federationRequest();
-  const identity = await ledger.receive(request);
-  if (!identity) throw new Error("Missing identity");
-  if (checkpoint) {
-    const store = new SpackInstallStore(join(base, "waiting-store"));
-    await store.initialize();
-    await ledger.start(request.operationId);
-    await softwareExecution.run(
-      {
-        identity,
-        operationId: request.operationId,
-        bindStore: (root) => ledger.bindStore(request.operationId, root),
-      },
-      () =>
-        store.withLock(async () => {
-          const record = await store.create({
-            manifestDigest: request.manifestDigest,
-            manifestSize: 1,
-            siteProfileDigest: `sha256:${"b".repeat(64)}`,
-            spec: request.spec,
-            rootHash: "a".repeat(32),
-          });
-          await store.save({ ...record, state: "waiting_install" });
-        }),
-    );
-  }
-  // Crash after the store checkpoint but before SQLite marks the authorization wait.
-  await drizzle(sqlite)
-    .update(softwareExecutions)
-    .set({ identity: { ...identity, start: "0" } })
-    .where(eq(softwareExecutions.operationId, request.operationId));
-  await ledger.recover();
-  expect(await results()).toEqual([]);
-  expect(await ledger.receive(request)).toBeDefined();
-});
+test.each([false, true])(
+  "dead Agent retains federation authorization wait after restart (store checkpoint=%s)",
+  async (checkpoint) => {
+    const request = federationRequest();
+    const identity = await ledger.receive(request);
+    if (!identity) throw new Error("Missing identity");
+    if (checkpoint) {
+      const store = new SpackInstallStore(join(base, "waiting-store"));
+      await store.initialize();
+      await ledger.start(request.operationId);
+      await softwareExecution.run(
+        {
+          identity,
+          operationId: request.operationId,
+          bindStore: (root) => ledger.bindStore(request.operationId, root),
+        },
+        () =>
+          store.withLock(async () => {
+            const record = await store.create({
+              manifestDigest: request.manifestDigest,
+              manifestSize: 1,
+              siteProfileDigest: `sha256:${"b".repeat(64)}`,
+              spec: request.spec,
+              rootHash: "a".repeat(32),
+            });
+            await store.save({ ...record, state: "waiting_install" });
+          }),
+      );
+    }
+    // Crash after the store checkpoint but before SQLite marks the authorization wait.
+    await drizzle(sqlite)
+      .update(softwareExecutions)
+      .set({ identity: { ...identity, start: "0" } })
+      .where(eq(softwareExecutions.operationId, request.operationId));
+    await ledger.recover();
+    expect(await results()).toEqual([]);
+    expect(await ledger.receive(request)).toBeDefined();
+  },
+);
 
 test("bounded site summary never invents healthy latest status from historical UUID order", async () => {
   expect(await ledger.siteSummary()).toEqual({ state: "idle", active: 0 });

@@ -1,4 +1,3 @@
-import type { ColumnDef } from "@tanstack/react-table";
 import { Check, ChevronsUpDown, Expand, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -20,6 +19,7 @@ import {
   CommandList,
 } from "./command";
 import { ErrorState, LoadingState } from "./content-state";
+import type { DataTableColumn } from "./data-table";
 import { DataTable, type DataTableProps } from "./data-table";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "./dialog";
 import { ListToolbar } from "./list-toolbar";
@@ -34,8 +34,8 @@ export interface ResourceOption {
   disabledReason?: string;
 }
 
-type PickerTableQuery<T> = Pick<
-  DataTableProps<T, unknown>,
+type PickerTableQuery<T extends ResourceOption> = Pick<
+  DataTableProps<T>,
   | "pagination"
   | "onPaginationChange"
   | "sorting"
@@ -52,7 +52,7 @@ interface ResourcePickerDialogProps<T extends ResourceOption> {
   onConfirm: (values: string[]) => void;
   title: string;
   multiple?: boolean;
-  columns?: ColumnDef<T>[];
+  columns?: DataTableColumn<T>[];
   filters?: ReactNode;
   filterOption?: (option: T) => boolean;
   search?: string;
@@ -125,7 +125,7 @@ export function ResourcePickerDialog<T extends ResourceOption>({
   const valid =
     (multiple || draft.length > 0) &&
     draft.every((id) => options.some((o) => o.value === id && !o.disabled));
-  const selectionColumn: ColumnDef<T> = {
+  const selectionColumn: DataTableColumn<T> = {
     id: "selection",
     enableSorting: false,
     header: () => <span className="sr-only">{t("ui.choose")}</span>,
@@ -141,7 +141,7 @@ export function ResourcePickerDialog<T extends ResourceOption>({
       />
     ),
   };
-  const defaultColumns: ColumnDef<T>[] = [
+  const defaultColumns: DataTableColumn<T>[] = [
     {
       id: "label",
       accessorFn: (option) => option.label,
@@ -315,7 +315,7 @@ export interface ResourceSelectProps<T extends ResourceOption> {
   presentation?: "dropdown" | "dialog";
   renderOption?: (option: T) => ReactNode;
   renderSelected?: (option: T) => ReactNode;
-  columns?: ColumnDef<T>[];
+  columns?: DataTableColumn<T>[];
   filters?: ReactNode;
   filterOption?: (option: T) => boolean;
   search?: string;

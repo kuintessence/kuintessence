@@ -107,21 +107,21 @@ test("requires both unchecked attestations and confirmation, binding the origina
   );
 });
 
-test.each([
-  "2099-01-01T12:00:00",
-  "2019-01-01T12:00:00",
-])("rejects a stop time outside the expired-lease interval: %s", async (time) => {
-  mount();
-  await open();
-  fill();
-  fireEvent.change(screen.getByLabelText("Writers stopped and requests drained at (local)"), {
-    target: { value: time },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Record drain attestation" }));
-  expect(await screen.findByRole("alert")).toBeTruthy();
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(api.post).not.toHaveBeenCalled();
-});
+test.each(["2099-01-01T12:00:00", "2019-01-01T12:00:00"])(
+  "rejects a stop time outside the expired-lease interval: %s",
+  async (time) => {
+    mount();
+    await open();
+    fill();
+    fireEvent.change(screen.getByLabelText("Writers stopped and requests drained at (local)"), {
+      target: { value: time },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Record drain attestation" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
 
 test("blocks requests whose execution has not stopped", async () => {
   vi.mocked(api.get).mockImplementation(async (path) => ({

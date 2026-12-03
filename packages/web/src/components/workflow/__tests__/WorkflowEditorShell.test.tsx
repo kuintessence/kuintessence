@@ -69,12 +69,6 @@ vi.mock("@xyflow/react", () => {
       screenToFlowPosition: ({ x, y }: { x: number; y: number }) => ({ x, y }),
     };
   }
-  // biome-ignore lint/suspicious/noExplicitAny: minimal stub
-  const applyNodeChanges = (_c: any, nodes: any[]) => nodes;
-  // biome-ignore lint/suspicious/noExplicitAny: minimal stub
-  const applyEdgeChanges = (_c: any, edges: any[]) => edges;
-  // biome-ignore lint/suspicious/noExplicitAny: minimal stub
-  const addEdge = (edge: any, edges: any[]) => [...edges, edge];
   return {
     ReactFlow,
     ReactFlowProvider,
@@ -84,9 +78,6 @@ vi.mock("@xyflow/react", () => {
     MiniMap,
     useReactFlow,
     useNodesInitialized: () => false,
-    applyNodeChanges,
-    applyEdgeChanges,
-    addEdge,
   };
 });
 
@@ -267,33 +258,36 @@ spec:
   test.each([
     ["left", "240", "224"],
     ["right", "220", "204"],
-  ] as const)("replaces an active drag when the %s handle starts one", (side, leftWidth, rightWidth) => {
-    renderShell();
-    const left = screen.getByTestId("rf-left-resize-handle");
-    const right = screen.getByTestId("rf-right-resize-handle");
-    document.body.style.cursor = "wait";
-    document.body.style.userSelect = "text";
+  ] as const)(
+    "replaces an active drag when the %s handle starts one",
+    (side, leftWidth, rightWidth) => {
+      renderShell();
+      const left = screen.getByTestId("rf-left-resize-handle");
+      const right = screen.getByTestId("rf-right-resize-handle");
+      document.body.style.cursor = "wait";
+      document.body.style.userSelect = "text";
 
-    fireEvent.pointerDown(left, { clientX: 200, pointerId: 1 });
-    fireEvent.pointerMove(document, { clientX: 220, pointerId: 1 });
-    fireEvent.pointerDown(side === "left" ? left : right, { clientX: 300, pointerId: 2 });
-    if (side === "right") fireEvent.click(screen.getByTestId("rf-palette-collapse"));
+      fireEvent.pointerDown(left, { clientX: 200, pointerId: 1 });
+      fireEvent.pointerMove(document, { clientX: 220, pointerId: 1 });
+      fireEvent.pointerDown(side === "left" ? left : right, { clientX: 300, pointerId: 2 });
+      if (side === "right") fireEvent.click(screen.getByTestId("rf-palette-collapse"));
 
-    fireEvent.pointerMove(document, { clientX: 280, pointerId: 1 });
-    fireEvent.pointerUp(document, { pointerId: 1 });
-    fireEvent.pointerCancel(document, { pointerId: 1 });
-    expect(left.getAttribute("aria-valuenow")).toBe("220");
-    expect(right.getAttribute("aria-valuenow")).toBe("224");
-    expect(document.body.style.cursor).toBe("col-resize");
+      fireEvent.pointerMove(document, { clientX: 280, pointerId: 1 });
+      fireEvent.pointerUp(document, { pointerId: 1 });
+      fireEvent.pointerCancel(document, { pointerId: 1 });
+      expect(left.getAttribute("aria-valuenow")).toBe("220");
+      expect(right.getAttribute("aria-valuenow")).toBe("224");
+      expect(document.body.style.cursor).toBe("col-resize");
 
-    fireEvent.pointerMove(document, { clientX: 320, pointerId: 2 });
-    expect(left.getAttribute("aria-valuenow")).toBe(leftWidth);
-    expect(right.getAttribute("aria-valuenow")).toBe(rightWidth);
+      fireEvent.pointerMove(document, { clientX: 320, pointerId: 2 });
+      expect(left.getAttribute("aria-valuenow")).toBe(leftWidth);
+      expect(right.getAttribute("aria-valuenow")).toBe(rightWidth);
 
-    fireEvent.pointerUp(document, { pointerId: 2 });
-    expect(document.body.style.cursor).toBe("wait");
-    expect(document.body.style.userSelect).toBe("text");
-  });
+      fireEvent.pointerUp(document, { pointerId: 2 });
+      expect(document.body.style.cursor).toBe("wait");
+      expect(document.body.style.userSelect).toBe("text");
+    },
+  );
 
   test("restores page styles on unmount and ignores later pointer events", () => {
     const { unmount } = renderShell();
@@ -480,98 +474,98 @@ spec:
     expect(yaml.match(/descriptor: trajectory/g)).toHaveLength(1);
   });
 
-  test.each([
-    "double click",
-    "select and add",
-  ])("adds a standalone script to an empty workflow via %s", async (method) => {
-    vi.useRealTimers();
-    const assetId = "3f2504e0-4f89-41d3-9a0c-0305e82c3302";
-    const runtimeContractRef = { name: "python-3.12-stdlib-v1", version: "1" };
-    const payload = {
-      kind: "sandbox-script",
-      language: "python",
-      runtimeContractRef,
-      entrypoint: "main.py",
-      content: "print('ok')",
-      sha256: "a".repeat(64),
-      inputs: { source: { type: "File" } },
-      outputs: {
-        result: {
-          type: "JSON",
-          required: true,
+  test.each(["double click", "select and add"])(
+    "adds a standalone script to an empty workflow via %s",
+    async (method) => {
+      vi.useRealTimers();
+      const assetId = "3f2504e0-4f89-41d3-9a0c-0305e82c3302";
+      const runtimeContractRef = { name: "python-3.12-stdlib-v1", version: "1" };
+      const payload = {
+        kind: "sandbox-script",
+        language: "python",
+        runtimeContractRef,
+        entrypoint: "main.py",
+        content: "print('ok')",
+        sha256: "a".repeat(64),
+        inputs: { source: { type: "File" } },
+        outputs: {
+          result: {
+            type: "JSON",
+            required: true,
+          },
         },
-      },
-    };
-    const asset = {
-      id: assetId,
-      kind: "sandbox-script",
-      name: "轨迹格式转换",
-      version: "1.2.0",
-      source: "platform",
-      lifecycle: "published",
-      visibility: "public",
-      ownerUserId: null,
-      ownerOrgId: null,
-      providerOrgId: null,
-      payload,
-      trustedForGlobalUse: true,
-      sharedAccountEligible: true,
-      createdAt: "2026-07-15T00:00:00.000Z",
-      updatedAt: "2026-07-15T00:00:00.000Z",
-    };
-    listSandboxScripts.mockResolvedValue([asset]);
-    getSandboxScript.mockResolvedValue({
-      asset,
-      attestations: [],
-      revisions: [
-        {
-          id: "3f2504e0-4f89-41d3-9a0c-0305e82c3304",
-          assetId,
-          revision: 3,
-          payload,
-          provenance: {},
-          contentSha256: "a".repeat(64),
-          createdBy: null,
-          createdAt: "2026-07-15T00:00:00.000Z",
-        },
-      ],
-    });
-    const onChange = vi.fn();
-    listUsecasePackages.mockClear();
-    renderShell(
-      onChange,
-      "name: empty\nparameters: []\nspec:\n  nodeDrafts: []\n  nodeRelations: []\n",
-    );
+      };
+      const asset = {
+        id: assetId,
+        kind: "sandbox-script",
+        name: "轨迹格式转换",
+        version: "1.2.0",
+        source: "platform",
+        lifecycle: "published",
+        visibility: "public",
+        ownerUserId: null,
+        ownerOrgId: null,
+        providerOrgId: null,
+        payload,
+        trustedForGlobalUse: true,
+        sharedAccountEligible: true,
+        createdAt: "2026-07-15T00:00:00.000Z",
+        updatedAt: "2026-07-15T00:00:00.000Z",
+      };
+      listSandboxScripts.mockResolvedValue([asset]);
+      getSandboxScript.mockResolvedValue({
+        asset,
+        attestations: [],
+        revisions: [
+          {
+            id: "3f2504e0-4f89-41d3-9a0c-0305e82c3304",
+            assetId,
+            revision: 3,
+            payload,
+            provenance: {},
+            contentSha256: "a".repeat(64),
+            createdBy: null,
+            createdAt: "2026-07-15T00:00:00.000Z",
+          },
+        ],
+      });
+      const onChange = vi.fn();
+      listUsecasePackages.mockClear();
+      renderShell(
+        onChange,
+        "name: empty\nparameters: []\nspec:\n  nodeDrafts: []\n  nodeRelations: []\n",
+      );
 
-    fireEvent.click(screen.getByTestId("rf-palette-Script"));
-    const option = await screen.findByTestId(`workflow-script-option-${assetId}`);
-    if (method === "double click") fireEvent.doubleClick(option);
-    else {
-      getSandboxScript.mockResolvedValueOnce({ asset, attestations: [], revisions: [] });
-      fireEvent.click(option);
-      fireEvent.click(screen.getByTestId("workflow-script-apply"));
-      await screen.findByText("workflow.editor.scriptPicker.invalidRevision");
-      expect(onChange).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByTestId("workflow-script-apply"));
-    }
+      fireEvent.click(screen.getByTestId("rf-palette-Script"));
+      const option = await screen.findByTestId(`workflow-script-option-${assetId}`);
+      if (method === "double click") fireEvent.doubleClick(option);
+      else {
+        getSandboxScript.mockResolvedValueOnce({ asset, attestations: [], revisions: [] });
+        fireEvent.click(option);
+        fireEvent.click(screen.getByTestId("workflow-script-apply"));
+        await screen.findByText("workflow.editor.scriptPicker.invalidRevision");
+        expect(onChange).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByTestId("workflow-script-apply"));
+      }
 
-    await waitFor(() => expect(onChange).toHaveBeenCalled());
-    const yaml = String(onChange.mock.calls.at(-1)?.[0]);
-    expect(yaml).toContain("轨迹格式转换");
-    expect(yaml).toContain("type: AssetRevision");
-    expect(yaml).toContain(`assetId: ${assetId}`);
-    expect(yaml).toContain("revision: 3");
-    expect(yaml).toContain("runtimeContractRef:");
-    expect(yaml).toContain("python-3.12-stdlib-v1");
-    expect(yaml).toContain(`sha256: ${"a".repeat(64)}`);
-    expect(yaml).not.toContain("SoftwareUsecaseComputing");
-    expect(listUsecasePackages).not.toHaveBeenCalled();
-    expect(yaml).toContain("optional: false");
-    expect(yaml).toContain("durability: Ephemeral");
-    expect(screen.getByText(/workflow.editor.properties.locality.Auto/)).toBeDefined();
-    expect(yaml).not.toContain("outputSlots:");
-    expect(parseWorkflowYaml(yaml).ok).toBe(true);
-  });
+      await waitFor(() => expect(onChange).toHaveBeenCalled());
+      const yaml = String(onChange.mock.calls.at(-1)?.[0]);
+      expect(yaml).toContain("轨迹格式转换");
+      expect(yaml).toContain("type: AssetRevision");
+      expect(yaml).toContain(`assetId: ${assetId}`);
+      expect(yaml).toContain("revision: 3");
+      expect(yaml).toContain("runtimeContractRef:");
+      expect(yaml).toContain("python-3.12-stdlib-v1");
+      expect(yaml).toContain(`sha256: ${"a".repeat(64)}`);
+      expect(yaml).not.toContain("SoftwareUsecaseComputing");
+      expect(listUsecasePackages).not.toHaveBeenCalled();
+      expect(yaml).toContain("optional: false");
+      expect(yaml).toContain("durability: Ephemeral");
+      expect(screen.getByText(/workflow.editor.properties.locality.Auto/)).toBeDefined();
+      expect(yaml).not.toContain("outputSlots:");
+      expect(parseWorkflowYaml(yaml).ok).toBe(true);
+    },
+  );
 });
 
 test("changing a managed usecase refreshes input and output contracts in YAML", async () => {

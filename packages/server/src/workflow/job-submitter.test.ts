@@ -139,38 +139,36 @@ describe("createJobSubmitter", () => {
     ]);
   });
 
-  test.each([
-    { fileOutputDescriptors: undefined },
-    { fileOutputDescriptors: [] as string[] },
-  ])("completed jobs without File outputs need no working directory or file collector (%j)", async ({
-    fileOutputDescriptors,
-  }) => {
-    let collections = 0;
-    const submit = createJobSubmitter({
-      submit: async () => ({ id: "job-no-cwd" }),
-      dispatch: async () => {},
-      awaitCompletion: async () => ({ status: "completed", collected: { metric: "42" } }),
-      collectFiles: async () => {
-        collections++;
-        throw new Error("Workflow output job binding unavailable: no working directory");
-      },
-    });
-    const result = await submit({
-      nodeId: "metric",
-      name: "metric",
-      command: "printf 42",
-      envVars: {},
-      inputStaging: [],
-      expectedOutputs: [{ descriptor: "metric", path: "metric.txt", isBatch: false }],
-      fileOutputDescriptors,
-    });
-    expect(result).toEqual({
-      jobId: "job-no-cwd",
-      status: "completed",
-      collected: { metric: "42" },
-    });
-    expect(collections).toBe(0);
-  });
+  test.each([{ fileOutputDescriptors: undefined }, { fileOutputDescriptors: [] as string[] }])(
+    "completed jobs without File outputs need no working directory or file collector (%j)",
+    async ({ fileOutputDescriptors }) => {
+      let collections = 0;
+      const submit = createJobSubmitter({
+        submit: async () => ({ id: "job-no-cwd" }),
+        dispatch: async () => {},
+        awaitCompletion: async () => ({ status: "completed", collected: { metric: "42" } }),
+        collectFiles: async () => {
+          collections++;
+          throw new Error("Workflow output job binding unavailable: no working directory");
+        },
+      });
+      const result = await submit({
+        nodeId: "metric",
+        name: "metric",
+        command: "printf 42",
+        envVars: {},
+        inputStaging: [],
+        expectedOutputs: [{ descriptor: "metric", path: "metric.txt", isBatch: false }],
+        fileOutputDescriptors,
+      });
+      expect(result).toEqual({
+        jobId: "job-no-cwd",
+        status: "completed",
+        collected: { metric: "42" },
+      });
+      expect(collections).toBe(0);
+    },
+  );
 
   test("surfaces a terminal failure status from the agent", async () => {
     const deps: JobSubmitterDeps = {
