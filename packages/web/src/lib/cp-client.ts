@@ -498,7 +498,10 @@ export function getModuleInventory(agentId: string, signal?: AbortSignal) {
   return get<ModuleInventory>(`/agents/${encodeURIComponent(agentId)}/module-inventory`, signal);
 }
 
-export function saveModuleInventory(agentId: string, inventory: ModuleInventory) {
+export function saveModuleInventory(
+  agentId: string,
+  inventory: ModuleInventory & { scanAttempt?: string },
+) {
   return put<ModuleInventory>(`/agents/${encodeURIComponent(agentId)}/module-inventory`, inventory);
 }
 
@@ -665,10 +668,10 @@ export function nativeAccess(
     request,
   );
 }
-export function runNativeTrial(id: string, jobId: string, sample: string) {
-  return post<{ id: string }>(`/agents/${encodeURIComponent(id)}/native-builds?trial=1`, {
-    jobId,
-    sample,
+export type NativeTrialIntent = { jobId: string; sample: string };
+export function runNativeTrial(id: string, intent: NativeTrialIntent, requestId: string) {
+  return post<{ id: string }>(`/agents/${encodeURIComponent(id)}/native-builds?trial=1`, intent, {
+    "Idempotency-Key": requestId,
   });
 }
 export interface CpNativeBuild {

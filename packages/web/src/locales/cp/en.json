@@ -32,7 +32,7 @@
       "allQueues": "All queues",
       "upgrade": "Update the Agent and reconnect with mTLS to enable scanning.",
       "native": "Submit a native Spack build using a site-approved recipe",
-      "job": "View build job",
+      "job": "View job",
       "title": "Local Environment Modules",
       "help": "Paste module -t avail output with one full module name per line. To configure a Spack external, separate its module name, spec and absolute prefix with tabs. Saving replaces the current inventory.",
       "count": "{{count}} modules, {{external}} configured Spack externals",

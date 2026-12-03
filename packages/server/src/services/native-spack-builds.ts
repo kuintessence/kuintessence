@@ -17,6 +17,7 @@ import {
 } from "@kuintessence/shared";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { moduleInit } from "./module-inventory";
 import pullMaterials from "./native-material-pull.py" with { type: "text" };
 import checkProfile from "./native-profile-check.py" with { type: "text" };
 import verifyLock from "./native-spack-lock.py" with { type: "text" };
@@ -233,10 +234,7 @@ export function nativeBuildJob(
     "umask 077",
     'test -n "$SLURM_JOB_ID"',
     ...(plan.modules.length
-      ? [
-          'if ! type module >/dev/null 2>&1 && test -n "$KQ_MODULE_INIT"; then source "$KQ_MODULE_INIT"; fi',
-          `module load ${moduleLoadOrder(plan.modules).join(" ")}`,
-        ]
+      ? [moduleInit, `module load ${moduleLoadOrder(plan.modules).join(" ")}`]
       : []),
     "mkdir profile",
     'printf "%s\\n" "$KQ_NATIVE_PACKAGES_JSON" > profile/packages.yaml',

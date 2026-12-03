@@ -48,7 +48,8 @@ export function ScannedExternal({
       />
       {selected && (
         <Mapping
-          key={JSON.stringify([name, inventory.revision])}
+          key={JSON.stringify([name, inventory.revision, observedAt])}
+          observedAt={observedAt}
           {...{ agentId, scope, inventory, binding: selected }}
         />
       )}
@@ -62,6 +63,7 @@ function inferredSpec(name: string) {
 }
 
 function Mapping({
+  observedAt,
   agentId,
   binding,
   scope,
@@ -69,6 +71,7 @@ function Mapping({
 }: {
   agentId: string;
   binding: EnvironmentModule;
+  observedAt?: string | null;
   scope: readonly unknown[];
   inventory: ModuleInventory;
 }) {
@@ -77,7 +80,7 @@ function Mapping({
   const { name } = binding;
   const initial = inventory.modules.find((m) => moduleKey(m) === moduleKey(binding))?.external;
   const hints = useQuery({
-    queryKey: [...scope, "inspect", moduleKey(binding)],
+    queryKey: [...scope, "inspect", moduleKey(binding), observedAt],
     queryFn: () => inspectModule(agentId, name, binding.scope ?? []),
     retry: false,
   });
@@ -112,6 +115,7 @@ function Mapping({
     mutationFn: async () => {
       if (!row.success) throw new Error(t("cp.modules.invalidMapping"));
       const saved = await saveModuleInventory(agentId, {
+        scanAttempt: observedAt ?? undefined,
         revision: inventory.revision,
         modules: reconcileModuleInventory(inventory.modules, [row.data]).modules,
       });
@@ -319,6 +323,7 @@ function BatchMappings({
   const save = useMutation({
     mutationFn: () =>
       saveModuleInventory(agentId, {
+        scanAttempt: observedAt ?? undefined,
         revision: inventory.revision,
         modules: reconcileModuleInventory(inventory.modules, selected).modules,
       }),

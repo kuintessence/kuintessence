@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { agents, createPgDb, orgs, users } from "@kuintessence/db";
+import { agentModuleScans, agents, createPgDb, orgs, users } from "@kuintessence/db";
 import { eq, inArray } from "drizzle-orm";
 import { ModuleInventoryService } from "./module-inventory";
 
@@ -38,6 +38,13 @@ test("module inventory serializes competing imports and isolates provider transf
     expect(outcomes.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(outcomes.find((r) => r.status === "rejected")?.reason.statusCode).toBe(409);
     expect((await service.snapshot(scope, agentId)).revision).toBe(1);
+    const lastAttempt = new Date();
+    await db.insert(agentModuleScans).values({ agentId, providerOrgId: provider, lastAttempt });
+    const fresh = { ...write, revision: 1, scanAttempt: lastAttempt.toISOString() };
+    await expect(
+      service.snapshot(scope, agentId, { ...fresh, scanAttempt: new Date(0).toISOString() }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect((await service.snapshot(scope, agentId, fresh)).revision).toBe(2);
     await db.update(agents).set({ providerOrgId: other }).where(eq(agents.agentId, agentId));
     await expect(service.snapshot(scope, agentId)).rejects.toMatchObject({ statusCode: 403 });
     expect(

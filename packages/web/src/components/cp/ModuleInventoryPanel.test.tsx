@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { expect, test, vi } from "vitest";
-import { submitNativeBuild } from "../../lib/cp-client";
+import { runNativeTrial, submitNativeBuild } from "../../lib/cp-client";
 import { ModuleInventoryPanel } from "./ModuleInventoryPanel";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -11,12 +11,45 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("../../lib/cp-client", async (load) => ({
   ...(await load<typeof import("../../lib/cp-client")>()),
-  getModuleInventory: async () => ({ revision: 1, modules: [] }),
+  getModuleInventory: async () => ({
+    revision: 1,
+    modules: [
+      { name: "old" },
+      { name: "broken", scope: ["gcc"] },
+      { name: "unscanned", scope: ["mpi"] },
+    ],
+  }),
+  getModuleScan: async () => ({
+    revision: 0,
+    scopes: [["gcc"]],
+    lastAttempt: "2026-01-01T00:00:00.000Z",
+    observations: [
+      { scope: [], names: [], error: null },
+      { scope: ["gcc"], names: [], error: "offline" },
+    ],
+  }),
+  listNativeHistory: async () => ({
+    items: [
+      {
+        jobId: "historic-base",
+        verified: true,
+        kind: "build",
+        revision: "a".repeat(64),
+        queueId: "cpu",
+        spec: "example@1",
+      },
+    ],
+    queues: ["cpu"],
+    more: false,
+  }),
   listNativeBuilds: async () => ({
-    items: [{ spec: "example@1", queueId: "cpu", revision: "a".repeat(64) }],
-    history: [],
+    items: [
+      { spec: "example@1", queueId: "cpu", revision: "a".repeat(64), trees: ["/opt/upstream"] },
+    ],
+    history: [{ jobId: "base-job", spec: "example@1", verified: true, samples: ["activation"] }],
   }),
   submitNativeBuild: vi.fn(),
+  runNativeTrial: vi.fn(),
 }));
 
 test("recover a lost native submission response after refreshing the cluster page", async () => {
@@ -43,4 +76,69 @@ test("recover a lost native submission response after refreshing the cluster pag
   expect(calls[1]).toEqual(calls[0]);
   expect(calls[0]?.[2]).toMatch(/^[a-f0-9-]{36}$/);
   await waitFor(() => expect(screen.queryByText(/cp.modules.resumeSubmission/)).toBeNull());
+});
+
+test("trial resumes with the original key after the response is lost", async () => {
+  sessionStorage.clear();
+  vi.mocked(runNativeTrial)
+    .mockRejectedValueOnce(new TypeError("trial connection lost"))
+    .mockResolvedValueOnce({ id: "original-trial" });
+  const mount = () =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ModuleInventoryPanel agentId="site" canManage />
+      </QueryClientProvider>,
+    );
+  const first = mount();
+  fireEvent.click(await screen.findByRole("button", { name: /cp.modules.trial/ }));
+  await screen.findByText("trial connection lost");
+  first.unmount();
+  mount();
+  fireEvent.click(await screen.findByText(/cp.modules.resumeSubmission/));
+  await screen.findByText(/original-trial/);
+  const calls = vi.mocked(runNativeTrial).mock.calls;
+  expect(calls).toHaveLength(2);
+  expect(calls[1]).toEqual(calls[0]);
+  expect(calls[0]).toEqual([
+    "site",
+    { jobId: "base-job", sample: "activation" },
+    expect.stringMatching(/^[a-f0-9-]{36}$/),
+  ]);
+});
+
+test("missing modules only include successfully scanned scopes", async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ModuleInventoryPanel agentId="site" canManage={false} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByText("cp.modules.scan"));
+  fireEvent.click(await screen.findByText("cp.modules.missing"));
+  expect(await screen.findByText("old", { selector: "div" })).toBeTruthy();
+  expect(screen.queryByText("gcc > broken", { selector: "div" })).toBeNull();
+  expect(screen.queryByText("mpi > unscanned", { selector: "div" })).toBeNull();
+});
+test("an older verified build can be used for an upstream check", async () => {
+  sessionStorage.clear();
+  vi.mocked(submitNativeBuild).mockResolvedValueOnce({ id: "upstream-verification" });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ModuleInventoryPanel agentId="site" canManage />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByLabelText("cp.modules.browseHistory"));
+  const row = (await screen.findByText(/historic-base/)).parentElement;
+  if (!row) throw Error("Missing historic build row");
+  fireEvent.click(within(row).getByRole("button", { name: "/opt/upstream" }));
+  await screen.findByText(/upstream-verification/);
+  expect(submitNativeBuild).toHaveBeenLastCalledWith(
+    "site",
+    {
+      spec: "example@1",
+      revision: "a".repeat(64),
+      baseJobId: "historic-base",
+      upstream: "/opt/upstream",
+    },
+    expect.any(String),
+  );
 });

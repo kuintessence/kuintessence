@@ -24,6 +24,7 @@ import { z } from "zod";
 import type { AgentDispatcher } from "../grpc/dispatcher";
 import type { CpScope } from "../middleware/cp-rbac";
 import { writeAudit } from "./audit-log-writer";
+import { moduleInit } from "./module-inventory";
 import probes from "./module-probes.py" with { type: "text" };
 import type { ShellExecRegistry } from "./shell-exec-registry";
 
@@ -34,7 +35,7 @@ function moduleSetup(scope: string[]) {
   ModuleScanSettingsSchema.parse({ intervalHours: 0, scopes: scope.length ? [scope] : [] });
   return [
     "set -eo pipefail",
-    'if ! type module >/dev/null 2>&1 && test -n "$KQ_MODULE_INIT"; then source "$KQ_MODULE_INIT"; fi',
+    moduleInit,
     "type module >/dev/null 2>&1",
     ...(scope.length ? [`module load ${scope.map((m) => `'${m}'`).join(" ")} >/dev/null`] : []),
   ];
