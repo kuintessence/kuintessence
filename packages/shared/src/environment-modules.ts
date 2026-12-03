@@ -151,7 +151,7 @@ export const ModuleScanSettingsSchema = z.strictObject({
   // Each scope loads a compiler and optionally MPI before listing its MODULEPATH.
   scopes: z
     .array(z.array(moduleName).min(1).max(4))
-    .max(8)
+    .max(32)
     .refine(
       (rows) => new Set(rows.map((row) => JSON.stringify(row))).size === rows.length,
       "Duplicate scan scope",

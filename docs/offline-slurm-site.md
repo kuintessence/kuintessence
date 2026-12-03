@@ -204,7 +204,7 @@ printf 'zlib/1.3_gcc\tzlib@1.3\t/opt/site/zlib/1.3\n' >> modules.txt
 
 登录节点先经 KQ 下载并验签，将列出的 tool 文件暂存到 `releaseRoot/<manifest>/`。在原生构建按钮提交时，Server 复核算力中心管理权限、集群软件策略、当前 module 配置及队列归属。提交人的队列权限、取消和查询沿用 KQ 作业接口。工作目录按请求隔离。构建作业复验每个输入的 SHA-256，加载列出的模块，并将选定 externals 写入 `KQ_NATIVE_PACKAGES` 指向的文件。站点的 `native-build.py` 负责离线具体化、安装到 `KQ_NATIVE_STORE`、实际运行并检查软件，以及写出 `spack.lock` 和 `result.json`。回执必须含 Slurm 的 `jobId` 和 lock 的 `lockSha256`。站点变更配方、ABI、模块或 lock 后需更新批准记录。
 
-提交后打开作业详情查看调度状态和回执。原生作业与容器式受管安装分别记账。原生作业成功不会向受管软件库存登记可用性。若提交时浏览器断线，先到作业列表按 `native-spack-` 名称核对，再决定是否重试。
+提交后打开作业详情查看调度状态和回执。原生作业与容器式受管安装分别记账。原生作业成功不会向受管软件库存登记可用性。网页在提交原生构建、external 验证或上游验证前保存本次请求标识。若浏览器断线，在同一标签页刷新后点击 **恢复提交并查看原作业**。平台按提交人和请求标识找回原作业，同时校验机构、Agent 和输入是否一致。API 调用者可用 UUID 作为 `Idempotency-Key`，重试时沿用同一值。
 
 批准记录的 `lockDigest` 可通过 `python3 packages/server/src/services/native-spack-lock.py /path/to/spack.lock` 计算。它按键排序并固定根节点顺序，仍包含每个具体依赖、变体、DAG hash 及 external 绑定。每次作业回执中的 `lockSha256` 对应原始文件字节。
 
@@ -219,6 +219,12 @@ printf 'zlib/1.3_gcc\tzlib@1.3\t/opt/site/zlib/1.3\n' >> modules.txt
 7. 验证作业成功后选择 **应用此版本**。同一队列只有一个当前版本；要回退，可对历史成功记录再次选择应用。失败或取消的作业保留原配置。已提交作业保持提交时固定的配置。保留安装树中的已验证前缀及已加载模块，直至引用它们的作业结束。
 
 普通作业可在提交 JSON 中指定 `"nativeProfileJobId": "<已应用的验证作业 UUID>"` 及 `"schedulingStrategy": {"queueId":"site-cpu"}`。平台 Workflow 的 Bare `SoftwareUsecaseComputing` 节点可填相同字段，并设 `schedulingStrategy: {type: Manual, queues: [site-cpu]}`。服务端在作业入库时固定配置，作业在自己的工作目录创建私有 Spack 配置。集群页也提供该版本的 shell 加载命令。
+
+### 从网页申请首份站点方案
+
+在集群的“软件扫描与配置”中展开 **初始站点方案**。填入本站已绑定的 Slurm 队列 ID、受站点控制的 `siteEnv`、发行缓存目录 `releaseRoot`、作业目录 `workRoot`、安装目录 `store` 和作业资源，再填平台已发布的 `发行 SHA-256/包名@版本`。需要接入 external 或只读上游时，可以按下例的结构填写 `externalRoots`、`profileTools`。配置仅填写路径，凭据保留在现场。
+
+平台管理员在同一面板核对申请的全部路径、资源和发行后批准。每个队列可批准一份初始方案。获准后，算力中心可以继续申请目录、上游和签名配方，登录节点通过原 KQ 通道拉取材料并验签。已有部署文件的站点继续读取原方案。
 
 ### 为站点设置原生配方发行通道
 
@@ -260,3 +266,9 @@ printf 'zlib/1.3_gcc\tzlib@1.3\t/opt/site/zlib/1.3\n' >> modules.txt
 展开“批量登记 external”，每页预览 20 个待登记项。单一可识别版本、唯一安装目录且有探针的项可一起确认。同一环境出现相同推断 spec、多个候选目录或缺少探针时，逐项核对。登记完成后，在目标队列运行文件探针及业务样例。
 
 在软件验证历史中勾选“浏览全部验证历史”，按队列和验证结果查找并重新应用旧版本。工作流编辑器中，选择 Bare 用例后可设置 Slurm 队列和生效环境；修改队列后须重新选择环境。
+
+### 扫描覆盖与批量核对进度
+
+在扫描设置中，对已成功扫描的环境点击 **检查下一批 module 的层级声明**。每次用 `module show` 检查最多 20 项，列出声明子 MODULEPATH 的候选项与检查失败项。把候选加入计划并保存，下一轮会分别报告各层的软件数量、时间和错误。最多配置 32 组，每组最多 4 个有序前置模块。动态生成、未在 `module show` 中呈现的层级可手工填写。
+
+批量 external 预览会在当前浏览器标签页按账号会话、机构、Agent 及扫描时间保存逐项结果、页码和勾选情况。刷新后可接着检查剩余项，或重查本页待核对项。新扫描会使旧预览失效。登记时平台仍核对清单 revision。应用或回退队列环境时，会重新核对当前获准方案、上游及 module 的 scope、spec、prefix；发生变化时，先重新验证再应用。

@@ -1,6 +1,13 @@
 import { join } from "node:path";
 import type { NativeProfile } from "@kuintessence/db";
-import { AppError, allowedExternalPrefix, ErrorCode, type JobSubmit } from "@kuintessence/shared";
+import {
+  AppError,
+  allowedExternalPrefix,
+  type EnvironmentModule,
+  ErrorCode,
+  type JobSubmit,
+  moduleKey,
+} from "@kuintessence/shared";
 import { z } from "zod";
 import { type NativeBuild, profileForBuild } from "./native-spack-builds";
 import worker from "./native-trial.py" with { type: "text" };
@@ -19,6 +26,34 @@ export function trialPlan(p: NativeProfile, plans: NativeBuild[]) {
         : (!p.upstream || plan.profileTools?.trees.includes(p.upstream)) &&
           profileForBuild(plan, p.orgId, p.agentId, p.upstream).revision === p.revision),
   );
+}
+export function currentNativePlan(
+  profile: NativeProfile,
+  plans: NativeBuild[],
+  modules: EnvironmentModule[],
+) {
+  const plan = trialPlan(profile, plans);
+  if (!plan)
+    throw new AppError(
+      ErrorCode.VALIDATION_ERROR,
+      "Site plan or approved paths changed; reverify this environment",
+      409,
+    );
+  const current = new Map(modules.map((m) => [moduleKey(m), m]));
+  for (const m of profile.modules) {
+    const row = current.get(moduleKey(m));
+    if (
+      !row ||
+      row.external?.spec !== m.external?.spec ||
+      row.external?.prefix !== m.external?.prefix
+    )
+      throw new AppError(
+        ErrorCode.VALIDATION_ERROR,
+        `Module mapping changed: ${moduleKey(m)}. Reverify this environment`,
+        409,
+      );
+  }
+  return plan;
 }
 export function trialSamples(p: NativeProfile, plan: NativeBuild) {
   return [

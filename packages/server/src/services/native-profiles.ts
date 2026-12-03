@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  agentModuleInventories,
   agents,
   auditLog,
   computeCenters,
@@ -20,8 +21,8 @@ import {
 } from "@kuintessence/shared";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { sitePath } from "./native-spack-builds";
-import { trialPlan, trialSamples } from "./native-trial";
+import { type NativeBuild, sitePath } from "./native-spack-builds";
+import { currentNativePlan, trialPlan, trialSamples } from "./native-trial";
 
 type Job = Pick<
   typeof jobs.$inferSelect,
@@ -124,7 +125,10 @@ function boundQueues(db: Pick<PgDb, "select">) {
     .innerJoin(computeClusters, eq(computeClusters.id, computeClusterAgents.clusterId))
     .innerJoin(computeCenters, eq(computeCenters.id, computeClusters.centerId));
 }
-export async function requireProfileQueue(db: Pick<PgDb, "select">, p: NativeProfile) {
+export async function requireProfileQueue(
+  db: Pick<PgDb, "select">,
+  p: Pick<NativeProfile, "orgId" | "agentId" | "queueId">,
+) {
   const [row] = await boundQueues(db)
     .where(and(currentQueue(p.orgId, p.agentId), eq(schedulerQueues.queueId, p.queueId)))
     .for("share");
@@ -292,6 +296,7 @@ export async function applyNativeProfile(
   jobId: string,
   expected: number,
   actor: string,
+  plans: NativeBuild[],
 ) {
   return db.transaction(async (tx) => {
     const [job] = await tx
@@ -310,6 +315,14 @@ export async function applyNativeProfile(
       .where(and(currentQueue(org, id), eq(schedulerQueues.queueId, p.queueId)))
       .for("update", { of: schedulerQueues });
     if (!q) throw new AppError(ErrorCode.FORBIDDEN, "Queue or cluster binding changed", 403);
+    await tx.select({ id: agents.agentId }).from(agents).where(eq(agents.agentId, id)).for("share");
+    const [inventory] = await tx
+      .select({ modules: agentModuleInventories.modules })
+      .from(agentModuleInventories)
+      .where(
+        and(eq(agentModuleInventories.agentId, id), eq(agentModuleInventories.providerOrgId, org)),
+      );
+    currentNativePlan(p, plans, inventory?.modules ?? []);
     const [old] = await tx
       .select()
       .from(queueNativeProfiles)

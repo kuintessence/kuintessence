@@ -135,7 +135,31 @@ export interface JobMutationFence {
   transaction<T>(operation: (tx: PgTransaction) => Promise<T>): Promise<T>;
 }
 
+export interface NativeRequest {
+  id: string;
+  digest: string;
+}
+
+export async function replayNativeRequest(
+  db: Pick<PgDb, "select">,
+  actor: string,
+  request: NativeRequest,
+) {
+  const [job] = await db
+    .select()
+    .from(jobs)
+    .where(and(eq(jobs.submittedBy, actor), eq(jobs.nativeRequestId, request.id)));
+  if (job && job.nativeRequestDigest !== request.digest)
+    throw new AppError(
+      ErrorCode.VALIDATION_ERROR,
+      "Request ID already used for different native inputs",
+      409,
+    );
+  return job;
+}
+
 export interface JobSubmitOptions {
+  nativeRequest?: NativeRequest;
   trial?: { orgId: string; agentId: string };
   nativeProfile?: NativeProfile;
   /** Internal Workflow bridge only; never copied from a client JobSubmit payload. */
@@ -639,6 +663,26 @@ export class JobService {
     return this.db.transaction((tx) => this.submitInTransaction(tx, data, submittedBy, options));
   }
 
+  async submitNativeOnce(
+    data: JobSubmit,
+    actor: string,
+    options: JobSubmitOptions,
+    request: NativeRequest,
+  ) {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`${actor}:${request.id}`}, 0))`,
+      );
+      const existing = await replayNativeRequest(tx, actor, request);
+      if (existing) return { job: existing, replay: true };
+      const job = await this.submitInTransaction(tx, data, actor, {
+        ...options,
+        nativeRequest: request,
+      });
+      return { job, replay: false };
+    });
+  }
+
   /** Internal transaction seam: callers must bind their invocation in this same transaction. */
   async submitInTransaction(
     tx: PgTransaction,
@@ -716,6 +760,8 @@ export class JobService {
       .insert(jobs)
       .values({
         id: jobId,
+        nativeRequestId: options.nativeRequest?.id,
+        nativeRequestDigest: options.nativeRequest?.digest,
         nativeProfile: options.nativeProfile,
         trialProfileJobId: options.trial ? data.nativeProfileJobId : undefined,
         name: data.name,

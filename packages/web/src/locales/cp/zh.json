@@ -1,6 +1,22 @@
 {
   "cp": {
     "modules": {
+      "firstPlan": "初始站点方案",
+      "siteBinding": "站点目录、队列及资源（JSON）",
+      "invalidSiteJson": "请输入有效的站点配置 JSON",
+      "resumeFirst": "先恢复上一笔待确认的提交",
+      "resumeSubmission": "恢复提交并查看原作业",
+      "discoverLayers": "检查下一批 module 的层级声明",
+      "layerProgress": "已检查 {{count}} 个 module",
+      "inspectFailed": "检查失败",
+      "inSchedule": "已选入扫描计划",
+      "addScope": "加入扫描计划",
+      "retryReview": "重查本页待核对项",
+      "reviewStorageFull": "浏览器未能保存最新进度，请在本页完成核对",
+      "missingVersion": "无法推断固定版本",
+      "missingPrefix": "未找到安装目录",
+      "manyPrefixes": "存在多个候选目录",
+      "missingProbe": "未找到可执行程序或共享库探针",
       "specConflict": "同一加载环境下有多个 {{spec}} 映射",
       "bulk": "批量登记 external",
       "previewBatch": "预览本页候选",
@@ -66,6 +82,7 @@
       "requestAccess": "申请站点许可",
       "requestType": "申请类型",
       "accessKind": {
+        "site": "初始站点方案",
         "directory": "External 根目录",
         "upstream": "Spack 上游目录",
         "recipe": "已发布离线配方"

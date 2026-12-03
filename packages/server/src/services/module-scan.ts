@@ -46,6 +46,19 @@ export function moduleScanCommand(scope: string[]) {
     `printf '\\n%s\\n' '${marker}'`,
   ].join("\n");
 }
+export function layerCommand(scope: string[], names: string[]) {
+  const safe = z.array(EnvironmentModuleSchema.shape.name).max(20).parse(names);
+  return [
+    ...moduleSetup(scope),
+    `for name in ${safe.map((n) => `'${n}'`).join(" ")}; do`,
+    '  if ! description=$(module show "$name" 2>&1); then status=error',
+    `  elif grep -Eiq '(^|[[:space:]])((prepend[-_]path|append[-_]path|setenv)[^[:alnum:]_]+MODULEPATH([[:space:]",)]|$)|module[[:space:]]+use[[:space:]])' <<< "$description"; then status=layer`,
+    "  else status=leaf; fi",
+    '  printf "%s\\t%s\\n" "$status" "$name"',
+    "done",
+  ].join("\n");
+}
+
 export function scannedNames(output: string) {
   if (
     !output.endsWith(`\n${marker}\n`) ||
@@ -220,6 +233,31 @@ export class ModuleScanService {
     return { ...result, capability: this.dispatcher.moduleScanCapability(agentId) };
   }
 
+  async layers(scope: CpScope, id: string, parent: string[], offset: number, observedAt: string) {
+    const state = await this.control(scope, id);
+    const observation = state.observations.find(
+      (o) =>
+        !o.error &&
+        o.observedAt === observedAt &&
+        JSON.stringify(o.scope) === JSON.stringify(parent),
+    );
+    if (!observation || parent.length >= 4)
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "Scan changed; select a current scope", 409);
+    const names = observation.names.filter((n) => !parent.includes(n)).slice(offset, offset + 20);
+    if (!names.length) return { rows: [], more: false };
+    const lines = (await this.inspectOutput(id, layerCommand(parent, names))).trimEnd().split("\n");
+    if (lines.length !== names.length) throw new Error("Incomplete module layer inspection");
+    const rows = names.map((name, i) => {
+      const [status, actual] = (lines[i] ?? "").split("\t");
+      if (name !== actual) throw new Error("Incomplete module layer inspection");
+      return { name, status: z.enum(["layer", "leaf", "error"]).parse(status) };
+    });
+    return {
+      rows,
+      more: offset + names.length < observation.names.filter((n) => !parent.includes(n)).length,
+    };
+  }
+
   async inspect(scope: CpScope, id: string, input: string, loadScope?: string[]) {
     const name = EnvironmentModuleSchema.shape.name.parse(input);
     const state = await this.control(scope, id);
@@ -314,7 +352,12 @@ export class ModuleScanService {
       if (!view(current).pending || view(current).running) return;
       await tx
         .update(scans)
-        .set({ lease, leaseUntil: new Date(Date.now() + 5 * 60_000) })
+        .set({
+          lease,
+          leaseUntil: new Date(
+            Date.now() + Math.max(5 * 60_000, (current.scopes.length + 2) * 30_000),
+          ),
+        })
         .where(eq(scans.agentId, id));
       return current;
     });

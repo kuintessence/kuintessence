@@ -684,6 +684,7 @@ export async function submitJobSpec(input: {
   trustedMaterialization?: boolean;
   trial?: JobSubmitOptions["trial"];
   nativeProfile?: JobSubmitOptions["nativeProfile"];
+  nativeRequest?: JobSubmitOptions["nativeRequest"];
 }) {
   const { c, opts, db, jobService, orchestrator, data, submitter, route, trustedMaterialization } =
     input;
@@ -728,12 +729,16 @@ export async function submitJobSpec(input: {
   await validateJobSubmitIntent({ c, opts, orchestrator, data, submitter, route });
   await assertRawSoftwareRequirements(db, data, submitter, opts.governance);
   const queueId = data.schedulingStrategy?.queueId ?? null;
-  const job = await jobService.submit(data, submitter.userId, {
+  const options = {
     orgId: submitter.orgId,
     trustedMaterialization: trustedMaterialization === true,
     trial: input.trial,
     ...(input.nativeProfile ? { nativeProfile: input.nativeProfile } : {}),
-  });
+  };
+  const { job, replay } = input.nativeRequest
+    ? await jobService.submitNativeOnce(data, submitter.userId, options, input.nativeRequest)
+    : { job: await jobService.submit(data, submitter.userId, options), replay: false };
+  if (replay) return { job, placementResult: { selectedAgentId: job.agentId, rejections: [] } };
   const effectiveWorkingDir =
     data.workingDir ?? (opts.defaultRunBase ? `${opts.defaultRunBase}/${job.id}` : undefined);
   if (effectiveWorkingDir && !data.workingDir) {

@@ -22,6 +22,7 @@ import {
   nativeHistoryPage,
   nativeProfileHistory,
 } from "./native-profiles";
+import { type NativeBuild, profileForBuild } from "./native-spack-builds";
 
 test("queue profiles require an attributed successful receipt; activation and rollback use a queue revision", async () => {
   const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
@@ -31,18 +32,20 @@ test("queue profiles require an attributed successful receipt; activation and ro
     zone = crypto.randomUUID(),
     cluster = crypto.randomUUID(),
     q = crypto.randomUUID();
-  const base: NativeProfile = {
-    orgId: org,
-    agentId: id,
+  const plan: NativeBuild = {
     queueId: q,
     spec: "example@1",
-    revision: "a".repeat(64),
     manifest: "b".repeat(64),
     lockDigest: "c".repeat(64),
     store: "/site/store",
+    workRoot: "/work",
+    releaseRoot: "/release",
     modules: [],
-    upstream: null,
+    files: ["native-build.py"],
+    resources: { cpus: 1, memoryMb: 512 },
+    profileTools: { trees: ["/site/upstream"], spack: "/bin/spack", probe: ["bin/check"] },
   };
+  const base = profileForBuild(plan, org, id, null);
   async function verify(status: string, p: NativeProfile) {
     const [job] = await db
       .insert(jobs)
@@ -125,20 +128,24 @@ test("queue profiles require an attributed successful receipt; activation and ro
     });
     const first = await verify("completed", base),
       failed = await verify("failed", base);
-    await expect(applyNativeProfile(db, org, id, failed, 0, actor)).rejects.toThrow("receipt");
-    await expect(applyNativeProfile(db, crypto.randomUUID(), id, first, 0, actor)).rejects.toThrow(
+    await expect(applyNativeProfile(db, org, id, failed, 0, actor, [plan])).rejects.toThrow(
       "receipt",
     );
-    await applyNativeProfile(db, org, id, first, 0, actor);
+    await expect(
+      applyNativeProfile(db, crypto.randomUUID(), id, first, 0, actor, [plan]),
+    ).rejects.toThrow("receipt");
+    await applyNativeProfile(db, org, id, first, 0, actor, [plan]);
     const pinned = await db.transaction((tx) => loadQueueProfile(tx, q, first));
     expect(pinned.command).toContain("/site/store/example/bin");
     const second = await verify("completed", {
       ...base,
       upstream: "/site/upstream",
-      revision: "e".repeat(64),
+      revision: profileForBuild(plan, org, id, "/site/upstream").revision,
     });
-    await expect(applyNativeProfile(db, org, id, second, 0, actor)).rejects.toThrow("changed");
-    await applyNativeProfile(db, org, id, second, 1, actor);
+    await expect(applyNativeProfile(db, org, id, second, 0, actor, [plan])).rejects.toThrow(
+      "changed",
+    );
+    await applyNativeProfile(db, org, id, second, 1, actor, [plan]);
     expect(
       (await nativeProfileHistory(db, org, id)).filter((p) => p.active).map((p) => p.jobId),
     ).toEqual([second]);
@@ -177,6 +184,26 @@ test("queue profiles require an attributed successful receipt; activation and ro
     expect(older.items.some((p) => p.jobId === failed)).toBe(false);
     expect(older.more).toBe(false);
     const service = new JobService(db);
+    const request = { id: crypto.randomUUID(), digest: "a".repeat(64) };
+    const spec = {
+      name: "native",
+      command: "true",
+      resources: { cpus: 1, memoryMb: 512 },
+      schedulingStrategy: { queueId: q },
+    };
+    const parallel = await Promise.all(
+      [1, 2].map(() => service.submitNativeOnce(spec, actor, { nativeProfile: base }, request)),
+    );
+    expect(new Set(parallel.map((r) => r.job.id)).size).toBe(1);
+    expect(parallel.filter((r) => r.replay)).toHaveLength(1);
+    await expect(
+      service.submitNativeOnce(
+        spec,
+        actor,
+        { nativeProfile: base },
+        { ...request, digest: "b".repeat(64) },
+      ),
+    ).rejects.toThrow("different native inputs");
     for (const [actual, passed] of [
       ["6", false],
       ["5", true],
@@ -212,7 +239,8 @@ test("queue profiles require an attributed successful receipt; activation and ro
       expect(result.exitCode).toBe(0);
       expect(result.collectedOutputs).toEqual(outputs);
     }
-    await applyNativeProfile(db, org, id, first, 2, actor);
+    await expect(applyNativeProfile(db, org, id, first, 2, actor, [])).rejects.toThrow("Site plan");
+    await applyNativeProfile(db, org, id, first, 2, actor, [plan]);
     expect(await db.transaction((tx) => loadQueueProfile(tx, q, first))).toEqual(pinned);
   } finally {
     await db.delete(queueNativeProfiles).where(eq(queueNativeProfiles.queueId, q));

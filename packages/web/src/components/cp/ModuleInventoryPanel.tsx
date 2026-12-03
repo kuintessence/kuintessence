@@ -15,12 +15,15 @@ import { useActiveOrganizationId } from "../../lib/active-organization";
 import { getAuthState, subscribeAuthState } from "../../lib/auth";
 import {
   applyNativeBuild,
+  CpApiError,
   type CpNativeBuild,
   type CpNativeProfile,
   getModuleInventory,
   inspectModule,
   listNativeBuilds,
   listNativeHistory,
+  type NativeBuildIntent,
+  type NativeSource,
   runNativeTrial,
   saveModuleInventory,
   submitNativeBuild,
@@ -253,16 +256,38 @@ function NativeBuilds({
         ? 5000
         : false,
   });
+  const pendingKey = JSON.stringify(["native-submit", ...scope]);
+  type Pending = { requestId: string; intent: NativeBuildIntent };
+  const [pending, setPending] = useState<Pending | null>(() => {
+    const saved = sessionStorage.getItem(pendingKey);
+    return saved ? JSON.parse(saved) : null;
+  });
   const run = useMutation({
-    mutationFn: ({
-      plan,
-      source,
-    }: {
-      plan: CpNativeBuild;
-      source?:
-        | { upstream: string; baseJobId: string }
-        | { externals: { name: string; probe: string }[] };
-    }) => submitNativeBuild(agentId, plan, source),
+    mutationFn: async (input: { plan: CpNativeBuild; source?: NativeSource } | "resume") => {
+      const stored = sessionStorage.getItem(pendingKey);
+      const previous: Pending | null = stored ? JSON.parse(stored) : null;
+      const intent =
+        input === "resume"
+          ? previous?.intent
+          : { spec: input.plan.spec, revision: input.plan.revision, ...input.source };
+      if (!intent || (previous && JSON.stringify(intent) !== JSON.stringify(previous.intent)))
+        throw new Error(t("cp.modules.resumeFirst"));
+      const request = previous ?? { requestId: crypto.randomUUID(), intent };
+      sessionStorage.setItem(pendingKey, JSON.stringify(request));
+      setPending(request);
+      try {
+        const result = await submitNativeBuild(agentId, intent, request.requestId);
+        sessionStorage.removeItem(pendingKey);
+        setPending(null);
+        return result;
+      } catch (error) {
+        if (error instanceof CpApiError && [400, 403, 409, 422].includes(error.status)) {
+          sessionStorage.removeItem(pendingKey);
+          setPending(null);
+        }
+        throw error;
+      }
+    },
     retry: false,
     onSuccess: () => q.refetch(),
   });
@@ -291,10 +316,23 @@ function NativeBuilds({
   if (q.error) return <p role="alert">{q.error.message}</p>;
   const history = q.data?.history ?? [];
   if (!q.data) return null;
-  if (!q.data.items.length && !history.length) return <p>{t("cp.modules.noRecipes")}</p>;
+
   return (
     <section className="space-y-3">
       <h4>{t("cp.modules.native")}</h4>
+      {pending && canManage && (
+        <Button disabled={run.isPending} onClick={() => run.mutate("resume")}>
+          {t("cp.modules.resumeSubmission")} · {pending.intent.spec}
+        </Button>
+      )}
+      {!q.data.items.length && <p>{t("cp.modules.noRecipes")}</p>}
+      {canManage && (
+        <NativeAccessForm
+          agentId={agentId}
+          records={(q.data.accessRequests ?? []).filter((r) => r.kind === "site")}
+          refresh={() => void q.refetch()}
+        />
+      )}
       {q.data?.items.map((plan) => {
         const base = history.find(
           (h) =>

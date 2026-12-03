@@ -2867,7 +2867,7 @@ protectedApi.route(
         if (result.exitCode !== 0 || result.error)
           throw new Error("Site material download or signature verification failed");
       },
-      submit: async (c, data, nativeProfile, trial) =>
+      submit: async (c, data, nativeProfile, trial, nativeRequest) =>
         (
           await submitJobSpec({
             c,
@@ -2880,6 +2880,7 @@ protectedApi.route(
             route: "POST /cp/agents/:agentId/native-builds",
             trial,
             nativeProfile,
+            nativeRequest,
           })
         ).job,
     },
