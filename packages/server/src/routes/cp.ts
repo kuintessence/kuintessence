@@ -23,7 +23,7 @@ import {
   type RoleName,
   siteReleaseDigestSchema,
 } from "@kuintessence/shared";
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -74,7 +74,7 @@ import {
   prepareNativeBuild,
   profileForBuild,
 } from "../services/native-spack-builds";
-import { currentNativePlan, readTrialReceipt, trialJob } from "../services/native-trial";
+import { currentNativePlan, nativeTrialHistory, trialJob } from "../services/native-trial";
 import type { SoftwareAvailabilityService } from "../services/software-availability";
 import type { SoftwareOperationService, SoftwareOperationView } from "../software-governance";
 import type { SourceAuditProofs } from "../software-governance/source-audit-proofs";
@@ -607,6 +607,20 @@ export function buildCpRouter(deps: CpRoutesDeps) {
       if (previous) return c.json({ id: previous.id }, 200);
     }
     const org = view.providerOrgId;
+    if (!write && c.req.query("trialHistory") !== undefined) {
+      const profile = z.uuid().parse(c.req.query("trialHistory"));
+      const offset = z.coerce
+        .number()
+        .int()
+        .min(0)
+        .max(2147483647)
+        .parse(c.req.query("offset") ?? 0);
+      return c.json(
+        backend
+          ? await nativeTrialHistory(backend.db, org, agentId, profile, offset)
+          : { items: [], more: false },
+      );
+    }
     const basePlans = await nativeBuilds(backend?.directory, org, agentId);
     if (backend?.directory) {
       const sites = await backend.db
@@ -831,29 +845,10 @@ export function buildCpRouter(deps: CpRoutesDeps) {
           };
         }),
       );
-      const trials = backend
-        ? await backend.db
-            .select({
-              id: jobs.id,
-              profile: jobs.trialProfileJobId,
-              status: jobs.status,
-              slurm: jobs.schedulerJobId,
-              sample: sql<string | null>`${jobs.collectedOutputs}->>'sample'`,
-            })
-            .from(jobs)
-            .where(
-              and(
-                eq(jobs.agentId, agentId),
-                eq(jobs.providerOrgId, view.providerOrgId),
-                isNotNull(jobs.trialProfileJobId),
-              ),
-            )
-            .orderBy(desc(jobs.submittedAt))
-            .limit(50)
-        : [];
+      const trials = backend ? (await nativeTrialHistory(backend.db, org, agentId)).items : [];
       return c.json({
         items,
-        trials: trials.map((r) => ({ ...r, sample: readTrialReceipt(r.sample, r.slurm) })),
+        trials,
         accessRequests: records.map(({ id, kind, state, target, base, siteBinding }) => ({
           ...(kind === "site" ? { siteBinding } : {}),
           id,

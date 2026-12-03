@@ -22,12 +22,25 @@ vi.mock("../../lib/cp-client", async (load) => ({
   getModuleScan: async () => ({
     revision: 0,
     scopes: [["gcc"]],
+    capability: "offline",
     lastAttempt: "2026-01-01T00:00:00.000Z",
     observations: [
       { scope: [], names: [], error: null },
       { scope: ["gcc"], names: [], error: "offline" },
     ],
   }),
+  listNativeTrials: vi.fn(async (_id: string, profile: string, offset: number) => ({
+    items: [
+      {
+        id: offset ? "older-trial" : "recent-trial",
+        profile,
+        status: "completed",
+        slurm: null,
+        sample: null,
+      },
+    ],
+    more: !offset,
+  })),
   listNativeHistory: async () => ({
     items: [
       {
@@ -90,7 +103,7 @@ test("trial resumes with the original key after the response is lost", async () 
       </QueryClientProvider>,
     );
   const first = mount();
-  fireEvent.click(await screen.findByRole("button", { name: /cp.modules.trial/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^cp\.modules\.trial ·/ }));
   await screen.findByText("trial connection lost");
   first.unmount();
   mount();
@@ -114,6 +127,7 @@ test("missing modules only include successfully scanned scopes", async () => {
   );
   fireEvent.click(await screen.findByText("cp.modules.scan"));
   fireEvent.click(await screen.findByText("cp.modules.missing"));
+  expect(screen.getByText("cp.modules.scanOffline")).toBeTruthy();
   expect(await screen.findByText("old", { selector: "div" })).toBeTruthy();
   expect(screen.queryByText("gcc > broken", { selector: "div" })).toBeNull();
   expect(screen.queryByText("mpi > unscanned", { selector: "div" })).toBeNull();
@@ -141,4 +155,17 @@ test("an older verified build can be used for an upstream check", async () => {
     },
     expect.any(String),
   );
+});
+
+test("browse earlier trials for the selected environment", async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ModuleInventoryPanel agentId="site" canManage={false} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByText("cp.modules.trialHistory"));
+  await screen.findByText(/recent-trial/);
+  fireEvent.click(screen.getByRole("button", { name: "cp.modules.nextPage" }));
+  await screen.findByText(/older-trial/);
+  expect(screen.queryByText(/recent-trial/)).toBeNull();
 });

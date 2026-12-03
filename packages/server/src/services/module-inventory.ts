@@ -4,11 +4,22 @@ import {
   agentModuleInventories as inventories,
   type PgDb,
 } from "@kuintessence/db";
-import { AppError, ErrorCode, type ModuleInventory } from "@kuintessence/shared";
+import {
+  AppError,
+  ErrorCode,
+  type ModuleInventory,
+  type ModuleScanObservation,
+  moduleKey,
+} from "@kuintessence/shared";
 import { and, eq } from "drizzle-orm";
 import type { CpScope } from "../middleware/cp-rbac";
 
 export const moduleInit = `if ! type module >/dev/null 2>&1 && test -n "\${KQ_MODULE_INIT:-}"; then . "$KQ_MODULE_INIT" || exit 1; fi`;
+
+export function configuredObservations(scopes: string[][], observations: ModuleScanObservation[]) {
+  const included = new Set(scopes.map((scope) => JSON.stringify(scope)));
+  return observations.filter((o) => !o.scope.length || included.has(JSON.stringify(o.scope)));
+}
 
 export class ModuleInventoryService {
   constructor(private readonly db: PgDb) {}
@@ -44,7 +55,7 @@ export class ModuleInventoryService {
       if (update.scanAttempt) {
         // The scanner locks the same Agent before publishing observations and inventory.
         const [scan] = await tx
-          .select({ lastAttempt: agentModuleScans.lastAttempt })
+          .select()
           .from(agentModuleScans)
           .where(
             and(eq(agentModuleScans.agentId, agentId), eq(agentModuleScans.providerOrgId, orgId)),
@@ -55,6 +66,26 @@ export class ModuleInventoryService {
             "Scan changed. Refresh the scan and review this mapping again.",
             409,
           );
+        const observed = new Set(
+          configuredObservations(scan.scopes, scan.observations)
+            .filter((o) => !o.error)
+            .flatMap((o) => o.names.map((name) => moduleKey({ name, scope: o.scope }))),
+        );
+        const existing = new Map(current.modules.map((m) => [moduleKey(m), m.external]));
+        for (const row of update.modules) {
+          const key = moduleKey(row);
+          const old = existing.get(key);
+          if (
+            row.external &&
+            (row.external.spec !== old?.spec || row.external.prefix !== old.prefix) &&
+            !observed.has(key)
+          )
+            throw new AppError(
+              ErrorCode.VALIDATION_ERROR,
+              "Module outside current scan. Refresh before saving.",
+              409,
+            );
+        }
       }
       const values = {
         providerOrgId: orgId,

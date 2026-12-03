@@ -44,7 +44,30 @@ test("module inventory serializes competing imports and isolates provider transf
     await expect(
       service.snapshot(scope, agentId, { ...fresh, scanAttempt: new Date(0).toISOString() }),
     ).rejects.toMatchObject({ statusCode: 409 });
-    expect((await service.snapshot(scope, agentId, fresh)).revision).toBe(2);
+    const binding = { name: "zlib/1", external: { spec: "zlib@1", prefix: "/opt/zlib" } };
+    const attempt = lastAttempt.toISOString();
+    await db
+      .update(agentModuleScans)
+      .set({
+        scopes: [["gcc"]],
+        observations: [
+          { scope: [], names: [binding.name], observedAt: attempt, error: null },
+          { scope: ["gcc"], names: [binding.name], observedAt: attempt, error: "offline" },
+          { scope: ["intel"], names: [binding.name], observedAt: attempt, error: null },
+        ],
+      })
+      .where(eq(agentModuleScans.agentId, agentId));
+    for (const layer of ["gcc", "intel"]) {
+      await expect(
+        service.snapshot(scope, agentId, {
+          ...fresh,
+          modules: [binding, { ...binding, scope: [layer] }],
+        }),
+      ).rejects.toMatchObject({ statusCode: 409 });
+    }
+    expect(
+      (await service.snapshot(scope, agentId, { ...fresh, modules: [binding] })).revision,
+    ).toBe(2);
     await db.update(agents).set({ providerOrgId: other }).where(eq(agents.agentId, agentId));
     await expect(service.snapshot(scope, agentId)).rejects.toMatchObject({ statusCode: 403 });
     expect(

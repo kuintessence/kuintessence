@@ -24,7 +24,7 @@ import { z } from "zod";
 import type { AgentDispatcher } from "../grpc/dispatcher";
 import type { CpScope } from "../middleware/cp-rbac";
 import { writeAudit } from "./audit-log-writer";
-import { moduleInit } from "./module-inventory";
+import { configuredObservations, moduleInit } from "./module-inventory";
 import probes from "./module-probes.py" with { type: "text" };
 import type { ShellExecRegistry } from "./shell-exec-registry";
 
@@ -76,7 +76,7 @@ export function modulePrefixHints(output: string) {
   for (const line of output.split("\n")) {
     // Tcl Modules and Lmod render either whitespace-separated or function-style directives.
     const m =
-      /^\s*(setenv|prepend[-_]path)[(\s]+["']?([A-Z][A-Z0-9_]*)["']?[,\s]+["']?(\/[\w.+/-]+)["']?\)?\s*$/.exec(
+      /^\s*(setenv|(?:prepend|append)[-_]path)[(\s]+["']?([A-Z][A-Z0-9_]*)["']?[,\s]+["']?(\/[\w.+/-]+)["']?\)?\s*$/.exec(
         line,
       );
     if (!m) continue;
@@ -87,9 +87,11 @@ export function modulePrefixHints(output: string) {
         ? value
         : variable === "CMAKE_PREFIX_PATH"
           ? value
-          : /^(?:LD_LIBRARY_PATH|LIBRARY_PATH)$/.test(variable) && /\/lib(?:64)?$/.test(value)
-            ? value.replace(/\/lib(?:64)?$/, "")
-            : null;
+          : variable === "PATH" && value.endsWith("/bin")
+            ? value.slice(0, -4)
+            : /^(?:LD_LIBRARY_PATH|LIBRARY_PATH)$/.test(variable) && /\/lib(?:64)?$/.test(value)
+              ? value.replace(/\/lib(?:64)?$/, "")
+              : null;
     if (
       root &&
       EnvironmentModuleSchema.shape.external.unwrap().shape.prefix.safeParse(root).success
@@ -133,7 +135,7 @@ function view(row?: Scan): ModuleScanView {
     pending: row?.nextRunAt ? row.nextRunAt.getTime() <= Date.now() : !row,
     running: !!row?.leaseUntil && row.leaseUntil.getTime() > Date.now(),
     lastAttempt: row?.lastAttempt?.toISOString() ?? null,
-    observations: row?.observations ?? [],
+    observations: row ? configuredObservations(row.scopes, row.observations) : [],
   };
 }
 
@@ -205,11 +207,14 @@ export class ModuleScanService {
         .update(scans)
         .set({
           requestedBy: actor,
+          lease: null,
+          leaseUntil: null,
           nextRunAt: new Date(),
           ...(settings
             ? {
                 intervalHours: settings.intervalHours,
                 scopes: settings.scopes,
+                observations: configuredObservations(settings.scopes, view(row).observations),
                 revision: row.revision + 1,
                 nextRunAt:
                   settings.intervalHours ||

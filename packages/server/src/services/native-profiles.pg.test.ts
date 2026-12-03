@@ -27,6 +27,7 @@ import {
   nativeProfileHistory,
 } from "./native-profiles";
 import { type NativeBuild, profileForBuild } from "./native-spack-builds";
+import { nativeTrialHistory } from "./native-trial";
 
 test("queue profiles require an attributed successful receipt; activation and rollback use a queue revision", async () => {
   const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
@@ -259,6 +260,7 @@ test "$LOADEDMODULES" = tool/1`,
           cpus: 1,
           memoryMb: 512,
           trialProfileJobId: first,
+          providerOrgId: org,
           envVars: { KQ_TRIAL_SAMPLE: JSON.stringify({ label: "sum", expected: "5" }) },
           status: "running",
         })
@@ -280,6 +282,16 @@ test "$LOADEDMODULES" = tool/1`,
       expect(result.exitCode).toBe(0);
       expect(result.collectedOutputs).toEqual(outputs);
     }
+    const archived = await nativeTrialHistory(db, org, id, first);
+    expect(archived.items.filter((r) => r.sample).map((r) => r.sample?.passed)).toEqual([
+      true,
+      false,
+    ]);
+    expect((await nativeTrialHistory(db, org, id, first, 1)).items[0]?.id).toBe(
+      archived.items[1]?.id,
+    );
+    expect((await nativeTrialHistory(db, crypto.randomUUID(), id, first)).items).toEqual([]);
+    expect((await nativeTrialHistory(db, org, id, second)).items).toEqual([]);
     await expect(applyNativeProfile(db, org, id, first, 2, actor, [])).rejects.toThrow("Site plan");
     await applyNativeProfile(db, org, id, first, 2, actor, [plan]);
     expect(await db.transaction((tx) => loadQueueProfile(tx, q, first))).toEqual(pinned);
