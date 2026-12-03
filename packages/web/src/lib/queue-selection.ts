@@ -3,6 +3,7 @@ import type {
   QueueSubmitEligibility,
   QueueTargetMode,
 } from "@kuintessence/shared/browser";
+import { QueueRegistryViewSchema } from "@kuintessence/shared/browser";
 
 export type PlacementSelection = { mode: "auto" } | { mode: "default" | "named"; queueId: string };
 
@@ -44,4 +45,11 @@ export function queueDisplayName(queue: {
   return queue.federation?.partnerName
     ? `${queue.name} ${queue.federation.partnerName}`
     : queue.name;
+}
+
+export function parseVisibleQueues(value: unknown): QueueRegistryView[] {
+  if (typeof value !== "object" || value === null || !("queues" in value)) {
+    throw new Error("Queue list response is invalid");
+  }
+  return QueueRegistryViewSchema.array().parse(value.queues);
 }

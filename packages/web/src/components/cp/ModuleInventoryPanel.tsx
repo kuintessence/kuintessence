@@ -2,6 +2,7 @@ import {
   allowedExternalPrefix,
   type EnvironmentModule,
   type ModuleInventory,
+  moduleKey,
   parseModuleList,
   reconcileModuleInventory,
   spackModulePackages,
@@ -19,6 +20,7 @@ import {
   getModuleInventory,
   inspectModule,
   listNativeBuilds,
+  listNativeHistory,
   runNativeTrial,
   saveModuleInventory,
   submitNativeBuild,
@@ -30,8 +32,8 @@ import { NativeAccessForm } from "./NativeAccessForm";
 
 function lines(modules: EnvironmentModule[]) {
   return modules
-    .map(({ name, external }) =>
-      external ? [name, external.spec, external.prefix].join("\t") : name,
+    .map((m) =>
+      m.external ? [moduleKey(m), m.external.spec, m.external.prefix].join("\t") : moduleKey(m),
     )
     .join("\n");
 }
@@ -272,7 +274,19 @@ function NativeBuilds({
   });
   const apply = useMutation({
     mutationFn: (profile: CpNativeProfile) => applyNativeBuild(agentId, profile),
-    onSuccess: () => q.refetch(),
+    onSuccess: async () => {
+      await q.refetch();
+      if (browse) await pages.refetch();
+    },
+  });
+  const [browse, setBrowse] = useState(false),
+    [offset, setOffset] = useState(0),
+    [queue, setQueue] = useState(""),
+    [verified, setVerified] = useState(false);
+  const pages = useQuery({
+    queryKey: [...scope, "native-history", offset, queue, verified],
+    enabled: browse,
+    queryFn: ({ signal }) => listNativeHistory(agentId, offset, queue, verified, signal),
   });
   if (q.error) return <p role="alert">{q.error.message}</p>;
   const history = q.data?.history ?? [];
@@ -357,7 +371,50 @@ function NativeBuilds({
           </details>
         );
       })}
-      {history.map((h) => (
+      <label>
+        <input type="checkbox" checked={browse} onChange={(e) => setBrowse(e.target.checked)} />
+        {t("cp.modules.browseHistory")}
+      </label>
+      {browse && (
+        <fieldset>
+          <label>
+            {t("cp.modules.environmentQueue")}
+            <select
+              value={queue}
+              onChange={(e) => {
+                setQueue(e.target.value);
+                setOffset(0);
+              }}
+            >
+              <option value="">{t("cp.modules.allQueues")}</option>
+              {(pages.data?.queues ?? (queue ? [queue] : [])).map((q) => (
+                <option key={q}>{q}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={verified}
+              onChange={(e) => {
+                setVerified(e.target.checked);
+                setOffset(0);
+              }}
+            />
+            {t("cp.modules.verified")}
+          </label>
+          <Button disabled={!offset} onClick={() => setOffset(offset - 50)}>
+            {t("cp.modules.previousPage")}
+          </Button>{" "}
+          {1 + offset / 50}{" "}
+          <Button disabled={!pages.data?.more} onClick={() => setOffset(offset + 50)}>
+            {t("cp.modules.nextPage")}
+          </Button>
+          {pages.error && <p role="alert">{pages.error.message}</p>}
+          {pages.isLoading && <p role="status">{t("cp.modules.loading")}</p>}
+        </fieldset>
+      )}
+      {(browse ? (pages.data?.items ?? []) : history).map((h) => (
         <div key={h.jobId} className="space-y-1 border-t py-2">
           <Link to="/jobs/$jobId" params={{ jobId: h.jobId }}>
             {h.spec} · {h.queueId} · {h.schedulerJobId ?? h.jobId}
@@ -372,7 +429,7 @@ function NativeBuilds({
           </p>
           {h.verified && h.kind === "externals" && (
             <p>
-              {t("cp.modules.moduleProbePassed")} · {h.bindings?.map((m) => m.name).join(", ")}
+              {t("cp.modules.moduleProbePassed")} · {h.bindings?.map(moduleKey).join(", ")}
             </p>
           )}
           {canManage &&
@@ -465,20 +522,19 @@ function ExternalChecksForm({
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [probes, setProbes] = useState<Record<string, string>>({});
+  const selectedModule = modules.find((m) => moduleKey(m) === name);
   const hints = useQuery({
     queryKey: [...scope, "inspect", name],
-    enabled: !!name,
-    queryFn: () => inspectModule(agentId, name),
+    enabled: !!selectedModule,
+    queryFn: () => inspectModule(agentId, selectedModule?.name ?? "", selectedModule?.scope ?? []),
     retry: false,
   });
   const suggestions =
-    hints.data?.hints.find(
-      (h) => h.prefix === modules.find((m) => m.name === name)?.external?.prefix,
-    )?.probes ?? [];
+    hints.data?.hints.find((h) => h.prefix === selectedModule?.external?.prefix)?.probes ?? [];
   if (!modules.length) return <p>{t("cp.modules.noExternal")}</p>;
   const checks = modules
-    .filter((m) => m.name in probes)
-    .map((m) => ({ name: m.name, probe: probes[m.name] ?? "" }));
+    .filter((m) => moduleKey(m) in probes)
+    .map((m) => ({ name: m.name, scope: m.scope, probe: probes[moduleKey(m)] ?? "" }));
   return (
     <fieldset className="space-y-2">
       <legend>{t("cp.modules.verifyExternal")}</legend>
@@ -493,22 +549,22 @@ function ExternalChecksForm({
       >
         <option value="">{t("cp.modules.chooseExternal")}</option>
         {modules.map((m) => (
-          <option key={m.name} value={m.name}>
-            {m.name} · {m.external?.spec} · {m.external?.prefix}
+          <option key={moduleKey(m)} value={moduleKey(m)}>
+            {moduleKey(m)} · {m.external?.spec} · {m.external?.prefix}
           </option>
         ))}
       </select>
       {checks.map((c) => (
-        <div key={c.name}>
+        <div key={moduleKey(c)}>
           <label>
-            {c.name} · {t("cp.modules.probe")}
+            {moduleKey(c)} · {t("cp.modules.probe")}
             <Input
               value={c.probe}
               placeholder="bin/example"
-              onChange={(e) => setProbes({ ...probes, [c.name]: e.target.value })}
+              onChange={(e) => setProbes({ ...probes, [moduleKey(c)]: e.target.value })}
             />
           </label>
-          {c.name === name &&
+          {moduleKey(c) === name &&
             suggestions.map((probe) => (
               <Button
                 key={probe}
@@ -523,7 +579,7 @@ function ExternalChecksForm({
             variant="ghost"
             onClick={() => {
               const next = { ...probes };
-              delete next[c.name];
+              delete next[moduleKey(c)];
               setProbes(next);
               setName("");
             }}
@@ -534,7 +590,12 @@ function ExternalChecksForm({
       ))}
       <Button
         type="button"
-        disabled={busy || !checks.length || checks.some((c) => !c.probe)}
+        disabled={
+          busy ||
+          !checks.length ||
+          checks.some((c) => !c.probe) ||
+          new Set(checks.map((c) => c.name)).size !== checks.length
+        }
         onClick={() => submit(checks)}
       >
         {t("cp.modules.verifyExternal")}

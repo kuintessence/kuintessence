@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { ModuleInventorySchema, parseModuleList, spackModulePackages } from "./environment-modules";
+import {
+  ModuleInventorySchema,
+  parseModuleList,
+  reconcileModuleInventory,
+  spackModulePackages,
+} from "./environment-modules";
 
 test("all visible module variants survive import; only explicit bindings become externals", () => {
   const rows = parseModuleList(
@@ -26,4 +31,20 @@ test("invalid or conflicting rows do not silently replace existing configuration
   ])
     expect(() => parseModuleList(row)).toThrow();
   expect(ModuleInventorySchema.safeParse([{ name: "foo" }, { name: "foo" }]).success).toBe(false);
+});
+
+test("scoped inventory keeps both compiler bindings across import, scan, prune and Spack export", () => {
+  const bindings = parseModuleList(
+    "gcc/12 > x/1\tx@1\t/site/gcc/x\nintel/1 > x/1\tx@1\t/site/intel/x",
+  );
+  const merged = reconcileModuleInventory(bindings, parseModuleList("intel/1 > x/1"));
+  expect(merged.modules).toEqual(bindings);
+  expect(merged.missing).toEqual(["gcc/12 > x/1"]);
+  expect(spackModulePackages(merged.modules).packages.x?.externals.map((e) => e.modules)).toEqual([
+    ["gcc/12", "x/1"],
+    ["intel/1", "x/1"],
+  ]);
+  expect(reconcileModuleInventory(bindings, bindings.slice(1), true).modules).toEqual(
+    bindings.slice(1),
+  );
 });

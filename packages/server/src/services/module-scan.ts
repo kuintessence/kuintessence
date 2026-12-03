@@ -15,6 +15,7 @@ import {
   type ModuleScanSettings,
   ModuleScanSettingsSchema,
   type ModuleScanView,
+  moduleKey,
   parseModuleList,
   reconcileModuleInventory,
 } from "@kuintessence/shared";
@@ -52,7 +53,7 @@ export function scannedNames(output: string) {
   )
     throw new Error("Incomplete or oversized module listing");
   const rows = parseModuleList(output.slice(0, -marker.length - 2));
-  if (rows.some((row) => row.external)) throw new Error("Unexpected external in scan");
+  if (rows.some((row) => row.external || row.scope)) throw new Error("Unexpected external in scan");
   return rows.map((row) => row.name);
 }
 
@@ -219,10 +220,17 @@ export class ModuleScanService {
     return { ...result, capability: this.dispatcher.moduleScanCapability(agentId) };
   }
 
-  async inspect(scope: CpScope, id: string, input: string) {
+  async inspect(scope: CpScope, id: string, input: string, loadScope?: string[]) {
     const name = EnvironmentModuleSchema.shape.name.parse(input);
     const state = await this.control(scope, id);
-    const observation = state.observations.find((o) => !o.error && o.names.includes(name));
+    const matching = state.observations.filter(
+      (o) =>
+        !o.error &&
+        o.names.includes(name) &&
+        (!loadScope ||
+          moduleKey({ name, scope: o.scope }) === moduleKey({ name, scope: loadScope })),
+    );
+    const observation = matching.length === 1 ? matching[0] : undefined;
     if (!observation || state.capability !== "available")
       throw new AppError(
         ErrorCode.VALIDATION_ERROR,
@@ -353,7 +361,9 @@ export class ModuleScanService {
       const inventory = stored?.providerOrgId === row.providerOrgId ? stored : undefined;
       const additions = observations
         .filter((o) => !o.error)
-        .flatMap((o) => o.names.map((name) => ({ name })));
+        .flatMap((o) =>
+          o.names.map((name) => (o.scope.length ? { name, scope: o.scope } : { name })),
+        );
       if (additions.length || observations.some((o) => !o.error)) {
         try {
           const merged = reconcileModuleInventory(inventory?.modules ?? [], additions);

@@ -1,6 +1,19 @@
 {
   "cp": {
     "modules": {
+      "specConflict": "同一加载环境下有多个 {{spec}} 映射",
+      "bulk": "批量登记 external",
+      "previewBatch": "预览本页候选",
+      "reviewMapping": "需逐项确认",
+      "confirmBatch": "登记选中的 {{count}} 项",
+      "previousPage": "上一页",
+      "nextPage": "下一页",
+      "authorizeRejection": "授权核对历史拒单",
+      "rejectionCommand": "在固定登录节点停止 Agent，使用现场拒单日志执行",
+      "environmentQueue": "队列",
+      "autoQueue": "自动调度",
+      "browseHistory": "浏览全部验证历史",
+      "allQueues": "所有队列",
       "upgrade": "请更新 Agent 并通过 mTLS 重新连接以启用扫描。",
       "native": "从本站批准的配方提交原生 Spack 构建作业",
       "job": "查看构建作业",

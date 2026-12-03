@@ -29,14 +29,24 @@ const external = z
   .strict();
 
 export const EnvironmentModuleSchema = z
-  .object({ name: moduleName, external: external.optional() })
+  .object({
+    name: moduleName,
+    scope: z.array(moduleName).min(1).max(4).optional(),
+    external: external.optional(),
+  })
   .strict();
 export type EnvironmentModule = z.infer<typeof EnvironmentModuleSchema>;
+export function moduleKey(row: Pick<EnvironmentModule, "name" | "scope">) {
+  return [...(row.scope ?? []), row.name].join(" > ");
+}
+export function moduleLoadOrder(rows: EnvironmentModule[]) {
+  return [...new Set(rows.flatMap((row) => [...(row.scope ?? []), row.name]))];
+}
 export const ModuleInventorySchema = z
   .array(EnvironmentModuleSchema)
   .max(20000)
   .superRefine((rows, ctx) => {
-    if (new Set(rows.map((r) => r.name)).size !== rows.length)
+    if (new Set(rows.map(moduleKey)).size !== rows.length)
       ctx.addIssue({ code: "custom", message: "Duplicate module names" });
   });
 
@@ -55,7 +65,10 @@ export function parseModuleList(text: string): EnvironmentModule[] {
     const line = raw.trim();
     if (!line.trim() || /^\/.*:$/.test(line) || /^-+\s+\/.*\s+-+$/.test(line)) continue;
     const fields = raw.split("\t").map((field) => field.trim());
-    const name = (fields[0] ?? "").replace(/\s*(?:\((?:default|[A-Z:, ]+)\)|<L>)$/i, "");
+    const key = (fields[0] ?? "").replace(/\s*(?:\((?:default|[A-Z:, ]+)\)|<L>)$/i, "");
+    const chain = key.split(" > ");
+    const name = chain.pop() ?? "";
+    const binding = chain.length ? { name, scope: chain } : { name };
     if (
       fields.length === 1 &&
       name.endsWith("/") &&
@@ -64,13 +77,13 @@ export function parseModuleList(text: string): EnvironmentModule[] {
       continue;
     const result = EnvironmentModuleSchema.safeParse(
       fields.length === 1
-        ? { name }
+        ? binding
         : fields.length === 3
-          ? { name, external: { spec: fields[1], prefix: fields[2] } }
+          ? { ...binding, external: { spec: fields[1], prefix: fields[2] } }
           : null,
     );
     if (!result.success) throw new Error(`Invalid module entry at line ${i + 1}`);
-    const old = rows.get(name);
+    const old = rows.get(key);
     if (
       old?.external &&
       result.data.external &&
@@ -78,7 +91,7 @@ export function parseModuleList(text: string): EnvironmentModule[] {
         old.external.prefix !== result.data.external.prefix)
     )
       throw new Error(`Conflicting module entry at line ${i + 1}`);
-    if (!old?.external) rows.set(name, result.data);
+    if (!old?.external) rows.set(key, result.data);
   }
   return ModuleInventorySchema.parse([...rows.values()]);
 }
@@ -90,21 +103,22 @@ export function reconcileModuleInventory(
   prune = false,
 ) {
   if (prune && !incoming.length) throw new Error("Cannot prune with an empty module listing");
-  const rows = new Map(current.map((row) => [row.name, row]));
-  const seen = new Set(incoming.map((row) => row.name));
-  const missing = current.filter((row) => !seen.has(row.name)).map((row) => row.name);
+  const rows = new Map(current.map((row) => [moduleKey(row), row]));
+  const seen = new Set(incoming.map(moduleKey));
+  const missing = current.map(moduleKey).filter((key) => !seen.has(key));
   const added: string[] = [];
   const updated: string[] = [];
   for (const row of incoming) {
-    const previous = rows.get(row.name);
-    if (!previous) added.push(row.name);
+    const key = moduleKey(row);
+    const previous = rows.get(key);
+    if (!previous) added.push(key);
     else if (
       row.external &&
       (row.external.spec !== previous.external?.spec ||
         row.external.prefix !== previous.external?.prefix)
     )
-      updated.push(row.name);
-    if (!previous || row.external) rows.set(row.name, row);
+      updated.push(key);
+    if (!previous || row.external) rows.set(key, row);
   }
   if (prune) for (const name of missing) rows.delete(name);
   return { modules: ModuleInventorySchema.parse([...rows.values()]), added, updated, missing };
@@ -115,14 +129,14 @@ export function spackModulePackages(modules: EnvironmentModule[]) {
     string,
     { buildable: false; externals: Array<{ spec: string; prefix: string; modules: string[] }> }
   > = Object.create(null);
-  for (const { name, external } of modules) {
+  for (const { name, external, scope } of modules) {
     if (!external) continue;
     const pkg = external.spec.slice(0, external.spec.indexOf("@"));
     packages[pkg] ??= { buildable: false, externals: [] };
     packages[pkg].externals.push({
       spec: external.spec,
       prefix: external.prefix,
-      modules: [name],
+      modules: [...(scope ?? []), name],
     });
   }
   return { packages };

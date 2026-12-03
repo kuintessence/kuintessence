@@ -704,6 +704,24 @@ export function applyNativeBuild(agentId: string, profile: CpNativeProfile) {
     queueRevision: profile.queueRevision,
   });
 }
+export function listNativeHistory(
+  id: string,
+  offset: number,
+  queue: string,
+  verified: boolean,
+  signal?: AbortSignal,
+) {
+  const q = new URLSearchParams({
+    history: "1",
+    offset: String(offset),
+    verified: verified ? "1" : "0",
+  });
+  if (queue) q.set("queue", queue);
+  return get<{ items: CpNativeProfile[]; more: boolean; queues: string[] }>(
+    `/agents/${encodeURIComponent(id)}/native-builds?${q}`,
+    signal,
+  );
+}
 export function listNativeBuilds(agentId: string, signal?: AbortSignal) {
   return get<{
     items: CpNativeBuild[];
@@ -752,10 +770,10 @@ export function bindRegistrationTarget(
 export function getModuleScan(id: string, signal?: AbortSignal) {
   return get<ModuleScanView>(`/agents/${encodeURIComponent(id)}/module-scan`, signal);
 }
-export function inspectModule(id: string, name: string) {
+export function inspectModule(id: string, name: string, scope?: string[]) {
   return post<{ name: string; hints: { prefix: string; evidence: string; probes: string[] }[] }>(
     `/agents/${encodeURIComponent(id)}/module-scan?inspect=${encodeURIComponent(name)}`,
-    {},
+    { scope },
   );
 }
 export function requestModuleScan(id: string) {

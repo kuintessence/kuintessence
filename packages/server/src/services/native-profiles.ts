@@ -14,6 +14,7 @@ import {
 import {
   AppError,
   ErrorCode,
+  moduleLoadOrder,
   siteReleaseDigestSchema,
   spackModulePackages,
 } from "@kuintessence/shared";
@@ -133,9 +134,7 @@ export async function requireProfileQueue(db: Pick<PgDb, "select">, p: NativePro
 function activationCommand(p: NativeProfile, evidence: z.infer<typeof receipt>) {
   const config = frozenConfig(p);
   return [
-    ...(p.modules.length
-      ? [`module load ${p.modules.map((m) => m.name).join(" ")} || exit 1`]
-      : []),
+    ...(p.modules.length ? [`module load ${moduleLoadOrder(p.modules).join(" ")} || exit 1`] : []),
     'SPACK_USER_CONFIG_PATH=$(mktemp -d "$PWD/.kq-spack.XXXXXXXX") || exit 1',
     "export SPACK_USER_CONFIG_PATH",
     `printf '%s\\n' '${config.packages}' > "$SPACK_USER_CONFIG_PATH/packages.yaml" || exit 1`,
@@ -189,17 +188,33 @@ export async function nativeProfileHistory(
   id: string,
   plans?: import("./native-spack-builds").NativeBuild[],
 ) {
+  return (await nativeHistoryPage(db, orgId, id, plans)).items;
+}
+
+export async function nativeHistoryPage(
+  db: PgDb,
+  orgId: string,
+  id: string,
+  plans?: import("./native-spack-builds").NativeBuild[],
+  page?: { offset: number; queue?: string; verified: boolean },
+) {
+  const site = and(
+    isNotNull(jobs.nativeProfile),
+    sql`${jobs.nativeProfile}->>'orgId' = ${orgId} and ${jobs.nativeProfile}->>'agentId' = ${id}`,
+  );
   const history = await db
     .select(profileJobFields)
     .from(jobs)
     .where(
       and(
-        isNotNull(jobs.nativeProfile),
-        sql`${jobs.nativeProfile}->>'orgId' = ${orgId} and ${jobs.nativeProfile}->>'agentId' = ${id}`,
+        site,
+        page?.queue ? eq(jobs.queueId, page.queue) : undefined,
+        page?.verified ? and(eq(jobs.status, "completed"), eq(jobs.exitCode, 0)) : undefined,
       ),
     )
-    .orderBy(desc(jobs.submittedAt))
-    .limit(50);
+    .orderBy(desc(jobs.submittedAt), desc(jobs.id))
+    .limit(51)
+    .offset(page?.offset ?? 0);
   const active = await db
     .select({
       queue: queueNativeProfiles.queueId,
@@ -218,10 +233,13 @@ export async function nativeProfileHistory(
       ),
     );
   const revisions = new Map(active.map((a) => [a.queue, a]));
-  return [...new Map([...history, ...active].map((j) => [j.id, j])).values()].flatMap((job) => {
+  const rows = history.slice(0, 50);
+  const entries = page ? rows : [...new Map([...rows, ...active].map((j) => [j.id, j])).values()];
+  const items = entries.flatMap((job) => {
     const p = job.nativeProfile;
     if (!p || p.orgId !== orgId || p.agentId !== id) return [];
     const evidence = verifiedNativeReceipt(job, orgId, id);
+    if (page?.verified && !evidence) return [];
     const current = revisions.get(p.queueId);
     const applied = current?.job === job.id;
     const activation = applied && evidence ? activationCommand(p, evidence) : null;
@@ -245,6 +263,14 @@ export async function nativeProfileHistory(
       },
     ];
   });
+  const queues = page
+    ? await db.selectDistinct({ queue: jobs.queueId }).from(jobs).where(site).orderBy(jobs.queueId)
+    : [];
+  return {
+    items,
+    more: history.length > 50,
+    queues: queues.flatMap((r) => (r.queue ? [r.queue] : [])),
+  };
 }
 
 export async function nativeBaseDag(db: PgDb, p: NativeProfile, jobId: string) {

@@ -9,11 +9,13 @@ import { jobs, type NativeProfile, nativeAccessRequests, type PgDb } from "@kuin
 import {
   AppError,
   decideSpackPolicy,
+  EnvironmentModuleSchema,
   ErrorCode,
   hasRole,
   type JobSubmit,
   ModuleInventorySnapshotSchema,
   ModuleScanSettingsSchema,
+  moduleKey,
   RecipeCommitSchema,
   RecipeRepositoryIdSchema,
   type RoleName,
@@ -55,6 +57,7 @@ import { ExternalChecks, externalVerification } from "../services/native-externa
 import {
   applyNativeProfile,
   nativeBaseDag,
+  nativeHistoryPage,
   nativeProfileHistory,
   requireProfileQueue,
   verifiedNativeReceipt,
@@ -644,6 +647,22 @@ export function buildCpRouter(deps: CpRoutesDeps) {
     const { plans, records, targets } = backend?.directory
       ? await accessCatalog(backend.db, view.providerOrgId, agentId, basePlans, backend.directory)
       : { plans: basePlans, records: [], targets: new Map<string, string>() };
+    if (!write && c.req.query("history") === "1" && backend) {
+      const offset = z.coerce
+        .number()
+        .int()
+        .min(0)
+        .max(2147483647)
+        .parse(c.req.query("offset") ?? 0);
+      const queue = z.string().min(1).max(255).optional().parse(c.req.query("queue"));
+      return c.json(
+        await nativeHistoryPage(backend.db, view.providerOrgId, agentId, plans, {
+          offset,
+          queue,
+          verified: c.req.query("verified") === "1",
+        }),
+      );
+    }
     if (write && c.req.query("trial") === "1" && backend && deps.moduleInventory) {
       const { jobId, sample } = z
         .strictObject({ jobId: z.uuid(), sample: z.string().min(1).max(100) })
@@ -673,7 +692,7 @@ export function buildCpRouter(deps: CpRoutesDeps) {
           (m) =>
             !inv.modules.some(
               (x) =>
-                x.name === m.name &&
+                moduleKey(x) === moduleKey(m) &&
                 x.external?.prefix === m.external?.prefix &&
                 x.external?.spec === m.external?.spec,
             ),
@@ -836,8 +855,14 @@ export function buildCpRouter(deps: CpRoutesDeps) {
       );
       if (!deps.moduleScan)
         throw new AppError(ErrorCode.INTERNAL_ERROR, "Module scanning unavailable");
-      if (method === "POST" && c.req.query("inspect") !== undefined)
-        return c.json(await deps.moduleScan.inspect(scope, id, c.req.query("inspect") ?? ""));
+      if (method === "POST" && c.req.query("inspect") !== undefined) {
+        const { scope: loadScope } = z
+          .strictObject({ scope: z.array(EnvironmentModuleSchema.shape.name).max(4).optional() })
+          .parse(c.req.raw.body ? await c.req.json() : {});
+        return c.json(
+          await deps.moduleScan.inspect(scope, id, c.req.query("inspect") ?? "", loadScope),
+        );
+      }
       const settings =
         method === "PUT"
           ? ModuleScanSettingsSchema.extend({ revision: z.number().int().nonnegative() }).parse(

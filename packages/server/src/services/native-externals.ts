@@ -5,8 +5,11 @@ import {
   AppError,
   allowedExternalPrefix,
   type EnvironmentModule,
+  EnvironmentModuleSchema,
   ErrorCode,
   type JobSubmit,
+  moduleKey,
+  moduleLoadOrder,
   spackModulePackages,
 } from "@kuintessence/shared";
 import { z } from "zod";
@@ -16,7 +19,8 @@ import { type NativeBuild, nativeBuildRevision } from "./native-spack-builds";
 export const ExternalChecks = z
   .array(
     z.strictObject({
-      name: z.string().min(1).max(500),
+      name: EnvironmentModuleSchema.shape.name,
+      scope: EnvironmentModuleSchema.shape.scope,
       probe: z
         .string()
         .max(200)
@@ -34,15 +38,15 @@ export function externalVerification(
   checks: z.infer<typeof ExternalChecks>,
 ) {
   const roots = plan.externalRoots ?? [];
-  const modules = checks.map(({ name }) => {
-    const row = inventory.find((m) => m.name === name);
+  const modules = checks.map((check) => {
+    const row = inventory.find((m) => moduleKey(m) === moduleKey(check));
     if (!row?.external || !roots.some((root) => allowedExternalPrefix(row.external?.prefix, root)))
       throw new AppError(
         ErrorCode.VALIDATION_ERROR,
         "External mapping outside site-approved roots",
         409,
       );
-    return { name: row.name, external: row.external };
+    return { ...row, external: row.external };
   });
   const first = modules[0];
   if (!first) throw new Error("Empty external selection");
@@ -67,7 +71,7 @@ export function externalVerification(
     "umask 077",
     'test -n "$SLURM_JOB_ID"',
     'if ! type module >/dev/null 2>&1 && test -n "$KQ_MODULE_INIT"; then source "$KQ_MODULE_INIT"; fi',
-    `module load ${modules.map((m) => m.name).join(" ")}`,
+    `module load ${moduleLoadOrder(modules).join(" ")}`,
     `python3 -I - <<'KQ_EXTERNAL_CHECK'\n${verify}\nKQ_EXTERNAL_CHECK`,
   ].join("\n");
   const job: JobSubmit = {
@@ -85,6 +89,7 @@ export function externalVerification(
         modules.map((m, i) => ({
           ...m.external,
           name: m.name,
+          scope: m.scope,
           probe: checks[i]?.probe,
           roots: roots.filter((r) => allowedExternalPrefix(m.external.prefix, r)),
         })),

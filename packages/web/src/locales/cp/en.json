@@ -1,6 +1,19 @@
 {
   "cp": {
     "modules": {
+      "specConflict": "Multiple mappings for {{spec}} in this load environment",
+      "bulk": "Register externals in bulk",
+      "previewBatch": "Preview this page",
+      "reviewMapping": "Review individually",
+      "confirmBatch": "Register {{count}} selected",
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
+      "authorizeRejection": "Authorize rejection reconciliation",
+      "rejectionCommand": "Stop the Agent on its bound host and supply the site rejection log",
+      "environmentQueue": "Queue",
+      "autoQueue": "Automatic placement",
+      "browseHistory": "Browse verification history",
+      "allQueues": "All queues",
       "upgrade": "Update the Agent and reconnect with mTLS to enable scanning.",
       "native": "Submit a native Spack build using a site-approved recipe",
       "job": "View build job",

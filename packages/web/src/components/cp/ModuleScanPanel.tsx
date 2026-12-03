@@ -1,4 +1,4 @@
-import type { ModuleInventory, ModuleScanView } from "@kuintessence/shared/browser";
+import { type ModuleInventory, type ModuleScanView, moduleKey } from "@kuintessence/shared/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -56,10 +56,13 @@ export function ModuleScanPanel({
     onSuccess: (s) => qc.setQueryData(key, s),
   });
   const result = q.data;
-  const observed = new Set(result?.observations.flatMap((o) => o.names));
+  const discovered = (result?.observations ?? [])
+    .filter((o) => !o.error)
+    .flatMap((o) => o.names.map((name) => (o.scope.length ? { name, scope: o.scope } : { name })));
+  const observed = new Set(discovered.map(moduleKey));
   const missing =
     result?.observations.length && result.observations.every((o) => !o.error)
-      ? inventory.modules.filter((row) => !observed.has(row.name))
+      ? inventory.modules.filter((row) => !observed.has(moduleKey(row)))
       : [];
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -88,7 +91,7 @@ export function ModuleScanPanel({
             <details>
               <summary>{t("cp.modules.missing", { count: missing.length })}</summary>
               {missing.map((m) => (
-                <div key={m.name}>{m.name}</div>
+                <div key={moduleKey(m)}>{moduleKey(m)}</div>
               ))}
             </details>
           )}
@@ -102,9 +105,7 @@ export function ModuleScanPanel({
               </Button>
               <ScannedExternal
                 agentId={agentId}
-                names={[
-                  ...new Set(result.observations.filter((o) => !o.error).flatMap((o) => o.names)),
-                ].sort()}
+                modules={discovered}
                 scope={scope}
                 inventory={inventory}
               />

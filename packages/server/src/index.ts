@@ -327,7 +327,7 @@ import { SandboxManifestSigner } from "./services/sandbox-manifest-signer";
 import { SandboxNodeExecutor } from "./services/sandbox-node-executor";
 import { SandboxPolicyService } from "./services/sandbox-policy";
 import { ShellExecRegistry } from "./services/shell-exec-registry";
-import { maintenanceEvidence } from "./services/site-blockers";
+import { authorizeRejection, maintenanceEvidence } from "./services/site-blockers";
 import { createSiteDiagnosticsService } from "./services/site-diagnostics";
 import { SoftwareAvailabilityService } from "./services/software-availability";
 import { SshGateway } from "./services/ssh-gateway";
@@ -2309,6 +2309,8 @@ protectedApi.route(
   createAgentRoutes(agentManager, {
     authz: authzService,
     updates: agentUpdates,
+    authorizeRejection: (id, org, job, actor) =>
+      authorizeRejection(db, dispatcher, shellExecRegistry, id, org, job, actor),
     maintenance: (id, org, refresh) =>
       maintenanceEvidence(db, dispatcher, shellExecRegistry, id, org, refresh),
     dispatcher,
