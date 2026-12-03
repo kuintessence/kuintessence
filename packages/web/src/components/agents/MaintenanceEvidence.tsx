@@ -28,6 +28,9 @@ export function MaintenanceEvidence({ agentId }: { agentId: string }) {
     mutationFn: () => api.post<Diagnostic>(path, {}),
     onSuccess: (r) => qc.setQueryData(key, r),
   });
+  const permit = useMutation({
+    mutationFn: (jobId: string) => api.post(`${path}/rejections`, { jobId }),
+  });
   const data = q.data,
     evidence = data?.evidence,
     report = evidence?.report;
@@ -64,6 +67,27 @@ export function MaintenanceEvidence({ agentId }: { agentId: string }) {
                 {r.ledger} · {r.id ?? "—"} · KQ{" "}
                 {evidence?.platform.find((x) => x.id === r.id)?.status ?? "—"} · Slurm{" "}
                 {r.slurm ?? "—"} {r.schedulerState ?? "—"}
+                {r.ledger === "active_remote_jobs" &&
+                  r.id &&
+                  !r.slurm &&
+                  evidence?.connected &&
+                  evidence.platform.some(
+                    (p) => p.id === r.id && ["failed", "cancelled"].includes(p.status),
+                  ) && (
+                    <Button disabled={permit.isPending} onClick={() => r.id && permit.mutate(r.id)}>
+                      {t("cp.modules.authorizeRejection")}
+                    </Button>
+                  )}
+                {permit.isSuccess &&
+                  permit.variables === r.id &&
+                  r.ledger === "active_remote_jobs" && (
+                    <p>
+                      {t("cp.modules.rejectionCommand")}{" "}
+                      <code>
+                        maintain reconcile-rejection --job {r.id} --evidence /path/to/rejection.json
+                      </code>
+                    </p>
+                  )}
               </div>
             ))}
         </div>
@@ -74,7 +98,9 @@ export function MaintenanceEvidence({ agentId }: { agentId: string }) {
           'tmux new-session -d -s kq-tunnel bash "$KQ_LOCAL/run-tunnel.sh"\n' +
           'tmux new-session -d -s kq-agent bash -l "$KQ_LOCAL/run-agent.sh"'}
       </pre>
-      {(refresh.error || q.error) && <p role="alert">{(refresh.error ?? q.error)?.message}</p>}
+      {(permit.error || refresh.error || q.error) && (
+        <p role="alert">{(permit.error ?? refresh.error ?? q.error)?.message}</p>
+      )}
     </details>
   );
 }

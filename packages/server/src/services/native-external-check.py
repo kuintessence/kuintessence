@@ -15,7 +15,7 @@ for row in json.loads(os.environ["KQ_EXTERNAL_CHECKS"]):
     root = Path(row["prefix"]).resolve(strict=True)
     if not any(root.is_relative_to(Path(p).resolve(strict=True)) for p in row["roots"]):
         raise ValueError("External prefix outside approved roots")
-    if row["name"] not in loaded:
+    if any(name not in loaded for name in [*row.get("scope", []),row["name"]]):
         raise ValueError("Module not loaded")
     probe = (root/row["probe"]).resolve(strict=True)
     if root not in probe.parents or not probe.is_file():

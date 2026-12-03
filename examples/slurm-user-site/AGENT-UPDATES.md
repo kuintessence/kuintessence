@@ -70,3 +70,18 @@ export KQ_AGENT_REMOTE_UPDATE=1
 现场排查可查看 tmux 输出或 `journalctl --user -u kq-agent`，以及 `$KQ_LOCAL/status.json`、`$KQ_LOCAL/state/update-request.json`。不要删除锁、journal、证书或数据库；Unix socket 绝对路径须短于 Linux 的 108 字节地址限制，使用较短的 `KQ_LOCAL`。
 
 这些能力已由本地模拟通道、签名发行和进程切换测试覆盖；真实 HPC 的网络中断、NFS 故障和生产角色组合仍须现场验收。Server 上线前需要应用新增的 PostgreSQL 更新请求表迁移。本手册不执行部署或迁移。
+
+### 历史策略拒单
+
+已知的 Slurm 策略拒单会在提交时进入失败处理。处理旧版本留下的未确认记录时，在「Agent 更新 → 更新阻塞与连接诊断」刷新记录，选择相应作业并点击「授权核对历史拒单」。平台核对归属、终态和调度器编号，将 24 小时有效的单作业许可写入已认证站点，并记录授权人。
+
+在绑定登录节点准备该次 sbatch 的原始拒单记录。私有 JSON 文件需含同一作业的 `jobId`、毫秒时间戳或 ISO 时间 `time`、`exitCode` 和完整 `stderr`。当前支持 Slurm 明确返回两行 `[Policy Reject] Partition …` 和 `Batch job submission failed: Unspecified error` 的旧记录。调度器查询无结果或连接错误无法作为拒单证明。
+
+在空闲窗口停止 Agent 及 supervisor，保留 SSH 隧道，从 KQ 领取含此命令的站点工具包，在原绑定主机运行：
+
+```bash
+KQ_MAINTENANCE_WINDOW=1 bash bootstrap.sh /absolute/site.env maintain reconcile-rejection \
+  --job "$JOB_ID" --evidence /absolute/private/rejection.json
+```
+
+命令取得原站点锁，检查账号没有排队作业、唯一派发及待清理资源，核对拒单时间与提交意图。一次事务保留派发去重记录，写入证据摘要、授权人及处理时间。用相同证据重试可读取回执。按原运行方式恢复 Agent，再在平台刷新诊断。

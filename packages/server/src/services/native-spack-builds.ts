@@ -8,6 +8,8 @@ import {
   ErrorCode,
   type JobSubmit,
   ModuleInventorySchema,
+  moduleKey,
+  moduleLoadOrder,
   ResourceRequestSchema,
   siteReleaseDigestSchema,
   siteReleaseSchema,
@@ -197,9 +199,9 @@ export function nativeBuildJob(
   });
   if (!files.some((f) => f.name === "native-build.py"))
     throw new Error("Native build worker missing from release");
-  const byName = new Map(inventory.map((m) => [m.name, m]));
+  const byName = new Map(inventory.map((m) => [moduleKey(m), m]));
   for (const row of plan.modules) {
-    const found = byName.get(row.name);
+    const found = byName.get(moduleKey(row));
     if (
       !found ||
       row.external?.spec !== found.external?.spec ||
@@ -227,7 +229,7 @@ export function nativeBuildJob(
     ...(plan.modules.length
       ? [
           'if ! type module >/dev/null 2>&1 && test -n "$KQ_MODULE_INIT"; then source "$KQ_MODULE_INIT"; fi',
-          `module load ${plan.modules.map((m) => m.name).join(" ")}`,
+          `module load ${moduleLoadOrder(plan.modules).join(" ")}`,
         ]
       : []),
     "mkdir profile",

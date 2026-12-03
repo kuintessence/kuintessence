@@ -6,6 +6,7 @@ import {
   type ResourceSelectProps,
 } from "../ui/resource-picker";
 import { FederationNodeFields } from "./FederationNodeFields";
+import { QueueEnvironmentFields } from "./QueueEnvironmentFields";
 /**
  * Right-side panel for the selected workflow node.
  *
@@ -586,6 +587,7 @@ function UsecaseFields({ id, raw, onPatch, usecases, catalogState }: UsecaseFiel
               onPatch(id, {
                 raw: {
                   ...raw,
+                  nativeProfileJobId: undefined,
                   usecaseVersionId: pkg.id,
                   softwareVersionId: pkg.publishedSoftwareRevisionId,
                 },
@@ -618,6 +620,16 @@ function UsecaseFields({ id, raw, onPatch, usecases, catalogState }: UsecaseFiel
           onBlur={commitSoftwareVersionId}
         />
       </FieldRow>
+      {usecases &&
+        (raw.nativeProfileJobId ||
+          usecases.some(
+            (p) => p.id === raw.usecaseVersionId && p.spec?.software?.kind === "Bare",
+          )) && (
+          <QueueEnvironmentFields
+            raw={raw}
+            onChange={(patch) => onPatch(id, { raw: { ...raw, ...patch } })}
+          />
+        )}
       <FieldRow
         label={t("workflow.editor.properties.requirements", { defaultValue: "Requirements" })}
         hint={t("workflow.editor.properties.requirementsHint", {

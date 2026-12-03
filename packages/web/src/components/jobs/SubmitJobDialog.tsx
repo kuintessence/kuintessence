@@ -1,9 +1,4 @@
-import {
-  type JobDataInputs,
-  type JobSubmit,
-  type QueueRegistryView,
-  QueueRegistryViewSchema,
-} from "@kuintessence/shared/browser";
+import type { JobDataInputs, JobSubmit } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FilePlus2,
@@ -28,6 +23,7 @@ import {
 import {
   buildSchedulingStrategy,
   type PlacementSelection,
+  parseVisibleQueues,
   queueDisplayName,
   queueEligibility,
   queueTargetMode,
@@ -93,13 +89,6 @@ const DEFAULT_COMMAND = 'echo "hello from kq"';
 
 interface MaterializeResp {
   job: JobSubmit;
-}
-
-function parseVisibleQueues(value: unknown): QueueRegistryView[] {
-  if (typeof value !== "object" || value === null || !("queues" in value)) {
-    throw new Error("Queue list response is invalid");
-  }
-  return QueueRegistryViewSchema.array().parse(value.queues);
 }
 
 function queueSubmissionErrorCode(error: unknown): string | null {

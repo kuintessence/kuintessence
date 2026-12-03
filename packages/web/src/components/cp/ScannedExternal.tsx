@@ -1,7 +1,9 @@
 import {
   allowedExternalPrefix,
+  type EnvironmentModule,
   EnvironmentModuleSchema,
   type ModuleInventory,
+  moduleKey,
   reconcileModuleInventory,
 } from "@kuintessence/shared/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,55 +16,66 @@ import { NativeAccessForm } from "./NativeAccessForm";
 
 export function ScannedExternal({
   agentId,
-  names,
+  modules,
   scope,
   inventory,
 }: {
   agentId: string;
-  names: string[];
+  modules: EnvironmentModule[];
   scope: readonly unknown[];
   inventory: ModuleInventory;
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
+  const selected = modules.find((m) => moduleKey(m) === name);
   return (
     <div className="space-y-2">
       <label>
         {t("cp.modules.discovered")}
         <select value={name} onChange={(e) => setName(e.target.value)}>
           <option value="">{t("cp.modules.chooseExternal")}</option>
-          {names.map((n) => (
-            <option key={n}>{n}</option>
+          {modules.map((m) => (
+            <option key={moduleKey(m)}>{moduleKey(m)}</option>
           ))}
         </select>
       </label>
-      {names.includes(name) && (
+      <BatchMappings
+        key={JSON.stringify([inventory.revision, modules.map(moduleKey)])}
+        {...{ agentId, modules, inventory, scope }}
+      />
+      {selected && (
         <Mapping
           key={JSON.stringify([name, inventory.revision])}
-          {...{ agentId, scope, inventory, name }}
+          {...{ agentId, scope, inventory, binding: selected }}
         />
       )}
     </div>
   );
 }
 
+function inferredSpec(name: string) {
+  const match = /^([a-z0-9][a-z0-9-]*)\/(\d+(?:\.\d+)*)(?:_[\w.-]+)?$/.exec(name);
+  return match ? `${match[1]}@${match[2]}` : undefined;
+}
+
 function Mapping({
   agentId,
-  name,
+  binding,
   scope,
   inventory,
 }: {
   agentId: string;
-  name: string;
+  binding: EnvironmentModule;
   scope: readonly unknown[];
   inventory: ModuleInventory;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const initial = inventory.modules.find((m) => m.name === name)?.external;
+  const { name } = binding;
+  const initial = inventory.modules.find((m) => moduleKey(m) === moduleKey(binding))?.external;
   const hints = useQuery({
-    queryKey: [...scope, "inspect", name],
-    queryFn: () => inspectModule(agentId, name),
+    queryKey: [...scope, "inspect", moduleKey(binding)],
+    queryFn: () => inspectModule(agentId, name, binding.scope ?? []),
     retry: false,
   });
   const catalog = useQuery({
@@ -77,7 +90,7 @@ function Mapping({
           h.verified &&
           h.bindings?.some(
             (m) =>
-              m.name === name &&
+              moduleKey(m) === moduleKey(binding) &&
               m.external?.spec === initial.spec &&
               m.external.prefix === initial.prefix,
           ),
@@ -86,11 +99,12 @@ function Mapping({
   );
   const candidates = hints.data?.hints ?? [];
   const [prefix, setPrefix] = useState<string | undefined>(initial?.prefix);
-  const [spec, setSpec] = useState(
-    initial?.spec ?? name.replace(/^([a-z0-9-]+)\/(\d[\d.]*).*$/, "$1@$2"),
-  );
+  const [spec, setSpec] = useState(initial?.spec ?? inferredSpec(name) ?? name);
   const selected = prefix ?? (candidates.length === 1 ? candidates[0]?.prefix : "") ?? "";
-  const row = EnvironmentModuleSchema.safeParse({ name, external: { spec, prefix: selected } });
+  const row = EnvironmentModuleSchema.safeParse({
+    ...binding,
+    external: { spec, prefix: selected },
+  });
   const mutation = useMutation({
     mutationFn: async () => {
       if (!row.success) throw new Error(t("cp.modules.invalidMapping"));
@@ -161,5 +175,140 @@ function Mapping({
           ))}
       {mutation.error && <p role="alert">{mutation.error.message}</p>}
     </fieldset>
+  );
+}
+
+function BatchMappings({
+  agentId,
+  modules,
+  inventory,
+  scope,
+}: {
+  agentId: string;
+  modules: EnvironmentModule[];
+  inventory: ModuleInventory;
+  scope: readonly unknown[];
+}) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const registered = new Set(inventory.modules.filter((m) => m.external).map(moduleKey));
+  const pending = modules.filter((m) => !registered.has(moduleKey(m)));
+  const [offset, setOffset] = useState(0);
+  const [excluded, setExcluded] = useState<string[]>([]);
+  const preview = useMutation({
+    mutationFn: async () => {
+      const occurrences = new Map<string, number>();
+      for (const m of reconcileModuleInventory(inventory.modules, modules).modules) {
+        const spec = m.external?.spec ?? inferredSpec(m.name);
+        if (spec) {
+          const key = moduleKey({ ...m, name: spec });
+          occurrences.set(key, (occurrences.get(key) ?? 0) + 1);
+        }
+      }
+      const results = [];
+      for (const m of pending.slice(offset, offset + 20)) {
+        try {
+          const result = await inspectModule(agentId, m.name, m.scope ?? []);
+          const spec = inferredSpec(m.name);
+          const unique = !!spec && occurrences.get(moduleKey({ ...m, name: spec })) === 1;
+          const hint = result.hints.length === 1 ? result.hints[0] : undefined;
+          const row = EnvironmentModuleSchema.safeParse({
+            ...m,
+            external: { spec, prefix: hint?.prefix },
+          });
+          results.push({
+            key: moduleKey(m),
+            row: unique && row.success && hint?.probes.length ? row.data : null,
+            reason:
+              !unique && spec
+                ? t("cp.modules.specConflict", { spec })
+                : result.hints.map((h) => h.prefix).join(", "),
+          });
+        } catch (error) {
+          results.push({
+            key: moduleKey(m),
+            row: null,
+            reason: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+      return results;
+    },
+  });
+  const selected = (preview.data ?? []).flatMap((r) =>
+    r.row && !excluded.includes(r.key) ? [r.row] : [],
+  );
+  const save = useMutation({
+    mutationFn: () =>
+      saveModuleInventory(agentId, {
+        revision: inventory.revision,
+        modules: reconcileModuleInventory(inventory.modules, selected).modules,
+      }),
+    onSuccess: (r) => qc.setQueryData(scope, r),
+  });
+  if (!pending.length) return null;
+  return (
+    <details>
+      <summary>{t("cp.modules.bulk")}</summary>
+      <p>
+        {offset + 1}–{Math.min(offset + 20, pending.length)} / {pending.length}
+      </p>
+      <Button
+        disabled={preview.isPending || save.isPending}
+        onClick={() => {
+          setExcluded([]);
+          preview.mutate();
+        }}
+      >
+        {t("cp.modules.previewBatch")}
+      </Button>
+      {preview.data?.map((r) => (
+        <div key={r.key}>
+          {r.row ? (
+            <label>
+              <input
+                type="checkbox"
+                checked={!excluded.includes(r.key)}
+                onChange={(e) =>
+                  setExcluded(
+                    e.target.checked ? excluded.filter((k) => k !== r.key) : [...excluded, r.key],
+                  )
+                }
+              />{" "}
+              {r.key} · {r.row.external?.spec} · {r.row.external?.prefix}
+            </label>
+          ) : (
+            <span>
+              {r.key} · {t("cp.modules.reviewMapping")} {r.reason}
+            </span>
+          )}
+        </div>
+      ))}
+      <Button
+        disabled={!selected.length || preview.isPending || save.isPending}
+        onClick={() => save.mutate()}
+      >
+        {t("cp.modules.confirmBatch", { count: selected.length })}
+      </Button>
+      {[-20, 20].map((step) => (
+        <Button
+          key={step}
+          disabled={
+            preview.isPending ||
+            save.isPending ||
+            offset + step < 0 ||
+            offset + step >= pending.length
+          }
+          onClick={() => {
+            preview.reset();
+            setExcluded([]);
+            setOffset(offset + step);
+          }}
+        >
+          {t(step < 0 ? "cp.modules.previousPage" : "cp.modules.nextPage")}
+        </Button>
+      ))}
+      {save.error && <p role="alert">{save.error.message}</p>}
+    </details>
   );
 }

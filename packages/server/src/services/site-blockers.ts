@@ -1,4 +1,4 @@
-import { agentMaintenanceEvidence as evidence, jobs, type PgDb } from "@kuintessence/db";
+import { auditLog, agentMaintenanceEvidence as evidence, jobs, type PgDb } from "@kuintessence/db";
 import { AppError, ErrorCode, SiteBlockersSchema } from "@kuintessence/shared";
 import { and, eq, inArray } from "drizzle-orm";
 import type { AgentDispatcher } from "../grpc/dispatcher";
@@ -63,4 +63,65 @@ export async function maintenanceEvidence(
     report: saved?.report ?? null,
     platform,
   };
+}
+
+export async function authorizeRejection(
+  db: PgDb,
+  dispatcher: AgentDispatcher,
+  replies: ShellExecRegistry,
+  id: string,
+  org: string,
+  jobId: string,
+  actor: string,
+) {
+  const [job] = await db
+    .select({ status: jobs.status, slurm: jobs.schedulerJobId })
+    .from(jobs)
+    .where(and(eq(jobs.id, jobId), eq(jobs.providerOrgId, org), eq(jobs.agentId, id)));
+  if (
+    !job ||
+    !["failed", "cancelled"].includes(job.status) ||
+    job.slurm ||
+    !dispatcher.interactionChannel(id)?.verifiedCertFingerprint
+  )
+    throw new AppError(
+      ErrorCode.VALIDATION_ERROR,
+      "A terminal platform job without a scheduler ID and an authenticated Agent are required",
+      409,
+    );
+  const permit = { agentId: id, jobId, actor, status: job.status, issuedAt: Date.now() };
+  await db.insert(auditLog).values({
+    actor,
+    orgId: org,
+    action: "agent.rejection.authorize",
+    target: jobId,
+    diff: { after: permit },
+  });
+  const request = crypto.randomUUID(),
+    reply = replies.await(request, 10000, id);
+  const data = Buffer.from(JSON.stringify(permit)).toString("base64");
+  const command = `python3 -I - <<'KQ_PERMIT'
+import base64,json,os,tempfile
+from pathlib import Path
+data=base64.b64decode('${data}')
+permit=json.loads(data)
+assert os.environ["AGENT_ID"]==permit["agentId"]
+root=Path(os.environ["AGENT_DB_PATH"]).parent
+with tempfile.NamedTemporaryFile(dir=root,delete=False) as f:
+    f.write(data)
+    f.flush()
+    os.fsync(f.fileno())
+os.replace(f.name,root/("rejection-"+permit["jobId"]+".json"))
+KQ_PERMIT`;
+  if (!dispatcher.pushShellExec(id, request, command, 8)) {
+    replies.discard(request);
+    throw new AppError(ErrorCode.VALIDATION_ERROR, "Agent unavailable", 409);
+  }
+  const result = await reply;
+  if (result.error || result.exitCode !== 0)
+    throw new AppError(
+      ErrorCode.VALIDATION_ERROR,
+      "Site did not acknowledge the reconciliation permit",
+      409,
+    );
 }

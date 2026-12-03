@@ -16,7 +16,12 @@ import {
 } from "@kuintessence/db";
 import { eq } from "drizzle-orm";
 import { JobService } from "./job-service";
-import { applyNativeProfile, loadQueueProfile, nativeProfileHistory } from "./native-profiles";
+import {
+  applyNativeProfile,
+  loadQueueProfile,
+  nativeHistoryPage,
+  nativeProfileHistory,
+} from "./native-profiles";
 
 test("queue profiles require an attributed successful receipt; activation and rollback use a queue revision", async () => {
   const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
@@ -156,6 +161,21 @@ test("queue profiles require an attributed successful receipt; activation and ro
     expect(
       (await nativeProfileHistory(db, org, id)).filter((p) => p.active).map((p) => p.jobId),
     ).toEqual([second]);
+    for (let i = 0; i < 50; i++) await verify("completed", base);
+    const page = await nativeHistoryPage(db, org, id, undefined, {
+      offset: 0,
+      queue: q,
+      verified: true,
+    });
+    expect(page.more).toBe(true);
+    const older = await nativeHistoryPage(db, org, id, undefined, {
+      offset: 50,
+      queue: q,
+      verified: true,
+    });
+    expect(older.items.map((p) => p.jobId)).toContain(first);
+    expect(older.items.some((p) => p.jobId === failed)).toBe(false);
+    expect(older.more).toBe(false);
     const service = new JobService(db);
     for (const [actual, passed] of [
       ["6", false],

@@ -40,14 +40,20 @@ test("first scan coalesces and preserves absent modules and external mappings", 
     {
       onlineAgentIds: () => [id],
       moduleScanCapability: () => "available",
-      pushShellExec: (_, requestId) => {
+      pushShellExec: (_, requestId, command) => {
         calls++;
         setTimeout(
           () =>
             replies.resolve(
               requestId,
               {
-                stdout: "gcc/1\nzlib/1\n\nKQ_MODULE_LIST_COMPLETE\n",
+                stdout: command.includes("KQ_PROBES")
+                  ? "{}"
+                  : command.includes("module show")
+                    ? command.includes("module load 'intel/1'")
+                      ? "setenv ZLIB_ROOT /site/intel"
+                      : "setenv ZLIB_ROOT /site/gcc"
+                    : "gcc/1\nzlib/1\n\nKQ_MODULE_LIST_COMPLETE\n",
                 stderr: "",
                 error: "",
                 exitCode: broken ? 1 : 0,
@@ -113,6 +119,17 @@ test("first scan coalesces and preserves absent modules and external mappings", 
         await db.select().from(agentModuleInventories).where(eq(agentModuleInventories.agentId, id))
       )[0]?.modules,
     ).toEqual([...old, { name: "gcc/1" }]);
+    await service.control(scope, id, "schedule", undefined, {
+      revision: 0,
+      intervalHours: 24,
+      scopes: [["intel/1"]],
+    });
+    await service.tick();
+    await expect(service.inspect(scope, id, "zlib/1")).rejects.toMatchObject({ statusCode: 409 });
+    expect((await service.inspect(scope, id, "zlib/1", ["intel/1"])).hints[0]?.prefix).toBe(
+      "/site/intel",
+    );
+    expect((await service.inspect(scope, id, "zlib/1", [])).hints[0]?.prefix).toBe("/site/gcc");
     broken = true;
     await service.control(scope, id, "request");
     await service.tick();

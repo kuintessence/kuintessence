@@ -121,6 +121,59 @@ test("external checks only accept configured modules, confined prefixes and rela
   const checks = ExternalChecks.parse([{ name: "x/1", probe: "lib/libx.so.1" }]);
   const modules = [{ name: "x/1", external: { spec: "x@1", prefix: "/opt/modules/x" } }];
   const result = externalVerification(plan, "org", "agent", modules, checks);
+  const scoped = ["gcc/12", "intel/1"].map((compiler, i) => ({
+    name: "x/1",
+    scope: [compiler],
+    external: { spec: "x@1", prefix: `/opt/modules/x${i}` },
+  }));
+  for (const m of scoped) {
+    const verified = externalVerification(plan, "org", "agent", scoped, [
+      { ...checks[0], name: m.name, scope: m.scope, probe: "lib/libx.so" },
+    ]);
+    expect(verified.job.command).toContain(`module load ${m.scope[0]} x/1`);
+    expect(verified.profile.modules).toEqual([m]);
+    expect(verified.job.envVars?.KQ_EXTERNAL_PREFIX).toBe(m.external.prefix);
+  }
+  expect(() => externalVerification(plan, "org", "agent", scoped, checks)).toThrow("mapping");
+  const work = await mkdtemp(join(tmpdir(), "kq-scoped-module-"));
+  try {
+    const init = join(work, "module-init");
+    await writeFile(
+      init,
+      'module() { test "$1" = load || return 1; shift; local IFS=:; export LOADEDMODULES="$*"; }',
+    );
+    for (const m of scoped) {
+      const compiler = m.scope[0] ?? "";
+      const prefix = join(work, compiler, "x");
+      await mkdir(join(prefix, "bin"), { recursive: true });
+      await writeFile(
+        join(prefix, "bin/check"),
+        `#!/bin/sh\ntest "$LOADEDMODULES" = "${compiler}:x/1"\n`,
+        { mode: 0o700 },
+      );
+      const jobDir = join(prefix, "job");
+      await mkdir(jobDir);
+      const { job } = externalVerification(
+        { ...plan, externalRoots: [work] },
+        "org",
+        "agent",
+        [{ ...m, external: { ...m.external, prefix } }],
+        [{ name: m.name, scope: m.scope, probe: "bin/check" }],
+      );
+      const proc = Bun.spawn(["bash", "-c", job.command], {
+        cwd: jobDir,
+        env: { ...process.env, ...job.envVars, KQ_MODULE_INIT: init, SLURM_JOB_ID: "42" },
+        stderr: "pipe",
+        stdout: "pipe",
+      });
+      expect(await proc.exited).toBe(0);
+      expect(JSON.parse(await readFile(join(jobDir, "profile-result.json"), "utf8")).prefix).toBe(
+        prefix,
+      );
+    }
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
   expect(result.profile.kind).toBe("externals");
   expect(result.job.envVars?.KQ_EXTERNAL_PREFIX).toBe("/opt/modules/x");
   expect(() => externalVerification(plan, "org", "agent", [], checks)).toThrow("mapping");
