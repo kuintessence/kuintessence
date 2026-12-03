@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { NativeProfile } from "@kuintessence/db";
+import { jobs, type NativeProfile, type PgDb } from "@kuintessence/db";
 import {
   AppError,
   allowedExternalPrefix,
@@ -8,6 +8,7 @@ import {
   type JobSubmit,
   moduleKey,
 } from "@kuintessence/shared";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { type NativeBuild, profileForBuild } from "./native-spack-builds";
 import worker from "./native-trial.py" with { type: "text" };
@@ -111,4 +112,36 @@ export function readTrialReceipt(raw: string | null, jobId: string | null) {
   } catch {
     return null;
   }
+}
+
+export async function nativeTrialHistory(
+  db: PgDb,
+  orgId: string,
+  agentId: string,
+  profile?: string,
+  offset = 0,
+) {
+  const rows = await db
+    .select({
+      id: jobs.id,
+      profile: jobs.trialProfileJobId,
+      status: jobs.status,
+      slurm: jobs.schedulerJobId,
+      sample: sql<string | null>`${jobs.collectedOutputs}->>'sample'`,
+    })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.agentId, agentId),
+        eq(jobs.providerOrgId, orgId),
+        profile ? eq(jobs.trialProfileJobId, profile) : isNotNull(jobs.trialProfileJobId),
+      ),
+    )
+    .orderBy(desc(jobs.submittedAt), desc(jobs.id))
+    .limit(51)
+    .offset(offset);
+  return {
+    items: rows.slice(0, 50).map((r) => ({ ...r, sample: readTrialReceipt(r.sample, r.slurm) })),
+    more: rows.length > 50,
+  };
 }

@@ -88,6 +88,7 @@ export function ModuleScanPanel({
                     ? new Date(result.lastAttempt).toLocaleString()
                     : t("cp.modules.uncollected")}
           </p>
+          {result.capability === "offline" && <p>{t("cp.modules.scanOffline")}</p>}
           {result.observations.map((o) => (
             <p key={JSON.stringify(o.scope)}>
               {o.scope.join(" + ") || t("cp.modules.baseScope")} · {o.names.length} ·{" "}

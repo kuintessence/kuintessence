@@ -21,8 +21,11 @@ for prefix in sys.argv[1:]:
                     if not re.fullmatch(pattern, entry.name, re.ASCII):
                         continue
                     path = Path(entry.path)
-                    if path.is_file() and root in path.resolve().parents:
-                        probes.append(subdir + "/" + entry.name)
+                    probe = subdir + "/" + entry.name
+                    if len(probe) > 200 or not path.is_file() or root not in path.resolve().parents:
+                        continue
+                    if os.access(path, os.X_OK if subdir == "bin" else os.R_OK):
+                        probes.append(probe)
         except PermissionError:
             continue
     result[prefix] = sorted(probes, key=lambda p: (len(p), p))[:12]

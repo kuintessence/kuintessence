@@ -18,10 +18,12 @@ import {
   CpApiError,
   type CpNativeBuild,
   type CpNativeProfile,
+  type CpNativeTrial,
   getModuleInventory,
   inspectModule,
   listNativeBuilds,
   listNativeHistory,
+  listNativeTrials,
   type NativeBuildIntent,
   type NativeTrialIntent,
   runNativeTrial,
@@ -246,6 +248,7 @@ function NativeBuilds({
   inventory: EnvironmentModule[];
 }) {
   const { t } = useTranslation();
+  const qc = useQueryClient();
   const q = useQuery({
     queryKey: [...scope, "native-builds"],
     queryFn: ({ signal }) => listNativeBuilds(agentId, signal),
@@ -290,7 +293,12 @@ function NativeBuilds({
       }
     },
     retry: false,
-    onSuccess: () => q.refetch(),
+    onSuccess: async () => {
+      await Promise.all([
+        q.refetch(),
+        qc.invalidateQueries({ queryKey: [...scope, "trial-history"] }),
+      ]);
+    },
   });
   const apply = useMutation({
     mutationFn: (profile: CpNativeProfile) => applyNativeBuild(agentId, profile),
@@ -489,36 +497,12 @@ function NativeBuilds({
                 {label === "activation" ? t("cp.modules.activation") : label}
               </Button>
             ))}
-          {(q.data.trials ?? [])
-            .filter((r) => r.profile === h.jobId)
-            .map((r) => (
-              <div key={r.id}>
-                <Link to="/jobs/$jobId" params={{ jobId: r.id }}>
-                  {t("cp.modules.trial")} · {r.slurm ?? r.id} · {r.status}
-                </Link>
-                {r.sample && (
-                  <div className="whitespace-pre-wrap break-all">
-                    <strong>
-                      {r.sample.sample === "activation"
-                        ? t("cp.modules.activation")
-                        : r.sample.sample}
-                    </strong>{" "}
-                    ·{" "}
-                    {t(
-                      r.sample.passed && r.status === "completed"
-                        ? "cp.modules.passed"
-                        : "cp.modules.notPassed",
-                    )}
-                    <p>
-                      {t("cp.modules.expected")} {r.sample.expected}
-                    </p>
-                    <p>
-                      {t("cp.modules.actual")} {r.sample.actual}
-                    </p>
-                  </div>
-                )}
-              </div>
-            ))}
+          <TrialHistory
+            agentId={agentId}
+            scope={scope}
+            profile={h.jobId}
+            recent={(q.data.trials ?? []).filter((r) => r.profile === h.jobId)}
+          />
           {browse &&
             h.verified &&
             h.kind === "build" &&
@@ -553,6 +537,87 @@ function NativeBuilds({
       )}
       {(run.error || apply.error) && <p role="alert">{(run.error ?? apply.error)?.message}</p>}
     </section>
+  );
+}
+
+function TrialHistory({
+  agentId,
+  scope,
+  profile,
+  recent,
+}: {
+  agentId: string;
+  scope: readonly unknown[];
+  profile: string;
+  recent: CpNativeTrial[];
+}) {
+  const { t } = useTranslation();
+  const [offset, setOffset] = useState<number | null>(null);
+  const history = useQuery({
+    queryKey: [...scope, "trial-history", profile, offset],
+    enabled: offset !== null,
+    queryFn: ({ signal }) => listNativeTrials(agentId, profile, offset ?? 0, signal),
+    refetchInterval: (query) =>
+      query.state.data?.items.some(
+        (r) => !["completed", "failed", "cancelled", "canceled"].includes(r.status),
+      )
+        ? 5000
+        : false,
+  });
+  return (
+    <>
+      {(offset === null ? recent : (history.data?.items ?? [])).map((r) => (
+        <div key={r.id}>
+          <Link to="/jobs/$jobId" params={{ jobId: r.id }}>
+            {t("cp.modules.trial")} · {r.slurm ?? r.id} · {r.status}
+          </Link>
+          {r.sample && (
+            <div className="whitespace-pre-wrap break-all">
+              <strong>
+                {r.sample.sample === "activation" ? t("cp.modules.activation") : r.sample.sample}
+              </strong>{" "}
+              ·{" "}
+              {t(
+                r.sample.passed && r.status === "completed"
+                  ? "cp.modules.passed"
+                  : "cp.modules.notPassed",
+              )}
+              <p>
+                {t("cp.modules.expected")} {r.sample.expected}
+              </p>
+              <p>
+                {t("cp.modules.actual")} {r.sample.actual}
+              </p>
+            </div>
+          )}
+        </div>
+      ))}
+      <Button
+        type="button"
+        aria-expanded={offset !== null}
+        onClick={() => setOffset(offset === null ? 0 : null)}
+      >
+        {t("cp.modules.trialHistory")}
+      </Button>
+      {offset !== null && (
+        <div>
+          {history.isLoading && <p role="status">{t("cp.modules.loading")}</p>}
+          {history.error && <p role="alert">{history.error.message}</p>}
+          {history.data && !history.data.items.length && <p>{t("cp.modules.noTrials")}</p>}
+          {(offset > 0 || history.data?.more) && (
+            <>
+              <Button disabled={!offset} onClick={() => setOffset(offset - 50)}>
+                {t("cp.modules.previousPage")}
+              </Button>
+              {1 + offset / 50}
+              <Button disabled={!history.data?.more} onClick={() => setOffset(offset + 50)}>
+                {t("cp.modules.nextPage")}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 

@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   agentModuleInventories,
+  agentModuleScans,
   agents,
   computeCenters,
   computeClusterAgents,
@@ -53,6 +57,7 @@ test("first scan coalesces and preserves absent modules and external mappings", 
   const replies = new ShellExecRegistry();
   let calls = 0;
   let broken = false;
+  let hold: ((requestId: string) => void) | undefined;
   const service = new ModuleScanService(
     db,
     {
@@ -60,6 +65,11 @@ test("first scan coalesces and preserves absent modules and external mappings", 
       moduleScanCapability: () => "available",
       pushShellExec: (_, requestId, command) => {
         calls++;
+        if (hold) {
+          hold(requestId);
+          hold = undefined;
+          return true;
+        }
         setTimeout(
           () =>
             replies.resolve(
@@ -155,6 +165,40 @@ test("first scan coalesces and preserves absent modules and external mappings", 
       error: "Module command failed",
       names: ["gcc/1", "zlib/1"],
     });
+    broken = false;
+    await service.control(scope, id, "request");
+    const delayed = Promise.withResolvers<string>();
+    hold = delayed.resolve;
+    const oldRun = service.tick();
+    const delayedId = await delayed.promise;
+    await db
+      .update(agentModuleScans)
+      .set({ leaseUntil: new Date(0) })
+      .where(eq(agentModuleScans.agentId, id));
+    const edited = await service.control(scope, id, "schedule", undefined, {
+      revision: 1,
+      intervalHours: 0,
+      scopes: [],
+    });
+    expect(edited.observations.map((o) => o.scope)).toEqual([[]]);
+    replies.resolve(
+      delayedId,
+      { stdout: "obsolete/1\n\nKQ_MODULE_LIST_COMPLETE\n", stderr: "", error: "", exitCode: 0 },
+      id,
+    );
+    await oldRun;
+    expect(await service.control(scope, id)).toMatchObject({
+      pending: true,
+      lastAttempt: edited.lastAttempt,
+      scopes: [],
+    });
+    await service.tick();
+    expect((await service.control(scope, id)).pending).toBe(false);
+    const [saved] = await db
+      .select()
+      .from(agentModuleInventories)
+      .where(eq(agentModuleInventories.agentId, id));
+    expect(saved?.modules.some((m) => m.name === "obsolete/1")).toBe(false);
     await expect(
       service.control({ ...scope, activeOrganizationId: crypto.randomUUID() }, id),
     ).rejects.toMatchObject({ statusCode: 403 });
@@ -171,10 +215,35 @@ test("module show hints recognize Tcl and Lmod without exposing unrelated enviro
   const { modulePrefixHints } = await import("./module-scan");
   expect(
     modulePrefixHints(
-      'setenv TOOL_ROOT /opt/tool\nprepend_path("LD_LIBRARY_PATH","/apps/lib64")\nsetenv SECRET /private/path\nsetenv UNTRUSTED_HOME /etc/../etc',
+      'setenv TOOL_ROOT /opt/tool\nprepend_path("LD_LIBRARY_PATH","/apps/lib64")\nappend_path("PATH", "/apps/tool/bin")\nprepend-path PATH /opt/withoutbin\nsetenv SECRET /private/path\nsetenv UNTRUSTED_HOME /etc/../etc',
     ),
   ).toEqual([
     { prefix: "/opt/tool", evidence: "TOOL_ROOT" },
     { prefix: "/apps", evidence: "LD_LIBRARY_PATH" },
+    { prefix: "/apps/tool", evidence: "PATH" },
   ]);
+});
+
+test("external probe candidates are usable files within the prefix and fit the request", async () => {
+  const root = await mkdtemp(join(tmpdir(), "kq-probes-"));
+  try {
+    const bin = join(root, "bin");
+    await mkdir(bin);
+    await mkdir(join(root, "lib"));
+    await writeFile(join(root, "lib/libok.so.1"), "");
+    for (const name of ["ok", "notes", "x".repeat(198)]) {
+      await writeFile(join(bin, name), "", { mode: 0o600 });
+      if (name !== "notes") await chmod(join(bin, name), 0o700);
+    }
+    await symlink("/bin/true", join(bin, "outside"));
+    const proc = Bun.spawn(["python3", "-I", join(import.meta.dir, "module-probes.py"), root], {
+      stdout: "pipe",
+    });
+    expect(await new Response(proc.stdout).json()).toEqual({
+      [root]: ["bin/ok", "lib/libok.so.1"],
+    });
+    expect(await proc.exited).toBe(0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

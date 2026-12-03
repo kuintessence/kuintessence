@@ -727,24 +727,37 @@ export function listNativeHistory(
     signal,
   );
 }
+export interface CpNativeTrial {
+  id: string;
+  profile: string;
+  status: string;
+  slurm: string | null;
+  sample: {
+    jobId: string;
+    sample: string;
+    expected: string;
+    actual: string;
+    passed: boolean;
+  } | null;
+}
+export function listNativeTrials(
+  id: string,
+  profile: string,
+  offset: number,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams({ trialHistory: profile, offset: String(offset) });
+  return get<{ items: CpNativeTrial[]; more: boolean }>(
+    `/agents/${encodeURIComponent(id)}/native-builds?${query}`,
+    signal,
+  );
+}
 export function listNativeBuilds(agentId: string, signal?: AbortSignal) {
   return get<{
     items: CpNativeBuild[];
     history: CpNativeProfile[];
     accessRequests?: NativeAccessRow[];
-    trials?: {
-      id: string;
-      profile: string;
-      status: string;
-      slurm: string | null;
-      sample: {
-        jobId: string;
-        sample: string;
-        expected: string;
-        actual: string;
-        passed: boolean;
-      } | null;
-    }[];
+    trials?: CpNativeTrial[];
   }>(`/agents/${encodeURIComponent(agentId)}/native-builds`, signal);
 }
 export type NativeSource =
