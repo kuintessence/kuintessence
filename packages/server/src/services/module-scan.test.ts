@@ -9,7 +9,7 @@ import {
   orgs,
 } from "@kuintessence/db";
 import { eq } from "drizzle-orm";
-import { ModuleScanService, moduleScanCommand, scannedNames } from "./module-scan";
+import { layerCommand, ModuleScanService, moduleScanCommand, scannedNames } from "./module-scan";
 import { ShellExecRegistry } from "./shell-exec-registry";
 
 test("scan requires a complete name-only listing and literal module identifiers", () => {
@@ -18,6 +18,24 @@ test("scan requires a complete name-only listing and literal module identifiers"
   expect(() => scannedNames("zlib/1\tzlib@1\t/site\n\nKQ_MODULE_LIST_COMPLETE\n")).toThrow();
   expect(() => moduleScanCommand(["-t"])).toThrow();
   expect(moduleScanCommand(["gcc/1"])).toContain("module load 'gcc/1'");
+});
+
+test("layer inspection reports Tcl and Lua child paths, leaf modules and failed inspections", async () => {
+  const names = ["toolchain/1", "mpi/1", "application/1", "broken/1"];
+  const script = `module() { case "$2" in
+    toolchain/1) echo 'prepend-path MODULEPATH /opt/children';;
+    mpi/1) echo 'prepend_path("MODULEPATH", "/opt/mpi")';;
+    application/1) echo 'prepend-path PATH /opt/bin';;
+    *) return 1;;
+  esac; }`;
+  const proc = Bun.spawn(["bash", "-c", `${script}\n${layerCommand([], names)}`], {
+    stdout: "pipe",
+  });
+  expect(await new Response(proc.stdout).text()).toBe(
+    "layer\ttoolchain/1\nlayer\tmpi/1\nleaf\tapplication/1\nerror\tbroken/1\n",
+  );
+  expect(await proc.exited).toBe(0);
+  expect(() => layerCommand([], ["-invalid"])).toThrow();
 });
 
 test("first scan coalesces and preserves absent modules and external mappings", async () => {

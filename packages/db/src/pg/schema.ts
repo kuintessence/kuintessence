@@ -491,8 +491,9 @@ export const nativeAccessRequests = pgTable(
       .notNull()
       .references(() => orgs.id, { onDelete: "cascade" }),
     base: varchar("base", { length: 64 }).notNull(),
-    kind: text("kind").$type<"directory" | "upstream" | "recipe">().notNull(),
+    kind: text("kind").$type<"directory" | "upstream" | "recipe" | "site">().notNull(),
     target: text("target").notNull(),
+    siteBinding: jsonb("site_binding"),
     state: text("state").$type<"pending" | "approved" | "rejected">().notNull().default("pending"),
     requestedBy: uuid("requested_by")
       .notNull()
@@ -742,6 +743,8 @@ export const jobs = pgTable(
     name: varchar("name", { length: 255 }).notNull(),
     command: text("command").notNull(),
     trialProfileJobId: uuid("trial_profile_job_id"),
+    nativeRequestId: uuid("native_request_id"),
+    nativeRequestDigest: varchar("native_request_digest", { length: 64 }),
     nativeProfile: jsonb("native_profile").$type<NativeProfile>(),
     federationQueueId: uuid("federation_queue_id"),
     federationOutputs:
@@ -831,6 +834,9 @@ export const jobs = pgTable(
     restrictedNoEgress: boolean("restricted_no_egress").notNull().default(false),
   },
   (t) => ({
+    nativeRequestIdx: uniqueIndex("jobs_native_request_idx")
+      .on(t.submittedBy, t.nativeRequestId)
+      .where(sql`${t.nativeRequestId} is not null`),
     statusIdx: index("jobs_status_idx").on(t.status),
     agentStatusIdx: index("jobs_agent_status_idx").on(t.agentId, t.status),
     submittedByIdx: index("jobs_submitted_by_idx").on(t.submittedBy, t.submittedAt),

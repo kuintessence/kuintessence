@@ -2,7 +2,12 @@ import { type ModuleInventory, type ModuleScanView, moduleKey } from "@kuintesse
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { getModuleScan, requestModuleScan, saveModuleScan } from "../../lib/cp-client";
+import {
+  getModuleScan,
+  inspectModuleLayers,
+  requestModuleScan,
+  saveModuleScan,
+} from "../../lib/cp-client";
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
 
@@ -105,12 +110,14 @@ export function ModuleScanPanel({
               </Button>
               <ScannedExternal
                 agentId={agentId}
+                observedAt={result.lastAttempt}
                 modules={discovered}
                 scope={scope}
                 inventory={inventory}
               />
               <ScanSettings
                 key={result.revision}
+                agentId={agentId}
                 data={result}
                 disabled={result.running || save.isPending}
                 submit={(hours, text) => save.mutate({ hours, text, revision: result.revision })}
@@ -125,10 +132,12 @@ export function ModuleScanPanel({
 }
 
 function ScanSettings({
+  agentId,
   data,
   disabled,
   submit,
 }: {
+  agentId: string;
   data: ModuleScanView;
   disabled: boolean;
   submit: (hours: number, text: string) => void;
@@ -159,9 +168,79 @@ function ScanSettings({
         {t("cp.modules.scopes")}
         <Textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} />
       </label>
+      {data.observations
+        .filter((o) => !o.error && o.observedAt && o.scope.length < 4)
+        .map((o) => (
+          <LayerCandidates
+            key={JSON.stringify([o.scope, o.observedAt])}
+            agentId={agentId}
+            parent={o.scope}
+            observedAt={o.observedAt ?? ""}
+            configured={text
+              .trim()
+              .split(/\n/)
+              .map((l) => l.trim())}
+            add={(chain) => setText((v) => (v.trim() ? `${v.trim()}\n${chain}` : chain))}
+          />
+        ))}
       <Button disabled={disabled} type="submit">
         {t("cp.modules.saveSchedule")}
       </Button>
     </form>
+  );
+}
+
+function LayerCandidates({
+  agentId,
+  parent,
+  observedAt,
+  configured,
+  add,
+}: {
+  agentId: string;
+  parent: string[];
+  observedAt: string;
+  configured: string[];
+  add: (chain: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof inspectModuleLayers>>["rows"]>([]);
+  const query = useMutation({
+    mutationFn: () => inspectModuleLayers(agentId, parent, rows.length, observedAt),
+    onSuccess: (data) => setRows((old) => [...old, ...data.rows]),
+  });
+  return (
+    <div>
+      <Button
+        type="button"
+        disabled={query.isPending || query.data?.more === false}
+        onClick={() => query.mutate()}
+      >
+        {t("cp.modules.discoverLayers")} · {parent.join(" > ") || t("cp.modules.baseScope")}
+      </Button>
+      {!!rows.length && <p>{t("cp.modules.layerProgress", { count: rows.length })}</p>}
+      {rows
+        .filter((r) => r.status !== "leaf")
+        .map((r) => {
+          const chain = [...parent, r.name].join(" ");
+          return (
+            <div key={r.name}>
+              {chain} ·{" "}
+              {r.status === "error" ? (
+                t("cp.modules.inspectFailed")
+              ) : (
+                <Button
+                  type="button"
+                  disabled={configured.includes(chain) || configured.filter(Boolean).length >= 32}
+                  onClick={() => add(chain)}
+                >
+                  {t(configured.includes(chain) ? "cp.modules.inSchedule" : "cp.modules.addScope")}
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      {query.error && <p role="alert">{query.error.message}</p>}
+    </div>
   );
 }

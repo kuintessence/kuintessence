@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { type NativeRequest, replayNativeRequest } from "../services/job-service";
 import type { ModuleScanService } from "../services/module-scan";
 // `/api/cp/*` REST surface for the Compute Center console.
 //
@@ -8,6 +10,7 @@ import type { ModuleScanService } from "../services/module-scan";
 import { jobs, type NativeProfile, nativeAccessRequests, type PgDb } from "@kuintessence/db";
 import {
   AppError,
+  canonicalJson,
   decideSpackPolicy,
   EnvironmentModuleSchema,
   ErrorCode,
@@ -15,7 +18,6 @@ import {
   type JobSubmit,
   ModuleInventorySnapshotSchema,
   ModuleScanSettingsSchema,
-  moduleKey,
   RecipeCommitSchema,
   RecipeRepositoryIdSchema,
   type RoleName,
@@ -50,6 +52,8 @@ import type { ModuleInventoryService } from "../services/module-inventory";
 import {
   accessCatalog,
   accessScope,
+  firstSitePlan,
+  firstSiteRequest,
   grantPlan,
   NativeAccessInput,
 } from "../services/native-access";
@@ -70,7 +74,7 @@ import {
   prepareNativeBuild,
   profileForBuild,
 } from "../services/native-spack-builds";
-import { readTrialReceipt, trialJob, trialPlan } from "../services/native-trial";
+import { currentNativePlan, readTrialReceipt, trialJob } from "../services/native-trial";
 import type { SoftwareAvailabilityService } from "../services/software-availability";
 import type { SoftwareOperationService, SoftwareOperationView } from "../software-governance";
 import type { SourceAuditProofs } from "../software-governance/source-audit-proofs";
@@ -91,6 +95,7 @@ export interface CpRoutesDeps {
       job: JobSubmit,
       profile?: NativeProfile,
       trial?: { agentId: string; orgId: string },
+      request?: NativeRequest,
     ) => Promise<{ id: string }>;
   };
   moduleScan?: ModuleScanService;
@@ -547,7 +552,9 @@ export function buildCpRouter(deps: CpRoutesDeps) {
     return c.json(overview);
   });
 
-  r.on(["GET", "POST", "PUT"], "/agents/:agentId/native-builds", async (c) => {
+  const buildsPath = "/agents/:agentId/native-builds";
+  r.use(buildsPath, bodyLimit({ maxSize: 512_000 }));
+  r.on(["GET", "POST", "PUT"], buildsPath, async (c) => {
     const agentId = c.req.param("agentId");
     const scope = c.get("cpScope") as CpScope;
     const write = c.req.method !== "GET";
@@ -565,6 +572,149 @@ export function buildCpRouter(deps: CpRoutesDeps) {
     if (!view?.providerOrgId)
       throw new AppError(ErrorCode.FORBIDDEN, "Agent outside provider scope", 403);
     const backend = deps.nativeBuild;
+    if (c.req.method === "POST" && c.req.query("access") === "review")
+      await requirePlatformPermission(c, deps.authz, "manage", "native-site-access-review");
+    const buildPost = c.req.method === "POST" && !c.req.query("access") && !c.req.query("trial");
+    const body = buildPost
+      ? z
+          .strictObject({
+            spec: z.string().max(200),
+            revision: siteReleaseDigestSchema,
+            upstream: z.string().max(1024).optional(),
+            baseJobId: z.uuid().optional(),
+            externals: ExternalChecks.optional(),
+          })
+          .parse(await c.req.json())
+      : undefined;
+    const key = body && c.req.header("Idempotency-Key");
+    const request = key
+      ? {
+          id: z.uuid().parse(key),
+          digest: createHash("sha256")
+            .update(JSON.stringify([view.providerOrgId, agentId, body]))
+            .digest("hex"),
+        }
+      : undefined;
+    if (request && backend) {
+      const previous = await replayNativeRequest(backend.db, requireCanonicalCpActor(c), request);
+      if (previous) return c.json({ id: previous.id }, 200);
+    }
+    const org = view.providerOrgId;
+    const basePlans = await nativeBuilds(backend?.directory, org, agentId);
+    if (backend?.directory) {
+      const sites = await backend.db
+        .select()
+        .from(nativeAccessRequests)
+        .where(
+          and(
+            accessScope(org, agentId),
+            eq(nativeAccessRequests.kind, "site"),
+            eq(nativeAccessRequests.state, "approved"),
+          ),
+        );
+      for (const row of sites) basePlans.push(await firstSitePlan(backend.directory, row));
+    }
+    if (c.req.method === "POST" && c.req.query("access")) {
+      if (!backend?.directory)
+        throw new AppError(ErrorCode.INTERNAL_ERROR, "Native build service unavailable");
+      const actor = requireCanonicalCpActor(c);
+      if (c.req.query("access") === "request") {
+        const raw = await c.req.json();
+        if (raw?.kind === "site") {
+          const input = firstSiteRequest.parse(raw);
+          await requireProfileQueue(backend.db, {
+            orgId: org,
+            agentId,
+            queueId: input.siteBinding.queueId,
+          });
+          if (basePlans.some((p) => p.queueId === input.siteBinding.queueId))
+            throw new AppError(
+              ErrorCode.VALIDATION_ERROR,
+              "This queue already has a site plan",
+              409,
+            );
+          const base = createHash("sha256").update(canonicalJson(input)).digest("hex");
+          await backend.db
+            .insert(nativeAccessRequests)
+            .values({ ...input, base, orgId: org, agentId, requestedBy: actor })
+            .onConflictDoNothing();
+          return c.json({ ok: true });
+        }
+        const input = NativeAccessInput.parse(raw);
+        if (!basePlans.some((p) => nativeBuildRevision(p) === input.base))
+          throw new AppError(ErrorCode.VALIDATION_ERROR, "Select a current site plan", 409);
+        await backend.db
+          .insert(nativeAccessRequests)
+          .values({ ...input, orgId: view.providerOrgId, agentId, requestedBy: actor })
+          .onConflictDoNothing();
+      } else if (c.req.query("access") === "review") {
+        const { id, decision } = z
+          .strictObject({ id: z.uuid(), decision: z.enum(["approved", "rejected"]) })
+          .parse(await c.req.json());
+        const condition = and(
+          accessScope(view.providerOrgId, agentId),
+          eq(nativeAccessRequests.id, id),
+          eq(nativeAccessRequests.state, "pending"),
+        );
+        const directory = backend.directory;
+        await backend.db.transaction(async (tx) => {
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtextextended(${`native-site:${org}:${agentId}`}, 0))`,
+          );
+          const [row] = await tx.select().from(nativeAccessRequests).where(condition);
+          if (!row)
+            throw new AppError(
+              ErrorCode.VALIDATION_ERROR,
+              "Request already reviewed or unavailable",
+              409,
+            );
+          if (decision === "approved") {
+            if (row.kind === "site") {
+              const initial = await firstSitePlan(directory, row);
+              await requireProfileQueue(tx, { orgId: org, agentId, queueId: initial.queueId });
+              const existing = await tx
+                .select()
+                .from(nativeAccessRequests)
+                .where(
+                  and(
+                    accessScope(org, agentId),
+                    eq(nativeAccessRequests.kind, "site"),
+                    eq(nativeAccessRequests.state, "approved"),
+                  ),
+                );
+              if (
+                basePlans.some((p) => p.queueId === initial.queueId) ||
+                existing.some(
+                  (r) =>
+                    firstSiteRequest.shape.siteBinding.parse(r.siteBinding).queueId ===
+                    initial.queueId,
+                )
+              )
+                throw new AppError(
+                  ErrorCode.VALIDATION_ERROR,
+                  "This queue already has a site plan",
+                  409,
+                );
+            } else {
+              const plan = basePlans.find((p) => nativeBuildRevision(p) === row.base);
+              if (!plan) throw new AppError(ErrorCode.VALIDATION_ERROR, "Site plan changed", 409);
+              await grantPlan(plan, row, directory);
+            }
+          }
+          const saved = await tx
+            .update(nativeAccessRequests)
+            .set({ state: decision, reviewedBy: actor, reviewedAt: new Date() })
+            .where(condition)
+            .returning({ id: nativeAccessRequests.id });
+          if (!saved.length)
+            throw new AppError(ErrorCode.VALIDATION_ERROR, "Request already reviewed", 409);
+        });
+      } else throw new AppError(ErrorCode.VALIDATION_ERROR, "Unknown access action", 400);
+      return c.json({ ok: true });
+    }
+    const { plans, records, targets } = backend?.directory
+      ? await accessCatalog(backend.db, view.providerOrgId, agentId, basePlans, backend.directory)
+      : { plans: basePlans, records: [], targets: new Map<string, string>() };
     if (c.req.method === "PUT") {
       const body = z
         .strictObject({ jobId: z.uuid(), queueRevision: z.number().int().nonnegative() })
@@ -596,57 +746,10 @@ export function buildCpRouter(deps: CpRoutesDeps) {
         body.jobId,
         body.queueRevision,
         requireCanonicalCpActor(c),
+        plans,
       );
       return c.json({ ok: true });
     }
-    const basePlans = await nativeBuilds(backend?.directory, view.providerOrgId, agentId);
-    if (c.req.method === "POST" && c.req.query("access")) {
-      if (!backend?.directory)
-        throw new AppError(ErrorCode.INTERNAL_ERROR, "Native build service unavailable");
-      const actor = requireCanonicalCpActor(c);
-      if (c.req.query("access") === "request") {
-        const input = NativeAccessInput.parse(await c.req.json());
-        if (!basePlans.some((p) => nativeBuildRevision(p) === input.base))
-          throw new AppError(ErrorCode.VALIDATION_ERROR, "Select a current site plan", 409);
-        await backend.db
-          .insert(nativeAccessRequests)
-          .values({ ...input, orgId: view.providerOrgId, agentId, requestedBy: actor })
-          .onConflictDoNothing();
-      } else if (c.req.query("access") === "review") {
-        await requirePlatformPermission(c, deps.authz, "manage", "native-site-access-review");
-        const { id, decision } = z
-          .strictObject({ id: z.uuid(), decision: z.enum(["approved", "rejected"]) })
-          .parse(await c.req.json());
-        const condition = and(
-          accessScope(view.providerOrgId, agentId),
-          eq(nativeAccessRequests.id, id),
-          eq(nativeAccessRequests.state, "pending"),
-        );
-        const [row] = await backend.db.select().from(nativeAccessRequests).where(condition);
-        if (!row)
-          throw new AppError(
-            ErrorCode.VALIDATION_ERROR,
-            "Request already reviewed or unavailable",
-            409,
-          );
-        if (decision === "approved") {
-          const plan = basePlans.find((p) => nativeBuildRevision(p) === row.base);
-          if (!plan) throw new AppError(ErrorCode.VALIDATION_ERROR, "Site plan changed", 409);
-          await grantPlan(plan, row, backend.directory);
-        }
-        const saved = await backend.db
-          .update(nativeAccessRequests)
-          .set({ state: decision, reviewedBy: actor, reviewedAt: new Date() })
-          .where(condition)
-          .returning({ id: nativeAccessRequests.id });
-        if (!saved.length)
-          throw new AppError(ErrorCode.VALIDATION_ERROR, "Request already reviewed", 409);
-      } else throw new AppError(ErrorCode.VALIDATION_ERROR, "Unknown access action", 400);
-      return c.json({ ok: true });
-    }
-    const { plans, records, targets } = backend?.directory
-      ? await accessCatalog(backend.db, view.providerOrgId, agentId, basePlans, backend.directory)
-      : { plans: basePlans, records: [], targets: new Map<string, string>() };
     if (!write && c.req.query("history") === "1" && backend) {
       const offset = z.coerce
         .number()
@@ -679,26 +782,14 @@ export function buildCpRouter(deps: CpRoutesDeps) {
         );
       const p = j?.nativeProfile;
       const evidence = j && verifiedNativeReceipt(j, view.providerOrgId, agentId);
-      const plan = p && trialPlan(p, plans);
-      if (!p || !plan || !evidence)
+      if (!p || !evidence)
         throw new AppError(
           ErrorCode.VALIDATION_ERROR,
           "Reverify candidate under a current site plan",
           409,
         );
       const inv = await deps.moduleInventory.snapshot(scope, agentId);
-      if (
-        p.modules.some(
-          (m) =>
-            !inv.modules.some(
-              (x) =>
-                moduleKey(x) === moduleKey(m) &&
-                x.external?.prefix === m.external?.prefix &&
-                x.external?.spec === m.external?.spec,
-            ),
-        )
-      )
-        throw new AppError(ErrorCode.VALIDATION_ERROR, "Module inventory changed; reverify", 409);
+      const plan = currentNativePlan(p, plans, inv.modules);
       if (
         [p.spec, ...p.modules.flatMap((m) => (m.external ? [m.external.spec] : []))].some(
           (spec) => decideSpackPolicy(spec, view.effectivePolicy) !== "allow",
@@ -757,7 +848,8 @@ export function buildCpRouter(deps: CpRoutesDeps) {
       return c.json({
         items,
         trials: trials.map((r) => ({ ...r, sample: readTrialReceipt(r.sample, r.slurm) })),
-        accessRequests: records.map(({ id, kind, state, target, base }) => ({
+        accessRequests: records.map(({ id, kind, state, target, base, siteBinding }) => ({
+          ...(kind === "site" ? { siteBinding } : {}),
           id,
           kind,
           state,
@@ -769,15 +861,7 @@ export function buildCpRouter(deps: CpRoutesDeps) {
           : [],
       });
     }
-    const body = z
-      .strictObject({
-        spec: z.string().max(200),
-        revision: siteReleaseDigestSchema,
-        upstream: z.string().max(1024).optional(),
-        baseJobId: z.uuid().optional(),
-        externals: ExternalChecks.optional(),
-      })
-      .parse(await c.req.json());
+    if (!body) throw new AppError(ErrorCode.VALIDATION_ERROR, "Expected native build request", 400);
     const plan = plans.find(
       (p) => p.spec === body.spec && nativeBuildRevision(p) === body.revision,
     );
@@ -804,7 +888,7 @@ export function buildCpRouter(deps: CpRoutesDeps) {
         )
       )
         throw new AppError(ErrorCode.FORBIDDEN, "Software policy blocks this external", 403);
-      const submitted = await backend.submit(c, job, profile);
+      const submitted = await backend.submit(c, job, profile, undefined, request);
       return c.json({ id: submitted.id }, 201);
     }
     if (
@@ -833,7 +917,7 @@ export function buildCpRouter(deps: CpRoutesDeps) {
     );
     const pull = nativePullCommand(plan);
     if (pull && !body.upstream) await backend.pull(agentId, pull);
-    const submitted = await backend.submit(c, job, profile);
+    const submitted = await backend.submit(c, job, profile, undefined, request);
     return c.json({ id: submitted.id }, 201);
   });
 
@@ -855,6 +939,18 @@ export function buildCpRouter(deps: CpRoutesDeps) {
       );
       if (!deps.moduleScan)
         throw new AppError(ErrorCode.INTERNAL_ERROR, "Module scanning unavailable");
+      if (method === "POST" && c.req.query("layers") === "1") {
+        const input = z
+          .strictObject({
+            scope: z.array(EnvironmentModuleSchema.shape.name).max(3),
+            offset: z.number().int().min(0).max(20000),
+            observedAt: z.iso.datetime(),
+          })
+          .parse(await c.req.json());
+        return c.json(
+          await deps.moduleScan.layers(scope, id, input.scope, input.offset, input.observedAt),
+        );
+      }
       if (method === "POST" && c.req.query("inspect") !== undefined) {
         const { scope: loadScope } = z
           .strictObject({ scope: z.array(EnvironmentModuleSchema.shape.name).max(4).optional() })

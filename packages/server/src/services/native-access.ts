@@ -6,6 +6,7 @@ import {
   type NativeBuild,
   nativeBuildRevision,
   releasedRecipes,
+  siteBindingSchema,
   sitePath,
 } from "./native-spack-builds";
 
@@ -13,6 +14,24 @@ const signedRecipe = z
   .string()
   .max(300)
   .regex(/^[a-f0-9]{64}\/[a-z0-9][a-z0-9-]*@[a-zA-Z0-9_.-]+$/);
+export const firstSiteRequest = z.strictObject({
+  kind: z.literal("site"),
+  target: signedRecipe,
+  siteBinding: siteBindingSchema,
+});
+
+export async function firstSitePlan(
+  directory: string,
+  row: { target: string; siteBinding: unknown },
+): Promise<NativeBuild> {
+  const site = siteBindingSchema.parse(row.siteBinding);
+  const [manifest, spec] = signedRecipe.parse(row.target).split("/");
+  const digest = siteReleaseDigestSchema.parse(manifest);
+  const recipe = (await releasedRecipes(directory, digest)).find((entry) => entry.spec === spec);
+  if (!recipe) throw invalid("Select a recipe in the published release");
+  return { ...site, ...recipe, manifest: digest };
+}
+
 export const NativeAccessInput = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("directory"), base: siteReleaseDigestSchema, target: sitePath }),
   z.strictObject({ kind: z.literal("upstream"), base: siteReleaseDigestSchema, target: sitePath }),
@@ -72,6 +91,7 @@ export async function accessCatalog(
   const expanded = new Map(plans.map((p) => [nativeBuildRevision(p), p]));
   const targets = new Map<string, string>();
   for (const row of records) {
+    if (row.kind === "site") continue;
     const p = plans.find((item) => nativeBuildRevision(item) === row.base);
     if (!p || row.state !== "approved") continue;
     const result = await grantPlan(p, row, directory);

@@ -1,6 +1,22 @@
 {
   "cp": {
     "modules": {
+      "firstPlan": "Initial site plan",
+      "siteBinding": "Site directories, queue and resources (JSON)",
+      "invalidSiteJson": "Enter valid site configuration JSON",
+      "resumeFirst": "Resume the pending submission first",
+      "resumeSubmission": "Resume submission and open original job",
+      "discoverLayers": "Inspect the next batch for child module paths",
+      "layerProgress": "Inspected {{count}} modules",
+      "inspectFailed": "Inspection failed",
+      "inSchedule": "Selected in scan schedule",
+      "addScope": "Add to scan schedule",
+      "retryReview": "Recheck items requiring review",
+      "reviewStorageFull": "Browser could not save progress. Finish reviewing on this page.",
+      "missingVersion": "Cannot infer an exact version",
+      "missingPrefix": "No installation prefix found",
+      "manyPrefixes": "Multiple candidate prefixes",
+      "missingProbe": "No executable or library probe found",
       "specConflict": "Multiple mappings for {{spec}} in this load environment",
       "bulk": "Register externals in bulk",
       "previewBatch": "Preview this page",
@@ -66,6 +82,7 @@
       "requestAccess": "Request site approval",
       "requestType": "Request type",
       "accessKind": {
+        "site": "Initial site plan",
         "directory": "External root",
         "upstream": "Spack upstream tree",
         "recipe": "Published offline recipe"

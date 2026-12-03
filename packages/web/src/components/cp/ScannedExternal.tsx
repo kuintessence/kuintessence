@@ -7,7 +7,7 @@ import {
   reconcileModuleInventory,
 } from "@kuintessence/shared/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { inspectModule, listNativeBuilds, saveModuleInventory } from "../../lib/cp-client";
 import { Button } from "../ui/button";
@@ -17,11 +17,13 @@ import { NativeAccessForm } from "./NativeAccessForm";
 export function ScannedExternal({
   agentId,
   modules,
+  observedAt,
   scope,
   inventory,
 }: {
   agentId: string;
   modules: EnvironmentModule[];
+  observedAt?: string | null;
   scope: readonly unknown[];
   inventory: ModuleInventory;
 }) {
@@ -40,7 +42,8 @@ export function ScannedExternal({
         </select>
       </label>
       <BatchMappings
-        key={JSON.stringify([inventory.revision, modules.map(moduleKey)])}
+        key={JSON.stringify([scope, observedAt])}
+        observedAt={observedAt ?? null}
         {...{ agentId, modules, inventory, scope }}
       />
       {selected && (
@@ -178,66 +181,141 @@ function Mapping({
   );
 }
 
+type Inspection = {
+  row: EnvironmentModule | null;
+  reason: string;
+  detail?: string;
+};
+type Progress = {
+  observedAt: string | null;
+  offset: number;
+  inspected: Record<string, Inspection>;
+  excluded: string[];
+};
+
 function BatchMappings({
   agentId,
   modules,
   inventory,
+  observedAt,
   scope,
 }: {
   agentId: string;
   modules: EnvironmentModule[];
   inventory: ModuleInventory;
+  observedAt: string | null;
   scope: readonly unknown[];
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const registered = new Set(inventory.modules.filter((m) => m.external).map(moduleKey));
   const pending = modules.filter((m) => !registered.has(moduleKey(m)));
-  const [offset, setOffset] = useState(0);
-  const [excluded, setExcluded] = useState<string[]>([]);
+  const storageKey = JSON.stringify(["external-review", agentId, ...scope]);
+  const [progress, setProgress] = useState<Progress>(() => {
+    const empty: Progress = { observedAt, offset: 0, inspected: {}, excluded: [] };
+    const raw = sessionStorage.getItem(storageKey);
+    if (!raw) return empty;
+    try {
+      const parsed: Progress = JSON.parse(raw);
+      return parsed.observedAt === observedAt &&
+        parsed.inspected &&
+        Array.isArray(parsed.excluded) &&
+        Number.isSafeInteger(parsed.offset) &&
+        parsed.offset >= 0
+        ? parsed
+        : empty;
+    } catch {
+      return empty;
+    }
+  });
+  const latest = useRef(progress);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const [storageError, setStorageError] = useState(false);
+  function persist(change: Partial<Progress>) {
+    const next = { ...latest.current, ...change };
+    latest.current = next;
+    setProgress(next);
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify(next));
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }
+  const occurrences = new Map<string, number>();
+  for (const m of reconcileModuleInventory(inventory.modules, modules).modules) {
+    const spec = m.external?.spec ?? inferredSpec(m.name);
+    if (spec) {
+      const key = moduleKey({ ...m, name: spec });
+      occurrences.set(key, (occurrences.get(key) ?? 0) + 1);
+    }
+  }
+  const offset = Math.min(Math.floor(Math.max(0, pending.length - 1) / 20) * 20, progress.offset);
+  const page = pending.slice(offset, offset + 20);
+  function result(m: EnvironmentModule): Inspection | undefined {
+    if (!Object.hasOwn(progress.inspected, moduleKey(m))) return undefined;
+    const inspected = progress.inspected[moduleKey(m)];
+    if (!inspected) return undefined;
+    const spec = inferredSpec(m.name);
+    if (spec && occurrences.get(moduleKey({ ...m, name: spec })) !== 1)
+      return { row: null, reason: "specConflict", detail: spec };
+    return inspected;
+  }
   const preview = useMutation({
-    mutationFn: async () => {
-      const occurrences = new Map<string, number>();
-      for (const m of reconcileModuleInventory(inventory.modules, modules).modules) {
-        const spec = m.external?.spec ?? inferredSpec(m.name);
-        if (spec) {
-          const key = moduleKey({ ...m, name: spec });
-          occurrences.set(key, (occurrences.get(key) ?? 0) + 1);
-        }
-      }
-      const results = [];
-      for (const m of pending.slice(offset, offset + 20)) {
+    mutationFn: async (retry: boolean) => {
+      for (const m of page) {
+        if (!mounted.current) return;
+        const old = result(m);
+        if (retry ? !old || old.row : !!old) continue;
+        let item: Inspection;
         try {
-          const result = await inspectModule(agentId, m.name, m.scope ?? []);
+          const { hints } = await inspectModule(agentId, m.name, m.scope ?? []);
           const spec = inferredSpec(m.name);
-          const unique = !!spec && occurrences.get(moduleKey({ ...m, name: spec })) === 1;
-          const hint = result.hints.length === 1 ? result.hints[0] : undefined;
+          const hint = hints.length === 1 ? hints[0] : undefined;
           const row = EnvironmentModuleSchema.safeParse({
             ...m,
             external: { spec, prefix: hint?.prefix },
           });
-          results.push({
-            key: moduleKey(m),
-            row: unique && row.success && hint?.probes.length ? row.data : null,
-            reason:
-              !unique && spec
-                ? t("cp.modules.specConflict", { spec })
-                : result.hints.map((h) => h.prefix).join(", "),
-          });
+          item =
+            row.success && hint?.probes.length
+              ? { row: row.data, reason: "" }
+              : {
+                  row: null,
+                  reason: !spec
+                    ? "missingVersion"
+                    : !hints.length
+                      ? "missingPrefix"
+                      : hints.length > 1
+                        ? "manyPrefixes"
+                        : !hint?.probes.length
+                          ? "missingProbe"
+                          : "invalidMapping",
+                  detail: hints.map((h) => h.prefix).join(", "),
+                };
         } catch (error) {
-          results.push({
-            key: moduleKey(m),
+          item = {
             row: null,
-            reason: error instanceof Error ? error.message : String(error),
-          });
+            reason: "inspectFailed",
+            detail: error instanceof Error ? error.message : String(error),
+          };
         }
+        if (!mounted.current) return;
+        persist({ inspected: { ...latest.current.inspected, [moduleKey(m)]: item } });
       }
-      return results;
     },
   });
-  const selected = (preview.data ?? []).flatMap((r) =>
-    r.row && !excluded.includes(r.key) ? [r.row] : [],
-  );
+  const results = page.flatMap((m) => {
+    const inspection = result(m);
+    return inspection ? [{ key: moduleKey(m), ...inspection }] : [];
+  });
+  const excluded = progress.excluded;
+  const selected = results.flatMap((r) => (r.row && !excluded.includes(r.key) ? [r.row] : []));
   const save = useMutation({
     mutationFn: () =>
       saveModuleInventory(agentId, {
@@ -254,15 +332,18 @@ function BatchMappings({
         {offset + 1}–{Math.min(offset + 20, pending.length)} / {pending.length}
       </p>
       <Button
-        disabled={preview.isPending || save.isPending}
-        onClick={() => {
-          setExcluded([]);
-          preview.mutate();
-        }}
+        disabled={preview.isPending || save.isPending || results.length === page.length}
+        onClick={() => preview.mutate(false)}
       >
         {t("cp.modules.previewBatch")}
       </Button>
-      {preview.data?.map((r) => (
+      {results.some((r) => !r.row) && (
+        <Button disabled={preview.isPending || save.isPending} onClick={() => preview.mutate(true)}>
+          {t("cp.modules.retryReview")}
+        </Button>
+      )}
+      {storageError && <p role="alert">{t("cp.modules.reviewStorageFull")}</p>}
+      {results.map((r) => (
         <div key={r.key}>
           {r.row ? (
             <label>
@@ -270,16 +351,20 @@ function BatchMappings({
                 type="checkbox"
                 checked={!excluded.includes(r.key)}
                 onChange={(e) =>
-                  setExcluded(
-                    e.target.checked ? excluded.filter((k) => k !== r.key) : [...excluded, r.key],
-                  )
+                  persist({
+                    excluded: e.target.checked
+                      ? excluded.filter((k) => k !== r.key)
+                      : [...excluded, r.key],
+                  })
                 }
               />{" "}
               {r.key} · {r.row.external?.spec} · {r.row.external?.prefix}
             </label>
           ) : (
             <span>
-              {r.key} · {t("cp.modules.reviewMapping")} {r.reason}
+              {r.key} · {t("cp.modules.reviewMapping")} ·{" "}
+              {t(`cp.modules.${r.reason}`, { spec: r.detail })}{" "}
+              {r.reason !== "specConflict" && r.detail}
             </span>
           )}
         </div>
@@ -300,9 +385,7 @@ function BatchMappings({
             offset + step >= pending.length
           }
           onClick={() => {
-            preview.reset();
-            setExcluded([]);
-            setOffset(offset + step);
+            persist({ offset: offset + step });
           }}
         >
           {t(step < 0 ? "cp.modules.previousPage" : "cp.modules.nextPage")}

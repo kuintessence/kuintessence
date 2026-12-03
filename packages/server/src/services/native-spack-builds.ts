@@ -69,6 +69,20 @@ const buildSchema = z.strictObject({
 });
 export type NativeBuild = z.infer<typeof buildSchema>;
 
+export const siteBindingSchema = buildSchema
+  .pick({
+    releaseRoot: true,
+    workRoot: true,
+    store: true,
+    resources: true,
+    queueId: true,
+    profileTools: true,
+    externalRoots: true,
+    samples: true,
+  })
+  .extend({
+    siteEnv: sitePath,
+  });
 export async function nativeBuilds(directory: string | undefined, orgId: string, agentId: string) {
   if (
     !directory ||
@@ -86,24 +100,16 @@ export async function nativeBuilds(directory: string | undefined, orgId: string,
   }
   const raw: unknown = JSON.parse(bytes.toString("utf8"));
   const legacy = z.array(buildSchema).max(100);
-  const binding = buildSchema
-    .pick({
-      releaseRoot: true,
-      workRoot: true,
-      store: true,
-      resources: true,
-      queueId: true,
-      profileTools: true,
-      externalRoots: true,
-      samples: true,
-    })
-    .extend({
-      channel: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
-      siteEnv: sitePath,
-    });
   const config = Array.isArray(raw)
     ? { approved: legacy.parse(raw), channels: [] }
-    : z.strictObject({ approved: legacy, channels: z.array(binding).max(20) }).parse(raw);
+    : z
+        .strictObject({
+          approved: legacy,
+          channels: z
+            .array(siteBindingSchema.extend({ channel: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/) }))
+            .max(20),
+        })
+        .parse(raw);
   const plans = [...config.approved];
   for (const { channel, ...site } of config.channels) {
     const digest = siteReleaseDigestSchema.parse(

@@ -85,6 +85,48 @@ json.dump({"jobId":os.environ["SLURM_JOB_ID"],"lockSha256":"${hash(lock)}"},open
     expect(new Set(approved.map(nativeBuildRevision)).size).toBe(2);
     await writeFile(config, JSON.stringify([plan, plan]));
     await expect(nativeBuilds(root, org, "site")).rejects.toThrow("Duplicate");
+    const { firstSitePlan, firstSiteRequest } = await import("./native-access");
+    const recipe = { spec: plan.spec, lockDigest: plan.lockDigest, files: plan.files, modules: [] };
+    const catalog = JSON.stringify([recipe]);
+    const release = JSON.parse(manifest.toString());
+    release.files.push({
+      name: "native-recipes.json",
+      role: "tool",
+      size: catalog.length,
+      sha256: hash(catalog),
+      executable: false,
+    });
+    const bytes = JSON.stringify(release);
+    const digest = hash(bytes);
+    const releaseDir = join(root, "releases", digest);
+    await mkdir(releaseDir, { recursive: true });
+    await writeFile(join(releaseDir, "manifest.json"), bytes);
+    await writeFile(join(releaseDir, "native-recipes.json"), catalog);
+    const binding = {
+      releaseRoot: root,
+      workRoot: root,
+      store: plan.store,
+      queueId: "test",
+      siteEnv: join(root, "site.env"),
+      resources: plan.resources,
+    };
+    const proposal = firstSiteRequest.parse({
+      kind: "site",
+      target: `${digest}/example@1`,
+      siteBinding: binding,
+    });
+    expect(await firstSitePlan(root, proposal)).toEqual({
+      ...binding,
+      ...recipe,
+      manifest: digest,
+    });
+    expect(
+      firstSiteRequest.safeParse({ ...proposal, siteBinding: { ...binding, files: ["custom"] } })
+        .success,
+    ).toBe(false);
+    await expect(firstSitePlan(root, { ...proposal, target: `${digest}/other@1` })).rejects.toThrow(
+      "published release",
+    );
     const dir = join(root, plan.manifest);
     await mkdir(dir);
     await writeFile(join(dir, "native-build.py"), worker);
@@ -191,7 +233,7 @@ test("external checks only accept configured modules, confined prefixes and rela
 
 test("directory approval stays in its site plan; a candidate sample preserves its own expected result", async () => {
   const { grantPlan, NativeAccessInput } = await import("./native-access");
-  const { trialJob, trialPlan } = await import("./native-trial");
+  const { currentNativePlan, trialJob, trialPlan } = await import("./native-trial");
   const { externalVerification } = await import("./native-externals");
   const root = await mkdtemp(join(tmpdir(), "kq-candidate-"));
   try {
@@ -226,6 +268,15 @@ test("directory approval stays in its site plan; a candidate sample preserves it
     );
     expect(trialPlan(profile, [plan])).toBeUndefined();
     expect(trialPlan(profile, [allowed])).toBe(allowed);
+    expect(currentNativePlan(profile, [allowed], profile.modules)).toBe(allowed);
+    expect(() =>
+      currentNativePlan(
+        profile,
+        [allowed],
+        [{ name: "example/1", external: { spec: "example@1", prefix: "/changed" } }],
+      ),
+    ).toThrow("example/1");
+
     await mkdir(join(prefix, "bin"), { recursive: true });
     for (const value of ["5", "6"]) {
       await writeFile(join(prefix, "bin/sum"), `#!/bin/sh\necho ${value}\n`, { mode: 0o700 });

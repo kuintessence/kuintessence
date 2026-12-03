@@ -647,7 +647,8 @@ export async function revokeAgentRegistrationToken(id: string): Promise<void> {
 
 export type NativeAccessRow = {
   id: string;
-  kind: "directory" | "upstream" | "recipe";
+  kind: "directory" | "upstream" | "recipe" | "site";
+  siteBinding?: unknown;
   target: string;
   base: string;
   state: "pending" | "approved" | "rejected";
@@ -655,7 +656,8 @@ export type NativeAccessRow = {
 export function nativeAccess(
   id: string,
   request:
-    | { kind: NativeAccessRow["kind"]; target: string; base: string }
+    | { kind: Exclude<NativeAccessRow["kind"], "site">; target: string; base: string }
+    | { kind: "site"; target: string; siteBinding: unknown }
     | { id: string; decision: "approved" | "rejected" },
 ) {
   return post<{ ok: boolean }>(
@@ -742,17 +744,13 @@ export function listNativeBuilds(agentId: string, signal?: AbortSignal) {
     }[];
   }>(`/agents/${encodeURIComponent(agentId)}/native-builds`, signal);
 }
-export function submitNativeBuild(
-  agentId: string,
-  plan: CpNativeBuild,
-  upstream?:
-    | { upstream: string; baseJobId: string }
-    | { externals: { name: string; probe: string }[] },
-) {
-  return post<{ id: string }>(`/agents/${encodeURIComponent(agentId)}/native-builds`, {
-    spec: plan.spec,
-    revision: plan.revision,
-    ...upstream,
+export type NativeSource =
+  | { upstream: string; baseJobId: string }
+  | { externals: { name: string; scope?: string[]; probe: string }[] };
+export type NativeBuildIntent = { spec: string; revision: string } & Partial<NativeSource>;
+export function submitNativeBuild(agentId: string, intent: NativeBuildIntent, requestId: string) {
+  return post<{ id: string }>(`/agents/${encodeURIComponent(agentId)}/native-builds`, intent, {
+    "Idempotency-Key": requestId,
   });
 }
 
@@ -769,6 +767,17 @@ export function bindRegistrationTarget(
 
 export function getModuleScan(id: string, signal?: AbortSignal) {
   return get<ModuleScanView>(`/agents/${encodeURIComponent(id)}/module-scan`, signal);
+}
+export function inspectModuleLayers(
+  id: string,
+  scope: string[],
+  offset: number,
+  observedAt: string,
+) {
+  return post<{ rows: { name: string; status: "layer" | "leaf" | "error" }[]; more: boolean }>(
+    `/agents/${encodeURIComponent(id)}/module-scan?layers=1`,
+    { scope, offset, observedAt },
+  );
 }
 export function inspectModule(id: string, name: string, scope?: string[]) {
   return post<{ name: string; hints: { prefix: string; evidence: string; probes: string[] }[] }>(
