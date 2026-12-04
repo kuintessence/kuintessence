@@ -1,4 +1,4 @@
-"""Compute a build approval digest, or verify its Slurm result and local externals."""
+"""Compute a build approval digest, or verify its batch job result and local externals."""
 import hashlib
 import json
 import os
@@ -24,7 +24,7 @@ def verify(lock_path):
         raise ValueError("Spack dependency lock differs from site approval")
     result = json.loads(Path("result.json").read_bytes())
     if (result["lockSha256"] != hashlib.sha256(raw).hexdigest() or
-            str(result["jobId"]) != os.environ["SLURM_JOB_ID"]):
+            str(result["jobId"]) != os.environ["KQ_NATIVE_JOB_ID"]):
         raise ValueError("Native build receipt does not match lock or allocation")
     name, version = os.environ["KQ_NATIVE_SPEC"].split("@")
     nodes = lock["concrete_specs"]

@@ -15,7 +15,7 @@ import {
 import { z } from "zod";
 import { moduleInit } from "./module-inventory";
 import verify from "./native-external-check.py" with { type: "text" };
-import { type NativeBuild, nativeBuildRevision } from "./native-spack-builds";
+import { type NativeBuild, nativeAllocation, nativeBuildRevision } from "./native-spack-builds";
 
 export const ExternalChecks = z
   .array(
@@ -113,7 +113,7 @@ export function externalVerification(
   const script = [
     "set -eo pipefail",
     "umask 077",
-    'test -n "$SLURM_JOB_ID"',
+    nativeAllocation,
     moduleInit,
     `module load ${moduleLoadOrder(modules).join(" ")}`,
     `python3 -I - <<'KQ_EXTERNAL_CHECK'\n${verify}\nKQ_EXTERNAL_CHECK`,

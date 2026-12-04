@@ -1,4 +1,4 @@
-import type { workflowDsl } from "@kuintessence/shared/browser";
+import { isHpcScheduler, type workflowDsl } from "@kuintessence/shared/browser";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -25,7 +25,9 @@ export function QueueEnvironmentFields({
   });
   const queue =
     raw.schedulingStrategy?.type === "Manual" ? (raw.schedulingStrategy.queues[0] ?? "") : "";
-  const options = (queues.data ?? []).filter((q) => q.schedulerType === "slurm" && !q.federation);
+  const options = (queues.data ?? []).filter(
+    (q) => isHpcScheduler(q.schedulerType) && !q.federation,
+  );
   const available = options.some(
     (q) => q.queueId === queue && queueEligibility(q).state !== "blocked",
   );

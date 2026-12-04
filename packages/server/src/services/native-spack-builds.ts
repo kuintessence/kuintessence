@@ -6,6 +6,7 @@ import {
   AppError,
   type EnvironmentModule,
   ErrorCode,
+  hpcSchedulers,
   type JobSubmit,
   ModuleInventorySchema,
   moduleLoadOrder,
@@ -14,12 +15,14 @@ import {
   siteReleaseSchema,
   spackModulePackages,
 } from "@kuintessence/shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { assertModuleBindings, moduleInit } from "./module-inventory";
 import pullMaterials from "./native-material-pull.py" with { type: "text" };
 import checkProfile from "./native-profile-check.py" with { type: "text" };
 import verifyLock from "./native-spack-lock.py" with { type: "text" };
+
+export const nativeAllocation = `export KQ_NATIVE_JOB_ID="\${SLURM_JOB_ID:-\${PBS_JOBID:?scheduler allocation required}}"`;
 
 export const sitePath = z
   .string()
@@ -218,7 +221,7 @@ export function nativeBuildJob(
   const script = [
     "set -eo pipefail",
     "umask 077",
-    'test -n "$SLURM_JOB_ID"',
+    nativeAllocation,
     ...(plan.modules.length
       ? [moduleInit, `module load ${moduleLoadOrder(plan.modules).join(" ")}`]
       : []),
@@ -295,12 +298,12 @@ export async function prepareNativeBuild(
         eq(schedulerQueues.queueId, plan.queueId),
         eq(schedulerQueues.providerOrgId, orgId),
         eq(schedulerQueues.agentId, agentId),
-        eq(schedulerQueues.schedulerType, "slurm"),
+        inArray(schedulerQueues.schedulerType, hpcSchedulers),
         eq(schedulerQueues.enabled, true),
       ),
     );
   if (!queue)
-    throw new AppError(ErrorCode.VALIDATION_ERROR, "Approved Slurm queue is unavailable", 409);
+    throw new AppError(ErrorCode.VALIDATION_ERROR, "Approved batch queue is unavailable", 409);
   return nativeBuildJob(
     plan,
     await readFile(join(directory, "releases", plan.manifest, "manifest.json")),

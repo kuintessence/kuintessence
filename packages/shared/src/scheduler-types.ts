@@ -14,6 +14,12 @@
  */
 import { z } from "zod";
 
+export const hpcSchedulers = ["slurm", "pbs-pro", "torque"] as const;
+
+export function isHpcScheduler(type: string | undefined) {
+  return hpcSchedulers.some((scheduler) => scheduler === type);
+}
+
 /**
  * Canonical names of the placement stages, in pipeline order. Both the
  * runtime trace builder and the Web stepper consult this list so a missing

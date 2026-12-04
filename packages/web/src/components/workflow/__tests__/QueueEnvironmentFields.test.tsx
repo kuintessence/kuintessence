@@ -15,7 +15,7 @@ vi.mock("../../../lib/api-client", () => ({
               name: queueId,
               agentId: "agent",
               providerOrgId: "11111111-1111-4111-8111-111111111111",
-              schedulerType: "slurm",
+              schedulerType: queueId === "cn" ? "pbs-pro" : "slurm",
               visibleOrgIds: [],
               queueName: queueId,
               qos: null,

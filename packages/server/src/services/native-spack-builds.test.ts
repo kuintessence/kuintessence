@@ -21,7 +21,7 @@ test("native jobs verify the approved inputs, lock and job receipt before report
     '{"concrete_specs":{"h":{"name":"example","version":"1"}},"roots":[{"hash":"h","spec":"example@1"}]}';
   const worker = `import json,os
 open("spack.lock","w").write('${lock}')
-json.dump({"jobId":os.environ["SLURM_JOB_ID"],"lockSha256":"${hash(lock)}"},open("result.json","w"))
+json.dump({"jobId":os.environ["KQ_NATIVE_JOB_ID"],"lockSha256":"${hash(lock)}"},open("result.json","w"))
 `;
   const files = [
     ["agent", "agent"],
@@ -59,13 +59,16 @@ json.dump({"jobId":os.environ["SLURM_JOB_ID"],"lockSha256":"${hash(lock)}"},open
     resources: { cpus: 1, memoryMb: 512 },
     modules: [],
   };
-  const run = async (p: NativeBuild) => {
+  const run = async (
+    p: NativeBuild,
+    allocation: Record<string, string> = { SLURM_JOB_ID: "123" },
+  ) => {
     const job = nativeBuildJob(p, manifest, []);
     const cwd = job.workingDir ?? "";
     await mkdir(cwd);
     const proc = Bun.spawn(["bash", "-c", job.command], {
       cwd,
-      env: { ...process.env, ...job.envVars, SLURM_JOB_ID: "123" },
+      env: { ...process.env, ...job.envVars, ...allocation },
       stdout: "ignore",
       stderr: "ignore",
     });
@@ -133,6 +136,10 @@ json.dump({"jobId":os.environ["SLURM_JOB_ID"],"lockSha256":"${hash(lock)}"},open
     const good = await run(plan);
     expect(good.exit).toBe(0);
     expect(JSON.parse(await readFile(join(good.cwd, "result.json"), "utf8")).jobId).toBe("123");
+    const pbs = await run(plan, { PBS_JOBID: "45.pbs" });
+    expect(pbs.exit).toBe(0);
+    expect(JSON.parse(await readFile(join(pbs.cwd, "result.json"), "utf8")).jobId).toBe("45.pbs");
+    expect((await run(plan, {})).exit).not.toBe(0);
     expect((await run({ ...plan, lockDigest: hash("wrong") })).exit).not.toBe(0);
     await writeFile(join(dir, "native-build.py"), "raise SystemExit(0)");
     expect((await run(plan)).exit).not.toBe(0);
@@ -143,7 +150,7 @@ json.dump({"jobId":os.environ["SLURM_JOB_ID"],"lockSha256":"${hash(lock)}"},open
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-});
+}, 15000);
 
 test("external checks only accept configured modules, confined prefixes and relative probes", async () => {
   const { ExternalChecks, externalVerification } = await import("./native-externals");
@@ -217,13 +224,13 @@ test("external checks only accept configured modules, confined prefixes and rela
       );
       const proc = Bun.spawn(["bash", "-c", job.command], {
         cwd: jobDir,
-        env: { ...process.env, ...job.envVars, KQ_MODULE_INIT: init, SLURM_JOB_ID: "42" },
+        env: { ...process.env, ...job.envVars, KQ_MODULE_INIT: init, PBS_JOBID: "42.pbs" },
         stderr: "pipe",
         stdout: "pipe",
       });
       expect(await proc.exited).toBe(0);
-      expect(JSON.parse(await readFile(join(jobDir, "profile-result.json"), "utf8")).prefix).toBe(
-        prefix,
+      expect(JSON.parse(await readFile(join(jobDir, "profile-result.json"), "utf8"))).toMatchObject(
+        { prefix, jobId: "42.pbs" },
       );
     }
   } finally {
@@ -305,14 +312,14 @@ test("directory approval stays in its site plan; a candidate sample preserves it
       expect(
         await Bun.spawn(["bash", "-c", job.command], {
           cwd: dir,
-          env: { ...process.env, ...job.envVars, SLURM_JOB_ID: "11" },
+          env: { ...process.env, ...job.envVars, PBS_JOBID: "11.pbs" },
         }).exited,
       ).toBe(0);
       expect(JSON.parse(await readFile(join(dir, "sample-result.json"), "utf8"))).toMatchObject({
         passed: value === "5",
         actual: value,
         expected: "5",
-        jobId: "11",
+        jobId: "11.pbs",
       });
     }
   } finally {

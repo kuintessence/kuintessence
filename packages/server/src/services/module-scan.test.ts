@@ -12,6 +12,7 @@ import {
   createPgDb,
   orgs,
 } from "@kuintessence/db";
+import { hpcSchedulers } from "@kuintessence/shared";
 import { eq } from "drizzle-orm";
 import { layerCommand, ModuleScanService, moduleScanCommand, scannedNames } from "./module-scan";
 import { ShellExecRegistry } from "./shell-exec-registry";
@@ -42,7 +43,9 @@ test("layer inspection reports Tcl and Lua child paths, leaf modules and failed 
   expect(() => layerCommand([], ["-invalid"])).toThrow();
 });
 
-test("first scan coalesces and preserves absent modules and external mappings", async () => {
+test.each(hpcSchedulers)("%s scans coalesce and preserve module mappings", testScan);
+
+async function testScan(schedulerType: (typeof hpcSchedulers)[number]) {
   const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
   const org = crypto.randomUUID(),
     id = crypto.randomUUID(),
@@ -82,7 +85,7 @@ test("first scan coalesces and preserves absent modules and external mappings", 
                       ? "setenv ZLIB_ROOT /site/intel"
                       : "setenv ZLIB_ROOT /site/gcc"
                     : "gcc/1\nzlib/1\n\nKQ_MODULE_LIST_COMPLETE\n",
-                stderr: "",
+                stderr: broken ? "KQ_MODULE_UNAVAILABLE\n" : "",
                 error: "",
                 exitCode: broken ? 1 : 0,
               },
@@ -106,7 +109,7 @@ test("first scan coalesces and preserves absent modules and external mappings", 
       providerOrgId: org,
       siteName: id,
       status: "online",
-      schedulerType: "slurm",
+      schedulerType,
       schedulerVersion: "1",
     });
     await db.insert(computeCenters).values({
@@ -162,7 +165,7 @@ test("first scan coalesces and preserves absent modules and external mappings", 
     await service.control(scope, id, "request");
     await service.tick();
     expect((await service.control(scope, id)).observations[0]).toMatchObject({
-      error: "Module command failed",
+      error: expect.stringContaining("KQ_MODULE_INIT"),
       names: ["gcc/1", "zlib/1"],
     });
     broken = false;
@@ -209,7 +212,7 @@ test("first scan coalesces and preserves absent modules and external mappings", 
     await db.delete(orgs).where(eq(orgs.id, org));
     await db.$client.end();
   }
-});
+}
 
 test("module show hints recognize Tcl and Lmod without exposing unrelated environment values", async () => {
   const { modulePrefixHints } = await import("./module-scan");

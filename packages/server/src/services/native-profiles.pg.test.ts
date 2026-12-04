@@ -18,6 +18,7 @@ import {
   schedulerQueues,
   users,
 } from "@kuintessence/db";
+import { hpcSchedulers } from "@kuintessence/shared";
 import { eq } from "drizzle-orm";
 import { JobService } from "./job-service";
 import {
@@ -29,7 +30,13 @@ import {
 import { type NativeBuild, profileForBuild } from "./native-spack-builds";
 import { nativeTrialHistory } from "./native-trial";
 
-test("queue profiles require an attributed successful receipt; activation and rollback use a queue revision", async () => {
+test.each(hpcSchedulers)(
+  "%s profiles require an attributed receipt and a queue revision",
+  testProfile,
+);
+
+async function testProfile(schedulerType: (typeof hpcSchedulers)[number]) {
+  const allocation = schedulerType === "slurm" ? "23" : "23.pbs";
   const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
   const org = crypto.randomUUID(),
     actor = crypto.randomUUID(),
@@ -65,11 +72,11 @@ test("queue profiles require an attributed successful receipt; activation and ro
         workingDir: "/site/job",
         status,
         exitCode: status === "completed" ? 0 : 1,
-        schedulerJobId: "23",
+        schedulerJobId: allocation,
         nativeProfile: p,
         collectedOutputs: {
           profile: JSON.stringify({
-            jobId: "23",
+            jobId: allocation,
             revision: p.revision,
             dag: "a".repeat(32),
             prefix: `${p.upstream ?? p.store}/example`,
@@ -92,7 +99,7 @@ test("queue profiles require an attributed successful receipt; activation and ro
     await db.insert(agents).values({
       agentId: id,
       siteName: id,
-      schedulerType: "slurm",
+      schedulerType,
       schedulerVersion: "1",
       providerOrgId: org,
     });
@@ -132,7 +139,7 @@ test("queue profiles require an attributed successful receipt; activation and ro
       queueName: "cn",
       providerOrgId: org,
       agentId: id,
-      schedulerType: "slurm",
+      schedulerType,
     });
     const first = await verify("completed", base),
       failed = await verify("failed", base);
@@ -331,4 +338,4 @@ test "$LOADEDMODULES" = tool/1`,
     await db.delete(users).where(eq(users.id, actor));
     await db.$client.end();
   }
-});
+}
