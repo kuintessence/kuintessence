@@ -89,7 +89,7 @@ bash -l bootstrap.sh "$PWD/site.env" doctor
 ```
 
 - `check` 不需要平台地址或转发端口，只读检查本地工具、Python >=3.9、路径及状态盘，并在5秒超时内用 `sinfo` 确认所选分区存在且 UP；不查询或输出节点/account清单，不提交作业，不联网或创建目录。UP 不代表已验证 account/QoS 权限或计算节点运行。
-- module 可用时实际加载 Python；check 在子 shell 探测 Apptainer module 与版本，不污染父 shell。Spack关闭时 Apptainer失败不阻止基础接入，报告明确显示 failed/not-tested；启用Spack时要求实际可用。没有 module 的自带Python模式仍可检查，但不虚报 module通过。
+- 默认使用 PATH 中的 Python。仅在配置模块名后加载对应模块；托管 Spack 另外检查 Apptainer 可执行文件。原生模式可用 `KQ_SITE_SPACK_PATH` 指向已有 Spack，Agent 可以查询、导入和加载站点软件。
 - `check` 同时只读查询 user-systemd 和 linger，缺失显示 unavailable/not-tested；不会启动服务、修改 linger 或将未知常驻条件算通过。持久保留策略、退出登录及重启后的监管效果仍需现场确认。
 - `doctor` 拉取已签名的 CLI，自动使用本地 Agent 证书证明申请短期探针，检查 HTTPS、注册身份、独立 mTLS HTTP/2 双向流、材料 HTTP GET、对象 GET/PUT 与分片。它不替换已有 Agent 控制流。缺身份或端点时报告 `not-tested`、返回非零，不能算通过；真正 Slurm/Spack 安装另行验收。报告保存在 `$KQ_LOCAL/doctor.json`，不包含凭据或下载 URL。
 - `install` 从平台获取签名清单，验证 Ed25519 签名、Server 协议兼容性、版本序号、架构、glibc/CPU 与各文件 SHA-256。有签名 `serverProtocolRange` 时允许不同 Server commit，只要求实时 `siteProtocolVersion` 落在范围内；历史清单无范围时仍要求精确 revision。缺协议或范围不兼容不会消费注册 token。下载中断保留 `.part`，重跑可续传。

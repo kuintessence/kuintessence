@@ -25,6 +25,26 @@ test("scan requires a complete name-only listing and literal module identifiers"
   expect(moduleScanCommand(["gcc/1"])).toContain("module load 'gcc/1'");
 });
 
+test("scan uses the configured init even when the login shell defines module", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "module scan "));
+  try {
+    const init = join(dir, "site init");
+    const run = (scope: string[] = []) =>
+      Bun.spawnSync(["bash", "-c", `module() { echo wrong; };\n${moduleScanCommand(scope)}`], {
+        env: { PATH: "/usr/bin:/bin", KQ_MODULE_INIT: init },
+      });
+    expect(run().exitCode).not.toBe(0);
+    expect(run().stderr.toString()).toContain("KQ_MODULE_INIT_FAILED");
+    await writeFile(init, 'echo "loading modules"; module() { test "$1" != load && echo gcc/1; }');
+    const result = run();
+    expect(result.exitCode).toBe(0);
+    expect(scannedNames(result.stdout.toString())).toEqual(["gcc/1"]);
+    expect(run(["missing"]).stderr.toString()).toContain("KQ_MODULE_SCOPE_FAILED");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("layer inspection reports Tcl and Lua child paths, leaf modules and failed inspections", async () => {
   const names = ["toolchain/1", "mpi/1", "application/1", "broken/1"];
   const script = `module() { case "$2" in
@@ -78,13 +98,15 @@ async function testScan(schedulerType: (typeof hpcSchedulers)[number]) {
             replies.resolve(
               requestId,
               {
-                stdout: command.includes("KQ_PROBES")
-                  ? "{}"
-                  : command.includes("module show")
-                    ? command.includes("module load 'intel/1'")
-                      ? "setenv ZLIB_ROOT /site/intel"
-                      : "setenv ZLIB_ROOT /site/gcc"
-                    : "gcc/1\nzlib/1\n\nKQ_MODULE_LIST_COMPLETE\n",
+                stdout:
+                  `Login welcome\nKQ_MODULE_OUTPUT_${requestId}\n` +
+                  (command.includes("KQ_PROBES")
+                    ? "{}"
+                    : command.includes("module show")
+                      ? command.includes("module load 'intel/1'")
+                        ? "setenv ZLIB_ROOT /site/intel"
+                        : "setenv ZLIB_ROOT /site/gcc"
+                      : "gcc/1\nzlib/1\n\nKQ_MODULE_LIST_COMPLETE\n"),
                 stderr: broken ? "KQ_MODULE_UNAVAILABLE\n" : "",
                 error: "",
                 exitCode: broken ? 1 : 0,
@@ -165,8 +187,12 @@ async function testScan(schedulerType: (typeof hpcSchedulers)[number]) {
     await service.control(scope, id, "request");
     await service.tick();
     expect((await service.control(scope, id)).observations[0]).toMatchObject({
-      error: expect.stringContaining("KQ_MODULE_INIT"),
+      error: null,
+      unavailable: true,
       names: ["gcc/1", "zlib/1"],
+    });
+    await expect(service.inspect(scope, id, "zlib/1", [])).rejects.toMatchObject({
+      statusCode: 409,
     });
     broken = false;
     await service.control(scope, id, "request");
@@ -186,7 +212,12 @@ async function testScan(schedulerType: (typeof hpcSchedulers)[number]) {
     expect(edited.observations.map((o) => o.scope)).toEqual([[]]);
     replies.resolve(
       delayedId,
-      { stdout: "obsolete/1\n\nKQ_MODULE_LIST_COMPLETE\n", stderr: "", error: "", exitCode: 0 },
+      {
+        stdout: `\nKQ_MODULE_OUTPUT_${delayedId}\nobsolete/1\n\nKQ_MODULE_LIST_COMPLETE\n`,
+        stderr: "",
+        error: "",
+        exitCode: 0,
+      },
       id,
     );
     await oldRun;

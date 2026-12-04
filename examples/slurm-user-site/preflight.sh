@@ -39,30 +39,29 @@ for candidate in /var/tmp /tmp /local /scratch; do
 done
 
 if [[ -n $KQ_MODULE_INIT ]]; then
-  source "$KQ_MODULE_INIT"
+  source "$KQ_MODULE_INIT" || echo '模块初始化脚本未能加载，继续检查站点工具。'
 fi
 if type module >/dev/null 2>&1; then
   probe 'module initialization' type module
   probe 'module stack currently loaded' module list
-  probe 'Python module definition' module show "$KQ_PYTHON_MODULE"
-  probe 'Apptainer module definition' module show "$KQ_APPTAINER_MODULE"
-  probe 'GCC module definition' module show gcc/14.3.0
-  probe 'MPI module definition' module show openmpi/5.0.11_gcc14.3
-  # 模块仅在子 shell 加载，避免污染当前 shell 或混合 MPI 栈。
-  printf '\n[Python module execution]\n'
-  ( module load "$KQ_PYTHON_MODULE" && python3 --version ) || echo 'Python module 未就绪'
-  printf '\n[Apptainer executable identity]\n'
-  (
-    module load "$KQ_APPTAINER_MODULE" || exit 1
-    executable=$(command -v apptainer) || exit 1
-    apptainer --version || exit 1
-    executable=$(readlink -f "$executable") || exit 1
-    stat -c '%U:%G %a %n' "$executable"
-    if command -v namei >/dev/null 2>&1; then namei -l "$executable"; fi
-  ) || echo 'Apptainer 未就绪'
+  for name in "$KQ_PYTHON_MODULE" "$KQ_APPTAINER_MODULE" "$KQ_SMOKE_COMPILER_MODULE" "$KQ_SMOKE_MPI_MODULE"; do
+    if [[ -n $name ]]; then probe "module definition: $name" module show "$name"; fi
+  done
 else
-  echo 'module 在非交互登录 shell 中不可用；请设置 KQ_MODULE_INIT。'
+  echo '未发现 Environment Modules，跳过模块清单。'
 fi
+(
+  if [[ -n $KQ_PYTHON_MODULE ]]; then module load "$KQ_PYTHON_MODULE" || exit 1; fi
+  python3 --version
+) || echo 'Python 未就绪'
+(
+  if [[ -n $KQ_APPTAINER_MODULE ]]; then module load "$KQ_APPTAINER_MODULE" || exit 1; fi
+  executable=$(command -v "${KQ_APPTAINER_PATH:-apptainer}") || exit 1
+  "$executable" --version || exit 1
+  executable=$(readlink -f "$executable") || exit 1
+  stat -c '%U:%G %a %n' "$executable"
+  if command -v namei >/dev/null 2>&1; then namei -l "$executable"; fi
+) || echo 'Apptainer 未就绪（托管安装使用）'
 
 probe 'user service availability' systemctl --user is-system-running
 probe 'linger' loginctl show-user "$(id -un)" -p Linger

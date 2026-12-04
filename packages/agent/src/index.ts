@@ -480,8 +480,9 @@ async function main() {
   // bootstrap the SpackManager. Master switch + binary path
   // come from config; AGENT_SPACK_ENABLED=false (CI, k8s, edge) keeps the
   // manager `available=false` without probing a missing binary.
+  const materialDeliveryEnabled = config.AGENT_SPACK_ENABLED && !config.AGENT_SPACK_EXISTING_PATH;
   const materialDelivery = configureSpackMaterialClient({
-    enabled: config.AGENT_SPACK_ENABLED,
+    enabled: materialDeliveryEnabled,
     serverUrl: config.SERVER_HTTP_URL,
     cacheDir: config.AGENT_SPACK_CACHE_DIR,
     identity:
@@ -561,6 +562,7 @@ async function main() {
   const spackManager = await SpackManager.bootstrap({
     enabled: config.AGENT_SPACK_ENABLED,
     binary: config.AGENT_SPACK_PATH,
+    existingPath: config.AGENT_SPACK_EXISTING_PATH,
     spawner,
     requireServerMaterials: true,
     materialClient: materialDelivery.client,
@@ -571,7 +573,7 @@ async function main() {
     {
       available: spackManager.available,
       version: spackManager.version,
-      enabled: config.AGENT_SPACK_ENABLED,
+      enabled: config.AGENT_SPACK_ENABLED || !!config.AGENT_SPACK_EXISTING_PATH,
       sourceAuditEnabled: config.AGENT_SPACK_AUDIT_ENABLED,
       managedInstallEnabled: config.AGENT_SPACK_INSTALL_ENABLED,
     },
@@ -662,7 +664,7 @@ async function main() {
       trust: config.AGENT_SPACK_TRUST_MODE,
       executor: config.AGENT_SPACK_EXECUTOR,
       materials: materialDelivery.client?.status ?? {
-        state: config.AGENT_SPACK_ENABLED ? "blocked" : "disabled",
+        state: materialDeliveryEnabled ? "blocked" : "disabled",
         active: 0,
       },
       installation: { state: config.AGENT_SPACK_INSTALL_ENABLED ? "idle" : "disabled", active: 0 },

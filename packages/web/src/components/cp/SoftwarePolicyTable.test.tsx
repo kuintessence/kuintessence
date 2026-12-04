@@ -225,6 +225,17 @@ describe("SoftwarePolicyTable", () => {
     expect(scroller.querySelector("table")?.className).toContain("min-w-[58rem]");
   });
 
+  test("the cluster shortcut opens its Agent with preinstalled import selected", async () => {
+    cpClient.getSoftwareOverview.mockResolvedValue(overview);
+    cpClient.listSoftwareOperations.mockResolvedValue([]);
+    render(<SoftwarePolicyTable initialAgentId="agent-a" />, { wrapper: makeWrapper() });
+    expect(nativeControl(await screen.findByTestId("cp-software-operation-action"))).toHaveProperty(
+      "value",
+      "import_preinstalled",
+    );
+    expect(cpClient.requestSoftwareOperation).not.toHaveBeenCalled();
+  });
+
   test("renders overview query errors without showing an empty software state", async () => {
     cpClient.getSoftwareOverview.mockRejectedValueOnce(new Error("not authorized"));
 

@@ -17,6 +17,7 @@ import {
   ModuleScanSettingsSchema,
   type ModuleScanView,
   moduleKey,
+  moduleScanSucceeded,
   parseModuleList,
   reconcileModuleInventory,
 } from "@kuintessence/shared";
@@ -32,13 +33,22 @@ import type { ShellExecRegistry } from "./shell-exec-registry";
 type Db = Pick<PgDb, "select" | "insert" | "update">;
 type Scan = typeof scans.$inferSelect;
 const marker = "KQ_MODULE_LIST_COMPLETE";
+class ModuleCommandUnavailable extends AppError {
+  constructor() {
+    super(ErrorCode.VALIDATION_ERROR, "Environment Modules is not configured on this site", 409);
+  }
+}
 function moduleSetup(scope: string[]) {
   ModuleScanSettingsSchema.parse({ intervalHours: 0, scopes: scope.length ? [scope] : [] });
   return [
     "set -eo pipefail",
     moduleInit,
-    "type module >/dev/null 2>&1 || { echo KQ_MODULE_UNAVAILABLE >&2; exit 1; }",
-    ...(scope.length ? [`module load ${scope.map((m) => `'${m}'`).join(" ")} >/dev/null`] : []),
+    'type module >/dev/null 2>&1 || { if test -n "$KQ_MODULE_INIT"; then echo KQ_MODULE_INIT_FAILED >&2; else echo KQ_MODULE_UNAVAILABLE >&2; fi; exit 1; }',
+    ...(scope.length
+      ? [
+          `module load ${scope.map((m) => `'${m}'`).join(" ")} >/dev/null || { echo KQ_MODULE_SCOPE_FAILED >&2; exit 1; }`,
+        ]
+      : []),
   ];
 }
 export function moduleScanCommand(scope: string[]) {
@@ -248,7 +258,7 @@ export class ModuleScanService {
     const state = await this.control(scope, id);
     const observation = state.observations.find(
       (o) =>
-        !o.error &&
+        moduleScanSucceeded(o) &&
         o.observedAt === observedAt &&
         JSON.stringify(o.scope) === JSON.stringify(parent),
     );
@@ -274,7 +284,7 @@ export class ModuleScanService {
     const state = await this.control(scope, id);
     const matching = state.observations.filter(
       (o) =>
-        !o.error &&
+        moduleScanSucceeded(o) &&
         o.names.includes(name) &&
         (!loadScope ||
           moduleKey({ name, scope: o.scope }) === moduleKey({ name, scope: loadScope })),
@@ -310,14 +320,29 @@ export class ModuleScanService {
       throw new AppError(ErrorCode.VALIDATION_ERROR, "Authenticated Agent required", 409);
     const request = crypto.randomUUID();
     const reply = this.replies.await(request, 24000, id);
-    if (!this.dispatcher.pushShellExec(id, request, command, 20)) {
+    // Login profiles can print a banner before any command output.
+    const marker = `KQ_MODULE_OUTPUT_${request}`;
+    const framed = `printf '\\n%s\\n' '${marker}'\n${command}`;
+    if (!this.dispatcher.pushShellExec(id, request, framed, 20)) {
       this.replies.discard(request);
       throw new AppError(ErrorCode.VALIDATION_ERROR, "Agent offline", 409);
     }
     const result = await reply;
-    if (result.exitCode || result.error)
-      throw new AppError(ErrorCode.VALIDATION_ERROR, "Module inspection failed", 409);
-    return result.stdout;
+    if (result.exitCode || result.error) {
+      const reason = result.stderr.trimEnd().split("\n").at(-1);
+      if (reason === "KQ_MODULE_UNAVAILABLE" && !result.error) throw new ModuleCommandUnavailable();
+      const message =
+        reason === "KQ_MODULE_INIT_FAILED"
+          ? "KQ_MODULE_INIT could not initialize the module command. Check the configured script."
+          : reason === "KQ_MODULE_SCOPE_FAILED"
+            ? "Could not load the prerequisite modules for this scan scope."
+            : "Module command failed";
+      throw new AppError(ErrorCode.VALIDATION_ERROR, message, 409);
+    }
+    const boundary = `\n${marker}\n`;
+    const start = result.stdout.indexOf(boundary);
+    if (start < 0) throw new AppError(ErrorCode.VALIDATION_ERROR, "Incomplete module output", 409);
+    return result.stdout.slice(start + boundary.length);
   }
 
   async tick() {
@@ -377,21 +402,7 @@ export class ModuleScanService {
     let total = 0;
     for (const scope of [[], ...row.scopes]) {
       try {
-        const requestId = crypto.randomUUID();
-        const reply = this.replies.await(requestId, 24_000, id);
-        if (!this.dispatcher.pushShellExec(id, requestId, moduleScanCommand(scope), 20)) {
-          this.replies.discard(requestId);
-          throw new Error("Agent offline");
-        }
-        const result = await reply;
-        if (result.exitCode !== 0 || result.error) {
-          if (result.stderr.trimEnd().endsWith("KQ_MODULE_UNAVAILABLE"))
-            throw new Error(
-              "Module command unavailable in the Agent login shell. Configure KQ_MODULE_INIT.",
-            );
-          throw new Error("Module command failed");
-        }
-        const names = scannedNames(result.stdout);
+        const names = scannedNames(await this.inspectOutput(id, moduleScanCommand(scope)));
         if (total + names.length > 20000) throw new Error("Too many module entries across scopes");
         total += names.length;
         observations.push({ scope, names, observedAt: new Date().toISOString(), error: null });
@@ -403,7 +414,9 @@ export class ModuleScanService {
           scope,
           names: previous?.names ?? [],
           observedAt: previous?.observedAt ?? null,
-          error: error instanceof Error ? error.message.slice(0, 180) : "Scan failed",
+          ...(error instanceof ModuleCommandUnavailable
+            ? { unavailable: true, error: null }
+            : { error: error instanceof Error ? error.message.slice(0, 180) : "Scan failed" }),
         });
       }
     }
@@ -420,11 +433,11 @@ export class ModuleScanService {
         .where(eq(agentModuleInventories.agentId, id));
       const inventory = stored?.providerOrgId === row.providerOrgId ? stored : undefined;
       const additions = observations
-        .filter((o) => !o.error)
+        .filter(moduleScanSucceeded)
         .flatMap((o) =>
           o.names.map((name) => (o.scope.length ? { name, scope: o.scope } : { name })),
         );
-      if (additions.length || observations.some((o) => !o.error)) {
+      if (observations.some(moduleScanSucceeded)) {
         try {
           const merged = reconcileModuleInventory(inventory?.modules ?? [], additions);
           if (!inventory || merged.added.length) {
@@ -443,7 +456,8 @@ export class ModuleScanService {
           }
         } catch (error) {
           if (!(error instanceof Error) || error.name !== "ZodError") throw error;
-          for (const o of observations) o.error ??= "Combined inventory exceeds limit";
+          for (const o of observations.filter(moduleScanSucceeded))
+            o.error = "Combined inventory exceeds limit";
         }
       }
       await tx

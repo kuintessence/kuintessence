@@ -24,6 +24,7 @@ import {
   type InterconnectSnapshot,
   type LinkInput,
   type MapView,
+  moduleScanSucceeded,
 } from "@kuintessence/shared";
 import { and, eq, gt, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { OrganizationResourceScope as InterconnectScope } from "../middleware/organization-resource-scope";
@@ -241,7 +242,7 @@ export class InterconnectService {
             const modules = lists.flatMap((m) => m.modules);
             const observed = scans
               .filter((s) => ids.has(s.id) && s.org === orgId)
-              .flatMap((s) => s.observations.filter((o) => o.observedAt));
+              .flatMap((s) => s.observations.filter((o) => o.observedAt && moduleScanSucceeded(o)));
             const verified = applied
               .filter((q) => ids.has(q.id) && q.org === orgId && q.profile)
               .flatMap((q) =>

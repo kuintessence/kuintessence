@@ -1,4 +1,9 @@
-import { type ModuleInventory, type ModuleScanView, moduleKey } from "@kuintessence/shared/browser";
+import {
+  type ModuleInventory,
+  type ModuleScanView,
+  moduleKey,
+  moduleScanSucceeded,
+} from "@kuintessence/shared/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -62,11 +67,11 @@ export function ModuleScanPanel({
   });
   const result = q.data;
   const discovered = (result?.observations ?? [])
-    .filter((o) => !o.error)
+    .filter(moduleScanSucceeded)
     .flatMap((o) => o.names.map((name) => (o.scope.length ? { name, scope: o.scope } : { name })));
   const observed = new Set(discovered.map(moduleKey));
   const completedScopes = new Set(
-    result?.observations.filter((o) => !o.error).map((o) => JSON.stringify(o.scope)),
+    result?.observations.filter(moduleScanSucceeded).map((o) => JSON.stringify(o.scope)),
   );
   const missing = inventory.modules.filter(
     (row) => completedScopes.has(JSON.stringify(row.scope ?? [])) && !observed.has(moduleKey(row)),
@@ -92,7 +97,9 @@ export function ModuleScanPanel({
           {result.observations.map((o) => (
             <p key={JSON.stringify(o.scope)}>
               {o.scope.join(" + ") || t("cp.modules.baseScope")} · {o.names.length} ·{" "}
-              {o.error || (o.observedAt && new Date(o.observedAt).toLocaleString())}
+              {o.unavailable
+                ? t("cp.modules.notConfigured")
+                : o.error || (o.observedAt && new Date(o.observedAt).toLocaleString())}
             </p>
           ))}
           {!!missing.length && (
@@ -172,7 +179,7 @@ function ScanSettings({
         <Textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} />
       </label>
       {data.observations
-        .filter((o) => !o.error && o.observedAt && o.scope.length < 4)
+        .filter((o) => moduleScanSucceeded(o) && o.observedAt && o.scope.length < 4)
         .map((o) => (
           <LayerCandidates
             key={JSON.stringify([o.scope, o.observedAt])}

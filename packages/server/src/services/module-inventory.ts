@@ -11,11 +11,14 @@ import {
   type ModuleInventory,
   type ModuleScanObservation,
   moduleKey,
+  moduleScanSucceeded,
 } from "@kuintessence/shared";
 import { and, eq } from "drizzle-orm";
 import type { CpScope } from "../middleware/cp-rbac";
 
-export const moduleInit = `if ! type module >/dev/null 2>&1 && test -n "\${KQ_MODULE_INIT:-}"; then . "$KQ_MODULE_INIT" || exit 1; fi`;
+export const moduleInit = `if test -n "\${KQ_MODULE_INIT:-}"; then
+  . "$KQ_MODULE_INIT" >&2 || { echo KQ_MODULE_INIT_FAILED >&2; exit 1; }
+fi`;
 
 export function indexModuleBindings(modules: EnvironmentModule[]) {
   return new Map(modules.map((m) => [moduleKey(m), m]));
@@ -103,7 +106,7 @@ export class ModuleInventoryService {
           );
         const observed = new Set(
           configuredObservations(scan.scopes, scan.observations)
-            .filter((o) => !o.error)
+            .filter(moduleScanSucceeded)
             .flatMap((o) => o.names.map((name) => moduleKey({ name, scope: o.scope }))),
         );
         const existing = new Map(current.modules.map((m) => [moduleKey(m), m.external]));

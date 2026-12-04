@@ -134,6 +134,6 @@ Slurm Agent 上线后按客户端选项和分区默认值选择内存参数。�
 
 Agent 维护详情可为已失败或取消、没有调度器编号的作业授权历史拒单对账。固定登录节点上的维护命令核验现场策略拒单日志，取得停机锁后在 SQLite 事务中写审计回执并结清对应记录。操作步骤见[更新与拒单恢复](../../examples/slurm-user-site/AGENT-UPDATES.md#历史策略拒单)。
 
-Slurm、PBS Pro 和 Torque 的已绑定 Agent 均可扫描登录节点的 Environment Modules、登记 external 并导出 Spack 配置。原生构建、external／上游验证、试运行和已验证环境选择均支持这三种调度器。平台按完整调度作业号核对回执。
+Slurm、PBS Pro 和 Torque 的已绑定 Agent 均可扫描登录节点的 Environment Modules、登记 external 并导出 Spack 配置。原生构建、external／上游验证、试运行和已验证环境选择均支持这三种调度器。平台按完整调度作业号核对回执。Environment Modules 为可选来源；缺少命令时保留清单和映射。Slurm 接入包可直接用 PATH 中的 Python 验收，或指定已有 Spack 路径以只读方式导入和加载软件。集群详情提供对应 Agent 的 Spack 软件入口。普通 PBS 系列作业可继承站点的模块初始化路径，登录节点扫描会剔除初始化提示并报告脚本或分层模块的加载错误。
 
 算力中心可在集群详情申请首份原生方案，平台审核队列、目录和已发布配方。已验证环境在应用或回退时重新核对站点方案与 module 映射。原生构建、验证和环境试运行均可按请求标识找回原作业。历史构建可直接用于上游验证，试运行记录可按环境翻页。external 按原作业回执匹配站点方案，新作业入库时重查模块映射。分层扫描支持检查 modulefile 的子路径声明，移出计划的层立即退出候选，过期回执无法覆盖新计划。支持从 PATH 发现安装目录并筛选可执行程序或可读共享库。批量 external 登记支持在当前标签页刷新后续查。见[离线站点接入步骤](../offline-slurm-site.md)。
