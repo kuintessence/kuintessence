@@ -16,6 +16,11 @@ import type { BoundPrincipal } from "../middleware/principal-binder";
 import { assertRole } from "../middleware/rbac";
 import { kqValidator } from "../middleware/validator";
 import type { PreferenceService } from "../preferences/preference-service";
+import {
+  changedModuleBinding,
+  indexModuleBindings,
+  providerModules,
+} from "../services/module-inventory";
 import type { QueueAccessContext, QueueRegistryService } from "../services/queue-registry";
 
 async function resolveQueueContext(
@@ -119,7 +124,16 @@ export function createQueueRoutes(
           eq(jobs.providerOrgId, queue.providerOrgId),
         ),
       );
-    return c.json({ environment: row?.profile ? { id: row.id, spec: row.profile.spec } : null });
+    if (
+      !row?.profile ||
+      (row.profile.modules.length &&
+        changedModuleBinding(
+          row.profile.modules,
+          indexModuleBindings(await providerModules(db, queue.agentId, queue.providerOrgId)),
+        ))
+    )
+      return c.json({ environment: null });
+    return c.json({ environment: { id: row.id, spec: row.profile.spec } });
   });
 
   routes.get("/admin/queues", async (c) => {

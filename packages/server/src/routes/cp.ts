@@ -808,7 +808,7 @@ export function buildCpRouter(deps: CpRoutesDeps) {
           409,
         );
       const inv = await deps.moduleInventory.snapshot(scope, agentId);
-      const plan = currentNativePlan(p, plans, inv.modules);
+      const plan = currentNativePlan(p, plans, inv.modules, j?.envVars?.KQ_EXTERNAL_CHECKS);
       if (
         [p.spec, ...p.modules.flatMap((m) => (m.external ? [m.external.spec] : []))].some(
           (spec) => decideSpackPolicy(spec, view.effectivePolicy) !== "allow",

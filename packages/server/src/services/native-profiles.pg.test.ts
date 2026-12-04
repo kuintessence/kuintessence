@@ -220,6 +220,31 @@ test "$LOADEDMODULES" = tool/1`,
       resources: { cpus: 1, memoryMb: 512 },
       schedulingStrategy: { queueId: q },
     };
+    await db
+      .update(agentModuleInventories)
+      .set({ modules: [] })
+      .where(eq(agentModuleInventories.agentId, id));
+    await expect(db.transaction((tx) => loadQueueProfile(tx, q, second))).rejects.toThrow(
+      "mapping changed",
+    );
+    await expect(
+      db.transaction((tx) => loadQueueProfile(tx, q, first, { orgId: org, agentId: id })),
+    ).rejects.toThrow("mapping changed");
+    await expect(
+      service.submitNativeOnce(spec, actor, { nativeProfile: base }, request),
+    ).rejects.toThrow("mapping changed");
+    const stale = (await nativeProfileHistory(db, org, id, [plan])).find((r) => r.jobId === second);
+    expect(stale).toMatchObject({
+      active: true,
+      verified: true,
+      canApply: false,
+      samples: [],
+      activation: null,
+    });
+    await db
+      .update(agentModuleInventories)
+      .set({ modules: plan.modules })
+      .where(eq(agentModuleInventories.agentId, id));
     const parallel = await Promise.all(
       [1, 2].map(() => service.submitNativeOnce(spec, actor, { nativeProfile: base }, request)),
     );

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import {
-  agentModuleInventories,
   agents,
   auditLog,
   computeCenters,
@@ -21,7 +20,13 @@ import {
 } from "@kuintessence/shared";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { moduleInit } from "./module-inventory";
+import {
+  assertModuleBindings,
+  changedModuleBinding,
+  indexModuleBindings,
+  moduleInit,
+  providerModules,
+} from "./module-inventory";
 import { type NativeBuild, sitePath } from "./native-spack-builds";
 import { currentNativePlan, trialPlan, trialSamples } from "./native-trial";
 
@@ -104,6 +109,7 @@ const profileJobFields = {
   exitCode: jobs.exitCode,
   nativeProfile: jobs.nativeProfile,
   workingDir: jobs.workingDir,
+  externalChecks: sql<string | null>`${jobs.envVars}->>'KQ_EXTERNAL_CHECKS'`,
   collectedOutputs: sql<
     Record<string, string>
   >`jsonb_build_object('profile',${jobs.collectedOutputs}->'profile')`,
@@ -134,6 +140,12 @@ export async function requireProfileQueue(
     .where(and(currentQueue(p.orgId, p.agentId), eq(schedulerQueues.queueId, p.queueId)))
     .for("share");
   if (!row) throw new AppError(ErrorCode.FORBIDDEN, "Queue or cluster binding changed", 403);
+}
+
+// Call after locking the bound Agent, which also serializes inventory writes.
+export async function requireCurrentProfileModules(db: Pick<PgDb, "select">, p: NativeProfile) {
+  if (!p.modules.length) return;
+  assertModuleBindings(p.modules, await providerModules(db, p.agentId, p.orgId));
 }
 
 function activationCommand(p: NativeProfile, evidence: z.infer<typeof receipt>) {
@@ -169,10 +181,11 @@ export async function loadQueueProfile(
       "Verified profile must be active on the selected queue",
       409,
     );
+  if (trial && (trial.orgId !== p.orgId || trial.agentId !== p.agentId))
+    throw new AppError(ErrorCode.FORBIDDEN, "Profile outside trial scope", 403);
   await requireProfileQueue(tx, p);
+  await requireCurrentProfileModules(tx, p);
   if (trial) {
-    if (trial.orgId !== p.orgId || trial.agentId !== p.agentId)
-      throw new AppError(ErrorCode.FORBIDDEN, "Profile outside trial scope", 403);
     return { command: activationCommand(p, evidence), agentId: p.agentId, orgId: p.orgId };
   }
   const [active] = await tx
@@ -242,6 +255,11 @@ export async function nativeHistoryPage(
   const revisions = new Map(active.map((a) => [a.queue, a]));
   const rows = history.slice(0, 50);
   const entries = page ? rows : [...new Map([...rows, ...active].map((j) => [j.id, j])).values()];
+  const bindings = indexModuleBindings(
+    entries.some((j) => j.nativeProfile?.modules.length)
+      ? await providerModules(db, id, orgId)
+      : [],
+  );
   const items = entries.flatMap((job) => {
     const p = job.nativeProfile;
     if (!p || p.orgId !== orgId || p.agentId !== id) return [];
@@ -249,10 +267,13 @@ export async function nativeHistoryPage(
     if (page?.verified && !evidence) return [];
     const current = revisions.get(p.queueId);
     const applied = current?.job === job.id;
-    const activation = applied && evidence ? activationCommand(p, evidence) : null;
-    const plan = plans && evidence && trialPlan(p, plans);
+    const mappingsCurrent = !changedModuleBinding(p.modules, bindings);
+    const activation =
+      applied && evidence && mappingsCurrent ? activationCommand(p, evidence) : null;
+    const plan = plans && evidence && mappingsCurrent && trialPlan(p, plans, job.externalChecks);
     return [
       {
+        canApply: !!plan,
         samples: plan ? trialSamples(p, plan).map((s) => s.label) : [],
         jobId: job.id,
         schedulerJobId: job.schedulerJobId,
@@ -319,13 +340,7 @@ export async function applyNativeProfile(
       .for("update", { of: schedulerQueues });
     if (!q) throw new AppError(ErrorCode.FORBIDDEN, "Queue or cluster binding changed", 403);
     await tx.select({ id: agents.agentId }).from(agents).where(eq(agents.agentId, id)).for("share");
-    const [inventory] = await tx
-      .select({ modules: agentModuleInventories.modules })
-      .from(agentModuleInventories)
-      .where(
-        and(eq(agentModuleInventories.agentId, id), eq(agentModuleInventories.providerOrgId, org)),
-      );
-    currentNativePlan(p, plans, inventory?.modules ?? []);
+    currentNativePlan(p, plans, await providerModules(tx, id, org), job.externalChecks);
     const [old] = await tx
       .select()
       .from(queueNativeProfiles)

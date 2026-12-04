@@ -22,6 +22,7 @@ export const ExternalChecks = z
     z.strictObject({
       name: EnvironmentModuleSchema.shape.name,
       scope: EnvironmentModuleSchema.shape.scope,
+      external: EnvironmentModuleSchema.shape.external,
       probe: z
         .string()
         .max(200)
@@ -31,6 +32,41 @@ export const ExternalChecks = z
   .min(1)
   .max(100)
   .refine((rows) => new Set(rows.map((r) => r.name)).size === rows.length);
+const recordedCheckSchema = z
+  .array(ExternalChecks.element.omit({ external: true }).strip())
+  .min(1)
+  .max(100);
+export function recordedChecks(raw?: string | null) {
+  if (!raw) return null;
+  try {
+    const parsed = recordedCheckSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function externalRevision(
+  plan: NativeBuild,
+  modules: EnvironmentModule[],
+  checks: z.infer<typeof ExternalChecks>,
+) {
+  // Keep the original receipt format across PostgreSQL JSONB round trips.
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        nativeBuildRevision(plan),
+        modules.map(({ name, scope, external }) => ({
+          name,
+          scope,
+          external: external && { spec: external.spec, prefix: external.prefix },
+        })),
+        checks.map(({ name, scope, probe }) => ({ name, scope, probe })),
+      ]),
+    )
+    .digest("hex");
+}
+
 export function externalVerification(
   plan: NativeBuild,
   orgId: string,
@@ -47,13 +83,20 @@ export function externalVerification(
         "External mapping outside site-approved roots",
         409,
       );
+    if (
+      check.external &&
+      (check.external.prefix !== row.external.prefix || check.external.spec !== row.external.spec)
+    )
+      throw new AppError(
+        ErrorCode.VALIDATION_ERROR,
+        "External mapping changed. Review the probe again.",
+        409,
+      );
     return { ...row, external: row.external };
   });
   const first = modules[0];
   if (!first) throw new Error("Empty external selection");
-  const revision = createHash("sha256")
-    .update(JSON.stringify([nativeBuildRevision(plan), modules, checks]))
-    .digest("hex");
+  const revision = externalRevision(plan, modules, checks);
   const profile: NativeProfile = {
     kind: "externals",
     orgId,

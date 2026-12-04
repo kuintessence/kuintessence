@@ -28,6 +28,7 @@
       "rejectionCommand": "在固定登录节点停止 Agent，使用现场拒单日志执行",
       "environmentQueue": "队列",
       "autoQueue": "自动调度",
+      "reverifyProfile": "站点方案或模块映射已变更，重新验证后可应用此环境。",
       "trialHistory": "查看该环境的试运行记录",
       "noTrials": "该环境暂无试运行记录。",
       "browseHistory": "浏览全部验证历史",

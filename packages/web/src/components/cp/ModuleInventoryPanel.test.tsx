@@ -15,6 +15,7 @@ vi.mock("../../lib/cp-client", async (load) => ({
     revision: 1,
     modules: [
       { name: "old" },
+      { name: "constructor", external: { spec: "tool@1", prefix: "/opt/example" } },
       { name: "broken", scope: ["gcc"] },
       { name: "unscanned", scope: ["mpi"] },
     ],
@@ -57,10 +58,17 @@ vi.mock("../../lib/cp-client", async (load) => ({
   }),
   listNativeBuilds: async () => ({
     items: [
-      { spec: "example@1", queueId: "cpu", revision: "a".repeat(64), trees: ["/opt/upstream"] },
+      {
+        spec: "example@1",
+        queueId: "cpu",
+        revision: "a".repeat(64),
+        trees: ["/opt/upstream"],
+        externalRoots: ["/opt/example"],
+      },
     ],
     history: [{ jobId: "base-job", spec: "example@1", verified: true, samples: ["activation"] }],
   }),
+  inspectModule: async () => ({ name: "constructor", hints: [] }),
   submitNativeBuild: vi.fn(),
   runNativeTrial: vi.fn(),
 }));
@@ -168,4 +176,35 @@ test("browse earlier trials for the selected environment", async () => {
   fireEvent.click(screen.getByRole("button", { name: "cp.modules.nextPage" }));
   await screen.findByText(/older-trial/);
   expect(screen.queryByText(/recent-trial/)).toBeNull();
+});
+
+test("external verification submits the reviewed spec and prefix even for a module named constructor", async () => {
+  sessionStorage.clear();
+  vi.mocked(submitNativeBuild).mockResolvedValueOnce({ id: "external-job" });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ModuleInventoryPanel agentId="site" canManage />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByText("example@1 · cpu"));
+  const select = screen.getByRole("combobox", { name: "cp.modules.verifyExternal" });
+  expect(screen.queryByPlaceholderText("bin/example")).toBeNull();
+  const option = within(select).getByText(/constructor/) as HTMLOptionElement;
+  fireEvent.change(select, { target: { value: option.value } });
+  fireEvent.change(screen.getByPlaceholderText("bin/example"), { target: { value: "bin/tool" } });
+  fireEvent.click(screen.getByRole("button", { name: "cp.modules.verifyExternal" }));
+  await screen.findByText(/external-job/);
+  expect(submitNativeBuild).toHaveBeenLastCalledWith(
+    "site",
+    expect.objectContaining({
+      externals: [
+        {
+          name: "constructor",
+          probe: "bin/tool",
+          external: { spec: "tool@1", prefix: "/opt/example" },
+        },
+      ],
+    }),
+    expect.any(String),
+  );
 });

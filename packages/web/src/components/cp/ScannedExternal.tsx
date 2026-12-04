@@ -94,6 +94,7 @@ function Mapping({
         (h) =>
           initial &&
           h.verified &&
+          h.kind === "externals" &&
           h.bindings?.some(
             (m) =>
               moduleKey(m) === moduleKey(binding) &&

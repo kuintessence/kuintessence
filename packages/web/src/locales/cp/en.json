@@ -28,6 +28,7 @@
       "rejectionCommand": "Stop the Agent on its bound host and supply the site rejection log",
       "environmentQueue": "Queue",
       "autoQueue": "Automatic placement",
+      "reverifyProfile": "The site plan or module mapping has changed. Verify this environment again before applying it.",
       "trialHistory": "Browse trials for this environment",
       "noTrials": "No trials for this environment.",
       "browseHistory": "Browse verification history",

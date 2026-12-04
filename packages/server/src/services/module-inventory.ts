@@ -6,6 +6,7 @@ import {
 } from "@kuintessence/db";
 import {
   AppError,
+  type EnvironmentModule,
   ErrorCode,
   type ModuleInventory,
   type ModuleScanObservation,
@@ -15,6 +16,40 @@ import { and, eq } from "drizzle-orm";
 import type { CpScope } from "../middleware/cp-rbac";
 
 export const moduleInit = `if ! type module >/dev/null 2>&1 && test -n "\${KQ_MODULE_INIT:-}"; then . "$KQ_MODULE_INIT" || exit 1; fi`;
+
+export function indexModuleBindings(modules: EnvironmentModule[]) {
+  return new Map(modules.map((m) => [moduleKey(m), m]));
+}
+
+export function changedModuleBinding(
+  bindings: EnvironmentModule[],
+  current: Map<string, EnvironmentModule>,
+) {
+  return bindings.find((m) => {
+    const row = current.get(moduleKey(m));
+    return (
+      !row || row.external?.spec !== m.external?.spec || row.external?.prefix !== m.external?.prefix
+    );
+  });
+}
+
+export function assertModuleBindings(bindings: EnvironmentModule[], modules: EnvironmentModule[]) {
+  const changed = changedModuleBinding(bindings, indexModuleBindings(modules));
+  if (changed)
+    throw new AppError(
+      ErrorCode.VALIDATION_ERROR,
+      `Module mapping changed: ${moduleKey(changed)}. Reverify this environment`,
+      409,
+    );
+}
+
+export async function providerModules(db: Pick<PgDb, "select">, agentId: string, orgId: string) {
+  const [inventory] = await db
+    .select({ modules: inventories.modules })
+    .from(inventories)
+    .where(and(eq(inventories.agentId, agentId), eq(inventories.providerOrgId, orgId)));
+  return inventory?.modules ?? [];
+}
 
 export function configuredObservations(scopes: string[][], observations: ModuleScanObservation[]) {
   const included = new Set(scopes.map((scope) => JSON.stringify(scope)));
