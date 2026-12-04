@@ -6,20 +6,24 @@ import {
   type EnvironmentModule,
   ErrorCode,
   type JobSubmit,
-  moduleKey,
 } from "@kuintessence/shared";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { assertModuleBindings } from "./module-inventory";
+import { externalRevision, recordedChecks } from "./native-externals";
 import { type NativeBuild, profileForBuild } from "./native-spack-builds";
 import worker from "./native-trial.py" with { type: "text" };
 
-export function trialPlan(p: NativeProfile, plans: NativeBuild[]) {
+export function trialPlan(p: NativeProfile, plans: NativeBuild[], checksJson?: string | null) {
+  const checks = p.kind === "externals" && recordedChecks(checksJson);
   return plans.find(
     (plan) =>
       plan.queueId === p.queueId &&
       plan.manifest === p.manifest &&
       (p.kind === "externals"
-        ? p.modules.every(
+        ? checks &&
+          externalRevision(plan, p.modules, checks) === p.revision &&
+          p.modules.every(
             (m) =>
               m.external &&
               plan.externalRoots?.some((root) => allowedExternalPrefix(m.external?.prefix, root)),
@@ -32,28 +36,16 @@ export function currentNativePlan(
   profile: NativeProfile,
   plans: NativeBuild[],
   modules: EnvironmentModule[],
+  checksJson?: string | null,
 ) {
-  const plan = trialPlan(profile, plans);
+  const plan = trialPlan(profile, plans, checksJson);
   if (!plan)
     throw new AppError(
       ErrorCode.VALIDATION_ERROR,
       "Site plan or approved paths changed; reverify this environment",
       409,
     );
-  const current = new Map(modules.map((m) => [moduleKey(m), m]));
-  for (const m of profile.modules) {
-    const row = current.get(moduleKey(m));
-    if (
-      !row ||
-      row.external?.spec !== m.external?.spec ||
-      row.external?.prefix !== m.external?.prefix
-    )
-      throw new AppError(
-        ErrorCode.VALIDATION_ERROR,
-        `Module mapping changed: ${moduleKey(m)}. Reverify this environment`,
-        409,
-      );
-  }
+  assertModuleBindings(profile.modules, modules);
   return plan;
 }
 export function trialSamples(p: NativeProfile, plan: NativeBuild) {

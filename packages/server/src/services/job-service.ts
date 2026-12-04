@@ -66,7 +66,11 @@ import type { DataRequirement } from "./data-prerequisite";
 import { PgDataPrerequisiteRepository } from "./data-prerequisite-repository-drizzle";
 import { persistJobCancellations } from "./job-cancellation";
 import type { JobUsageRecord } from "./metering";
-import { loadQueueProfile, requireProfileQueue } from "./native-profiles";
+import {
+  loadQueueProfile,
+  requireCurrentProfileModules,
+  requireProfileQueue,
+} from "./native-profiles";
 import { readTrialReceipt } from "./native-trial";
 import { enqueueNotification } from "./notifications";
 import { verifyReleaseSignature } from "./release-signature";
@@ -721,7 +725,10 @@ export class JobService {
       expectedOutputCount: data.expectedOutputs?.length ?? 0,
       fileOutputDescriptorCount: data.fileOutputDescriptors?.length ?? 0,
     });
-    if (options.nativeProfile) await requireProfileQueue(tx, options.nativeProfile);
+    if (options.nativeProfile) {
+      await requireProfileQueue(tx, options.nativeProfile);
+      await requireCurrentProfileModules(tx, options.nativeProfile);
+    }
     if (data.nativeProfileJobId && (restrictedNoEgress || data.licensedMaterials?.length))
       throw new AppError(
         ErrorCode.FORBIDDEN,

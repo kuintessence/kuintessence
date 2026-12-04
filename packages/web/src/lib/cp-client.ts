@@ -688,6 +688,7 @@ export interface CpNativeBuild {
   files: { name: string; sha256: string; size: number }[];
 }
 export interface CpNativeProfile {
+  canApply?: boolean;
   samples?: string[];
   bindings?: ModuleInventory["modules"];
   kind?: "upstream" | "externals" | "build";
@@ -762,7 +763,7 @@ export function listNativeBuilds(agentId: string, signal?: AbortSignal) {
 }
 export type NativeSource =
   | { upstream: string; baseJobId: string }
-  | { externals: { name: string; scope?: string[]; probe: string }[] };
+  | { externals: (ModuleInventory["modules"][number] & { probe: string })[] };
 export type NativeBuildIntent = { spec: string; revision: string } & Partial<NativeSource>;
 export function submitNativeBuild(agentId: string, intent: NativeBuildIntent, requestId: string) {
   return post<{ id: string }>(`/agents/${encodeURIComponent(agentId)}/native-builds`, intent, {

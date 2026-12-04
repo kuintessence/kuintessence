@@ -137,7 +137,7 @@ json.dump({"jobId":os.environ["SLURM_JOB_ID"],"lockSha256":"${hash(lock)}"},open
     await writeFile(join(dir, "native-build.py"), "raise SystemExit(0)");
     expect((await run(plan)).exit).not.toBe(0);
     expect(() => nativeBuildJob({ ...plan, modules: [{ name: "site/1" }] }, manifest, [])).toThrow(
-      "Module configuration",
+      "Module mapping changed",
     );
     expect(() => nativeBuildJob(plan, Buffer.from("{}"), [])).toThrow("digest mismatch");
   } finally {
@@ -163,6 +163,19 @@ test("external checks only accept configured modules, confined prefixes and rela
   const checks = ExternalChecks.parse([{ name: "x/1", probe: "lib/libx.so.1" }]);
   const modules = [{ name: "x/1", external: { spec: "x@1", prefix: "/opt/modules/x" } }];
   const result = externalVerification(plan, "org", "agent", modules, checks);
+  expect(() =>
+    externalVerification(plan, "org", "agent", modules, [
+      { name: "x/1", probe: "bin/check", external: { spec: "x@1", prefix: "/opt/modules/old" } },
+    ]),
+  ).toThrow("mapping changed");
+  const originalRevision = createHash("sha256")
+    .update(JSON.stringify([nativeBuildRevision(plan), modules, checks]))
+    .digest("hex");
+  expect(result.profile.revision).toBe(originalRevision);
+  const confirmed = ExternalChecks.parse([{ ...checks[0], external: modules[0]?.external }]);
+  expect(externalVerification(plan, "org", "agent", modules, confirmed).profile.revision).toBe(
+    originalRevision,
+  );
   const scoped = ["gcc/12", "intel/1"].map((compiler, i) => ({
     name: "x/1",
     scope: [compiler],
@@ -259,21 +272,27 @@ test("directory approval stays in its site plan; a candidate sample preserves it
     expect(NativeAccessInput.safeParse({ ...grant, target: `${root}/..` }).success).toBe(false);
     await expect(grantPlan({ ...plan, queueId: "other" }, grant, root)).rejects.toThrow("changed");
     const allowed = await grantPlan(plan, grant, root);
-    const { profile } = externalVerification(
+    const { profile, job: verification } = externalVerification(
       allowed,
       "org",
       "agent",
       [{ name: "example/1", external: { spec: "example@1", prefix } }],
       [{ name: "example/1", probe: "bin/sum" }],
     );
-    expect(trialPlan(profile, [plan])).toBeUndefined();
-    expect(trialPlan(profile, [allowed])).toBe(allowed);
-    expect(currentNativePlan(profile, [allowed], profile.modules)).toBe(allowed);
+    const recorded = verification.envVars?.KQ_EXTERNAL_CHECKS;
+    const other = { ...allowed, workRoot: join(root, "other") };
+    expect(trialPlan(profile, [plan], recorded)).toBeUndefined();
+    expect(trialPlan(profile, [other, allowed], recorded)).toBe(allowed);
+    expect(trialPlan(profile, [other], recorded)).toBeUndefined();
+    for (const missing of [undefined, "invalid", "[]"])
+      expect(trialPlan(profile, [allowed], missing)).toBeUndefined();
+    expect(currentNativePlan(profile, [allowed], profile.modules, recorded)).toBe(allowed);
     expect(() =>
       currentNativePlan(
         profile,
         [allowed],
         [{ name: "example/1", external: { spec: "example@1", prefix: "/changed" } }],
+        recorded,
       ),
     ).toThrow("example/1");
 

@@ -8,7 +8,6 @@ import {
   ErrorCode,
   type JobSubmit,
   ModuleInventorySchema,
-  moduleKey,
   moduleLoadOrder,
   ResourceRequestSchema,
   siteReleaseDigestSchema,
@@ -17,7 +16,7 @@ import {
 } from "@kuintessence/shared";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { moduleInit } from "./module-inventory";
+import { assertModuleBindings, moduleInit } from "./module-inventory";
 import pullMaterials from "./native-material-pull.py" with { type: "text" };
 import checkProfile from "./native-profile-check.py" with { type: "text" };
 import verifyLock from "./native-spack-lock.py" with { type: "text" };
@@ -206,20 +205,7 @@ export function nativeBuildJob(
   });
   if (!files.some((f) => f.name === "native-build.py"))
     throw new Error("Native build worker missing from release");
-  const byName = new Map(inventory.map((m) => [moduleKey(m), m]));
-  for (const row of plan.modules) {
-    const found = byName.get(moduleKey(row));
-    if (
-      !found ||
-      row.external?.spec !== found.external?.spec ||
-      row.external?.prefix !== found.external?.prefix
-    )
-      throw new AppError(
-        ErrorCode.VALIDATION_ERROR,
-        "Module configuration differs from the approved build",
-        409,
-      );
-  }
+  assertModuleBindings(plan.modules, inventory);
   const profile = validation?.profile;
   const tree = profile?.upstream;
   if (

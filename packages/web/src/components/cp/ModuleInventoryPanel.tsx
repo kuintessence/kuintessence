@@ -86,12 +86,7 @@ export function ModuleInventoryPanel({
         scope={queryKey}
         inventory={q.data}
       />
-      <NativeBuilds
-        inventory={q.data.modules}
-        agentId={agentId}
-        canManage={canManage}
-        scope={queryKey}
-      />
+      <NativeBuilds inventory={q.data} agentId={agentId} canManage={canManage} scope={queryKey} />
     </div>
   );
 }
@@ -245,7 +240,7 @@ function NativeBuilds({
   agentId: string;
   canManage: boolean;
   scope: readonly unknown[];
-  inventory: EnvironmentModule[];
+  inventory: ModuleInventory;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -266,7 +261,12 @@ function NativeBuilds({
     const saved = sessionStorage.getItem(pendingKey);
     return saved ? JSON.parse(saved) : null;
   });
+  const refreshConflict = (error: Error) => {
+    if (error instanceof CpApiError && error.status === 409)
+      return qc.invalidateQueries({ queryKey: scope });
+  };
   const run = useMutation({
+    onError: refreshConflict,
     mutationFn: async (input: Intent | "resume") => {
       const stored = sessionStorage.getItem(pendingKey);
       const previous: Pending | null = stored ? JSON.parse(stored) : null;
@@ -301,6 +301,7 @@ function NativeBuilds({
     },
   });
   const apply = useMutation({
+    onError: refreshConflict,
     mutationFn: (profile: CpNativeProfile) => applyNativeBuild(agentId, profile),
     onSuccess: async () => {
       await q.refetch();
@@ -407,9 +408,10 @@ function NativeBuilds({
             )}
             {!!plan.externalRoots?.length && canManage && (
               <ExternalChecksForm
+                key={inventory.revision}
                 agentId={agentId}
                 scope={scope}
-                modules={inventory.filter(
+                modules={inventory.modules.filter(
                   (m) =>
                     m.external &&
                     plan.externalRoots.some((r) => allowedExternalPrefix(m.external?.prefix, r)),
@@ -510,7 +512,8 @@ function NativeBuilds({
               .filter((plan) => plan.queueId === h.queueId && plan.revision === h.revision)
               .map((plan) => upstreamChecks(plan, h.jobId))}
           {h.upstream && <p>{h.upstream}</p>}
-          {h.verified && !h.active && canManage && (
+          {h.verified && h.canApply === false && <p>{t("cp.modules.reverifyProfile")}</p>}
+          {h.verified && h.canApply !== false && !h.active && canManage && (
             <Button disabled={apply.isPending} onClick={() => apply.mutate(h)}>
               {t("cp.modules.apply")}
             </Button>
@@ -632,12 +635,14 @@ function ExternalChecksForm({
   scope: readonly unknown[];
   modules: EnvironmentModule[];
   busy: boolean;
-  submit: (checks: { name: string; probe: string }[]) => void;
+  submit: (checks: (EnvironmentModule & { probe: string })[]) => void;
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [probes, setProbes] = useState<Record<string, string>>({});
-  const selectedModule = modules.find((m) => moduleKey(m) === name);
+  const probeKey = (m: EnvironmentModule) =>
+    JSON.stringify([moduleKey(m), m.external?.spec, m.external?.prefix]);
+  const selectedModule = modules.find((m) => probeKey(m) === name);
   const hints = useQuery({
     queryKey: [...scope, "inspect", name],
     enabled: !!selectedModule,
@@ -648,8 +653,8 @@ function ExternalChecksForm({
     hints.data?.hints.find((h) => h.prefix === selectedModule?.external?.prefix)?.probes ?? [];
   if (!modules.length) return <p>{t("cp.modules.noExternal")}</p>;
   const checks = modules
-    .filter((m) => moduleKey(m) in probes)
-    .map((m) => ({ name: m.name, scope: m.scope, probe: probes[moduleKey(m)] ?? "" }));
+    .filter((m) => Object.hasOwn(probes, probeKey(m)))
+    .map((m) => ({ ...m, probe: probes[probeKey(m)] ?? "" }));
   return (
     <fieldset className="space-y-2">
       <legend>{t("cp.modules.verifyExternal")}</legend>
@@ -664,7 +669,7 @@ function ExternalChecksForm({
       >
         <option value="">{t("cp.modules.chooseExternal")}</option>
         {modules.map((m) => (
-          <option key={moduleKey(m)} value={moduleKey(m)}>
+          <option key={moduleKey(m)} value={probeKey(m)}>
             {moduleKey(m)} · {m.external?.spec} · {m.external?.prefix}
           </option>
         ))}
@@ -676,10 +681,10 @@ function ExternalChecksForm({
             <Input
               value={c.probe}
               placeholder="bin/example"
-              onChange={(e) => setProbes({ ...probes, [moduleKey(c)]: e.target.value })}
+              onChange={(e) => setProbes({ ...probes, [probeKey(c)]: e.target.value })}
             />
           </label>
-          {moduleKey(c) === name &&
+          {probeKey(c) === name &&
             suggestions.map((probe) => (
               <Button
                 key={probe}
@@ -694,7 +699,7 @@ function ExternalChecksForm({
             variant="ghost"
             onClick={() => {
               const next = { ...probes };
-              delete next[moduleKey(c)];
+              delete next[probeKey(c)];
               setProbes(next);
               setName("");
             }}
