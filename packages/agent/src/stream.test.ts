@@ -5466,6 +5466,7 @@ describe("AgentStream", () => {
   test.each([
     "absent",
     "standalone",
+    "existing-site",
     "managed",
     "managed-disabled",
     "managed-without-ledger",
@@ -5482,7 +5483,8 @@ describe("AgentStream", () => {
       mode === "absent"
         ? undefined
         : await SpackManager.bootstrap({
-            enabled: mode !== "managed-disabled",
+            enabled: mode !== "managed-disabled" && mode !== "existing-site",
+            existingPath: mode === "existing-site" ? "/opt/site/spack" : undefined,
             requireServerMaterials: mode.startsWith("managed"),
             spawner: {
               async run() {
@@ -5515,7 +5517,8 @@ describe("AgentStream", () => {
     if (register?.payload.case === "register") {
       expect(register.payload.value.spackMaterialDeliveryV1).toBe(mode.startsWith("managed"));
       expect(register.payload.value.softwareOperationReplayV1).toBe(
-        mode.startsWith("managed") && mode !== "managed-without-ledger",
+        (mode.startsWith("managed") && mode !== "managed-without-ledger") ||
+          mode === "existing-site",
       );
     }
   });

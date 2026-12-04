@@ -52,7 +52,7 @@ export const computeInventorySchema = z.strictObject({
   arch: z.enum(["x86_64", "aarch64"]),
   libc: z.strictObject({ name: z.literal("glibc"), version }),
   cpu: z.strictObject({ supportedFlags: z.array(z.string().regex(/^[a-z0-9_]+$/)).max(128) }),
-  python: z.strictObject({ status: z.literal("passed"), version, module: moduleName }),
+  python: z.strictObject({ status: z.literal("passed"), version, module: moduleName.optional() }),
   compiler: observedTool,
   mpi: observedTool,
   shared: z.strictObject({

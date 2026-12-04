@@ -6,6 +6,7 @@ import {
   summarizeInterconnect,
 } from "@kuintessence/shared/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import ReactECharts from "echarts-for-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -1473,7 +1474,14 @@ function ClusterSoftware({ agentId, canManage }: { agentId: string; canManage: b
   return (
     <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>{t("cp.modules.manage")}</summary>
-      {open && <ModuleInventoryPanel agentId={agentId} canManage={canManage} />}
+      {open && (
+        <>
+          <Link to="/cp/software" search={{ agentId }} className="underline">
+            {t("cp.modules.siteSpack")}
+          </Link>
+          <ModuleInventoryPanel agentId={agentId} canManage={canManage} />
+        </>
+      )}
     </details>
   );
 }

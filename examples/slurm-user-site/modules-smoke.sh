@@ -3,9 +3,10 @@
 set -eo pipefail
 source "${1:?需要 site.env 的绝对路径}"
 : "${SLURM_JOB_ID:?请通过 Slurm/KQ 提交，不要在登录节点直接执行}"
-if [[ -n ${KQ_MODULE_INIT:-} ]]; then source "$KQ_MODULE_INIT"; fi
-type module >/dev/null 2>&1 || { echo '请配置 KQ_MODULE_INIT' >&2; exit 1; }
-module load "$KQ_PYTHON_MODULE" >/dev/null 2>&1
+if [[ -n ${KQ_MODULE_INIT:-} && -n ${KQ_PYTHON_MODULE:-}${KQ_APPTAINER_MODULE:-}${KQ_SMOKE_COMPILER_MODULE:-}${KQ_SMOKE_MPI_MODULE:-} ]]; then
+  source "$KQ_MODULE_INIT"
+fi
+if [[ -n ${KQ_PYTHON_MODULE:-} ]]; then module load "$KQ_PYTHON_MODULE" >&2; fi
 export KQ_SMOKE_COMPILER_STATUS=not-tested KQ_SMOKE_MPI_STATUS=not-tested
 if [[ -n ${KQ_SMOKE_COMPILER_MODULE:-} ]]; then
   if module load "$KQ_SMOKE_COMPILER_MODULE" >/dev/null 2>&1; then
@@ -182,11 +183,13 @@ result = {
     'arch': platform.machine(),
     'libc': {'name': libc_name, 'version': libc_version},
     'cpu': {'supportedFlags': sorted((flags or set()) & supported)},
-    'python': {'status': 'passed', 'version': platform.python_version(), 'module': module_label(os.environ['KQ_PYTHON_MODULE'])},
+    'python': {'status': 'passed', 'version': platform.python_version()},
     'compiler': version('COMPILER', 'cc', {'cc', 'gcc', 'clang', 'icx', 'icc'}),
     'mpi': version('MPI', 'mpirun', {'mpirun', 'mpiexec'}),
     'shared': {'workingDirectoryInsideShared': inside_shared, 'writeReadDelete': 'passed' if shared_ok else 'failed'},
 }
+if os.environ.get('KQ_PYTHON_MODULE'):
+    result['python']['module'] = module_label(os.environ['KQ_PYTHON_MODULE'])
 with open('result.json', 'x') as output:
     json.dump(result, output, sort_keys=True)
     output.write('\n')

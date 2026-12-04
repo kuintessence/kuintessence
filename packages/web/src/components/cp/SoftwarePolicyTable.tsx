@@ -94,8 +94,10 @@ interface PolicyDraft {
 
 export function SoftwarePolicyTable({
   canManage: managementAllowed = true,
+  initialAgentId,
 }: {
   canManage?: boolean;
+  initialAgentId?: string;
 }) {
   const mobileReadOnly = useMobileMutationBlocked("/cp/software");
   const canManage = managementAllowed && !mobileReadOnly;
@@ -105,7 +107,7 @@ export function SoftwarePolicyTable({
   const saveCluster = useCpSaveClusterSoftwarePolicy();
   const saveAgent = useCpSaveAgentSoftwarePolicy();
   const preview = useCpSoftwareAvailabilityPreview();
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(initialAgentId ?? null);
   const [editorTarget, setEditorTarget] = useState<EditorTarget | null>(null);
   const [rawSpec, setRawSpec] = useState("");
   const [previewUsecase, setPreviewUsecase] = useState("");
@@ -292,6 +294,9 @@ export function SoftwarePolicyTable({
 
       <AgentDetailSheet
         agent={selectedAgent}
+        initialAction={
+          initialAgentId && selectedAgentId === initialAgentId ? "import_preinstalled" : "install"
+        }
         open={selectedAgent !== null}
         onOpenChange={(open) => !open && setSelectedAgentId(null)}
         canManage={canManage}

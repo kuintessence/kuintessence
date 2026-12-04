@@ -163,7 +163,13 @@ export interface ModuleScanObservation {
   names: string[];
   observedAt: string | null;
   error: string | null;
+  unavailable?: boolean;
 }
+
+export function moduleScanSucceeded(observation: ModuleScanObservation) {
+  return !observation.error && !observation.unavailable;
+}
+
 export interface ModuleScanView extends ModuleScanSettings {
   capability?: "available" | "upgrade" | "offline";
   revision: number;

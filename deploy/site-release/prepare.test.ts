@@ -135,7 +135,7 @@ test("prepare tracks original inventory digest without publishing its local path
       arch: "x86_64",
       libc: { name: "glibc", version: "2.34" },
       cpu: { supportedFlags: ["sse4_2", "ssse3", "popcnt"] },
-      python: { status: "passed", version: "3.11.9", module: "python/3.11" },
+      python: { status: "passed", version: "3.11.9" },
       compiler: { status: "not-tested" },
       mpi: { status: "not-tested" },
       shared: { workingDirectoryInsideShared: true, writeReadDelete: "passed" },

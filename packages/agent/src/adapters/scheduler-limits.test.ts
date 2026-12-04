@@ -37,6 +37,32 @@ test("renders multi-node allocations from job totals and native time constraints
   for (const resource of ["nodes=2:ppn=4", "mem=2048mb", "cput=00:05:00"])
     expect(torque).toContain(resource);
 });
+test("PBS batch shells receive the site module init path and honor an explicit job value", () => {
+  const previous = process.env.KQ_MODULE_INIT;
+  const path = "/shared/site's tools/init.sh";
+  process.env.KQ_MODULE_INIT = path;
+  try {
+    for (const adapter of [new PbsProAdapter("23"), new TorqueAdapter("6")]) {
+      for (const override of [undefined, "/other/init", ""]) {
+        const envVars: Record<string, string> =
+          override === undefined ? {} : { KQ_MODULE_INIT: override };
+        const script = adapter.buildSubmitScript({
+          ...job,
+          workingDir: "/",
+          envVars,
+          command: 'printf "%s" "$KQ_MODULE_INIT"',
+        });
+        const result = Bun.spawnSync(["bash", "-c", script], { env: { PATH: "/usr/bin:/bin" } });
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout.toString()).toBe(override ?? path);
+      }
+    }
+  } finally {
+    if (previous === undefined) delete process.env.KQ_MODULE_INIT;
+    else process.env.KQ_MODULE_INIT = previous;
+  }
+});
+
 test("refuses impossible allocations before scheduler submission", () => {
   expect(() =>
     new PbsProAdapter("23").buildSubmitScript({

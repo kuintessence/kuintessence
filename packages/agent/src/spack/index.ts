@@ -45,6 +45,8 @@ export interface SpackManagerBootstrapOptions {
   spawner?: Spawner;
   /** Path to the spack binary. Defaults to `spack` (must be on PATH). */
   binary?: string;
+  /** Use a site-owned installation for inventory, import and load only. */
+  existingPath?: string;
   /**
    * Master switch. When `false` (default in config), bootstrap returns an
    * unavailable manager without ever shelling out. Lets the Agent run in
@@ -88,6 +90,7 @@ function cancelledSoftwareOperation(): SoftwareOperationOutcome {
 
 export class SpackManager {
   readonly requireServerMaterials: boolean;
+  readonly existingOnly: boolean;
   readonly available: boolean;
   readonly version: string | undefined;
   readonly installer: SpackInstaller | undefined;
@@ -102,6 +105,7 @@ export class SpackManager {
 
   private constructor(args: {
     available: boolean;
+    existingOnly?: boolean;
     version?: string;
     cli?: SpackCli;
     installer?: SpackInstaller;
@@ -112,6 +116,7 @@ export class SpackManager {
     materialAuditor?: SpackMaterialAuditor;
     managedInstallation?: SpackManagedInstallation;
   }) {
+    this.existingOnly = args.existingOnly ?? false;
     this.available = args.available;
     this.version = args.version;
     this.cli = args.cli;
@@ -125,16 +130,17 @@ export class SpackManager {
   }
 
   static async bootstrap(options: SpackManagerBootstrapOptions = {}): Promise<SpackManager> {
-    if (options.enabled === false) {
+    if (options.enabled === false && !options.existingPath) {
       return new SpackManager({
         available: false,
+        existingOnly: !!options.existingPath,
         requireServerMaterials: options.requireServerMaterials,
       });
     }
     const cli = new SpackCli({
       spawner: options.spawner,
-      binary: options.binary,
-      requireServerMaterials: options.requireServerMaterials,
+      binary: options.existingPath ?? options.binary,
+      requireServerMaterials: !!options.existingPath || options.requireServerMaterials,
     });
     let probe: { exitCode: number; stdout: string; stderr: string };
     try {
@@ -143,16 +149,26 @@ export class SpackManager {
       // Spawner threw (e.g. ENOENT in CI). Fail soft.
       return new SpackManager({
         available: false,
+        existingOnly: !!options.existingPath,
         requireServerMaterials: options.requireServerMaterials,
       });
     }
     if (probe.exitCode !== 0) {
       return new SpackManager({
         available: false,
+        existingOnly: !!options.existingPath,
         requireServerMaterials: options.requireServerMaterials,
       });
     }
     const version = probe.stdout.trim().split(/\s+/)[0] ?? "unknown";
+    if (options.existingPath)
+      return new SpackManager({
+        available: true,
+        version,
+        existingOnly: true,
+        installer: new SpackInstaller(cli),
+        requireServerMaterials: true,
+      });
     return new SpackManager({
       available: true,
       version,
@@ -197,6 +213,10 @@ export class SpackManager {
     if (signal?.aborted) return cancelledSoftwareOperation();
     if (!this.installer) {
       throw new Error("SpackManager: spack is unavailable on this Agent");
+    }
+    if (this.existingOnly) {
+      const rejection = this.policyRejectionForOperation(action, spec);
+      if (rejection) return { outcome: "rejected", reason: rejection };
     }
     if (this.managedInstallation && action !== "install") {
       const result = await this.managedInstallation.operation(
@@ -407,6 +427,10 @@ export class SpackManager {
   }
 
   policyRejectionForOperation(action: SoftwareOperationAction, spec: string): string | null {
+    if (this.existingOnly && (action === "install" || action === "uninstall"))
+      return "The site Spack installation is read-only";
+    if (this.existingOnly && (!spec.trim() || spec.trimStart().startsWith("-")))
+      return "Expected an installed Spack spec";
     if (action === "import_preinstalled") return null;
     if (this.managedInstallation && action !== "install") return null;
     const decision = decidePolicy(spec, this.cachedPolicy ?? { lockEnabled: false });

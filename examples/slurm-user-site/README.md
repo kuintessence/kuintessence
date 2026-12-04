@@ -37,7 +37,7 @@ chmod 600 site.env
 
 先不填公网地址。编辑 `site.env`，其中是 Bash 变量赋值，允许 `$HOME` 展开；它与 Agent 的 systemd EnvironmentFile 不同，后者必须写展开后的绝对路径。
 
-首轮保留模板的 `KQ_PARTITION=cn`、Python 与 Apptainer module，以及 `KQ_ENABLE_SPACK=0`。account/QoS 只有站点要求时才填写；`KQ_MODULE_INIT` 仅在非交互登录 shell 无法初始化 module 时补充。云端地址、发布公钥、queue ID 和 `KQ_LOCAL` 此时均可留空。安装前采集须上传完整工具包，双文件 bootstrap 流程生成的小作业脚本在 `install` 后才可用。
+选择现场分区，首轮使用 `KQ_ENABLE_SPACK=0`。默认直接使用 PATH 中的 Python 3。仅在依赖站点模块时设置 `KQ_PYTHON_MODULE` 或 `KQ_APPTAINER_MODULE`。account/QoS 只有站点要求时才填写；`KQ_MODULE_INIT` 仅在非交互登录 shell 无法初始化 module 时补充。云端地址、发布公钥、queue ID 和 `KQ_LOCAL` 此时均可留空。安装前采集须上传完整工具包，双文件 bootstrap 流程生成的小作业脚本在 `install` 后才可用。
 
 业务 URL 保留真实证书域名和业务端口。不要把本地 18443 写入业务 URL；bootstrap 根据 `KQ_GATEWAY_FORWARD` 在底层映射连接，保留原始 SNI/Host。两种模式的完整环境变量见 [SSH 手册](SSH-TUNNEL.md)。
 
@@ -54,13 +54,13 @@ cat preflight.txt
 
 即使已有 Apptainer， `module avail` 不能证明网络 namespace/cgroup、可信 SIF 和 site profile 已经就绪。预检只查版本与文件身份，不执行隔离安装。HOME 共享的站点应让 `KQ_LOCAL` 默认留空；/tmp 和 /var/tmp 的存在不证明它们持久、允许长期占用。没有合适状态盘时，暂不启动真实 Agent。
 
-若非交互 shell 找不到 module，在当前交互 shell 执行 `type module` 并查看站点初始化设置，找到实际 init 文件后填入 `KQ_MODULE_INIT`。不要把 modulefile 搜索目录当作可 source 的初始化文件。
+若已选用模块但非交互 shell 找不到 module，在当前交互 shell 执行 `type module` 并查看站点初始化设置，找到实际 init 文件后填入 `KQ_MODULE_INIT`。不要把 modulefile 搜索目录当作可 source 的初始化文件。
 
 隧道启动后的可选网络检查：`bash -l preflight.sh "$PWD/site.env" --network`。curl 强制经 `127.0.0.1:$KQ_HTTP_LOCAL_PORT` 访问 manifest，保留 URL 的 Host/SNI；不修改 CLI/Agent 的解析行为。网络报告的错误文本可能含私有入口，保留在现场即可。
 
 ## 3. 提交一个原生 Slurm 小作业
 
-先确认 Python module 预检通过。以下只在用户执行时提交 **1 个 CPU、512 MiB、3 分钟上限**的任务，不加载 MPI 或编译器，不进行科学软件编译：
+先确认计算环境可运行 Python 3.9 或以上版本。以下只在用户执行时提交 **1 个 CPU、512 MiB、3 分钟上限**的任务，不加载 MPI 或编译器，不进行科学软件编译：
 
 ```bash
 cd "$HOME/kq-onboarding"
@@ -114,7 +114,7 @@ bootstrap 会将 `KQ_ACCOUNT`、`KQ_QOS` 写入生成的 Agent 配置；修改�
 ```bash
 cd "$HOME/kq-onboarding"
 source ./site.env
-module load "$KQ_PYTHON_MODULE"
+if [[ -n $KQ_PYTHON_MODULE ]]; then module load "$KQ_PYTHON_MODULE"; fi
 python3 - <<'PY'
 import json, os, shlex, uuid
 from pathlib import Path

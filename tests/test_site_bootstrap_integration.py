@@ -460,6 +460,20 @@ while True:
         self.assertEqual(self.run_agent()["version"], "v1")
         self.assertEqual(self.log.read_text(), "registered\n")
 
+    def test_native_spack_reuses_site_binary_without_modules_or_managed_installation(self):
+        spack = self.root / "site spack"
+        self.write_environment(KQ_ENABLE_SPACK="1", KQ_SPACK_MODE="native", KQ_SITE_SPACK_PATH=str(spack))
+        self.publish(1)
+        self.action("install", success=False)
+        self.assertFalse(self.log.exists() and "registered" in self.log.read_text())
+        spack.write_text("#!/bin/sh\nexit 0\n")
+        spack.chmod(0o755)
+        self.action("install")
+        config = (self.local / "current/agent.env").read_text()
+        self.assertIn("AGENT_SPACK_EXISTING_PATH=" + shlex.quote(str(spack)), config)
+        self.assertIn("AGENT_SPACK_INSTALL_ENABLED=false", config)
+        self.assertIn("AGENT_SPACK_ENABLED=false", config)
+
     def test_launcher_reloads_saved_modules_without_persisting_login_environment(self):
         init = self.root / "module-init.sh"
         init.write_text("module() { export LD_LIBRARY_PATH=/fixture/module-libs; export KQ_FIXTURE_MODULES=\"${KQ_FIXTURE_MODULES:-}$2;\"; }\n")

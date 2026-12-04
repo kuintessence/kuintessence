@@ -138,6 +138,37 @@ describe("SpackManager.applyPolicy", () => {
 });
 
 describe("SpackManager.runSoftwareOperation", () => {
+  test("an existing site Spack imports and loads without installing or uninstalling", async () => {
+    const binary = "/site/bin/spack";
+    const row = { name: "hello", version: "1", hash: "a".repeat(32) };
+    const { spawner, calls } = makeSpawner(
+      ["1.0", JSON.stringify([row]), JSON.stringify([row]), "export PATH=/site/bin:$PATH"].map(
+        (stdout) => ({ exitCode: 0, stdout }),
+      ),
+    );
+    const manager = await SpackManager.bootstrap({ enabled: false, existingPath: binary, spawner });
+    expect(await manager.runSoftwareOperation("import_preinstalled", "hello@1")).toMatchObject({
+      outcome: "succeeded",
+      installed: [{ ...row, spec: "hello@1" }],
+    });
+    expect(await manager.runSoftwareOperation("load", "hello@1")).toMatchObject({
+      outcome: "succeeded",
+    });
+    for (const action of ["install", "uninstall"] as const)
+      expect(await manager.runSoftwareOperation(action, "hello@1")).toMatchObject({
+        outcome: "rejected",
+      });
+    expect(await manager.runSoftwareOperation("import_preinstalled", "--help")).toMatchObject({
+      outcome: "rejected",
+    });
+    expect(calls).toEqual([
+      [binary, "--version"],
+      [binary, "find", "--json", "hello@1"],
+      [binary, "find", "--json"],
+      [binary, "load", "--sh", "hello@1"],
+    ]);
+  });
+
   test("prechecks cached policy without invoking Spack operations", async () => {
     const { spawner, calls } = makeSpawner([{ exitCode: 0, stdout: "0.22.1" }]);
     const mgr = await SpackManager.bootstrap({ spawner });

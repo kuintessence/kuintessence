@@ -28,6 +28,7 @@ vi.mock("../../lib/cp-client", async (load) => ({
     observations: [
       { scope: [], names: [], error: null },
       { scope: ["gcc"], names: [], error: "offline" },
+      { scope: ["mpi"], names: ["previous"], error: null, unavailable: true },
     ],
   }),
   listNativeTrials: vi.fn(async (_id: string, profile: string, offset: number) => ({
@@ -136,6 +137,7 @@ test("missing modules only include successfully scanned scopes", async () => {
   fireEvent.click(await screen.findByText("cp.modules.scan"));
   fireEvent.click(await screen.findByText("cp.modules.missing"));
   expect(screen.getByText("cp.modules.scanOffline")).toBeTruthy();
+  expect(screen.getByText(/cp.modules.notConfigured/)).toBeTruthy();
   expect(await screen.findByText("old", { selector: "div" })).toBeTruthy();
   expect(screen.queryByText("gcc > broken", { selector: "div" })).toBeNull();
   expect(screen.queryByText("mpi > unscanned", { selector: "div" })).toBeNull();
