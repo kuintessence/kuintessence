@@ -314,15 +314,34 @@ def auto_collect(local, shared, days=30):
             subprocess.run([*service, "start", "kq-agent.service"], check=True, timeout=90)
 
 
-def maintenance_request(local, action, lease):
-    path = local / "state/maintenance.sock"
-    private(local / "state", True)
+def control_path(local):
+    if os.environ.get("KQ_STATE_STORAGE") != "shared-home":
+        return local / "state/maintenance.sock"
+    # Unix stream sockets belong to the login host even when the durable state is on NFS.
+    site = hashlib.sha256(os.fsencode(local)).hexdigest()[:24]
+    return Path("/tmp") / f"kq-control-{os.getuid()}-{site}" / "maintenance.sock"
+
+
+def connect_control(client, path):
+    private(path.parent, True)
     info = path.lstat()
     if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError("Maintenance control socket must be private and user-owned")
+    client.connect(str(path))
+
+
+def maintenance_request(local, action, lease):
+    path = control_path(local)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
         client.settimeout(15)
-        client.connect(str(path))
+        try:
+            connect_control(client, path)
+        except (FileNotFoundError, ConnectionRefusedError):
+            # Older binaries listen beside SQLite. Only retry before sending a request.
+            legacy = local / "state/maintenance.sock"
+            if legacy == path:
+                raise
+            connect_control(client, legacy)
         client.sendall((json.dumps({"action": action, "lease": lease}) + "\n").encode())
         raw = b""
         while not raw.endswith(b"\n"):
@@ -333,7 +352,7 @@ def maintenance_request(local, action, lease):
     response = json.loads(raw)
     if not isinstance(response, dict) or response.get("lease") != lease or type(response.get("ok")) is not bool:
         raise ValueError("Maintenance permit binding mismatch")
-    if response["ok"] and response.get("reason") != {"drain": "MAINTENANCE_DRAINED", "resume": "MAINTENANCE_RESUMED"}.get(action):
+    if response["ok"] and response.get("reason") != {"drain": "MAINTENANCE_DRAINED", "resume": "MAINTENANCE_RESUMED", "stop": "MAINTENANCE_STOPPED"}.get(action):
         raise ValueError("Maintenance permit action mismatch")
     return response
 

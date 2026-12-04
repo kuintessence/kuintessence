@@ -47,3 +47,5 @@ tmux list-sessions
 不需要为本轮 tmux 运行启用 linger。节点重启或站点清理用户会话后需在同一节点手动恢复，保留原证书、Agent ID、目录和数据库。迁移到另一登录节点前必须确认原节点全部写入者已停止、检查数据库及备份，再单独制定重新绑定流程；不要直接删除 `state-hostname`。
 
 首轮只验证 modules 作业。计算节点的 user-manager、scratch、隔离和可信 SIF 未通过时，不启用托管 Spack 安装；tmux 不替代这些能力检查。
+
+共享 HOME 模式下，启动器使用主机本地挂载的 `/tmp`，在其中 创建当前用户独占、按站点区分的目录，供 Agent 维护 socket 使用。SQLite 与更新请求仍保存在持久状态目录。升级期间，维护客户端兼容在旧路径监听的 Agent。

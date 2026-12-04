@@ -746,7 +746,7 @@ async function main() {
   });
 
   const maintenance = await startMaintenanceControl(
-    join(dirname(config.AGENT_DB_PATH), "maintenance.sock"),
+    config.AGENT_MAINTENANCE_SOCKET ?? join(dirname(config.AGENT_DB_PATH), "maintenance.sock"),
     {
       drain: (lease) =>
         stream.drainForMaintenance(lease, () => {

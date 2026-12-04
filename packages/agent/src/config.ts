@@ -132,6 +132,7 @@ const AgentConfigSchema = z
     AGENT_SCHEDULER_VERSION: z.string().min(1).optional(),
     AGENT_SCHEDULER_MEMORY_MODE: z.enum(["auto", "per-node", "per-cpu", "omit"]).default("auto"),
     AGENT_SLURM_TERMINAL_STATUS_BACKEND: z.enum(["sacct", "scontrol"]).default("sacct"),
+    AGENT_MAINTENANCE_SOCKET: dedicatedAbsolutePath("AGENT_MAINTENANCE_SOCKET").optional(),
     AGENT_DB_PATH: z.string().default("./agent.db"),
     AGENT_SQLITE_JOURNAL_MODE: z.enum(["wal", "delete"]).default("wal"),
     HEARTBEAT_INTERVAL_SEC: positiveInt(30),

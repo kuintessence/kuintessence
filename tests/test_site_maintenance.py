@@ -4,7 +4,9 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import socket
 import sqlite3
+import threading
 import subprocess
 import tempfile
 import time
@@ -35,6 +37,34 @@ class MaintenanceTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {"KQ_SHARED": str(self.shared), "KQ_LOCAL": str(self.local), "KQ_MAINTENANCE_WINDOW": "1"})
         self.env.start()
         self.addCleanup(self.env.stop)
+
+    def test_shared_home_legacy_socket_and_unsafe_runtime_directory(self):
+        with patch.dict(os.environ, {"KQ_STATE_STORAGE": "shared-home"}):
+            runtime = maintenance.control_path(self.local).parent
+            self.assertNotEqual(runtime, self.local / "state")
+            runtime.mkdir(mode=0o700)
+            self.addCleanup(runtime.rmdir)
+            legacy = self.local / "state/maintenance.sock"
+            with socket.socket(socket.AF_UNIX) as server:
+                server.bind(str(legacy))
+                legacy.chmod(0o600)
+                server.listen()
+                server.settimeout(5)
+                def reply():
+                    client, _ = server.accept()
+                    with client:
+                        data = json.loads(client.makefile("rb").readline())
+                        client.sendall(json.dumps({"ok": True, "lease": data["lease"],
+                                                   "reason": "MAINTENANCE_DRAINED"}).encode() + b"\n")
+                responder = threading.Thread(target=reply)
+                responder.start()
+                try:
+                    self.assertTrue(maintenance.maintenance_request(self.local, "drain", "a"*32)["ok"])
+                finally:
+                    responder.join()
+                runtime.chmod(0o755)
+                with self.assertRaisesRegex(ValueError, "private"):
+                    maintenance.maintenance_request(self.local, "drain", "b"*32)
 
     def write(self, path, value):
         path.write_text(value)
