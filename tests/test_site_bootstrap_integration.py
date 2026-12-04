@@ -333,18 +333,35 @@ print(json.dumps({'version': 'v2'}))
         self.assertEqual(json.loads((self.local / "state/update-request.json").read_text())["state"], "failed")
 
     def test_remote_update_waits_for_idle_and_keeps_the_same_registration(self):
-        # Linux Unix sockets have a 108-byte address limit; keep this fixture short.
-        short = tempfile.TemporaryDirectory(prefix=".kq-up-", dir=ROOT.parent)
-        self.addCleanup(short.cleanup)
-        self.local = Path(short.name) / "a"
-        self.write_environment()
+        self.check_remote_update(False)
+
+    def test_shared_home_update_uses_host_local_socket(self):
+        self.check_remote_update(True)
+
+    def check_remote_update(self, shared_home):
+        if shared_home:
+            self.local = self.root / "home/.local/state/kq-agent"
+            site = hashlib.sha256(os.fsencode(self.local)).hexdigest()[:24]
+            runtime = Path("/tmp") / f"kq-control-{os.getuid()}-{site}"
+            self.addCleanup(shutil.rmtree, runtime, True)
+            site_env = {"KQ_STATE_STORAGE": "shared-home"}
+            release = {"state_format": "slurm-site-v5-shared-home-v1"}
+        else:
+            short = tempfile.TemporaryDirectory(prefix=".kq-up-", dir=ROOT.parent)
+            self.addCleanup(short.cleanup)
+            self.local = Path(short.name) / "a"
+            site_env, release = {}, {}
+        self.write_environment(**site_env)
         old = (f"#!{sys.executable}\n" + '''import json, os, socket, uuid
 from pathlib import Path
 state = Path(os.environ['AGENT_DB_PATH']).parent
 request = {'requestId': str(uuid.uuid4()), 'release': os.environ['KQ_TEST_UPDATE_RELEASE'], 'state': 'requested', 'source': 'remote'}
 (state / 'update-request.json').write_text(json.dumps(request))
 server = socket.socket(socket.AF_UNIX)
-server.bind(str(state / 'maintenance.sock'))
+control = Path(os.environ['AGENT_MAINTENANCE_SOCKET'])
+assert (control.parent != state) == (os.environ.get('KQ_STATE_STORAGE') == 'shared-home')
+server.bind(str(control))
+os.chmod(control, 0o600)
 server.listen()
 drains = 0
 while True:
@@ -357,16 +374,16 @@ while True:
         if value['action'] == 'drain':
             drains += 1
         ok = drains > 1
-        connection.sendall((json.dumps({'ok': ok, 'lease': value['lease']}) + '\\n').encode())
+        connection.sendall((json.dumps({'ok': ok, 'lease': value['lease'], 'reason': {'stop':'MAINTENANCE_STOPPED','drain':'MAINTENANCE_DRAINED'}[value['action']]}) + '\\n').encode())
         if value['action'] == 'stop' and ok:
             server.close()
             break
 ''').encode()
-        self.publish(1, extra={"agent": old})
+        self.publish(1, extra={"agent": old}, **release)
         self.action("install")
-        target, _ = self.publish(2, extra={"agent": self.updated_agent_fixture()})
+        target, _ = self.publish(2, extra={"agent": self.updated_agent_fixture()}, **release)
         self.environment["KQ_TEST_UPDATE_RELEASE"] = target
-        self.write_environment(KQ_AGENT_REMOTE_UPDATE="1")
+        self.write_environment(KQ_AGENT_REMOTE_UPDATE="1", **site_env)
         self.assertEqual(self.run_agent()["version"], "v2")
         self.assertEqual((self.local / "current").resolve().name, target)
         self.assertEqual(self.log.read_text(), "registered\n")

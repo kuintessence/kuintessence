@@ -157,7 +157,7 @@ gh workflow run preview.yml --ref main \
 Helm 仍等待工作负载与初始化 Job，超时仍为 15 分钟，但不使用 `--atomic`；
 失败不会自动回滚，资源、PVC、凭据和本次镜像 tag 保留供检查。成功后输出
 `KQ_PREVIEW_HELM code=READY` 和 `code=RETAINED_FOR_INSPECTION`，不执行自动 HTTPS 运行检查。
-PR 评论提供待检查地址，明确区分 Helm 成功与失败现场，不宣称 HTTPS 已通过；
+PR 评论仅报告检查状态和提交，访问入口由维护者私下提供，明确区分 Helm 成功与失败现场，不宣称 HTTPS 已通过；
 Helm 成功或失败由 Actions 和 PR 评论区分，检查模式不创建 GitHub Deployment。
 runner 的临时凭据文件和 SSH 隧道仍正常销毁，这不删除 k3s 环境。
 

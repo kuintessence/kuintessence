@@ -2,7 +2,7 @@
 
 Agent 注册令牌绑定算力中心和资源集群。管理员可在集群详情查看待接入代理、队列、心跳与模块，发起或定期扫描，验证并应用 external、站点只读 Spack 上游或原生离线构建。队列配置以队列验证作业为依据，可回退；普通作业和平台 Bare Workflow 可固定已应用的验证作业 ID。[离线 Slurm 站点接入](../offline-slurm-site.md#从集群详情接入并验证软件)
 
-Slurm 普通用户安装支持显式[共享 HOME 模式](../../examples/slurm-user-site/SHARED-HOME.md)：SQLite 回滚日志、单主机绑定，以及供 tmux 使用的 Agent/隧道启动器。该能力的本地检查不表示任意 NFS 站点已通过运行、重连或故障恢复验收。
+Slurm 普通用户安装支持显式[共享 HOME 模式](../../examples/slurm-user-site/SHARED-HOME.md)：SQLite 回滚日志、主机本地维护 socket、单主机绑定，以及供 tmux 使用的 Agent/隧道启动器。该能力的本地检查不表示任意 NFS 站点已通过运行、重连或故障恢复验收。
 
 Kuintessence 管理科研作业、工作流、软件环境、文件和跨机构联邦协同。Server、Registry、Web 与 CLI 使用同一套业务契约，Agent 连接 Slurm、PBS、Torque 或 Kubernetes。每个机构可以独立部署平台，保留自己的身份、数据库、对象存储和本地调度权。
 

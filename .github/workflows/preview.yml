@@ -42,7 +42,6 @@ jobs:
       sha: ${{ steps.check.outputs.sha }}
       owner: ${{ steps.check.outputs.owner }}
       run: ${{ steps.check.outputs.run }}
-      url: ${{ steps.check.outputs.url }}
     steps:
       # Never use the PR checkout for privileged deployment orchestration.
       - uses: actions/checkout@v4
@@ -362,7 +361,7 @@ jobs:
             await require("./deploy/preview/notice.cjs").notice(
               {github, context, core}, "inactive", process.env.PREVIEW_PR,
             );
-      - name: Publish the verified preview URL
+      - name: Report preview verification
         if: success() && steps.final-check.outputs.allowed == 'true' && steps.helm.outputs.inspection != 'true'
         uses: actions/github-script@v7
         with:
