@@ -3,6 +3,7 @@ import {
   AppError,
   ErrorCode,
   hasRole,
+  isHpcScheduler,
   type PlacementPreferenceRejection,
   type QueueAvailabilityReason,
   type QueueRegistryCreate,
@@ -24,7 +25,6 @@ import {
 } from "../authz/service";
 import {
   type AgentQueueInventory,
-  isHpcScheduler,
   type QueueInventoryService,
   type QueueTargetAvailability,
   queueInventoryUnavailable,

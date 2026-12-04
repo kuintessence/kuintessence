@@ -39,4 +39,4 @@ elif kind == "activation":
 else:
     raise ValueError("Unknown site sample")
 passed = command_ok and actual == expected
-Path("sample-result.json").write_text(json.dumps(dict(sample=sample["label"],expected=expected,actual=actual,passed=passed,jobId=os.environ["SLURM_JOB_ID"]))+"\n")
+Path("sample-result.json").write_text(json.dumps(dict(sample=sample["label"],expected=expected,actual=actual,passed=passed,jobId=os.environ["KQ_NATIVE_JOB_ID"]))+"\n")

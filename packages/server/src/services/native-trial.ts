@@ -11,7 +11,7 @@ import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { assertModuleBindings } from "./module-inventory";
 import { externalRevision, recordedChecks } from "./native-externals";
-import { type NativeBuild, profileForBuild } from "./native-spack-builds";
+import { type NativeBuild, nativeAllocation, profileForBuild } from "./native-spack-builds";
 import worker from "./native-trial.py" with { type: "text" };
 
 export function trialPlan(p: NativeProfile, plans: NativeBuild[], checksJson?: string | null) {
@@ -75,7 +75,7 @@ export function trialJob(
     workingDir: join(plan.workRoot, crypto.randomUUID()),
     resources: plan.resources,
     schedulingStrategy: { queueId: p.queueId },
-    command: `python3 -I - <<'KQ_SAMPLE'\n${worker}\nKQ_SAMPLE`,
+    command: `${nativeAllocation}\npython3 -I - <<'KQ_SAMPLE'\n${worker}\nKQ_SAMPLE`,
     envVars: {
       KQ_TRIAL_PREFIX: prefix,
       KQ_TRIAL_SAMPLE: JSON.stringify(sample),

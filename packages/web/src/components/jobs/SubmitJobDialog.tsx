@@ -1,4 +1,4 @@
-import type { JobDataInputs, JobSubmit } from "@kuintessence/shared/browser";
+import { isHpcScheduler, type JobDataInputs, type JobSubmit } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FilePlus2,
@@ -255,8 +255,8 @@ export function SubmitJobDialog({
     enabled:
       open &&
       mode === "command" &&
-      selectedQueue?.schedulerType === "slurm" &&
-      !selectedQueue.federation,
+      isHpcScheduler(selectedQueue?.schedulerType) &&
+      !selectedQueue?.federation,
     queryFn: () =>
       api.get<{ environment: { id: string; spec: string } | null }>(
         `/queues/${encodeURIComponent(selectedQueue?.queueId ?? "")}/native-environment`,

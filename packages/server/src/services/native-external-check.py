@@ -26,6 +26,6 @@ for row in json.loads(os.environ["KQ_EXTERNAL_CHECKS"]):
         ctypes.CDLL(str(probe))
 def sha(name):
     return hashlib.sha256((cfg/(name+".yaml")).read_bytes()).hexdigest()
-Path("profile-result.json").write_text(json.dumps(dict(jobId=os.environ["SLURM_JOB_ID"],
+Path("profile-result.json").write_text(json.dumps(dict(jobId=os.environ["KQ_NATIVE_JOB_ID"],
     revision=os.environ["KQ_NATIVE_REVISION"], prefix=os.environ["KQ_EXTERNAL_PREFIX"],
     packages=sha("packages"), upstreams=sha("upstreams")))+"\n")

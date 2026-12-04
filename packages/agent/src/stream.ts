@@ -70,6 +70,7 @@ import {
 import {
   createLogger,
   type InstalledSpec,
+  isHpcScheduler,
   type QueueFailureCode,
   type SchedulerQueueInventory,
   SchedulerQueueInventorySchema,
@@ -2438,7 +2439,7 @@ export class AgentStream {
           dataReplicaCopy: !!this.deps.replicaStore,
           replicaRangeTransfer: !!this.deps.replicaStore,
           jobSchedulerLimits: true,
-          moduleScanV1: this.deps.adapter.type === "slurm",
+          moduleScanV1: isHpcScheduler(this.deps.adapter.type),
           agentUpdateV1: !!this.deps.receiveAgentUpdate,
           siteName: this.deps.siteName,
           schedulerType: schedulerTypeToProto(this.deps.adapter.type),

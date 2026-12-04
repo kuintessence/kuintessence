@@ -9,6 +9,7 @@ import {
 import {
   AppError,
   ErrorCode,
+  isHpcScheduler,
   type QueueAvailabilityReason,
   type QueueInventoryReason,
   QueueInventoryReasonSchema,
@@ -622,10 +623,6 @@ function queueInventoryRecoveryHoldMs(options: QueueInventoryServiceOptions): nu
 
 function queueInventoryMaxAgeMs(options: QueueInventoryServiceOptions): number {
   return Math.max(1, options.maxAgeSec ?? DEFAULT_QUEUE_INVENTORY_MAX_AGE_SEC) * 1_000;
-}
-
-export function isHpcScheduler(schedulerType: string): boolean {
-  return schedulerType === "slurm" || schedulerType === "pbs-pro" || schedulerType === "torque";
 }
 
 function normalizeInventory(

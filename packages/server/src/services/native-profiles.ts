@@ -14,11 +14,12 @@ import {
 import {
   AppError,
   ErrorCode,
+  hpcSchedulers,
   moduleLoadOrder,
   siteReleaseDigestSchema,
   spackModulePackages,
 } from "@kuintessence/shared";
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   assertModuleBindings,
@@ -119,7 +120,7 @@ const currentQueue = (orgId: string, id: string) =>
     eq(schedulerQueues.providerOrgId, orgId),
     eq(schedulerQueues.agentId, id),
     eq(schedulerQueues.enabled, true),
-    eq(schedulerQueues.schedulerType, "slurm"),
+    inArray(schedulerQueues.schedulerType, hpcSchedulers),
     eq(agents.providerOrgId, orgId),
     eq(computeCenters.orgId, orgId),
   );

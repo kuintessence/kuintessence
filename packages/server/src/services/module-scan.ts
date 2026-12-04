@@ -11,6 +11,7 @@ import {
   AppError,
   EnvironmentModuleSchema,
   ErrorCode,
+  hpcSchedulers,
   type ModuleScanObservation,
   type ModuleScanSettings,
   ModuleScanSettingsSchema,
@@ -36,7 +37,7 @@ function moduleSetup(scope: string[]) {
   return [
     "set -eo pipefail",
     moduleInit,
-    "type module >/dev/null 2>&1",
+    "type module >/dev/null 2>&1 || { echo KQ_MODULE_UNAVAILABLE >&2; exit 1; }",
     ...(scope.length ? [`module load ${scope.map((m) => `'${m}'`).join(" ")} >/dev/null`] : []),
   ];
 }
@@ -114,7 +115,7 @@ async function owner(tx: Db, agentId: string, scope?: CpScope) {
         eq(computeCenters.orgId, agents.providerOrgId),
       ),
     )
-    .where(and(eq(agents.agentId, agentId), eq(agents.schedulerType, "slurm")))
+    .where(and(eq(agents.agentId, agentId), inArray(agents.schedulerType, hpcSchedulers)))
     .for("update", { of: agents });
   if (
     !agent?.org ||
@@ -124,7 +125,11 @@ async function owner(tx: Db, agentId: string, scope?: CpScope) {
       scope.localAllowed !== false &&
       !scope.orgIds.includes(agent.org))
   )
-    throw new AppError(ErrorCode.FORBIDDEN, "Select a bound Slurm Agent in this organization", 403);
+    throw new AppError(
+      ErrorCode.FORBIDDEN,
+      "Select a bound Slurm, PBS Pro or Torque Agent in this organization",
+      403,
+    );
   return agent.org;
 }
 function view(row?: Scan): ModuleScanView {
@@ -336,7 +341,7 @@ export class ModuleScanService {
       .where(
         and(
           inArray(agents.agentId, ids),
-          eq(agents.schedulerType, "slurm"),
+          inArray(agents.schedulerType, hpcSchedulers),
           or(
             isNull(scans.agentId),
             ne(scans.providerOrgId, agents.providerOrgId),
@@ -379,7 +384,13 @@ export class ModuleScanService {
           throw new Error("Agent offline");
         }
         const result = await reply;
-        if (result.exitCode !== 0 || result.error) throw new Error("Module command failed");
+        if (result.exitCode !== 0 || result.error) {
+          if (result.stderr.trimEnd().endsWith("KQ_MODULE_UNAVAILABLE"))
+            throw new Error(
+              "Module command unavailable in the Agent login shell. Configure KQ_MODULE_INIT.",
+            );
+          throw new Error("Module command failed");
+        }
         const names = scannedNames(result.stdout);
         if (total + names.length > 20000) throw new Error("Too many module entries across scopes");
         total += names.length;

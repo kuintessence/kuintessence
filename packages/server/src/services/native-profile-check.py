@@ -44,7 +44,7 @@ def main():
         if installed not in program.parents:
             raise ValueError("Probe outside installed prefix")
         subprocess.run([str(program), *probe[1:]], check=True)
-    receipt = {"jobId": os.environ["SLURM_JOB_ID"], "revision": os.environ["KQ_NATIVE_REVISION"],
+    receipt = {"jobId": os.environ["KQ_NATIVE_JOB_ID"], "revision": os.environ["KQ_NATIVE_REVISION"],
                "dag": dag, "prefix": str(installed), "packages": digest(Path("profile/packages.yaml")),
                "upstreams": digest(Path("profile/upstreams.yaml"))}
     Path("profile-result.json").write_text(json.dumps(receipt) + "\n")
