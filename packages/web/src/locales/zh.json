@@ -199,6 +199,7 @@
     }
   },
   "topbar": {
+    "accountMenu": "账户菜单，{{username}}",
     "submit": "提交",
     "new": "新建",
     "job": "作业",
