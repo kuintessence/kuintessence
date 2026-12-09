@@ -18,14 +18,6 @@ vi.mock("react-i18next", () => ({
 vi.mock("./QuickStart", () => ({ QuickStart: () => null }));
 vi.mock("./ThroughputChart", () => ({ ThroughputChart: () => null }));
 vi.mock("./AgentsTable", () => ({ AgentsTable: () => null }));
-vi.mock("./StatCard", () => ({
-  StatCard: ({ hint, testId, value }: { hint?: ReactNode; testId?: string; value: ReactNode }) => (
-    <div data-testid={testId}>
-      <span data-testid={testId ? `${testId}-value` : undefined}>{value}</span>
-      {hint ? <span>{hint}</span> : null}
-    </div>
-  ),
-}));
 
 vi.mock("../../lib/local-mode", () => ({
   isLocalMode: vi.fn(() => false),
@@ -115,6 +107,19 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
+});
+
+test("shows zero active jobs only after the jobs request confirms the count", async () => {
+  setRole("user");
+  mockJsonRoutes();
+  render(<Dashboard />, { wrapper: makeWrapper() });
+
+  const card = screen.getByTestId("stat-active-jobs");
+  const value = screen.getByTestId("stat-active-jobs-value");
+  expect(card.getAttribute("aria-busy")).toBe("true");
+  expect(value.textContent).toBe("—");
+  await waitFor(() => expect(value.textContent).toBe("0"));
+  expect(card.getAttribute("aria-busy")).toBe("false");
 });
 
 describe("Dashboard audit-log gating", () => {

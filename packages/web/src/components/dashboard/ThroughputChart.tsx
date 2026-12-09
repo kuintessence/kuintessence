@@ -84,7 +84,7 @@ export function ThroughputChart({ data }: ThroughputChartProps) {
       echarts={echarts}
       data-testid="throughput-chart"
       option={option}
-      style={{ height: 220, width: "100%" }}
+      style={{ height: "100%", width: "100%" }}
       notMerge
       lazyUpdate
       theme={isDark ? "dark" : undefined}

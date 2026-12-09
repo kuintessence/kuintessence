@@ -415,7 +415,7 @@
 
 ## packages/web/src/components/dashboard/Dashboard.tsx
 
-容器：PageShell:115。
+容器：PageShell:117。
 
 已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
 
@@ -433,7 +433,7 @@
 
 ## packages/web/src/components/dashboard/StatCard.tsx
 
-容器：Card:31。
+容器：Card:36。
 
 已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
 

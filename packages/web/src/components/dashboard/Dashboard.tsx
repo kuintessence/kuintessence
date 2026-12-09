@@ -1,7 +1,7 @@
 import { hasRole, Role, type RoleName } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, GitBranch, ListTodo, Server } from "lucide-react";
-import { useMemo } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
@@ -26,9 +26,11 @@ import { AgentsTable } from "./AgentsTable";
 import { EventsList } from "./EventsList";
 import { QuickStart } from "./QuickStart";
 import { StatCard } from "./StatCard";
-import { ThroughputChart } from "./ThroughputChart";
 
 const REFETCH_MS = 10_000;
+const ThroughputChart = lazy(() =>
+  import("./ThroughputChart").then((module) => ({ default: module.ThroughputChart })),
+);
 
 interface JobsResp {
   jobs: JobRow[];
@@ -139,6 +141,7 @@ export function Dashboard() {
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
               <StatCard
                 title={t("dashboard.activeJobs")}
+                loading={jobsQ.isLoading}
                 icon={ListTodo}
                 tone="running"
                 value={jobsQ.error ? "—" : activeJobCount(jobs)}
@@ -151,6 +154,7 @@ export function Dashboard() {
               />
               <StatCard
                 title={t("dashboard.workflowsInFlight")}
+                loading={workflowsQ.isLoading}
                 icon={GitBranch}
                 tone="running"
                 value={workflowsQ.error ? "—" : activeWorkflowCount(runs)}
@@ -163,6 +167,7 @@ export function Dashboard() {
               />
               <StatCard
                 title={t("dashboard.agentsOnline")}
+                loading={agentsQ.isLoading}
                 icon={Server}
                 value={agentsQ.error ? "—" : onlineAgentCount(agents)}
                 hint={
@@ -174,6 +179,7 @@ export function Dashboard() {
               />
               <StatCard
                 title={t("dashboard.submissions24h")}
+                loading={jobsQ.isLoading}
                 icon={Activity}
                 value={jobsQ.error ? "—" : hourlyTotal}
                 hint={jobsQ.error ? t("dashboard.unavailable") : t("dashboard.hourlyBuckets")}
@@ -196,7 +202,13 @@ export function Dashboard() {
                         {t("dashboard.unavailable")}
                       </div>
                     ) : (
-                      <ThroughputChart data={buckets} />
+                      <div className="h-[220px]">
+                        {hourlyTotal > 0 ? (
+                          <Suspense fallback={null}>
+                            <ThroughputChart data={buckets} />
+                          </Suspense>
+                        ) : null}
+                      </div>
                     )}
                   </CardContent>
                 </section>
