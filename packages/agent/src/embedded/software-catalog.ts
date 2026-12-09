@@ -30,7 +30,7 @@ export class LocalSoftwareCatalog {
   async listInstalled(): Promise<SoftwareEntry[]> {
     if (!(await this.probe(["spack", "--version"]))) return [];
     const result = await this.runSafe(["spack", "find", "--json"]);
-    if (!result || result.exitCode !== 0) return [];
+    if (result?.exitCode !== 0) return [];
     return parseSpackFind(result.stdout);
   }
 

@@ -64,7 +64,7 @@ export function buildRestrictedExecutionProfile(
     missingRequirements.push("sandbox-security-posture");
   }
   if (!runtimeDigest) missingRequirements.push("pinned-sif-digest");
-  if (!runtime || runtime.kind !== "SIF" || !runtime.signatureVerified) {
+  if (runtime?.kind !== "SIF" || !runtime.signatureVerified) {
     missingRequirements.push("pinned-signature-verified-sif");
   }
   return {

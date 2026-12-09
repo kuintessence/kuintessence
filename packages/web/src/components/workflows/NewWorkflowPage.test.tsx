@@ -372,7 +372,7 @@ describe("NewWorkflowPage", () => {
     const field = screen.getByTestId("workflow-value-param:command");
     expect(field.tagName).toBe("TEXTAREA");
     expect(field).toHaveProperty("value", initial);
-    const edited = initial + "echo complete\n";
+    const edited = `${initial}echo complete\n`;
     fireEvent.change(nativeControl(field), { target: { value: edited } });
     fireEvent.click(screen.getByTestId("workflow-title-next"));
     fireEvent.click(screen.getByTestId("workflow-title-previous"));

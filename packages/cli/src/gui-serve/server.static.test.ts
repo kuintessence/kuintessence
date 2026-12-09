@@ -105,18 +105,21 @@ describe("createGuiServer static SPA serving", () => {
     rmSync(webDir, { recursive: true, force: true });
   });
 
-  it("GET / → 200 text/html with injected window.__KQ_LOCAL__ (baseUrl /api + token)", async () => {
-    const s = createGuiServer(new FakeBackend(), { token: "tok123", webDir });
-    const r = await s.fetch(req("GET", "/"));
-    expect(r.status).toBe(200);
-    expect(r.headers.get("content-type")).toContain("text/html");
-    const html = await r.text();
-    expect(html).toContain('window.__KQ_LOCAL__ = { baseUrl: "/api"');
-    expect(html).toContain('"tok123"');
-    expect(html).toContain("<body>app</body>");
-    // injection happens before the closing </head>
-    expect(html.indexOf("__KQ_LOCAL__")).toBeLessThan(html.indexOf("</head>"));
-  });
+  it.each(["/", "/index.html", "/%69ndex.html", "//index.html"])(
+    "GET %s injects the local session",
+    async (path) => {
+      const s = createGuiServer(new FakeBackend(), { token: "tok123", webDir });
+      const r = await s.fetch(req("GET", path));
+      expect(r.status).toBe(200);
+      expect(r.headers.get("content-type")).toContain("text/html");
+      const html = await r.text();
+      expect(html).toContain('window.__KQ_LOCAL__ = { baseUrl: "/api"');
+      expect(html).toContain('"tok123"');
+      expect(html).toContain("<body>app</body>");
+      // injection happens before the closing </head>
+      expect(html.indexOf("__KQ_LOCAL__")).toBeLessThan(html.indexOf("</head>"));
+    },
+  );
 
   it("GET / with no configured token → injects the local session token", async () => {
     const s = createGuiServer(new FakeBackend(), { webDir });
@@ -217,17 +220,20 @@ const EMBEDDED_SPA = {
 };
 
 describe("createGuiServer embedded SPA serving", () => {
-  it("GET / → injected index.html from the embedded map (window.__KQ_LOCAL__)", async () => {
-    const s = createGuiServer(new FakeBackend(), { token: "tok123", embeddedSpa: EMBEDDED_SPA });
-    const r = await s.fetch(req("GET", "/"));
-    expect(r.status).toBe(200);
-    expect(r.headers.get("content-type")).toContain("text/html");
-    const html = await r.text();
-    expect(html).toContain('window.__KQ_LOCAL__ = { baseUrl: "/api"');
-    expect(html).toContain('"tok123"');
-    expect(html).toContain("<body>app</body>");
-    expect(html.indexOf("__KQ_LOCAL__")).toBeLessThan(html.indexOf("</head>"));
-  });
+  it.each(["/", "/index.html", "/%69ndex.html", "//index.html"])(
+    "GET %s injects the local session",
+    async (path) => {
+      const s = createGuiServer(new FakeBackend(), { token: "tok123", embeddedSpa: EMBEDDED_SPA });
+      const r = await s.fetch(req("GET", path));
+      expect(r.status).toBe(200);
+      expect(r.headers.get("content-type")).toContain("text/html");
+      const html = await r.text();
+      expect(html).toContain('window.__KQ_LOCAL__ = { baseUrl: "/api"');
+      expect(html).toContain('"tok123"');
+      expect(html).toContain("<body>app</body>");
+      expect(html.indexOf("__KQ_LOCAL__")).toBeLessThan(html.indexOf("</head>"));
+    },
+  );
 
   it("GET /jobs (client route) → SPA fallback to injected index.html", async () => {
     const s = createGuiServer(new FakeBackend(), { embeddedSpa: EMBEDDED_SPA });

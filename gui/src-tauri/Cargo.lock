@@ -1732,10 +1732,10 @@ dependencies = [
 name = "kuintessence-gui"
 version = "0.0.1"
 dependencies = [
- "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-shell",
+ "tokio",
  "uuid",
 ]
 

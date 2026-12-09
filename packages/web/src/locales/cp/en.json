@@ -608,17 +608,12 @@
         "showLess": "Collapse to first {{count}}"
       },
       "edit": {
-        "title": "Edit software policy",
         "providerTitle": "Edit provider default policy",
         "clusterTitle": "Edit {{cluster}} cluster override policy",
         "agentTitle": "Edit {{agentId}} override policy",
         "description": "Use one Spack spec per line; mirror lines use name url priority.",
         "providerOrg": "Provider organization",
         "allProviders": "All providers",
-        "listLabel": "List",
-        "listWhitelist": "Whitelist",
-        "listBlacklist": "Blacklist",
-        "specsLabel": "Specs",
         "specsPlaceholder": "gromacs@2024.1\nopenmpi@4.1.6",
         "usecasePlaceholder": "usecase:openfoam-cavity\nasset:00000000-0000-0000-0000-000000000000",
         "mirrorsPlaceholder": "official https://mirror.example/spack 10",
@@ -627,7 +622,6 @@
         "specConflict": "The same Spack spec cannot appear in both whitelist and blacklist: {{items}}",
         "usecaseConflict": "The same software usecase cannot appear in both grant list and blacklist: {{items}}",
         "usecaseNoGrant": "Default allow is off and the grant list is empty; this policy blocks every software usecase from using this software capability.",
-        "submit": "Save policy",
         "saved": "Policy updated",
         "saveFailed": "Failed to update policy"
       },

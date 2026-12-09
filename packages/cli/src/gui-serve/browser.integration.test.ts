@@ -14,59 +14,55 @@ import { createGuiServer } from "./server";
  * `window.__KQ_LOCAL__`, the SPA booting in local mode, auto-auth, and the
  * api-client calling `/api/*` (bearer) → Server-shaped mappers → backend.
  *
- * Gated on prerequisites (built `packages/web/dist` + a launchable chromium),
+ * Gated on prerequisites (built `packages/web/dist` + a Chromium executable),
  * mirroring the Docker/Slurm-gated integration tests: when either is absent the
  * suite skips instead of failing, so plain `bun run test:unit` stays green.
  */
 const WEB_DIST = resolve(import.meta.dir, "../../../web/dist");
 const DIST_READY = existsSync(resolve(WEB_DIST, "index.html"));
+const bundledChromium = chromium.executablePath();
+const executablePath =
+  process.env.KQ_CHROMIUM_PATH ??
+  (existsSync(bundledChromium) ? bundledChromium : Bun.which("chromium"));
 const TOKEN = "browser-e2e-token";
 
-describe.skipIf(!DIST_READY)("kq gui serve — real-browser all-in-one e2e", () => {
-  let server: ReturnType<typeof Bun.serve> | undefined;
-  let browser: Browser | undefined;
-  let base = "";
+describe.skipIf(!DIST_READY || !executablePath)(
+  "kq gui serve — real-browser all-in-one e2e",
+  () => {
+    let server: ReturnType<typeof Bun.serve> | undefined;
+    let browser: Browser;
+    let base = "";
 
-  beforeAll(async () => {
-    try {
-      browser = await chromium.launch({ headless: true });
-    } catch {
-      browser = undefined;
-      return;
-    }
-    const gui = createGuiServer(new FakeGuiBackend(), { token: TOKEN, webDir: WEB_DIST });
-    server = Bun.serve({ port: 0, fetch: gui.fetch });
-    base = `http://127.0.0.1:${server.port}`;
-  }, 60_000);
-
-  afterAll(async () => {
-    await browser?.close();
-    server?.stop(true);
-  });
-
-  it("boots the SPA in local mode, auto-auths, and renders backend data over /api", async () => {
-    if (!browser) {
-      // chromium could not launch in this environment — nothing to assert.
-      return;
-    }
-    const page = await browser.newPage();
-    try {
-      await page.goto(base, { waitUntil: "networkidle" });
-      // Local-mode auto-auth must keep us out of /login (the seam that the
-      // local-mode Patchright suite regressed before `ensureLocalSession`).
-      expect(page.url()).not.toContain("/login");
-
-      await page.goto(`${base}/jobs`, { waitUntil: "networkidle" });
-      await page.waitForFunction(() => document.body.innerText.includes("echo"), undefined, {
-        timeout: 15_000,
+    beforeAll(async () => {
+      browser = await chromium.launch({
+        headless: true,
+        executablePath: executablePath ?? undefined,
       });
-      const text = await page.evaluate(() => document.body.innerText);
-      // Job names come only from the bearer-protected /api/jobs → mappers →
-      // FakeGuiBackend chain, so their presence proves the full stack.
-      expect(text).toContain("echo");
-      expect(text).toContain("train");
-    } finally {
-      await page.close();
-    }
-  }, 30_000);
-});
+      const gui = createGuiServer(new FakeGuiBackend(), { token: TOKEN, webDir: WEB_DIST });
+      server = Bun.serve({ port: 0, fetch: gui.fetch });
+      base = `http://127.0.0.1:${server.port}`;
+    }, 60_000);
+
+    afterAll(async () => {
+      await browser?.close();
+      server?.stop(true);
+    });
+
+    it("boots the SPA in local mode, auto-auths, and renders backend data over /api", async () => {
+      const page = await browser.newPage();
+      try {
+        await page.goto(base, { waitUntil: "networkidle" });
+        // Local-mode auto-auth must keep us out of /login (the seam that the
+        // local-mode Patchright suite regressed before `ensureLocalSession`).
+        expect(page.url()).not.toContain("/login");
+
+        await page.goto(`${base}/jobs`, { waitUntil: "networkidle" });
+        for (const name of ["echo", "train"]) {
+          await page.getByText(name, { exact: true }).first().waitFor({ timeout: 15_000 });
+        }
+      } finally {
+        await page.close();
+      }
+    }, 30_000);
+  },
+);

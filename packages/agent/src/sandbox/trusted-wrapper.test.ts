@@ -130,7 +130,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() !== 0)(
       await writeFile(input, "entitled", { mode: 0o440 });
       const args = [...f.prefix];
       args.splice(args.indexOf("--"), 0, "--licensed-input", input, hash("entitled"));
-      const run = () => f.run([...args, "--bind", input + ":/kq/inputs/material:ro", ...f.tail]);
+      const run = () => f.run([...args, "--bind", `${input}:/kq/inputs/material:ro`, ...f.tail]);
       expect((await run()).exitCode).toBe(0);
       await chmod(input, 0o640);
       expect((await run()).exitCode).toBe(126);

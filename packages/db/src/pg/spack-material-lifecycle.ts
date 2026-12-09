@@ -182,7 +182,7 @@ export class SpackMaterialLifecycle {
           throw new SpackMaterialLifecycleError("MATERIAL_LIFECYCLE_FORBIDDEN");
       });
       const current = await readSpackMaterialLifecycle(tx, value);
-      if (!current || current.state !== "withdrawn" || current.revision !== revision)
+      if (current?.state !== "withdrawn" || current.revision !== revision)
         throw new SpackMaterialLifecycleError("MATERIAL_LIFECYCLE_CONFLICT");
       await requireUnreferenced(tx, value);
       await removeManifest();

@@ -50,7 +50,8 @@ export function FederationClustersPanel() {
   const orgId = useActiveOrganizationId();
   const authRevision = useFederationAuthRevision();
   const { t } = useTranslation();
-  if (!orgId) return <FederationEmpty>{t("federation.selectOrganization")}</FederationEmpty>;
+  if (!orgId)
+    return <FederationEmpty>{t("federation.agreements.chooseOrganization")}</FederationEmpty>;
   return (
     <ClusterQueues key={`${orgId}:${authRevision}`} orgId={orgId} authRevision={authRevision} />
   );
@@ -217,14 +218,15 @@ function ClusterQueueForm({
           ? cause.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("\n")
           : cause instanceof SyntaxError
             ? t("federation.clusters.invalidJson")
-            : toUserFacingError(cause, t("federation.submitFailed")),
+            : toUserFacingError(cause, t("federation.saveFailed")),
       );
     },
   });
   const disable = useMutation({
     mutationFn: () => api.delete(`${root}/${initial?.id}`, scope),
     onSuccess: onSaved,
-    onError: (cause: unknown) => setError(toUserFacingError(cause, t("federation.submitFailed"))),
+    onError: (cause: unknown) =>
+      setError(toUserFacingError(cause, t("federation.clusters.disableFailed"))),
   });
   function chooseAgreement(value: string) {
     const selected = agreements.data?.find((a) => a.revisionId === value);

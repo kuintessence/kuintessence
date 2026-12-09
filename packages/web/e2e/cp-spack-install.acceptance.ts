@@ -179,7 +179,7 @@ test("Hello is installed manually through CP and appears in inventory", async ({
     await expect
       .poll(
         async () => {
-          const text = await status.innerText();
+          const text = (await status.textContent()) ?? "";
           return [labels.succeeded, labels.failed, labels.rejected].some((label) =>
             text.includes(label),
           );

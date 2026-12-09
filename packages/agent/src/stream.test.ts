@@ -7017,7 +7017,7 @@ describe("AgentStream", () => {
       installed: [{ name: "zlib", version: "1.3", hash: "abc", spec: "zlib@1.3" }],
     });
     const replayed = (await outboundQueue.loadForReplay())[0]?.item;
-    if (!replayed || replayed.kind !== "softwareOperationResult") {
+    if (replayed?.kind !== "softwareOperationResult") {
       throw new Error("expected softwareOperationResult item");
     }
     expect(replayed.operationId).toBe("00000000-0000-0000-0000-000000000099");
@@ -11783,7 +11783,7 @@ test.each(["cancel", "expiry"] as const)(
       restrictedExecutionProfile: {
         enabled: true,
         ready: true,
-        runtimeDigest: "sha256:" + profile.sifSha256,
+        runtimeDigest: `sha256:${profile.sifSha256}`,
         runtimePath: profile.sifCanonicalPath,
         apptainerPath: profile.apptainerCanonicalPath,
         trustedWrapperPath: profile.trustedWrapperCanonicalPath,
@@ -11801,7 +11801,7 @@ test.each(["cancel", "expiry"] as const)(
           const request = message.payload.value;
           const renewed = clone(DispatchJobSchema, dispatch);
           if (!renewed.sandboxExecution?.envelope) throw new Error("Missing fixture");
-          renewed.sandboxExecution.envelope.nonce = "renewed" + ++grants;
+          renewed.sandboxExecution.envelope.nonce = `renewed${++grants}`;
           renewed.sandboxExecution.envelope.expiresAtUnixMs = BigInt(Date.now() + 30000);
           await deliverServerMessage(
             stream,
@@ -11827,7 +11827,7 @@ test.each(["cancel", "expiry"] as const)(
           expect(execution?.envelope?.nonce).toMatch(/^renewed/);
           return {
             workingDir: root,
-            runtimeDigest: "sha256:" + profile.sifSha256,
+            runtimeDigest: `sha256:${profile.sifSha256}`,
             sandbox: {
               language: "python",
               entrypoint: "main.py",

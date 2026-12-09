@@ -501,7 +501,7 @@ export class SpackInstallStore {
     await this.withLock(
       async () => {
         const record = (await this.list()).find((entry) => entry.id === recovery.recordId);
-        if (!record || record.state !== "failed") throw new Error(RECOVERY_REQUIRED);
+        if (record?.state !== "failed") throw new Error(RECOVERY_REQUIRED);
       },
       undefined,
       recovery,
@@ -563,8 +563,7 @@ export class SpackInstallStore {
     if (record.state === "ready") {
       const report = record.report;
       if (
-        !report ||
-        report.action !== "verify" ||
+        report?.action !== "verify" ||
         report.root.hash !== record.rootHash ||
         report.root.spec !== record.spec ||
         report.manifestDigest !== record.manifestDigest ||

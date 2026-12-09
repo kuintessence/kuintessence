@@ -133,7 +133,7 @@ export class SpackMaterialVisibility {
   private async requireEnabled(tx: Transaction) {
     await assertSpackMaterialRuntime(tx, this.epoch);
     const rollout = await readSpackMaterialRollout(tx);
-    if (!rollout || rollout.phase !== "policy-ready" || rollout.epoch !== this.epoch) {
+    if (rollout?.phase !== "policy-ready" || rollout.epoch !== this.epoch) {
       throw new SpackMaterialVisibilityError("MATERIAL_VISIBILITY_UNAVAILABLE");
     }
     return rollout;

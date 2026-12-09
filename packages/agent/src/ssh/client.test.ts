@@ -476,7 +476,7 @@ test.each([false, true])("a pinned jump forwards to the final channel (sftp=%s)"
     ssh2Factory: () => {
       const c = makeFakeClient();
       c.forwardOut = (_src, _sp, host, port, done) => {
-        forwarded.push(host + ":" + port);
+        forwarded.push(`${host}:${port}`);
         done(undefined, tunnel);
         return c;
       };

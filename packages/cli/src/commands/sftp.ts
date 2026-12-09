@@ -28,7 +28,7 @@ async function runOpenSsh(program: "scp" | "sftp", agent: string, args: string[]
       ? ""
       : resolve(import.meta.dir, "../index.ts");
     // scp expects a single executable path. sftp tokenizes its -D argument.
-    const driver = program === "scp" ? helper : '"' + helper.replace(/["\\]/g, "\\$&") + '"';
+    const driver = program === "scp" ? helper : `"${helper.replace(/["\\]/g, "\\$&")}"`;
     const child = Bun.spawn([program, "-D", driver, ...args], {
       stdin: "inherit",
       stdout: "inherit",

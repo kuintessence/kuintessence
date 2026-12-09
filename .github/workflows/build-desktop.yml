@@ -1,0 +1,130 @@
+name: Desktop installers
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["ci/desktop-native/**"]
+  pull_request:
+    paths:
+      - ".github/workflows/build-desktop.yml"
+      - "gui/**"
+      - "packages/cli/**"
+      - "packages/agent/**"
+      - "packages/db/**"
+      - "packages/proto/**"
+      - "packages/shared/**"
+      - "packages/web/**"
+      - "scripts/gui-*.ts"
+      - "scripts/check-desktop-sidecar.ts"
+      - "package.json"
+      - "bun.lock"
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            bundle: deb
+            artifacts: deb/*.deb
+          - runner: windows-2022
+            bundle: nsis
+            artifacts: nsis/*.exe
+          - runner: macos-15
+            bundle: dmg
+            artifacts: dmg/*.dmg
+          - runner: macos-15-intel
+            bundle: dmg
+            artifacts: dmg/*.dmg
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install Linux desktop libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev xdotool xvfb
+      - run: rustup show active-toolchain
+      - run: bun install --frozen-lockfile
+      - run: bun run --filter @kuintessence/proto generate
+      - name: Build native installer
+        run: bun run gui:bundle --bundles ${{ matrix.bundle }}
+      - name: Open the Linux package and verify its sidecar
+        if: runner.os == 'Linux'
+        run: |
+          dpkg-deb -x gui/src-tauri/target/release/bundle/deb/*.deb "$RUNNER_TEMP/desktop"
+          export desktop_bin="$RUNNER_TEMP/desktop/usr/bin"
+          bun scripts/check-desktop-sidecar.ts "$desktop_bin/kq"
+          xvfb-run -a dbus-run-session -- bash -eu -c '
+            "$desktop_bin/kuintessence-gui" &
+            app=$!
+            trap "kill $app 2>/dev/null || true" EXIT
+            window=$(timeout 45 xdotool search --sync --onlyvisible --all --pid "$app" --name Kuintessence | head -1)
+            test -n "$window"
+            xdotool windowclose "$window"
+          '
+      - name: Open the macOS app and verify its sidecar
+        if: runner.os == 'macOS'
+        run: |
+          app=gui/src-tauri/target/release/bundle/macos/Kuintessence.app
+          bun scripts/check-desktop-sidecar.ts "$app/Contents/MacOS/kq"
+          loopback=$(/usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSExceptionDomains:127.0.0.1:NSExceptionAllowsInsecureHTTPLoads' "$app/Contents/Info.plist")
+          test "$loopback" = true
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
+          "$app/Contents/MacOS/$executable" &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          swift - "$app_pid" <<'SWIFT'
+          import Cocoa
+          guard let pid = Int32(CommandLine.arguments[1]) else { exit(1) }
+          for _ in 0..<45 {
+              let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+              let visible = windows.contains { window in
+                  let owner = window[kCGWindowOwnerPID as String] as? Int32
+                  let layer = window[kCGWindowLayer as String] as? Int
+                  return owner == pid && layer == 0
+              }
+              if visible {
+                  _ = NSRunningApplication(processIdentifier: pid)?.terminate()
+                  exit(0)
+              }
+              Thread.sleep(forTimeInterval: 1)
+          }
+          exit(1)
+          SWIFT
+      - name: Install the Windows package and verify its window and sidecar
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem gui/src-tauri/target/release/bundle/nsis/*.exe).FullName
+          $destination = Join-Path $env:RUNNER_TEMP 'kq-desktop'
+          $setup = Start-Process $installer -ArgumentList '/S', "/D=$destination" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Installer exited with $($setup.ExitCode)" }
+          bun scripts/check-desktop-sidecar.ts (Join-Path $destination 'kq.exe')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $app = Start-Process (Join-Path $destination 'kuintessence-gui.exe') -PassThru
+          try {
+            for ($second = 0; $second -lt 45; $second++) {
+              $app.Refresh()
+              if ($app.HasExited) { throw 'Desktop exited before displaying its window' }
+              if ($app.MainWindowHandle -ne 0) { break }
+              Start-Sleep 1
+            }
+            if ($app.MainWindowHandle -eq 0) { throw 'Desktop window did not appear' }
+          } finally {
+            if (!$app.HasExited) { $null = $app.CloseMainWindow() }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kq-desktop-${{ matrix.runner }}
+          path: gui/src-tauri/target/release/bundle/${{ matrix.artifacts }}
+          if-no-files-found: error

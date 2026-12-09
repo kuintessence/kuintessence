@@ -586,7 +586,7 @@ function resolveSourceValue(
     { status?: string; values?: Record<string, CelValue> } | undefined
   >;
   const node = nodes[source.node];
-  if (!node || node.status !== "Succeeded") {
+  if (node?.status !== "Succeeded") {
     return undefined;
   }
   return node.values?.[source.output];

@@ -134,7 +134,7 @@ test("saves the label switch and explicit member scope without changing the auth
   await screen.findByRole("option", { name: /Partner institute/ });
   fireEvent.click(screen.getByRole("switch", { name: "Show federation label" }));
   fireEvent.click(screen.getByLabelText("All members of this organization"));
-  fireEvent.submit(screen.getByRole("button", { name: "Save" }).closest("form")!);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() =>
     expect(api.put).toHaveBeenCalledWith(
       `${root}/${row.id}`,
@@ -149,7 +149,7 @@ test("failed writes keep the configuration editable", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /Partner CPU/ }));
   await screen.findByRole("option", { name: /Partner institute/ });
   fireEvent.change(screen.getByLabelText("Cluster name"), { target: { value: "Genome CPU" } });
-  fireEvent.submit(screen.getByRole("button", { name: "Save" }).closest("form")!);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await screen.findByRole("alert");
   expect((screen.getByLabelText("Cluster name") as HTMLInputElement).value).toBe("Genome CPU");
 });

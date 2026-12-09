@@ -207,7 +207,8 @@ kq gui serve --host 127.0.0.1 --port 8799 \
 
 | 参数 | 含义 |
 |---|---|
-| `--port <n>` | 默认 8799，范围 1–65535 |
+| `--port <n\|auto>` | 默认 8799，范围 1–65535；`auto` 由操作系统分配端口 |
+| `--print-port` | 监听就绪后输出 `KQ_GUI_PORT=<实际端口>`，供桌面启动器读取 |
 | `--host <host>` | 默认 `127.0.0.1` |
 | `--token <token>` | 可选 Bearer token，也可用 `KQ_GUI_TOKEN` |
 | `--scheduler <type>` | `slurm`、`pbs-pro`、`torque`、`kubernetes`；默认探测 |
@@ -261,19 +262,19 @@ window.__KQ_LOCAL__ = { baseUrl: "/api", token: "<本地会话 token>" };
 | Linux x64 CLI/TUI | `bun run --filter @kuintessence/cli build:linux` | `packages/cli/dist/kq-linux-x64`；在 Linux x64 构建以嵌入匹配的 OpenTUI native package |
 | 磁盘 SPA | `bun run --filter @kuintessence/web build` | `packages/web/dist`，交给 `--web-dir` |
 | 内嵌 SPA 单二进制 | `bun run gui:single-binary` | `packages/cli/dist/kq`，可直接 `kq gui serve --open` |
-| Tauri 桌面 App | `bun run gui:bundle` | `gui/src-tauri/target/release/bundle/`；macOS 为 App/DMG |
+| Tauri 桌面 App | `bun run gui:bundle` | `gui/src-tauri/target/release/bundle/`；macOS 为 App/DMG、Windows 为安装程序、Linux 支持 deb |
 
-`gui:single-binary` 构建 SPA，将资源编码到 `packages/cli/src/gui-serve/embedded-spa.ts` 后编译 CLI，
-再恢复该模块。恢复动作会覆盖该模块的工作区修改，执行前必须确认没有需要保留的未提交编辑。
+`gui:single-binary` 构建 SPA，在编译 CLI 时将资源直接嵌入二进制。普通 CLI 构建仍使用空资源表。
 磁盘和内嵌 SPA 都不存在时，`kq gui serve --open` 仅启动 API 服务，无可用界面。
 
-Tauri 构建需要 Rust/cargo 与 Tauri CLI。`gui:bundle` 准备 `kq-<target-triple>` sidecar、
-构建 SPA，并在 `gui/` 安装依赖后打包。
+桌面启动页提供两种连接方式：
 
-桌面壳选择空闲端口和随机 token，启动 `kq gui serve` sidecar，在加载 SPA 前注入本地变量，
-退出时结束子进程。图标来源为 `gui/src-tauri/icon-source.svg`，
-可在 `gui/` 用 `bunx @tauri-apps/cli icon src-tauri/icon-source.svg` 重新生成。
+- 使用远程集群时，输入已有 Kuintessence 平台的 HTTPS 地址并登录。回环地址也支持 HTTP。
+- 在安装了 Slurm、PBS、Torque 或 Kubernetes 客户端的电脑上，还可以选择“打开本机调度器”。内嵌的 `kq` 在操作系统分配的回环端口提供页面和 API，退出桌面程序时关闭。
 
+在目标系统安装 Rust 和 Bun 1.4.5，先运行 `bun install --frozen-lockfile`，再运行 `bun run gui:bundle`。Linux 构建需要 WebKitGTK 4.1、GTK 3、AppIndicator、librsvg 和 libxdo 开发库。Windows 需要 MSVC C++ 构建工具和 WebView2，macOS 需要 Xcode 命令行工具。Desktop installers 工作流在 Linux、Windows 和两种 Mac 架构上构建安装包，验证桌面窗口可以打开、包内的 `kq` 可以提供页面和 API。每个平台的安装包可从相应的 Actions artifact 下载。
+
+桌面图标源文件为 `gui/src-tauri/icon-source.svg`，可在 `gui/` 目录中运行 `bunx @tauri-apps/cli icon src-tauri/icon-source.svg` 重新生成。
 常规 workspace 命令不进入 `gui/`，无需 Rust；桌面构建是显式入口，生成目录按仓库 ignore 规则处理。
 
 <a id="local-workflows"></a>

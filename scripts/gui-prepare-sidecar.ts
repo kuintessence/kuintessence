@@ -10,11 +10,12 @@ import { dirname, join } from "node:path";
  * than guessing from `process.platform`/`process.arch`.
  *
  * Prerequisite: `packages/cli/dist/kq` already built (gui:bundle runs the CLI
- * build first). Run standalone with: `bun run scripts/gui-prepare-sidecar.ts`.
+ * GUI build first). Run standalone with: `bun run scripts/gui-prepare-sidecar.ts`.
  */
 
 const REPO_ROOT = join(import.meta.dir, "..");
-const CLI_BINARY = join(REPO_ROOT, "packages/cli/dist/kq");
+const extension = process.platform === "win32" ? ".exe" : "";
+const CLI_BINARY = join(REPO_ROOT, `packages/cli/dist/kq${extension}`);
 const SIDECAR_DIR = join(REPO_ROOT, "gui/src-tauri/binaries");
 
 function hostTargetTriple(): string {
@@ -34,15 +35,15 @@ function hostTargetTriple(): string {
 function main(): void {
   if (!existsSync(CLI_BINARY)) {
     throw new Error(
-      `CLI binary not found at ${CLI_BINARY}. Build it first: bun run --filter @kuintessence/cli build`,
+      `CLI binary not found at ${CLI_BINARY}. Build it first: bun run gui:single-binary`,
     );
   }
 
   const triple = hostTargetTriple();
-  const dest = join(SIDECAR_DIR, `kq-${triple}`);
+  const dest = join(SIDECAR_DIR, `kq-${triple}${extension}`);
   mkdirSync(dirname(dest), { recursive: true });
   copyFileSync(CLI_BINARY, dest);
-  chmodSync(dest, 0o755);
+  if (process.platform !== "win32") chmodSync(dest, 0o755);
 
   console.log(`Staged sidecar: ${dest}`);
 }

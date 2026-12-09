@@ -120,7 +120,7 @@ async function fetchJson<T>(
     throw new Error(`Stage-in: ${req.method} ${req.url} → HTTP ${res.status}: ${detail}`);
   }
   const env = (await res.json()) as ApiEnvelope<T>;
-  if (!env || env.success !== true) {
+  if (env?.success !== true) {
     throw new Error(`Stage-in: ${req.method} ${req.url} returned non-success envelope`);
   }
   return env.data;

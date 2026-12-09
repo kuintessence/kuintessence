@@ -410,7 +410,7 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
   }
 
   async function addScriptNode(asset: SandboxScriptAsset) {
-    if (!pendingNode || pendingNode.kind !== "Script") return;
+    if (pendingNode?.kind !== "Script") return;
     setScriptBindingError(null);
     setScriptBindingBusy(true);
     try {

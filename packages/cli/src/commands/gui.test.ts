@@ -18,6 +18,7 @@ import { parseGuiPort } from "./gui";
 describe("parseGuiPort", () => {
   it("accepts a valid port", () => {
     expect(parseGuiPort("8799")).toBe(8799);
+    expect(parseGuiPort("auto")).toBe(0);
   });
 
   it("rejects out-of-range ports", () => {

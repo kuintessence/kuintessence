@@ -815,7 +815,7 @@ describe("SpackSourceAuditor lifecycle", () => {
 
   test("retains exit 143 worker logs with bounded private diagnostics", async () => {
     const f = await fixture();
-    const stderr = "private-worker-detail" + "\u0000".repeat(20_000);
+    const stderr = `private-worker-detail${"\u0000".repeat(20_000)}`;
     const h = harness(f, {
       run: async (_command, options) => {
         await writeFile(join(options.cwd, "slurm.stderr"), stderr, { mode: 0o600 });

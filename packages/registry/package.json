@@ -22,8 +22,10 @@
     "@hono/zod-validator": "^0.9.1",
     "@kuintessence/db": "workspace:*",
     "@kuintessence/shared": "workspace:*",
+    "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
     "pino": "^10.4.0",
-    "yaml": "^2.9.1"
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   }
 }

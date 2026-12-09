@@ -20,7 +20,7 @@ export function softwareSummary(pkg: UsecasePackage): string {
 export function isBatchFileSlot(pkg: UsecasePackage, descriptor: string): boolean {
   const slot = pkg.spec.usecase.inputSlots.find((item) => item.descriptor === descriptor);
   const fileRef = slot?.refMaterials.find((ref) => ref.kind === "FileInputRef");
-  if (!fileRef || fileRef.kind !== "FileInputRef")
+  if (fileRef?.kind !== "FileInputRef")
     return (
       pkg.spec.inputs?.some(
         (input) => input.descriptor === descriptor && input.type === "FileBatch",

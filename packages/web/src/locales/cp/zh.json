@@ -607,17 +607,12 @@
         "showLess": "收起到前 {{count}} 条"
       },
       "edit": {
-        "title": "编辑软件策略",
         "providerTitle": "编辑算力中心默认策略",
         "clusterTitle": "编辑 {{cluster}} 集群覆盖策略",
         "agentTitle": "编辑 {{agentId}} 覆盖策略",
         "description": "每行一个 Spack spec；mirror 每行使用 name url priority。",
         "providerOrg": "算力中心组织",
         "allProviders": "全部算力中心",
-        "listLabel": "名单",
-        "listWhitelist": "白名单",
-        "listBlacklist": "黑名单",
-        "specsLabel": "Spec 列表",
         "specsPlaceholder": "gromacs@2024.1\nopenmpi@4.1.6",
         "usecasePlaceholder": "usecase:openfoam-cavity\nasset:00000000-0000-0000-0000-000000000000",
         "mirrorsPlaceholder": "official https://mirror.example/spack 10",
@@ -626,7 +621,6 @@
         "specConflict": "同一 Spack spec 不能同时出现在白名单和黑名单：{{items}}",
         "usecaseConflict": "同一软件用例不能同时出现在授权名单和黑名单：{{items}}",
         "usecaseNoGrant": "当前关闭了默认允许，且授权名单为空；该策略会阻止所有软件用例使用此软件能力。",
-        "submit": "保存策略",
         "saved": "策略已更新",
         "saveFailed": "策略更新失败"
       },

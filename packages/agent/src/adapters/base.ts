@@ -309,8 +309,8 @@ export function appendEnvAndCommand(
 
 export function schedulerCommand(spec: JobSpec, command: string[]): string[] {
   const sandbox = spec.sandbox;
-  const identity = sandbox?.identity;
-  if (!identity || identity.backend !== "Unix") return command;
+  if (sandbox?.identity?.backend !== "Unix") return command;
+  const { identity } = sandbox;
   if (identity.uid <= 0 || identity.gid <= 0) {
     throw new Error("Sandbox execution account cannot use uid/gid 0");
   }

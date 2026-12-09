@@ -27,9 +27,10 @@
     "lint:fix": "biome check --write .",
     "check:boundary": "bun run scripts/check-embedded-boundary.ts",
     "check:workflow-uses": "bun run scripts/check-workflow-uses.ts",
-    "gui:bundle": "bun run --filter @kuintessence/cli build && bun run scripts/gui-prepare-sidecar.ts && bun run --filter @kuintessence/web build && cd gui && bun install && bun run tauri build",
+    "gui:bundle": "bun run gui:single-binary && bun run scripts/gui-prepare-sidecar.ts && cd gui && bun install --frozen-lockfile && bun run tauri build",
     "gui:single-binary": "bun run scripts/gui-single-binary.ts",
-    "typecheck": "bun run --filter @kuintessence/proto generate && bun run --filter '*' typecheck && bun run typecheck:fabric-tests && bun run typecheck:site-release",
+    "typecheck": "bun run --filter @kuintessence/proto generate && bun run --filter '*' typecheck && bun run typecheck:fabric-tests && bun run typecheck:site-release && bun run typecheck:e2e",
+    "typecheck:e2e": "tsc --noEmit -p test/e2e/tsconfig.json",
     "typecheck:site-release": "tsc --noEmit -p deploy/site-release/tsconfig.json",
     "build": "bun run --filter '*' build",
     "compose": "bun run scripts/compose.ts",
@@ -61,10 +62,27 @@
     "test:fabric:gate:integration": "bun scripts/fabric-evidence-network.ts --gate --database"
   },
   "devDependencies": {
+    "@authzed/authzed-node": "^1.6.1",
     "@babel/parser": "^8.1.5",
     "@babel/types": "^8.1.5",
     "@biomejs/biome": "^2.6.9",
+    "@bufbuild/protobuf": "^2.17.0",
+    "@grpc/grpc-js": "^1.14.7",
+    "@hyperledger/fabric-gateway": "1.13.0",
+    "@hyperledger/fabric-protos": "0.3.7",
+    "@kuintessence/db": "workspace:*",
+    "@kuintessence/proto": "workspace:*",
+    "@kuintessence/shared": "workspace:*",
     "bun-types": "^1.4.5",
-    "typescript": "^7.0.2"
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23",
+    "jose": "^6.2.19",
+    "minio": "^8.0.7",
+    "pino": "^10.4.0",
+    "postgres": "^4.2.0",
+    "testcontainers": "^12.2.2",
+    "typescript": "^7.0.2",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   }
 }

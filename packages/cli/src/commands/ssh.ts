@@ -73,19 +73,19 @@ export async function runSshCommand(opts: RunSshCommandOptions): Promise<SshSess
       const size = opts.resize?.getSize();
       writeFileSync(
         fd,
-        JSON.stringify({
+        `${JSON.stringify({
           version: 2,
           width: size?.cols ?? 80,
           height: size?.rows ?? 24,
           timestamp: Math.floor(Date.now() / 1000),
-        }) + "\n",
+        })}\n`,
       );
     }
     const started = performance.now();
     const decode = new TextDecoder();
     const writeEvent = (text: string) => {
       if (fd !== undefined && text)
-        writeFileSync(fd, JSON.stringify([(performance.now() - started) / 1000, "o", text]) + "\n");
+        writeFileSync(fd, `${JSON.stringify([(performance.now() - started) / 1000, "o", text])}\n`);
     };
     let ws: SshWsLike;
     try {

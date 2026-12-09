@@ -5,9 +5,7 @@
  *
  * Committed EMPTY on purpose: the normal `kq` build imports this as `{}`, which
  * keeps that binary SPA-free (`kq gui serve` without `--web-dir` stays API-only).
- * Only the dedicated `gui:single-binary` build transiently OVERWRITES this file
- * (via `scripts/gui-embed-spa.ts`), compiles `kq` with the populated map, then
- * restores the empty version — so the working tree always stays clean.
+ * The single-binary build supplies the populated module to Bun during compilation.
  *
  * Keys are SPA-relative paths (e.g. `index.html`, `assets/app.js`).
  */

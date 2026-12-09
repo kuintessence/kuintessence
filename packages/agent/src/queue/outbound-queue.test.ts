@@ -248,7 +248,7 @@ describe("OutboundQueue", () => {
     const replay = await new OutboundQueue(db).loadForReplay();
     expect(replay).toHaveLength(1);
     const item = replay[0]?.item;
-    if (!item || item.kind !== "jobStatus") throw new Error("expected jobStatus item");
+    if (item?.kind !== "jobStatus") throw new Error("expected jobStatus item");
     expect(item.report).toEqual(report);
   });
 
@@ -264,7 +264,7 @@ describe("OutboundQueue", () => {
     await q.enqueueHeartbeat(hb);
 
     const item = (await q.loadForReplay())[0]?.item;
-    if (!item || item.kind !== "heartbeat") throw new Error("expected heartbeat item");
+    if (item?.kind !== "heartbeat") throw new Error("expected heartbeat item");
     expect(item.snapshot).toEqual(hb);
   });
 
@@ -273,7 +273,7 @@ describe("OutboundQueue", () => {
     await q.enqueueSoftwareOperationResult(baseSoftwareResult);
 
     const item = (await q.loadForReplay())[0]?.item;
-    if (!item || item.kind !== "softwareOperationResult") {
+    if (item?.kind !== "softwareOperationResult") {
       throw new Error("expected softwareOperationResult item");
     }
     expect(item).toEqual(baseSoftwareResult);

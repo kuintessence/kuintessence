@@ -1755,7 +1755,8 @@
       "marketTitle": "Public task market name",
       "outputMappings": "Result mappings",
       "removeProfile": "Remove execution mapping",
-      "placementNotice": "The partner confirms execution authorization, allowance and queue availability after submission."
+      "placementNotice": "The partner confirms execution authorization, allowance and queue availability after submission.",
+      "disableFailed": "Could not disable the federation cluster. Try again."
     }
   }
 }

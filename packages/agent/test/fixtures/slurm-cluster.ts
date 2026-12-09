@@ -93,7 +93,9 @@ export async function startSlurmCluster(): Promise<SlurmCluster> {
   return {
     containerId: id,
     exec: containerExec,
-    stop: () => started.stop({ remove: true, removeVolumes: true }),
+    async stop() {
+      await started.stop({ remove: true, removeVolumes: true });
+    },
   };
 }
 

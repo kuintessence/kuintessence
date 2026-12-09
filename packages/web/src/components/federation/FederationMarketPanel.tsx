@@ -274,8 +274,7 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
         const value = input.operation === "claim-demand" ? input.claim : input.cancellation;
         const current = (await getDemand(value.demandId)).demand;
         if (
-          !current ||
-          current.status !== "OPEN" ||
+          current?.status !== "OPEN" ||
           current.version !== value.expectedVersion ||
           (input.operation === "claim-demand" &&
             Date.parse(current.demand.expiresAt) <= Date.now()) ||

@@ -11,9 +11,10 @@ const DEFAULT_GUI_HOST = "127.0.0.1";
 
 /** Validate a `--port` value into a TCP port. Pure + exported for testing. */
 export function parseGuiPort(value: string): number {
+  if (value === "auto") return 0;
   const port = Number(value);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`Invalid --port "${value}". Expected an integer in 1–65535.`);
+    throw new Error(`Invalid --port "${value}". Expected auto or an integer in 1–65535.`);
   }
   return port;
 }
@@ -50,7 +51,11 @@ export function registerGuiCommand(program: Command): void {
     .description(
       "Serve this node's local scheduler as Server-API-shaped JSON so the React SPA can drive it (no Server)",
     )
-    .option("--port <n>", `Listen port (default ${DEFAULT_GUI_PORT})`)
+    .option(
+      "--port <n|auto>",
+      `Listen port (default ${DEFAULT_GUI_PORT}; auto selects a free port)`,
+    )
+    .option("--print-port", "Print KQ_GUI_PORT=<port> when the GUI listener is ready")
     .option(
       "--host <h>",
       `Bind address (default ${DEFAULT_GUI_HOST}; binding 0.0.0.0 exposes this node to the network)`,
@@ -73,6 +78,7 @@ export function registerGuiCommand(program: Command): void {
     .action(
       async (opts: {
         port?: string;
+        printPort?: boolean;
         host?: string;
         token?: string;
         scheduler?: string;
@@ -113,9 +119,10 @@ export function registerGuiCommand(program: Command): void {
           ...(token ? { token } : {}),
           ...(webDir ? { webDir } : { embeddedSpa: EMBEDDED_SPA }),
         });
-        Bun.serve({ port, hostname: host, fetch: server.fetch });
+        const listener = Bun.serve({ port, hostname: host, fetch: server.fetch });
+        if (opts.printPort) console.log(`KQ_GUI_PORT=${listener.port}`);
 
-        const url = `http://${host}:${port}`;
+        const url = `http://${host}:${listener.port}`;
         const servesSpa = !!webDir || hasEmbedded;
         console.log(
           `${servesSpa ? "GUI" : "GUI API"} on ${url}${servesSpa ? "/ (serving SPA)" : ""} ` +

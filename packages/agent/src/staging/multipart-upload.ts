@@ -188,7 +188,7 @@ async function postJson<T>(
     throw new Error(`Multipart: POST ${url} → HTTP ${res.status}`);
   }
   const env = (await res.json()) as ApiEnvelope<T>;
-  if (!env || env.success !== true) {
+  if (env?.success !== true) {
     throw new Error(`Multipart: POST ${url} returned non-success envelope`);
   }
   return env.data;

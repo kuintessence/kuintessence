@@ -111,7 +111,7 @@ export function WorkflowReviewStep({
     };
     return (
       known[code] ??
-      t("workflows.creation.review.governanceBlockedHint", {
+      t("workflows.creation.review.governanceRemediation", {
         defaultValue: "请按资源管理员给出的权限或资源要求处理后重试。",
       })
     );

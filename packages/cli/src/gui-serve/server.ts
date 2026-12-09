@@ -1,4 +1,5 @@
-import { resolve, sep } from "node:path";
+import { realpath } from "node:fs/promises";
+import { isAbsolute, posix, relative, resolve, sep } from "node:path";
 import { JobSubmitSchema } from "@kuintessence/shared";
 import type { TuiBackend } from "../tui/backend/types";
 import { UnsupportedInModeError } from "../tui/backend/types";
@@ -10,6 +11,7 @@ import {
   toWorkflowRunDetail,
   toWorkflowRunRow,
 } from "./server-shapes";
+import { contentTypeFor } from "./spa-content-type";
 
 /**
  * `kq gui serve` HTTP surface. A pure `fetch` request handler over a
@@ -33,7 +35,7 @@ import {
  *   GET  /api/jobs/:id/logs?text=1    → { text }
  *   GET  /api/workflows               → { runs: WorkflowRunRow[] }
  *   POST /api/workflows               → { runId, status, … }   (yaml body)  202
- *   POST /api/workflows/run        → { runId, … }           (yaml body)  201
+ *   POST /api/workflows/run        → { runId, … }           (yaml body)  202
  *   GET  /api/workflows/:id           → WorkflowRunDetail
  *   GET  /api/agents                  → { agents: AgentRow[] }
  *   GET  /api/agents/:id              → AgentRow (else 404)
@@ -124,55 +126,10 @@ function isServerOnly(path: string): boolean {
   );
 }
 
-const MIME_BY_EXT: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".ico": "image/x-icon",
-  ".webp": "image/webp",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-  ".ttf": "font/ttf",
-  ".map": "application/json; charset=utf-8",
-  ".txt": "text/plain; charset=utf-8",
-  ".wasm": "application/wasm",
-};
-
-function contentTypeFor(path: string): string {
-  const dot = path.lastIndexOf(".");
-  if (dot < 0) return "application/octet-stream";
-  return MIME_BY_EXT[path.slice(dot).toLowerCase()] ?? "application/octet-stream";
-}
-
-/**
- * Resolve a URL path under `webDir`, decoding it and rejecting anything that
- * escapes the root (path traversal). Returns the absolute on-disk path, or
- * `undefined` when the request must not map to a file (decode failure or escape).
- */
-function resolveWithin(webDir: string, urlPath: string): string | undefined {
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(urlPath);
-  } catch {
-    return undefined;
-  }
-  if (decoded.includes("\0")) return undefined;
-  const rootAbs = resolve(webDir);
-  const target = resolve(rootAbs, `.${decoded}`);
-  if (target !== rootAbs && !target.startsWith(rootAbs + sep)) return undefined;
-  return target;
-}
-
 function injectKqLocal(html: string, token: string | undefined): string {
   const localToken = token ?? "local-dev";
-  const local = `{ baseUrl: "/api", token: ${JSON.stringify(localToken)} }`;
+  const scriptToken = JSON.stringify(localToken).replaceAll("<", "\\u003c");
+  const local = `{ baseUrl: "/api", token: ${scriptToken} }`;
   const script = `<script>window.__KQ_LOCAL__ = ${local};</script>`;
   const headClose = html.indexOf("</head>");
   if (headClose >= 0) return `${html.slice(0, headClose)}${script}${html.slice(headClose)}`;
@@ -188,24 +145,42 @@ interface SpaSource {
 }
 
 function diskSpaSource(webDir: string): SpaSource {
+  async function findFile(urlPath: string) {
+    try {
+      const root = await realpath(webDir);
+      const path = await realpath(resolve(root, `.${urlPath}`));
+      const name = relative(root, path);
+      if (!name || name === ".." || name.startsWith(`..${sep}`) || isAbsolute(name))
+        return undefined;
+      return Bun.file(path);
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        (error.code === "ENOENT" || error.code === "ENOTDIR" || error.code === "ELOOP")
+      )
+        return undefined;
+      throw error;
+    }
+  }
+
   return {
     async readFile(urlPath) {
-      const filePath = resolveWithin(webDir, urlPath);
-      if (filePath === undefined) return undefined;
-      const file = Bun.file(filePath);
-      if (!(await file.exists())) return undefined;
-      return { body: file, type: contentTypeFor(filePath) };
+      const file = await findFile(urlPath);
+      if (!file || !(await file.exists())) return undefined;
+      return { body: file, type: contentTypeFor(urlPath) };
     },
     async readIndex() {
-      const indexFile = Bun.file(resolve(webDir, "index.html"));
-      if (!(await indexFile.exists())) return undefined;
-      return indexFile.text();
+      const file = await findFile("/index.html");
+      if (!file || !(await file.exists())) return undefined;
+      return file.text();
     },
   };
 }
 
 function embeddedSpaSource(map: Record<string, { type: string; base64: string }>): SpaSource {
   const get = (key: string): { body: BodyInit; type: string } | undefined => {
+    if (!Object.hasOwn(map, key)) return undefined;
     const entry = map[key];
     if (entry === undefined) return undefined;
     return { body: Buffer.from(entry.base64, "base64"), type: entry.type };
@@ -233,8 +208,14 @@ async function serveSpa(
   path: string,
   token: string | undefined,
 ): Promise<Response> {
-  if (path !== "/") {
-    const asset = await source.readFile(path);
+  let decoded: string;
+  try {
+    decoded = posix.normalize(decodeURIComponent(path).replaceAll("\\", "/"));
+  } catch {
+    decoded = "/";
+  }
+  if (decoded !== "/" && decoded !== "/index.html" && !decoded.includes("\0")) {
+    const asset = await source.readFile(decoded);
     if (asset !== undefined) {
       return new Response(asset.body, { headers: { "content-type": asset.type } });
     }
@@ -380,8 +361,8 @@ export function createGuiServer(backend: TuiBackend, opts: GuiServerOptions): Gu
       const agentMatch = path.match(/^\/api\/agents\/([^/]+)$/);
       if (agentMatch?.[1] && method === "GET") {
         const id = decodeURIComponent(agentMatch[1]);
-        const match = (await backend.listAgents()).map(toAgentRow).find((a) => a.agentId === id);
-        return match ? json(match) : json({ error: "not found" }, 404);
+        const match = (await backend.listAgents()).find((agent) => agent.id === id);
+        return match ? json(toAgentRow(match)) : json({ error: "not found" }, 404);
       }
 
       const installedMatch = path.match(/^\/api\/software\/agents\/([^/]+)\/installed$/);

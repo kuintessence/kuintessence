@@ -76,6 +76,7 @@ export default defineConfig({
   plugins: [
     reactRefreshPreambleCompat,
     TanStackRouterVite({
+      autoCodeSplitting: process.env.NODE_ENV === "production",
       routesDirectory: "./src/routes",
       generatedRouteTree: "./src/routeTree.gen.ts",
     }),

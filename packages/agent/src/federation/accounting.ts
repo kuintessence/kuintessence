@@ -26,11 +26,7 @@ export async function collectFederationAccounting(
   };
   if (!fresh() || !receipts || !["slurm", "pbs-pro"].includes(adapter.type)) return unavailable;
   const row = await receipts.get(`${request.jobId}:${request.dispatchEpoch}`);
-  if (
-    !row ||
-    row.payload.federationExecution !== true ||
-    row.payload.federationSubmissionStarted !== true
-  )
+  if (row?.payload.federationExecution !== true || row.payload.federationSubmissionStarted !== true)
     return { request, state: "identity_mismatch" };
   const receipt = FederationDispatchReceiptSchema.parse(row.payload.federationReceipt);
   const { spec } = jsonToPreparedRemoteJob(row.payload.federationSubmission);
