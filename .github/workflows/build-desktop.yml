@@ -35,10 +35,10 @@ jobs:
             bundle: nsis
             artifacts: nsis/*.exe
           - runner: macos-15
-            bundle: dmg
+            bundle: app
             artifacts: dmg/*.dmg
           - runner: macos-15-intel
-            bundle: dmg
+            bundle: app
             artifacts: dmg/*.dmg
     runs-on: ${{ matrix.runner }}
     steps:
@@ -58,6 +58,34 @@ jobs:
       - run: bun run --filter @kuintessence/proto generate
       - name: Build native installer
         run: bun run gui:bundle --bundles ${{ matrix.bundle }}
+      - name: Create the macOS disk image from the application
+        if: runner.os == 'macOS'
+        run: |
+          bundle=gui/src-tauri/target/release/bundle
+          app="$bundle/macos/Kuintessence.app"
+          stage="$RUNNER_TEMP/kq-dmg-source"
+          mkdir -p "$stage" "$bundle/dmg"
+          ditto "$app" "$stage/Kuintessence.app"
+          ln -s /Applications "$stage/Applications"
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+          target=$(rustc --print host-tuple)
+          destination="$bundle/dmg/Kuintessence_${version}_${target%%-*}.dmg"
+
+          # Direct creation avoids mounting an intermediate image to customize its Finder layout.
+          log="$RUNNER_TEMP/kq-dmg-create.log"
+          for attempt in 1 2 3; do
+            image="$RUNNER_TEMP/kq-image-$attempt.dmg"
+            if LC_ALL=C hdiutil create -srcfolder "$stage" -volname Kuintessence -fs HFS+ -format UDZO "$image" > "$log" 2>&1; then
+              mv "$image" "$destination"
+              break
+            fi
+            cat "$log" >&2
+            if [ "$attempt" -eq 3 ] || ! grep -Fiq 'resource busy' "$log"; then
+              exit 1
+            fi
+            sleep 5
+          done
+          hdiutil verify "$destination"
       - name: Open the Linux package and verify its sidecar
         if: runner.os == 'Linux'
         run: |
@@ -79,6 +107,7 @@ jobs:
           mkdir -p "$mount_point"
           hdiutil attach -readonly -nobrowse -mountpoint "$mount_point" gui/src-tauri/target/release/bundle/dmg/*.dmg
           trap 'hdiutil detach "$mount_point"' EXIT
+          test "$(readlink "$mount_point/Applications")" = /Applications
           app="$RUNNER_TEMP/Kuintessence.app"
           ditto "$mount_point/Kuintessence.app" "$app"
           hdiutil detach "$mount_point"

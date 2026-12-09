@@ -274,6 +274,8 @@ window.__KQ_LOCAL__ = { baseUrl: "/api", token: "<本地会话 token>" };
 
 在目标系统安装 Rust 和 Bun 1.4.5，先运行 `bun install --frozen-lockfile`，再运行 `bun run gui:bundle`。Linux 构建需要 WebKitGTK 4.1、GTK 3、AppIndicator、librsvg 和 libxdo 开发库。Windows 需要 MSVC C++ 构建工具和 WebView2，macOS 需要 Xcode 命令行工具。Desktop installers 工作流在 Linux、Windows 和两种 Mac 架构上构建安装包，验证桌面窗口可以打开、包内的 `kq` 可以提供页面和 API。每个平台的安装包可从相应的 Actions artifact 下载。
 
+macOS CI 使用 Tauri 构建 `.app`，再用 `hdiutil` 将应用和指向 `/Applications` 的快捷方式打包为只读压缩 DMG。CI 校验磁盘映像、挂载它，并从中复制应用进行启动验证。安装时可打开 DMG，将 Kuintessence 拖到 Applications。
+
 桌面图标源文件为 `gui/src-tauri/icon-source.svg`，可在 `gui/` 目录中运行 `bunx @tauri-apps/cli icon src-tauri/icon-source.svg` 重新生成。
 常规 workspace 命令不进入 `gui/`，无需 Rust；桌面构建是显式入口，生成目录按仓库 ignore 规则处理。
 
