@@ -14,18 +14,30 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 const diagram = <p data-testid="test-diagram">资源依赖</p>;
-function dual() {
+function dual(recommended?: "diagram" | "data") {
   return (
     <FunctionMapRegion
       page="D02"
       title="提供方"
       type="dependency"
       diagram={diagram}
+      recommended={recommended}
       common={<p>待处理异常</p>}
       dashboard={<input aria-label="共有业务状态" defaultValue="初始值" />}
     />
   );
 }
+test("late page data updates the recommendation until the user chooses a tab", () => {
+  const view = render(dual("diagram"));
+  const dataTab = screen.getByRole("tab", { name: "数据概览" });
+  expect(dataTab.getAttribute("aria-selected")).toBe("false");
+  view.rerender(dual("data"));
+  expect(dataTab.getAttribute("aria-selected")).toBe("true");
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "资源关系" }), { button: 0, ctrlKey: false });
+  view.rerender(dual("diagram"));
+  view.rerender(dual("data"));
+  expect(dataTab.getAttribute("aria-selected")).toBe("false");
+});
 test("manual choices are remembered and both views keep their mounted state", () => {
   const view = render(dual());
   fireEvent.change(screen.getByLabelText("共有业务状态"), { target: { value: "正在查看" } });

@@ -41,16 +41,17 @@ export function FunctionMapRegion({
   const { t } = useTranslation();
   const { prefs, update } = useMapPreferences();
   const presentation = dashboard !== undefined ? "dual" : "single";
-  const [current, setCurrent] = useState(() =>
-    initialMapDisplay({
-      prefs,
-      page,
-      presentation,
-      recommended,
-      nodeTarget,
-      url: urlDisplay,
-    }),
-  );
+  // Saved preferences apply on entry. The recommended view can arrive with
+  // the page data, but must never override a tab the user already selected.
+  const [initialOptions] = useState(() => ({
+    prefs,
+    page,
+    presentation,
+    nodeTarget,
+    url: urlDisplay,
+  }));
+  const [selection, setSelection] = useState<MapDisplay>();
+  const current = selection ?? initialMapDisplay({ ...initialOptions, recommended });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const mobile = useMediaQuery("(max-width: 767px)");
   useEffect(() => {
@@ -60,7 +61,7 @@ export function FunctionMapRegion({
   const panelId = useId();
   const diagramLabel = t(`functionMaps.views.${type}`);
   function change(value: MapDisplay) {
-    setCurrent(value);
+    setSelection(value);
     if (mapRule(prefs, page, presentation).mode === "memory") {
       try {
         update((stored) => ({

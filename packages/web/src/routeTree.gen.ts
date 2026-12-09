@@ -8,6 +8,8 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
+import { createFileRoute } from '@tanstack/react-router'
+
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AgentsRouteImport } from './routes/agents'
@@ -31,18 +33,15 @@ import { Route as CpAuditRouteImport } from './routes/cp.audit'
 import { Route as CpDataRouteImport } from './routes/cp.data'
 import { Route as CpInfrastructureRouteImport } from './routes/cp.infrastructure'
 import { Route as CpInterconnectRouteImport } from './routes/cp.interconnect'
-import { Route as CpMeteringRouteImport } from './routes/cp.metering'
 import { Route as CpProfileRouteImport } from './routes/cp.profile'
 import { Route as CpQueuesRouteImport } from './routes/cp.queues'
 import { Route as CpSoftwareRouteImport } from './routes/cp.software'
 import { Route as CpUsersRouteImport } from './routes/cp.users'
-import { Route as JobsJobIdRouteImport } from './routes/jobs_.$jobId'
 import { Route as SoftwareScriptsRouteImport } from './routes/software.scripts'
 import { Route as WorkflowsIndexRouteImport } from './routes/workflows/index'
 import { Route as WorkflowsRunIdRouteImport } from './routes/workflows/$runId'
 import { Route as WorkflowsNewRouteImport } from './routes/workflows/new'
 import { Route as AgentsAgentIdSoftwareRouteImport } from './routes/agents.$agentId.software'
-import { Route as AgentsAgentIdSshRouteImport } from './routes/agents.$agentId.ssh'
 import { Route as SoftwareScriptsScriptIdRouteImport } from './routes/software.scripts.$scriptId'
 import { Route as SoftwareScriptsNewRouteImport } from './routes/software.scripts.new'
 import { Route as SoftwareSpackNewRouteImport } from './routes/software.spack.new'
@@ -51,6 +50,12 @@ import { Route as SoftwareUsecasesNewRouteImport } from './routes/software.useca
 import { Route as SoftwareWorkflowTemplatesTemplateIdRouteImport } from './routes/software.workflow-templates.$templateId'
 import { Route as SoftwareWorkflowTemplatesNewRouteImport } from './routes/software.workflow-templates.new'
 import { Route as SoftwareSpackSourceNameRouteImport } from './routes/software.spack.$source.$name'
+
+const CpMeteringLazyRouteImport = createFileRoute('/cp/metering')()
+const JobsJobIdLazyRouteImport = createFileRoute('/jobs_/$jobId')()
+const AgentsAgentIdSshLazyRouteImport = createFileRoute(
+  '/agents/$agentId/ssh',
+)()
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -162,11 +167,11 @@ const CpInterconnectRoute = CpInterconnectRouteImport.update({
   path: '/interconnect',
   getParentRoute: () => CpRoute,
 } as any)
-const CpMeteringRoute = CpMeteringRouteImport.update({
+const CpMeteringLazyRoute = CpMeteringLazyRouteImport.update({
   id: '/metering',
   path: '/metering',
   getParentRoute: () => CpRoute,
-} as any)
+} as any).lazy(() => import('./routes/cp.metering.lazy').then((d) => d.Route))
 const CpProfileRoute = CpProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -181,17 +186,17 @@ const CpSoftwareRoute = CpSoftwareRouteImport.update({
   id: '/software',
   path: '/software',
   getParentRoute: () => CpRoute,
-} as any)
+} as any).lazy(() => import('./routes/cp.software.lazy').then((d) => d.Route))
 const CpUsersRoute = CpUsersRouteImport.update({
   id: '/users',
   path: '/users',
   getParentRoute: () => CpRoute,
 } as any)
-const JobsJobIdRoute = JobsJobIdRouteImport.update({
+const JobsJobIdLazyRoute = JobsJobIdLazyRouteImport.update({
   id: '/jobs_/$jobId',
   path: '/jobs/$jobId',
   getParentRoute: () => rootRouteImport,
-} as any)
+} as any).lazy(() => import('./routes/jobs_.$jobId.lazy').then((d) => d.Route))
 const SoftwareScriptsRoute = SoftwareScriptsRouteImport.update({
   id: '/scripts',
   path: '/scripts',
@@ -217,11 +222,13 @@ const AgentsAgentIdSoftwareRoute = AgentsAgentIdSoftwareRouteImport.update({
   path: '/$agentId/software',
   getParentRoute: () => AgentsRoute,
 } as any)
-const AgentsAgentIdSshRoute = AgentsAgentIdSshRouteImport.update({
+const AgentsAgentIdSshLazyRoute = AgentsAgentIdSshLazyRouteImport.update({
   id: '/$agentId/ssh',
   path: '/$agentId/ssh',
   getParentRoute: () => AgentsRoute,
-} as any)
+} as any).lazy(() =>
+  import('./routes/agents.$agentId.ssh.lazy').then((d) => d.Route),
+)
 const SoftwareScriptsScriptIdRoute = SoftwareScriptsScriptIdRouteImport.update({
   id: '/$scriptId',
   path: '/$scriptId',
@@ -288,19 +295,18 @@ export interface FileRoutesByFullPath {
   '/cp/data': typeof CpDataRoute
   '/cp/infrastructure': typeof CpInfrastructureRoute
   '/cp/interconnect': typeof CpInterconnectRoute
-  '/cp/metering': typeof CpMeteringRoute
   '/cp/profile': typeof CpProfileRoute
   '/cp/queues': typeof CpQueuesRoute
   '/cp/software': typeof CpSoftwareRoute
   '/cp/users': typeof CpUsersRoute
-  '/jobs/$jobId': typeof JobsJobIdRoute
   '/software/scripts': typeof SoftwareScriptsRouteWithChildren
   '/workflows/$runId': typeof WorkflowsRunIdRoute
   '/workflows/new': typeof WorkflowsNewRoute
+  '/cp/metering': typeof CpMeteringLazyRoute
+  '/jobs/$jobId': typeof JobsJobIdLazyRoute
   '/cp/': typeof CpIndexRoute
   '/workflows/': typeof WorkflowsIndexRoute
   '/agents/$agentId/software': typeof AgentsAgentIdSoftwareRoute
-  '/agents/$agentId/ssh': typeof AgentsAgentIdSshRoute
   '/software/scripts/$scriptId': typeof SoftwareScriptsScriptIdRoute
   '/software/scripts/new': typeof SoftwareScriptsNewRoute
   '/software/spack/new': typeof SoftwareSpackNewRoute
@@ -308,6 +314,7 @@ export interface FileRoutesByFullPath {
   '/software/usecases/new': typeof SoftwareUsecasesNewRoute
   '/software/workflow-templates/$templateId': typeof SoftwareWorkflowTemplatesTemplateIdRoute
   '/software/workflow-templates/new': typeof SoftwareWorkflowTemplatesNewRoute
+  '/agents/$agentId/ssh': typeof AgentsAgentIdSshLazyRoute
   '/software/spack/$source/$name': typeof SoftwareSpackSourceNameRoute
 }
 export interface FileRoutesByTo {
@@ -331,19 +338,18 @@ export interface FileRoutesByTo {
   '/cp/data': typeof CpDataRoute
   '/cp/infrastructure': typeof CpInfrastructureRoute
   '/cp/interconnect': typeof CpInterconnectRoute
-  '/cp/metering': typeof CpMeteringRoute
   '/cp/profile': typeof CpProfileRoute
   '/cp/queues': typeof CpQueuesRoute
   '/cp/software': typeof CpSoftwareRoute
   '/cp/users': typeof CpUsersRoute
-  '/jobs/$jobId': typeof JobsJobIdRoute
   '/software/scripts': typeof SoftwareScriptsRouteWithChildren
   '/workflows/$runId': typeof WorkflowsRunIdRoute
   '/workflows/new': typeof WorkflowsNewRoute
+  '/cp/metering': typeof CpMeteringLazyRoute
+  '/jobs/$jobId': typeof JobsJobIdLazyRoute
   '/cp': typeof CpIndexRoute
   '/workflows': typeof WorkflowsIndexRoute
   '/agents/$agentId/software': typeof AgentsAgentIdSoftwareRoute
-  '/agents/$agentId/ssh': typeof AgentsAgentIdSshRoute
   '/software/scripts/$scriptId': typeof SoftwareScriptsScriptIdRoute
   '/software/scripts/new': typeof SoftwareScriptsNewRoute
   '/software/spack/new': typeof SoftwareSpackNewRoute
@@ -351,6 +357,7 @@ export interface FileRoutesByTo {
   '/software/usecases/new': typeof SoftwareUsecasesNewRoute
   '/software/workflow-templates/$templateId': typeof SoftwareWorkflowTemplatesTemplateIdRoute
   '/software/workflow-templates/new': typeof SoftwareWorkflowTemplatesNewRoute
+  '/agents/$agentId/ssh': typeof AgentsAgentIdSshLazyRoute
   '/software/spack/$source/$name': typeof SoftwareSpackSourceNameRoute
 }
 export interface FileRoutesById {
@@ -376,19 +383,18 @@ export interface FileRoutesById {
   '/cp/data': typeof CpDataRoute
   '/cp/infrastructure': typeof CpInfrastructureRoute
   '/cp/interconnect': typeof CpInterconnectRoute
-  '/cp/metering': typeof CpMeteringRoute
   '/cp/profile': typeof CpProfileRoute
   '/cp/queues': typeof CpQueuesRoute
   '/cp/software': typeof CpSoftwareRoute
   '/cp/users': typeof CpUsersRoute
-  '/jobs_/$jobId': typeof JobsJobIdRoute
   '/software/scripts': typeof SoftwareScriptsRouteWithChildren
   '/workflows/$runId': typeof WorkflowsRunIdRoute
   '/workflows/new': typeof WorkflowsNewRoute
+  '/cp/metering': typeof CpMeteringLazyRoute
+  '/jobs_/$jobId': typeof JobsJobIdLazyRoute
   '/cp/': typeof CpIndexRoute
   '/workflows/': typeof WorkflowsIndexRoute
   '/agents/$agentId/software': typeof AgentsAgentIdSoftwareRoute
-  '/agents/$agentId/ssh': typeof AgentsAgentIdSshRoute
   '/software/scripts/$scriptId': typeof SoftwareScriptsScriptIdRoute
   '/software/scripts/new': typeof SoftwareScriptsNewRoute
   '/software/spack/new': typeof SoftwareSpackNewRoute
@@ -396,6 +402,7 @@ export interface FileRoutesById {
   '/software/usecases/new': typeof SoftwareUsecasesNewRoute
   '/software/workflow-templates/$templateId': typeof SoftwareWorkflowTemplatesTemplateIdRoute
   '/software/workflow-templates/new': typeof SoftwareWorkflowTemplatesNewRoute
+  '/agents/$agentId/ssh': typeof AgentsAgentIdSshLazyRoute
   '/software/spack/$source/$name': typeof SoftwareSpackSourceNameRoute
 }
 export interface FileRouteTypes {
@@ -422,19 +429,18 @@ export interface FileRouteTypes {
     | '/cp/data'
     | '/cp/infrastructure'
     | '/cp/interconnect'
-    | '/cp/metering'
     | '/cp/profile'
     | '/cp/queues'
     | '/cp/software'
     | '/cp/users'
-    | '/jobs/$jobId'
     | '/software/scripts'
     | '/workflows/$runId'
     | '/workflows/new'
+    | '/cp/metering'
+    | '/jobs/$jobId'
     | '/cp/'
     | '/workflows/'
     | '/agents/$agentId/software'
-    | '/agents/$agentId/ssh'
     | '/software/scripts/$scriptId'
     | '/software/scripts/new'
     | '/software/spack/new'
@@ -442,6 +448,7 @@ export interface FileRouteTypes {
     | '/software/usecases/new'
     | '/software/workflow-templates/$templateId'
     | '/software/workflow-templates/new'
+    | '/agents/$agentId/ssh'
     | '/software/spack/$source/$name'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -465,19 +472,18 @@ export interface FileRouteTypes {
     | '/cp/data'
     | '/cp/infrastructure'
     | '/cp/interconnect'
-    | '/cp/metering'
     | '/cp/profile'
     | '/cp/queues'
     | '/cp/software'
     | '/cp/users'
-    | '/jobs/$jobId'
     | '/software/scripts'
     | '/workflows/$runId'
     | '/workflows/new'
+    | '/cp/metering'
+    | '/jobs/$jobId'
     | '/cp'
     | '/workflows'
     | '/agents/$agentId/software'
-    | '/agents/$agentId/ssh'
     | '/software/scripts/$scriptId'
     | '/software/scripts/new'
     | '/software/spack/new'
@@ -485,6 +491,7 @@ export interface FileRouteTypes {
     | '/software/usecases/new'
     | '/software/workflow-templates/$templateId'
     | '/software/workflow-templates/new'
+    | '/agents/$agentId/ssh'
     | '/software/spack/$source/$name'
   id:
     | '__root__'
@@ -509,19 +516,18 @@ export interface FileRouteTypes {
     | '/cp/data'
     | '/cp/infrastructure'
     | '/cp/interconnect'
-    | '/cp/metering'
     | '/cp/profile'
     | '/cp/queues'
     | '/cp/software'
     | '/cp/users'
-    | '/jobs_/$jobId'
     | '/software/scripts'
     | '/workflows/$runId'
     | '/workflows/new'
+    | '/cp/metering'
+    | '/jobs_/$jobId'
     | '/cp/'
     | '/workflows/'
     | '/agents/$agentId/software'
-    | '/agents/$agentId/ssh'
     | '/software/scripts/$scriptId'
     | '/software/scripts/new'
     | '/software/spack/new'
@@ -529,6 +535,7 @@ export interface FileRouteTypes {
     | '/software/usecases/new'
     | '/software/workflow-templates/$templateId'
     | '/software/workflow-templates/new'
+    | '/agents/$agentId/ssh'
     | '/software/spack/$source/$name'
   fileRoutesById: FileRoutesById
 }
@@ -547,9 +554,9 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SoftwareRoute: typeof SoftwareRouteWithChildren
   TerminalRoute: typeof TerminalRoute
-  JobsJobIdRoute: typeof JobsJobIdRoute
   WorkflowsRunIdRoute: typeof WorkflowsRunIdRoute
   WorkflowsNewRoute: typeof WorkflowsNewRoute
+  JobsJobIdLazyRoute: typeof JobsJobIdLazyRoute
   WorkflowsIndexRoute: typeof WorkflowsIndexRoute
 }
 
@@ -713,7 +720,7 @@ declare module '@tanstack/react-router' {
       id: '/cp/metering'
       path: '/metering'
       fullPath: '/cp/metering'
-      preLoaderRoute: typeof CpMeteringRouteImport
+      preLoaderRoute: typeof CpMeteringLazyRouteImport
       parentRoute: typeof CpRoute
     }
     '/cp/profile': {
@@ -748,7 +755,7 @@ declare module '@tanstack/react-router' {
       id: '/jobs_/$jobId'
       path: '/jobs/$jobId'
       fullPath: '/jobs/$jobId'
-      preLoaderRoute: typeof JobsJobIdRouteImport
+      preLoaderRoute: typeof JobsJobIdLazyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/software/scripts': {
@@ -790,7 +797,7 @@ declare module '@tanstack/react-router' {
       id: '/agents/$agentId/ssh'
       path: '/$agentId/ssh'
       fullPath: '/agents/$agentId/ssh'
-      preLoaderRoute: typeof AgentsAgentIdSshRouteImport
+      preLoaderRoute: typeof AgentsAgentIdSshLazyRouteImport
       parentRoute: typeof AgentsRoute
     }
     '/software/scripts/$scriptId': {
@@ -854,12 +861,12 @@ declare module '@tanstack/react-router' {
 
 interface AgentsRouteChildren {
   AgentsAgentIdSoftwareRoute: typeof AgentsAgentIdSoftwareRoute
-  AgentsAgentIdSshRoute: typeof AgentsAgentIdSshRoute
+  AgentsAgentIdSshLazyRoute: typeof AgentsAgentIdSshLazyRoute
 }
 
 const AgentsRouteChildren: AgentsRouteChildren = {
   AgentsAgentIdSoftwareRoute: AgentsAgentIdSoftwareRoute,
-  AgentsAgentIdSshRoute: AgentsAgentIdSshRoute,
+  AgentsAgentIdSshLazyRoute: AgentsAgentIdSshLazyRoute,
 }
 
 const AgentsRouteWithChildren =
@@ -873,11 +880,11 @@ interface CpRouteChildren {
   CpDataRoute: typeof CpDataRoute
   CpInfrastructureRoute: typeof CpInfrastructureRoute
   CpInterconnectRoute: typeof CpInterconnectRoute
-  CpMeteringRoute: typeof CpMeteringRoute
   CpProfileRoute: typeof CpProfileRoute
   CpQueuesRoute: typeof CpQueuesRoute
   CpSoftwareRoute: typeof CpSoftwareRoute
   CpUsersRoute: typeof CpUsersRoute
+  CpMeteringLazyRoute: typeof CpMeteringLazyRoute
   CpIndexRoute: typeof CpIndexRoute
 }
 
@@ -889,11 +896,11 @@ const CpRouteChildren: CpRouteChildren = {
   CpDataRoute: CpDataRoute,
   CpInfrastructureRoute: CpInfrastructureRoute,
   CpInterconnectRoute: CpInterconnectRoute,
-  CpMeteringRoute: CpMeteringRoute,
   CpProfileRoute: CpProfileRoute,
   CpQueuesRoute: CpQueuesRoute,
   CpSoftwareRoute: CpSoftwareRoute,
   CpUsersRoute: CpUsersRoute,
+  CpMeteringLazyRoute: CpMeteringLazyRoute,
   CpIndexRoute: CpIndexRoute,
 }
 
@@ -953,9 +960,9 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SoftwareRoute: SoftwareRouteWithChildren,
   TerminalRoute: TerminalRoute,
-  JobsJobIdRoute: JobsJobIdRoute,
   WorkflowsRunIdRoute: WorkflowsRunIdRoute,
   WorkflowsNewRoute: WorkflowsNewRoute,
+  JobsJobIdLazyRoute: JobsJobIdLazyRoute,
   WorkflowsIndexRoute: WorkflowsIndexRoute,
 }
 export const routeTree = rootRouteImport

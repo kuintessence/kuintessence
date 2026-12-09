@@ -104,7 +104,7 @@ export function Dashboard() {
   const buckets = useMemo(() => bucketHourly(jobs), [jobs]);
   const hourlyTotal = useMemo(() => buckets.reduce((acc, b) => acc + b.count, 0), [buckets]);
 
-  const bootstrap = isPlatformBootstrap(jobs, runs);
+  const bootstrap = jobs !== undefined && runs !== undefined && isPlatformBootstrap(jobs, runs);
   const showThroughput = jobsQ.isPending || Boolean(jobsQ.error) || hourlyTotal > 0;
 
   const refresh = () => {

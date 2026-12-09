@@ -1,4 +1,4 @@
-import { createFileRoute, useRouterState } from "@tanstack/react-router";
+import { createLazyFileRoute, useRouterState } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { CpCapabilityError } from "../components/cp/CpCapabilityError";
 import { MeteringPage } from "../components/cp/MeteringPage";
@@ -33,6 +33,6 @@ export function CpMeteringPage() {
   return <MeteringPage scopeToActiveOrganization showWebhooks={management.allowed} />;
 }
 
-export const Route = createFileRoute("/cp/metering")({
+export const Route = createLazyFileRoute("/cp/metering")({
   component: CpMeteringPage,
 });

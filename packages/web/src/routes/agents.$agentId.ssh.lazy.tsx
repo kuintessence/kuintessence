@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createLazyFileRoute, Link } from "@tanstack/react-router";
 import { ChevronLeft, RefreshCw, ShieldOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ProtectedRoute } from "../components/ProtectedRoute";
@@ -76,7 +76,7 @@ export function SshRoutePage({ agentId }: { agentId: string }) {
   );
 }
 
-export const Route = createFileRoute("/agents/$agentId/ssh")({
+export const Route = createLazyFileRoute("/agents/$agentId/ssh")({
   component: () => (
     <ProtectedRoute>
       <Page />

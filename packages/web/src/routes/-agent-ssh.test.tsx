@@ -10,7 +10,7 @@ const access = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: unknown) => ({ options, useParams: () => ({ agentId: "a-1" }) }),
+  createLazyFileRoute: () => (options: unknown) => ({ options, useParams: () => ({ agentId: "a-1" }) }),
   Link: ({ children }: { children: ReactNode }) => <a href="/agents">{children}</a>,
 }));
 
@@ -28,7 +28,7 @@ vi.mock("../components/ssh/SshTerminal", () => ({
   ),
 }));
 
-import { SshRoutePage } from "./agents.$agentId.ssh";
+import { SshRoutePage } from "./agents.$agentId.ssh.lazy";
 
 describe("SshRoutePage", () => {
   beforeEach(() => {

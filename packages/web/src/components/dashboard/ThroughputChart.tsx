@@ -1,7 +1,13 @@
-import ReactECharts from "echarts-for-react";
+import { LineChart } from "echarts/charts";
+import { GridComponent, TooltipComponent } from "echarts/components";
+import * as echarts from "echarts/core";
+import { CanvasRenderer } from "echarts/renderers";
+import ReactECharts from "echarts-for-react/lib/core";
 import { useMemo } from "react";
 import type { ThroughputBucket } from "../../lib/dashboard-data";
 import { useTheme } from "../ThemeProvider";
+
+echarts.use([LineChart, GridComponent, TooltipComponent, CanvasRenderer]);
 
 export interface ThroughputChartProps {
   data: ThroughputBucket[];
@@ -75,6 +81,7 @@ export function ThroughputChart({ data }: ThroughputChartProps) {
 
   return (
     <ReactECharts
+      echarts={echarts}
       data-testid="throughput-chart"
       option={option}
       style={{ height: 220, width: "100%" }}

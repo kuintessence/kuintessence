@@ -12,7 +12,7 @@ import * as recipes from "../../lib/recipe-repositories-client";
 import * as software from "../../lib/software-client";
 import * as bindings from "../../lib/spack-install-bindings-client";
 import * as materials from "../../lib/spack-materials-client";
-import { CpSoftwarePage } from "../../routes/cp.software";
+import { CpSoftwarePage } from "../../routes/cp.software.lazy";
 import { SoftwarePage } from "./SoftwarePage";
 import {
   bindingUi,

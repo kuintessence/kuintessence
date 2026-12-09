@@ -1,11 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Dashboard } from "../components/dashboard/Dashboard";
+import { lazy, Suspense } from "react";
 import { ProtectedRoute } from "../components/ProtectedRoute";
+
+const Dashboard = lazy(() =>
+  import("../components/dashboard/Dashboard").then((module) => ({ default: module.Dashboard })),
+);
 
 export const Route = createFileRoute("/")({
   component: () => (
     <ProtectedRoute>
-      <Dashboard />
+      <Suspense fallback={null}>
+        <Dashboard />
+      </Suspense>
     </ProtectedRoute>
   ),
 });

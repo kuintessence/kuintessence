@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiError } from "../lib/api-client";
-import { JobDetailPage } from "./jobs_.$jobId";
+import { JobDetailPage } from "./jobs_.$jobId.lazy";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),

@@ -89,6 +89,17 @@ export default defineConfig({
   resolve: {
     dedupe: ["react", "react-dom"],
   },
+  build: {
+    rolldownOptions: {
+      treeshake: {
+        // This module exports a function only. Reading a DSL schema does not
+        // need to initialize the job executor's Sobol sampling tables.
+        moduleSideEffects: [
+          { test: /[/\\]workflow-dsl[/\\]expand-generate\.ts$/, sideEffects: false },
+        ],
+      },
+    },
+  },
   server: {
     port: 5173,
     fs: {

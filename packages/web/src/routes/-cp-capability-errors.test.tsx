@@ -9,7 +9,7 @@ const access = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: unknown) => ({ options }),
+  createLazyFileRoute: () => (options: unknown) => ({ options }),
   useRouterState: () => ({ location: { hash: "" } }),
 }));
 
@@ -47,8 +47,8 @@ vi.mock("../components/cp/MeteringPage", () => ({
   MeteringPage: () => <div data-testid="metering-page" />,
 }));
 
-import { CpMeteringPage } from "./cp.metering";
-import { CpSoftwarePage } from "./cp.software";
+import { CpMeteringPage } from "./cp.metering.lazy";
+import { CpSoftwarePage } from "./cp.software.lazy";
 
 describe("CP capability-dependent routes", () => {
   beforeEach(() => {

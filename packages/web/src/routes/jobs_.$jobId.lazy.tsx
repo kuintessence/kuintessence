@@ -1,6 +1,6 @@
 import type { PlacementTrace } from "@kuintessence/shared/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createLazyFileRoute } from "@tanstack/react-router";
 import { AlertCircle, CircleStop, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -198,7 +198,7 @@ function JobDetailRoutePage() {
   return <JobDetailPage jobId={jobId} />;
 }
 
-export const Route = createFileRoute("/jobs_/$jobId")({
+export const Route = createLazyFileRoute("/jobs_/$jobId")({
   component: () => (
     <ProtectedRoute>
       <JobDetailRoutePage />

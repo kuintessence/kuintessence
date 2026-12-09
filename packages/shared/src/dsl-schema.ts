@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { WorkflowSchema } from "./workflow-dsl";
+import { WorkflowSchema } from "./workflow-dsl/workflow";
 
 /**
  * JSON Schema export for the control-flow workflow DSL.
@@ -40,4 +40,4 @@ export function getWorkflowJsonSchema(): WorkflowJsonSchema {
 }
 
 /** Pre-computed schema constant for consumers that don't need a fresh copy. */
-export const WORKFLOW_JSON_SCHEMA: WorkflowJsonSchema = getWorkflowJsonSchema();
+export const WORKFLOW_JSON_SCHEMA: WorkflowJsonSchema = /* @__PURE__ */ getWorkflowJsonSchema();

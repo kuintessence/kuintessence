@@ -75,7 +75,14 @@ jobs:
       - name: Open the macOS app and verify its sidecar
         if: runner.os == 'macOS'
         run: |
-          app=gui/src-tauri/target/release/bundle/macos/Kuintessence.app
+          mount_point="$RUNNER_TEMP/kq-dmg"
+          mkdir -p "$mount_point"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_point" gui/src-tauri/target/release/bundle/dmg/*.dmg
+          trap 'hdiutil detach "$mount_point"' EXIT
+          app="$RUNNER_TEMP/Kuintessence.app"
+          ditto "$mount_point/Kuintessence.app" "$app"
+          hdiutil detach "$mount_point"
+          trap - EXIT
           bun scripts/check-desktop-sidecar.ts "$app/Contents/MacOS/kq"
           loopback=$(/usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSExceptionDomains:127.0.0.1:NSExceptionAllowsInsecureHTTPLoads' "$app/Contents/Info.plist")
           test "$loopback" = true
