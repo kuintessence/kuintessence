@@ -475,17 +475,27 @@ function UserMenu({ auth, onOpenPersonal, onLogout }: UserMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" data-testid="user-menu" className="gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          data-testid="user-menu"
+          aria-label={t("topbar.accountMenu", { username })}
+          className="gap-2"
+        >
           <span className="flex h-6 w-6 items-center justify-center text-xs font-semibold">
             {initials}
           </span>
-          <span className="hidden text-xs lg:inline">{username}</span>
+          <span className="hidden max-w-40 truncate text-xs lg:block">{username}</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent
+        align="end"
+        collisionPadding={8}
+        className="max-w-[min(24rem,calc(100vw-1rem))]"
+      >
         <DropdownMenuLabel className="flex items-start gap-2">
-          <User className="h-3.5 w-3.5" />
-          <span className="grid gap-0.5">
+          <User className="h-3.5 w-3.5 shrink-0" />
+          <span className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]">
             <span>{username}</span>
             <span className="font-normal text-[11px] text-muted-foreground">{auth.email}</span>
           </span>

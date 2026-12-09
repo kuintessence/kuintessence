@@ -85,7 +85,11 @@ export function CapabilityLoadingOverlay({
             className="flex max-w-sm flex-col items-center text-center"
           >
             <div className="relative mb-5 flex h-16 w-16 items-center justify-center ">
-              <img src={overlayLogo} alt="" className="h-9 w-9" />
+              <img
+                src={overlayLogo}
+                alt=""
+                className={`h-9 w-9 ${overlayLogo === defaultLogoUrl ? "dark:invert" : ""}`}
+              />
               {!failed ? (
                 <span className="absolute -bottom-2 -right-2 flex h-7 w-7 items-center justify-center text-brand ">
                   <LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none" />
