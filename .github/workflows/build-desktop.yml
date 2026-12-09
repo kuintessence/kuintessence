@@ -42,7 +42,7 @@ jobs:
             artifacts: dmg/*.dmg
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
@@ -130,7 +130,7 @@ jobs:
           } finally {
             if (!$app.HasExited) { $null = $app.CloseMainWindow() }
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: kq-desktop-${{ matrix.runner }}
           path: gui/src-tauri/target/release/bundle/${{ matrix.artifacts }}
