@@ -10,7 +10,10 @@ const access = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  createLazyFileRoute: () => (options: unknown) => ({ options, useParams: () => ({ agentId: "a-1" }) }),
+  createLazyFileRoute: () => (options: unknown) => ({
+    options,
+    useParams: () => ({ agentId: "a-1" }),
+  }),
   Link: ({ children }: { children: ReactNode }) => <a href="/agents">{children}</a>,
 }));
 
