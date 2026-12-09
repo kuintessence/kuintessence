@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.2 AS deps
+FROM oven/bun:1.4.5 AS deps
 WORKDIR /app
 COPY package.json bun.lock tsconfig.base.json ./
 COPY packages/agent/package.json ./packages/agent/

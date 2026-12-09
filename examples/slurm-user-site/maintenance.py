@@ -1,6 +1,7 @@
 """Private site capacity, retention and stopped-Agent SQLite recovery; standard library only."""
 import argparse
 import contextlib
+from datetime import datetime
 import fcntl
 import hashlib
 import json
@@ -84,10 +85,11 @@ def capacity(path, reserve_bytes=0, reserve_inodes=128):
 
 
 @contextlib.contextmanager
-def stopped(local):
+def stopped(local, supervisor=False):
     private(local / "state", True)
     with contextlib.ExitStack() as stack:
-        for relative in ("bootstrap.lock", "state/agent.lock"):
+        locks = ("bootstrap.lock", "state/agent.lock")
+        for relative in (("supervisor.lock",) + locks if supervisor else locks):
             path = local / relative
             if path.exists():
                 private(path)
@@ -312,15 +314,34 @@ def auto_collect(local, shared, days=30):
             subprocess.run([*service, "start", "kq-agent.service"], check=True, timeout=90)
 
 
-def maintenance_request(local, action, lease):
-    path = local / "state/maintenance.sock"
-    private(local / "state", True)
+def control_path(local):
+    if os.environ.get("KQ_STATE_STORAGE") != "shared-home":
+        return local / "state/maintenance.sock"
+    # Unix stream sockets belong to the login host even when the durable state is on NFS.
+    site = hashlib.sha256(os.fsencode(local)).hexdigest()[:24]
+    return Path("/tmp") / f"kq-control-{os.getuid()}-{site}" / "maintenance.sock"
+
+
+def connect_control(client, path):
+    private(path.parent, True)
     info = path.lstat()
     if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError("Maintenance control socket must be private and user-owned")
+    client.connect(str(path))
+
+
+def maintenance_request(local, action, lease):
+    path = control_path(local)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
         client.settimeout(15)
-        client.connect(str(path))
+        try:
+            connect_control(client, path)
+        except (FileNotFoundError, ConnectionRefusedError):
+            # Older binaries listen beside SQLite. Only retry before sending a request.
+            legacy = local / "state/maintenance.sock"
+            if legacy == path:
+                raise
+            connect_control(client, legacy)
         client.sendall((json.dumps({"action": action, "lease": lease}) + "\n").encode())
         raw = b""
         while not raw.endswith(b"\n"):
@@ -331,7 +352,7 @@ def maintenance_request(local, action, lease):
     response = json.loads(raw)
     if not isinstance(response, dict) or response.get("lease") != lease or type(response.get("ok")) is not bool:
         raise ValueError("Maintenance permit binding mismatch")
-    if response["ok"] and response.get("reason") != {"drain": "MAINTENANCE_DRAINED", "resume": "MAINTENANCE_RESUMED"}.get(action):
+    if response["ok"] and response.get("reason") != {"drain": "MAINTENANCE_DRAINED", "resume": "MAINTENANCE_RESUMED", "stop": "MAINTENANCE_STOPPED"}.get(action):
         raise ValueError("Maintenance permit action mismatch")
     return response
 
@@ -446,7 +467,7 @@ def safe_shared(path, directory=False):
     return path
 
 
-def shared_store(local):
+def current_config(local):
     release = (local / "current").resolve()
     if release.parent != local / "releases":
         raise ValueError("Invalid current release for shared recovery")
@@ -461,6 +482,11 @@ def shared_store(local):
         if key in config:
             raise ValueError("Duplicate saved Agent configuration")
         config[key] = value
+    return config
+
+
+def shared_store(local):
+    config = current_config(local)
     path = config.get("AGENT_SPACK_INSTALL_SITE_PROFILE_PATH")
     expected = config.get("AGENT_SPACK_INSTALL_SITE_PROFILE_SHA256")
     if not path and not expected and config.get("AGENT_SPACK_INSTALL_ENABLED") != "true":
@@ -756,9 +782,68 @@ def restore(local, directory):
         return {"release": record["release"], "stateFormat": record["stateFormat"], "startAgentExplicitly": True}
 
 
+def reconcile_rejection(local, job, evidence_file):
+    if not job or str(uuid.UUID(job)) != job or not evidence_file:
+        raise ValueError("Supply a job UUID and the private controller rejection record")
+    if os.environ.get("KQ_MAINTENANCE_WINDOW") != "1":
+        raise ValueError("Reconciliation requires a maintenance window")
+    with stopped(local, supervisor=True):
+        state = private(local / "state", True)
+        permit = json_file(state / ("rejection-" + job + ".json"))
+        evidence = json_file(evidence_file)
+        now = int(time.time() * 1000)
+        config = current_config(local)
+        if (permit["jobId"] != job or permit["agentId"] != config.get("AGENT_ID") or
+                permit["status"] not in ("cancelled", "failed") or not permit["actor"] or
+                not 0 <= now - permit["issuedAt"] <= 86400000):
+            raise ValueError("Request a current platform reconciliation permit for this Agent and job")
+        if (evidence["jobId"] != job or type(evidence["exitCode"]) is not int or
+                not 0 < evidence["exitCode"] < 128 or evidence.get("stdout", "").strip() or
+                not re.fullmatch(r"sbatch: error: \[Policy Reject\] Partition [\w.-]+: [^\r\n]+\r?\nsbatch: error: Batch job submission failed: Unspecified error", evidence["stderr"].strip())):
+            raise ValueError("No definitive Slurm policy rejection in this record")
+        stamp = evidence["time"]
+        if isinstance(stamp, str):
+            stamp = int(datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() * 1000)
+        receipt = {"jobId": job, "actor": permit["actor"], "status": permit["status"],
+                   "evidenceSha256": digest(evidence_file), "authorizedAt": permit["issuedAt"]}
+        key = "maintenance.rejection." + job
+        path = private(state / "agent.db")
+        with contextlib.closing(sqlite3.connect(path, timeout=0)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            previous = db.execute("SELECT value FROM agent_config WHERE key=?", (key,)).fetchone()
+            if previous:
+                saved = json.loads(previous[0])
+                if saved["evidenceSha256"] != receipt["evidenceSha256"]:
+                    raise ValueError("Reconciliation already recorded with different evidence")
+                return saved
+            idle_scheduler()
+            active = db.execute("SELECT scheduler_job_id,created_at,spec FROM active_remote_jobs WHERE job_id=?", (job,)).fetchone()
+            if not active or active[0] != "__kq_submission_pending__" or not active[1] <= stamp <= min(now, active[1]+300000):
+                raise ValueError("Rejection does not match an unconfirmed submission attempt")
+            spec = json.loads(active[2])
+            if spec.get("completionSnapshot") or spec.get("schedulerUid") or spec.get("sandbox"):
+                raise ValueError("Job has additional execution state")
+            inbox = db.execute("SELECT dispatch_id,payload FROM inbound_dispatch_pending WHERE job_id=?", (job,)).fetchall()
+            if len(inbox) != 1 or not inbox[0][0].startswith(job+":") or json.loads(inbox[0][1]).get("federationExecution"):
+                raise ValueError("A unique local dispatch is required")
+            cleanup = db.execute("SELECT scheduler_job_id,data_deliveries,licensed_mounts,restricted_work_root FROM job_cleanup_intents WHERE job_id=?", (job,)).fetchone()
+            if cleanup and (cleanup[0] or json.loads(cleanup[1]) != [] or json.loads(cleanup[2]) != [] or cleanup[3]):
+                raise ValueError("Job still owns cleanup work or a scheduler identity")
+            if db.execute("SELECT 1 FROM local_jobs WHERE job_id=?", (job,)).fetchone():
+                raise ValueError("Job has a separate local execution")
+            db.execute("DELETE FROM active_remote_jobs WHERE job_id=?", (job,))
+            db.execute("DELETE FROM job_cleanup_intents WHERE job_id=?", (job,))
+            db.execute("UPDATE inbound_dispatch_pending SET acked_at=COALESCE(acked_at,?) WHERE job_id=?", (now, job))
+            receipt["reconciledAt"] = now
+            db.execute("INSERT INTO agent_config(key,value) VALUES(?,?)", (key,json.dumps(receipt)))
+            return receipt
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("capacity", "plan", "gc", "auto", "backup", "restore"))
+    parser.add_argument("action", choices=("capacity", "plan", "gc", "auto", "backup", "restore", "reconcile-rejection"))
+    parser.add_argument("--job")
+    parser.add_argument("--evidence", type=Path)
     parser.add_argument("--snapshot", type=Path)
     parser.add_argument("--retention-days", type=int, default=30)
     args = parser.parse_args(argv)
@@ -769,6 +854,8 @@ def main(argv=None):
                   "shared": capacity(shared, int(os.environ.get("KQ_SHARED_RESERVE_BYTES", 2 * 1024 ** 3)))}
     elif args.action in ("plan", "gc"):
         result = collect(local, shared, args.retention_days, args.action == "gc")
+    elif args.action == "reconcile-rejection":
+        result = reconcile_rejection(local, args.job, args.evidence)
     elif args.action == "backup":
         result = snapshot(local)
     elif args.action == "auto":

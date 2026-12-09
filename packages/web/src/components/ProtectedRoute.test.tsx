@@ -13,15 +13,15 @@ vi.mock("@tanstack/react-router", async (original) => ({
 vi.mock("../lib/api-client", () => ({ refreshAuthSession: async () => false }));
 afterEach(cleanup);
 
-test.each([
-  "/settings#personal/appearance",
-  "/settings?scope=demo#personal/appearance",
-])("preserves the protected deep link %s as the login destination", async (entry) => {
-  const router = createRouter({
-    routeTree: createRootRoute(),
-    history: createMemoryHistory({ initialEntries: [entry] }),
-  });
-  Object.assign(location, router.latestLocation);
-  render(<ProtectedRoute>Settings</ProtectedRoute>);
-  expect((await screen.findByRole("status")).textContent).toBe(entry);
-});
+test.each(["/settings#personal/appearance", "/settings?scope=demo#personal/appearance"])(
+  "preserves the protected deep link %s as the login destination",
+  async (entry) => {
+    const router = createRouter({
+      routeTree: createRootRoute(),
+      history: createMemoryHistory({ initialEntries: [entry] }),
+    });
+    Object.assign(location, router.latestLocation);
+    render(<ProtectedRoute>Settings</ProtectedRoute>);
+    expect((await screen.findByRole("status")).textContent).toBe(entry);
+  },
+);

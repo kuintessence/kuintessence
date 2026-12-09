@@ -632,47 +632,41 @@ describe("Kubernetes stop confirmation", () => {
     metadata: { name: "job-pod", ownerReferences: [{ kind: "Job", name: "original-job" }] },
     status: { phase },
   });
-  test.each([
-    "Running",
-    "Pending",
-    "Unknown",
-    "Succeeded",
-    "Failed",
-  ])("deleted Job with a %s pod", async (phase) => {
-    const { spawner } = mockSpawner([
-      { exitCode: 0, stdout: "" },
-      { exitCode: 0, stdout: JSON.stringify({ items: [pod(phase)] }) },
-    ]);
-    const adapter = new K8sAdapter("v1.28.0", { spawner, namespace: "original-ns" });
-    expect(await adapter.confirmStopped("original-job")).toBe(
-      ["Succeeded", "Failed"].includes(phase),
-    );
-  });
-  test.each([
-    "job-unavailable",
-    "pods-unavailable",
-    "bad-json",
-    "missing-list",
-    "wrong-job",
-  ])("%s cannot prove a stop", async (fault) => {
-    const { spawner } = mockSpawner([
-      {
-        exitCode: fault === "job-unavailable" ? 1 : 0,
-        stdout:
-          fault === "wrong-job"
-            ? JSON.stringify({ metadata: { name: "other" }, status: {} })
-            : fault === "bad-json"
-              ? "invalid"
-              : "",
-      },
-      {
-        exitCode: fault === "pods-unavailable" ? 1 : 0,
-        stdout: JSON.stringify(fault === "missing-list" ? {} : { items: [] }),
-      },
-    ]);
-    const adapter = new K8sAdapter("v1.28.0", { spawner });
-    await expect(adapter.confirmStopped("original-job")).rejects.toThrow();
-  });
+  test.each(["Running", "Pending", "Unknown", "Succeeded", "Failed"])(
+    "deleted Job with a %s pod",
+    async (phase) => {
+      const { spawner } = mockSpawner([
+        { exitCode: 0, stdout: "" },
+        { exitCode: 0, stdout: JSON.stringify({ items: [pod(phase)] }) },
+      ]);
+      const adapter = new K8sAdapter("v1.28.0", { spawner, namespace: "original-ns" });
+      expect(await adapter.confirmStopped("original-job")).toBe(
+        ["Succeeded", "Failed"].includes(phase),
+      );
+    },
+  );
+  test.each(["job-unavailable", "pods-unavailable", "bad-json", "missing-list", "wrong-job"])(
+    "%s cannot prove a stop",
+    async (fault) => {
+      const { spawner } = mockSpawner([
+        {
+          exitCode: fault === "job-unavailable" ? 1 : 0,
+          stdout:
+            fault === "wrong-job"
+              ? JSON.stringify({ metadata: { name: "other" }, status: {} })
+              : fault === "bad-json"
+                ? "invalid"
+                : "",
+        },
+        {
+          exitCode: fault === "pods-unavailable" ? 1 : 0,
+          stdout: JSON.stringify(fault === "missing-list" ? {} : { items: [] }),
+        },
+      ]);
+      const adapter = new K8sAdapter("v1.28.0", { spawner });
+      await expect(adapter.confirmStopped("original-job")).rejects.toThrow();
+    },
+  );
   test("failed pod count is not a terminal Job condition", async () => {
     const { spawner } = mockSpawner([
       {
@@ -790,44 +784,44 @@ describe("federation Kubernetes identity", () => {
     ).toThrow("durable UID");
   });
 
-  test.each([
-    true,
-    false,
-  ])("same-name replacement cannot hide an original running Pod (remaining=%s)", async (remaining) => {
-    const { spawner } = mockSpawner([
-      {
-        exitCode: 0,
-        stdout: JSON.stringify({
-          metadata: { name: "original", uid: replacementUid },
-          status: { active: 1 },
-        }),
-      },
-      {
-        exitCode: 0,
-        stdout: JSON.stringify({
-          items: [
-            {
-              metadata: {
-                ownerReferences: [{ kind: "Job", name: "original", uid: replacementUid }],
+  test.each([true, false])(
+    "same-name replacement cannot hide an original running Pod (remaining=%s)",
+    async (remaining) => {
+      const { spawner } = mockSpawner([
+        {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            metadata: { name: "original", uid: replacementUid },
+            status: { active: 1 },
+          }),
+        },
+        {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            items: [
+              {
+                metadata: {
+                  ownerReferences: [{ kind: "Job", name: "original", uid: replacementUid }],
+                },
+                status: { phase: "Running" },
               },
-              status: { phase: "Running" },
-            },
-            ...(remaining
-              ? [
-                  {
-                    metadata: { ownerReferences: [{ kind: "Job", name: "original", uid }] },
-                    status: { phase: "Running" },
-                  },
-                ]
-              : []),
-          ],
-        }),
-      },
-    ]);
-    expect(await new K8sAdapter("test", { spawner }).confirmStopped("original", lookup)).toBe(
-      !remaining,
-    );
-  });
+              ...(remaining
+                ? [
+                    {
+                      metadata: { ownerReferences: [{ kind: "Job", name: "original", uid }] },
+                      status: { phase: "Running" },
+                    },
+                  ]
+                : []),
+            ],
+          }),
+        },
+      ]);
+      expect(await new K8sAdapter("test", { spawner }).confirmStopped("original", lookup)).toBe(
+        !remaining,
+      );
+    },
+  );
 
   test("controller UID still identifies an original Pod after its name labels and owner were removed", async () => {
     const { spawner } = mockSpawner([

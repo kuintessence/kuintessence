@@ -407,7 +407,8 @@ Provider 事实源是 `agent_registration_intents` 和 `agents.provider_org_id`�
 |---|---|
 | `GET /api/cp/agent-registration-context` | 获取 scope 内 Provider 和 scheduler 选项 |
 | `GET /api/cp/agent-registration-tokens` | 读取未使用、未撤销、未过期 token metadata |
-| `POST /api/cp/agent-registration-tokens` | 签发指定 Agent/Provider 的一次性 token |
+| `POST /api/cp/agent-registration-tokens` | 签发指定 Agent、Provider 和资源台账集群的一次性 token |
+| `PUT /api/cp/agent-registration-tokens/:id/target` | 为本机构有效且尚无资源集群的历史令牌补选目标 |
 | `DELETE /api/cp/agent-registration-tokens/:id` | 撤销未使用 token |
 | `POST /api/agent-registration/metadata` | 以 token 读取 enrollment metadata |
 | `POST /api/agent-registration/complete` | 以 token 和 CSR 完成签发、登记及算力中心绑定 |

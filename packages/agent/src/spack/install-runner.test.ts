@@ -22,58 +22,59 @@ afterEach(async () => {
   await Promise.all(fixtures.splice(0).map((fixture) => fixture.dispose()));
 });
 
-test.each([
-  "offline",
-  "revoked",
-  "unknown-stop",
-] as const)("running install stops on authority loss and preserves uncertain worker state: %s", async (kind) => {
-  const f = await fixture();
-  let authorizations = 0;
-  let started = false;
-  let stopped = false;
-  const r = runner({
-    async run(_command, options) {
-      started = true;
-      try {
-        await delay(10000, undefined, { signal: options.signal });
-      } catch {
-        if (kind === "unknown-stop") throw new Error("transport lost");
-        throw new SpackProcessStoppedError("worker stopped");
-      }
-      throw new Error("worker outlived authority");
-    },
-  });
-  const operation = installWorkerExecution.run(
-    {
-      start: async () => {},
-      finish: async () => {
-        stopped = true;
+test.each(["offline", "revoked", "unknown-stop"] as const)(
+  "running install stops on authority loss and preserves uncertain worker state: %s",
+  async (kind) => {
+    const f = await fixture();
+    let authorizations = 0;
+    let started = false;
+    let stopped = false;
+    const r = runner({
+      async run(_command, options) {
+        started = true;
+        try {
+          await delay(10000, undefined, { signal: options.signal });
+        } catch {
+          if (kind === "unknown-stop") throw new Error("transport lost");
+          throw new SpackProcessStoppedError("worker stopped");
+        }
+        throw new Error("worker outlived authority");
       },
-    },
-    () =>
-      r.run(
-        "install",
-        f.prepared,
-        {
-          ...f.input,
-          authorizeInstallation: async (signal) => {
-            if (++authorizations === 1) return Date.now() + 200;
-            if (kind === "revoked") throw new Error("denied");
-            await delay(10000, undefined, { signal });
-            throw new Error("unexpected renewal");
-          },
+    });
+    const operation = installWorkerExecution.run(
+      {
+        start: async () => {},
+        finish: async () => {
+          stopped = true;
         },
-        f.site,
-        f.path,
-      ),
-  );
-  await expect(operation).rejects.toThrow(
-    kind === "revoked" ? "renewal failed" : "authorization expired",
-  );
-  expect(started).toBe(true);
-  expect(stopped).toBe(kind !== "unknown-stop");
-  expect(await readdir(join(f.cacheDir, "installs"))).toHaveLength(kind === "unknown-stop" ? 1 : 0);
-});
+      },
+      () =>
+        r.run(
+          "install",
+          f.prepared,
+          {
+            ...f.input,
+            authorizeInstallation: async (signal) => {
+              if (++authorizations === 1) return Date.now() + 200;
+              if (kind === "revoked") throw new Error("denied");
+              await delay(10000, undefined, { signal });
+              throw new Error("unexpected renewal");
+            },
+          },
+          f.site,
+          f.path,
+        ),
+    );
+    await expect(operation).rejects.toThrow(
+      kind === "revoked" ? "renewal failed" : "authorization expired",
+    );
+    expect(started).toBe(true);
+    expect(stopped).toBe(kind !== "unknown-stop");
+    expect(await readdir(join(f.cacheDir, "installs"))).toHaveLength(
+      kind === "unknown-stop" ? 1 : 0,
+    );
+  },
+);
 
 async function fixture() {
   const f = await makeInstallFixture();
@@ -251,147 +252,29 @@ describe("isolated persistent Spack worker", () => {
     expect(invoked).toBe(false);
     expect(await readdir(join(f.cacheDir, "installs"))).toEqual([]);
   });
-  test.each([
-    "install",
-    "verify",
-    "load",
-  ] as const)("passes configured 1024 MiB through admission and private worker input for %s", async (action) => {
-    const f = await fixture();
-    const config = loadAgentConfig({
-      SERVER_GRPC_URL: "http://localhost:3001",
-      AGENT_ID: "fixture",
-      AGENT_SITE_NAME: "fixture",
-      AGENT_SPACK_MANAGED_MEMORY_MIB: "1024",
-    });
-    let invoked = false;
-    const r = runner(
-      {
-        async run(command, options) {
-          invoked = true;
-          for (const flag of ["--memory", "--memory-swap"]) {
-            expect(command).not.toContain(flag);
-          }
-          const path = join(options.cwd, "input", "managed-memory.json");
-          expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ memoryMib: 1024 });
-          expect((await lstat(path)).mode & 0o777).toBe(0o400);
-          expect((await lstat(join(options.cwd, "input"))).mode & 0o777).toBe(0o700);
-          expect(command).toContain(`${options.cwd}/input:/kq/input:ro`);
-          return {
-            exitCode: 0,
-            stdout: SPACK_INSTALL_RESULT_PREFIX + JSON.stringify(f.report(action, f.path)),
-            stderr: "",
-          };
-        },
-      },
-      {
-        managedMemoryMib: config.AGENT_SPACK_MANAGED_MEMORY_MIB,
-        runtimeDeps: {
-          ...runtimeDeps,
-          readFile: installMemoryFixture({
-            "/proc/meminfo": "MemTotal: 3812352 kB\nMemAvailable: 1572864 kB\n",
-          }).readFile,
-        },
-      },
-    );
-    await r.run(action, f.prepared, f.input, f.site, f.path);
-    expect(invoked).toBe(true);
-  });
-  test.each([
-    0,
-    1023,
-    1048577,
-    1024.5,
-    NaN,
-    Infinity,
-  ])("rejects invalid runner memory budget %s before spawn", async (managedMemoryMib) => {
-    const f = await fixture();
-    let invoked = false;
-    const r = runner(
-      {
-        async run() {
-          invoked = true;
-          throw new Error("unexpected spawn");
-        },
-      },
-      { managedMemoryMib },
-    );
-    await expect(r.run("install", f.prepared, f.input, f.site, f.path)).rejects.toThrow(
-      "Invalid managed Spack memory budget",
-    );
-    expect(invoked).toBe(false);
-  });
-  test.each([
-    "read-error",
-    "cancel-read",
-  ])("does not spawn and cleans staging on %s", async (kind) => {
-    const f = await fixture();
-    const controller = new AbortController();
-    let invoked = false;
-    const r = runner(
-      {
-        async run() {
-          invoked = true;
-          throw new Error("unexpected spawn");
-        },
-      },
-      {
-        runtimeDeps: {
-          ...runtimeDeps,
-          readFile: async (path) => {
-            if (kind === "read-error") throw new Error("read failure");
-            controller.abort(new Error("memory read cancelled"));
-            return installMemoryFixture().readFile(path);
-          },
-        },
-      },
-    );
-    await expect(
-      r.run("install", f.prepared, { ...f.input, signal: controller.signal }, f.site, f.path),
-    ).rejects.toThrow(kind === "read-error" ? "metadata" : "memory read cancelled");
-    expect(invoked).toBe(false);
-    expect(await readdir(join(f.cacheDir, "installs"))).toEqual([]);
-  });
-  test.each([
-    0,
-    -1,
-    1.5,
-    Number.NaN,
-    Number.POSITIVE_INFINITY,
-    24 * 60 * 60_000 + 1,
-  ])("rejects invalid direct runner timeout %s before spawn", async (installTimeoutMs) => {
-    const f = await fixture();
-    let invoked = false;
-    const r = runner(
-      {
-        async run() {
-          invoked = true;
-          throw new Error("unexpected spawn");
-        },
-      },
-      { installTimeoutMs },
-    );
-    await expect(r.run("install", f.prepared, f.input, f.site, f.path)).rejects.toThrow(
-      "Invalid managed Spack install timeout",
-    );
-    expect(invoked).toBe(false);
-  });
-  test.each([
-    ["install", undefined, 6 * 60 * 60_000],
-    ["install", 24 * 60 * 60_000, 24 * 60 * 60_000],
-    ["verify", 24 * 60 * 60_000, 30 * 60_000],
-    ["load", 24 * 60 * 60_000, 30 * 60_000],
-  ] as const)("%s uses only its remaining budget (%s)", async (action, installTimeoutMs, budget) => {
-    const f = await fixture();
-    let elapsed = 0;
-    const now = spyOn(performance, "now").mockImplementation(() => elapsed);
-    let invoked = false;
-    try {
+  test.each(["install", "verify", "load"] as const)(
+    "passes configured 1024 MiB through admission and private worker input for %s",
+    async (action) => {
+      const f = await fixture();
+      const config = loadAgentConfig({
+        SERVER_GRPC_URL: "http://localhost:3001",
+        AGENT_ID: "fixture",
+        AGENT_SITE_NAME: "fixture",
+        AGENT_SPACK_MANAGED_MEMORY_MIB: "1024",
+      });
+      let invoked = false;
       const r = runner(
         {
-          async run(_command, options) {
+          async run(command, options) {
             invoked = true;
-            expect(options.timeoutMs).toBe(budget - 12_345);
-            expect(options.signal?.aborted).toBe(false);
+            for (const flag of ["--memory", "--memory-swap"]) {
+              expect(command).not.toContain(flag);
+            }
+            const path = join(options.cwd, "input", "managed-memory.json");
+            expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ memoryMib: 1024 });
+            expect((await lstat(path)).mode & 0o777).toBe(0o400);
+            expect((await lstat(join(options.cwd, "input"))).mode & 0o777).toBe(0o700);
+            expect(command).toContain(`${options.cwd}/input:/kq/input:ro`);
             return {
               exitCode: 0,
               stdout: SPACK_INSTALL_RESULT_PREFIX + JSON.stringify(f.report(action, f.path)),
@@ -400,31 +283,45 @@ describe("isolated persistent Spack worker", () => {
           },
         },
         {
-          installTimeoutMs,
-          runtimeContext: async () => {
-            elapsed = 12_345;
-            return { hostNetworkNamespace: "net:[1]", hostPidNamespace: "pid:[2]" };
+          managedMemoryMib: config.AGENT_SPACK_MANAGED_MEMORY_MIB,
+          runtimeDeps: {
+            ...runtimeDeps,
+            readFile: installMemoryFixture({
+              "/proc/meminfo": "MemTotal: 3812352 kB\nMemAvailable: 1572864 kB\n",
+            }).readFile,
           },
         },
       );
       await r.run(action, f.prepared, f.input, f.site, f.path);
       expect(invoked).toBe(true);
-    } finally {
-      now.mockRestore();
-    }
-  });
-  test.each([
-    "expired",
-    "cancelled",
-    "already-cancelled",
-  ])("does not spawn when %s", async (kind) => {
-    const f = await fixture();
-    const controller = new AbortController();
-    if (kind === "already-cancelled") controller.abort();
-    let elapsed = 0;
-    const now = spyOn(performance, "now").mockImplementation(() => elapsed);
-    let invoked = false;
-    try {
+    },
+  );
+  test.each([0, 1023, 1048577, 1024.5, NaN, Infinity])(
+    "rejects invalid runner memory budget %s before spawn",
+    async (managedMemoryMib) => {
+      const f = await fixture();
+      let invoked = false;
+      const r = runner(
+        {
+          async run() {
+            invoked = true;
+            throw new Error("unexpected spawn");
+          },
+        },
+        { managedMemoryMib },
+      );
+      await expect(r.run("install", f.prepared, f.input, f.site, f.path)).rejects.toThrow(
+        "Invalid managed Spack memory budget",
+      );
+      expect(invoked).toBe(false);
+    },
+  );
+  test.each(["read-error", "cancel-read"])(
+    "does not spawn and cleans staging on %s",
+    async (kind) => {
+      const f = await fixture();
+      const controller = new AbortController();
+      let invoked = false;
       const r = runner(
         {
           async run() {
@@ -433,133 +330,231 @@ describe("isolated persistent Spack worker", () => {
           },
         },
         {
-          installTimeoutMs: 60_000,
-          runtimeContext: async () => {
-            if (kind === "expired") elapsed = 60_000;
-            else controller.abort();
-            return { hostNetworkNamespace: "net:[1]", hostPidNamespace: "pid:[2]" };
+          runtimeDeps: {
+            ...runtimeDeps,
+            readFile: async (path) => {
+              if (kind === "read-error") throw new Error("read failure");
+              controller.abort(new Error("memory read cancelled"));
+              return installMemoryFixture().readFile(path);
+            },
           },
         },
       );
       await expect(
         r.run("install", f.prepared, { ...f.input, signal: controller.signal }, f.site, f.path),
-      ).rejects.toThrow();
+      ).rejects.toThrow(kind === "read-error" ? "metadata" : "memory read cancelled");
       expect(invoked).toBe(false);
-    } finally {
-      now.mockRestore();
-    }
-  });
-  test.each([
-    "timeout",
-    "cancel",
-  ])("propagates %s while retaining staging without positive stop proof", async (kind) => {
-    const f = await fixture();
-    const controller = new AbortController();
-    let invoked = false;
-    const r = runner(
-      {
-        async run(_command, options) {
-          invoked = true;
-          const signal = options.signal;
-          if (!signal) throw new Error("Missing signal");
-          const stopped = new Promise<never>((_resolve, reject) => {
-            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-          });
-          if (kind === "cancel") controller.abort();
-          return stopped;
+      expect(await readdir(join(f.cacheDir, "installs"))).toEqual([]);
+    },
+  );
+  test.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 24 * 60 * 60_000 + 1])(
+    "rejects invalid direct runner timeout %s before spawn",
+    async (installTimeoutMs) => {
+      const f = await fixture();
+      let invoked = false;
+      const r = runner(
+        {
+          async run() {
+            invoked = true;
+            throw new Error("unexpected spawn");
+          },
         },
-      },
-      { installTimeoutMs: kind === "timeout" ? 1_000 : undefined },
-    );
-    await expect(
-      r.run("install", f.prepared, { ...f.input, signal: controller.signal }, f.site, f.path),
-    ).rejects.toThrow();
-    expect(invoked).toBe(true);
-    expect(await readdir(join(f.cacheDir, "installs"))).toHaveLength(1);
-  });
+        { installTimeoutMs },
+      );
+      await expect(r.run("install", f.prepared, f.input, f.site, f.path)).rejects.toThrow(
+        "Invalid managed Spack install timeout",
+      );
+      expect(invoked).toBe(false);
+    },
+  );
   test.each([
-    "install",
-    "verify",
-    "load",
-  ] as const)("binds only one exact persistent prefix for %s with private inputs and fixed env", async (action) => {
-    const f = await fixture();
-    let invoked = false;
-    const r = runner({
-      async run(command, options) {
-        invoked = true;
-        const binds = command.flatMap((value, index) =>
-          value === "--bind" ? [command[index + 1]] : [],
+    ["install", undefined, 6 * 60 * 60_000],
+    ["install", 24 * 60 * 60_000, 24 * 60 * 60_000],
+    ["verify", 24 * 60 * 60_000, 30 * 60_000],
+    ["load", 24 * 60 * 60_000, 30 * 60_000],
+  ] as const)(
+    "%s uses only its remaining budget (%s)",
+    async (action, installTimeoutMs, budget) => {
+      const f = await fixture();
+      let elapsed = 0;
+      const now = spyOn(performance, "now").mockImplementation(() => elapsed);
+      let invoked = false;
+      try {
+        const r = runner(
+          {
+            async run(_command, options) {
+              invoked = true;
+              expect(options.timeoutMs).toBe(budget - 12_345);
+              expect(options.signal?.aborted).toBe(false);
+              return {
+                exitCode: 0,
+                stdout: SPACK_INSTALL_RESULT_PREFIX + JSON.stringify(f.report(action, f.path)),
+                stderr: "",
+              };
+            },
+          },
+          {
+            installTimeoutMs,
+            runtimeContext: async () => {
+              elapsed = 12_345;
+              return { hostNetworkNamespace: "net:[1]", hostPidNamespace: "pid:[2]" };
+            },
+          },
         );
-        expect(binds).toEqual([
-          `${options.cwd}/input:/kq/input:ro`,
-          "/sys/fs/cgroup:/sys/fs/cgroup:ro",
-          `${f.path}:${f.path}:${action === "install" ? "rw" : "ro"}`,
-        ]);
-        expect(command).toContain("bind-paths,hostfs,cwd,home,sys");
-        for (const [flag, expected] of [
-          ["--network", "none"],
-          ["--security", "no-new-privs"],
-        ]) {
+        await r.run(action, f.prepared, f.input, f.site, f.path);
+        expect(invoked).toBe(true);
+      } finally {
+        now.mockRestore();
+      }
+    },
+  );
+  test.each(["expired", "cancelled", "already-cancelled"])(
+    "does not spawn when %s",
+    async (kind) => {
+      const f = await fixture();
+      const controller = new AbortController();
+      if (kind === "already-cancelled") controller.abort();
+      let elapsed = 0;
+      const now = spyOn(performance, "now").mockImplementation(() => elapsed);
+      let invoked = false;
+      try {
+        const r = runner(
+          {
+            async run() {
+              invoked = true;
+              throw new Error("unexpected spawn");
+            },
+          },
+          {
+            installTimeoutMs: 60_000,
+            runtimeContext: async () => {
+              if (kind === "expired") elapsed = 60_000;
+              else controller.abort();
+              return { hostNetworkNamespace: "net:[1]", hostPidNamespace: "pid:[2]" };
+            },
+          },
+        );
+        await expect(
+          r.run("install", f.prepared, { ...f.input, signal: controller.signal }, f.site, f.path),
+        ).rejects.toThrow();
+        expect(invoked).toBe(false);
+      } finally {
+        now.mockRestore();
+      }
+    },
+  );
+  test.each(["timeout", "cancel"])(
+    "propagates %s while retaining staging without positive stop proof",
+    async (kind) => {
+      const f = await fixture();
+      const controller = new AbortController();
+      let invoked = false;
+      const r = runner(
+        {
+          async run(_command, options) {
+            invoked = true;
+            const signal = options.signal;
+            if (!signal) throw new Error("Missing signal");
+            const stopped = new Promise<never>((_resolve, reject) => {
+              signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+            });
+            if (kind === "cancel") controller.abort();
+            return stopped;
+          },
+        },
+        { installTimeoutMs: kind === "timeout" ? 1_000 : undefined },
+      );
+      await expect(
+        r.run("install", f.prepared, { ...f.input, signal: controller.signal }, f.site, f.path),
+      ).rejects.toThrow();
+      expect(invoked).toBe(true);
+      expect(await readdir(join(f.cacheDir, "installs"))).toHaveLength(1);
+    },
+  );
+  test.each(["install", "verify", "load"] as const)(
+    "binds only one exact persistent prefix for %s with private inputs and fixed env",
+    async (action) => {
+      const f = await fixture();
+      let invoked = false;
+      const r = runner({
+        async run(command, options) {
+          invoked = true;
+          const binds = command.flatMap((value, index) =>
+            value === "--bind" ? [command[index + 1]] : [],
+          );
+          expect(binds).toEqual([
+            `${options.cwd}/input:/kq/input:ro`,
+            "/sys/fs/cgroup:/sys/fs/cgroup:ro",
+            `${f.path}:${f.path}:${action === "install" ? "rw" : "ro"}`,
+          ]);
+          expect(command).toContain("bind-paths,hostfs,cwd,home,sys");
+          for (const [flag, expected] of [
+            ["--network", "none"],
+            ["--security", "no-new-privs"],
+          ]) {
+            expect(
+              command.flatMap((value, index) => (value === flag ? [command[index + 1]] : [])),
+            ).toEqual([expected]);
+          }
+          expect(command.filter((argument) => argument === "--underlay")).toHaveLength(1);
+          expect(command.indexOf("--underlay")).toBeLessThan(
+            command.indexOf(installRuntime.sifPath),
+          );
+          expect(command).not.toContain("--writable-tmpfs");
+          expect(command).not.toContain("--writable");
+          expect(command).not.toContain("--overlay");
+          expect(command).not.toContain("--workdir");
           expect(
-            command.flatMap((value, index) => (value === flag ? [command[index + 1]] : [])),
-          ).toEqual([expected]);
-        }
-        expect(command.filter((argument) => argument === "--underlay")).toHaveLength(1);
-        expect(command.indexOf("--underlay")).toBeLessThan(command.indexOf(installRuntime.sifPath));
-        expect(command).not.toContain("--writable-tmpfs");
-        expect(command).not.toContain("--writable");
-        expect(command).not.toContain("--overlay");
-        expect(command).not.toContain("--workdir");
-        expect(
-          command.flatMap((value, index) => (value === "--scratch" ? [command[index + 1]] : [])),
-        ).toEqual(["/kq/work"]);
-        expect(command.slice(-4)).toEqual([
-          installRuntime.sifPath,
-          "/opt/spack/bin/spack",
-          "python",
-          "/kq/input/install_worker.py",
-        ]);
-        expect(command.join(" ")).not.toContain(f.input.ticket);
-        expect(Object.keys(options.env).sort()).toEqual([
-          "DBUS_SESSION_BUS_ADDRESS",
-          "HOME",
-          "LANG",
-          "LC_ALL",
-          "PATH",
-          "XDG_RUNTIME_DIR",
-        ]);
-        const inputs = join(options.cwd, "input");
-        expect(JSON.parse(await readFile(join(inputs, "managed-memory.json"), "utf8"))).toEqual({
-          memoryMib: 4096,
-        });
-        expect(JSON.parse(await readFile(join(inputs, "request.json"), "utf8"))).toEqual({
-          version: 1,
-          action,
-          manifestDigest: f.input.manifestDigest,
-          siteProfileDigest: f.site.digest,
-          storePath: f.path,
-          siteProfile: f.site.profile,
-        });
-        expect(await readFile(join(inputs, "site-profile.json"))).toEqual(
-          Buffer.from(f.site.bytes),
-        );
-        expect((await readdir(join(inputs, "blobs"))).sort()).toEqual(
-          f.prepared.blobs.map((ref) => ref.digest.slice(7)).sort(),
-        );
-        const report = f.report(action, f.path);
-        return {
-          exitCode: 0,
-          stdout: `${SPACK_INSTALL_RESULT_PREFIX}${JSON.stringify(report)}\n`,
-          stderr: "",
-        };
-      },
-    });
-    expect(await r.run(action, f.prepared, f.input, f.site, f.path)).toEqual(
-      f.report(action, f.path),
-    );
-    expect(invoked).toBe(true);
-    expect(await readdir(join(f.cacheDir, "installs"))).toEqual([]);
-  });
+            command.flatMap((value, index) => (value === "--scratch" ? [command[index + 1]] : [])),
+          ).toEqual(["/kq/work"]);
+          expect(command.slice(-4)).toEqual([
+            installRuntime.sifPath,
+            "/opt/spack/bin/spack",
+            "python",
+            "/kq/input/install_worker.py",
+          ]);
+          expect(command.join(" ")).not.toContain(f.input.ticket);
+          expect(Object.keys(options.env).sort()).toEqual([
+            "DBUS_SESSION_BUS_ADDRESS",
+            "HOME",
+            "LANG",
+            "LC_ALL",
+            "PATH",
+            "XDG_RUNTIME_DIR",
+          ]);
+          const inputs = join(options.cwd, "input");
+          expect(JSON.parse(await readFile(join(inputs, "managed-memory.json"), "utf8"))).toEqual({
+            memoryMib: 4096,
+          });
+          expect(JSON.parse(await readFile(join(inputs, "request.json"), "utf8"))).toEqual({
+            version: 1,
+            action,
+            manifestDigest: f.input.manifestDigest,
+            siteProfileDigest: f.site.digest,
+            storePath: f.path,
+            siteProfile: f.site.profile,
+          });
+          expect(await readFile(join(inputs, "site-profile.json"))).toEqual(
+            Buffer.from(f.site.bytes),
+          );
+          expect((await readdir(join(inputs, "blobs"))).sort()).toEqual(
+            f.prepared.blobs.map((ref) => ref.digest.slice(7)).sort(),
+          );
+          const report = f.report(action, f.path);
+          return {
+            exitCode: 0,
+            stdout: `${SPACK_INSTALL_RESULT_PREFIX}${JSON.stringify(report)}\n`,
+            stderr: "",
+          };
+        },
+      });
+      expect(await r.run(action, f.prepared, f.input, f.site, f.path)).toEqual(
+        f.report(action, f.path),
+      );
+      expect(invoked).toBe(true);
+      expect(await readdir(join(f.cacheDir, "installs"))).toEqual([]);
+    },
+  );
   test.each([
     { manifestDigest: `sha256:${"f".repeat(64)}` },
     { siteProfileDigest: `sha256:${"f".repeat(64)}` },
@@ -585,81 +580,78 @@ describe("isolated persistent Spack worker", () => {
     await expect(r.run("verify", f.prepared, f.input, f.site, f.path)).rejects.toThrow();
     await retainedDiagnostic(f);
   });
-  test.each([
-    "exit",
-    "no-report",
-    "throw",
-    "cancel",
-  ] as const)("retains private staging on %s without exposing worker output", async (kind) => {
-    const f = await fixture();
-    const controller = new AbortController();
-    const r = runner({
-      async run() {
-        if (kind === "throw") throw new Error("fixture transport");
-        if (kind === "cancel") controller.abort();
-        return {
-          exitCode: kind === "exit" ? 1 : 0,
-          stdout:
-            kind === "no-report"
-              ? "private upstream text"
-              : SPACK_INSTALL_RESULT_PREFIX + JSON.stringify(f.report("verify", f.path)),
-          stderr: "private upstream text",
-        };
-      },
-    });
-    await expect(
-      r.run("verify", f.prepared, { ...f.input, signal: controller.signal }, f.site, f.path),
-    ).rejects.toThrow();
-    if (kind === "throw") {
-      const runs = await readdir(join(f.cacheDir, "installs"));
-      expect(runs).toHaveLength(1);
-      expect(await readdir(join(f.cacheDir, "installs", runs[0] ?? "missing"))).not.toContain(
-        "diagnostic.json",
-      );
-    } else await retainedDiagnostic(f);
-  });
+  test.each(["exit", "no-report", "throw", "cancel"] as const)(
+    "retains private staging on %s without exposing worker output",
+    async (kind) => {
+      const f = await fixture();
+      const controller = new AbortController();
+      const r = runner({
+        async run() {
+          if (kind === "throw") throw new Error("fixture transport");
+          if (kind === "cancel") controller.abort();
+          return {
+            exitCode: kind === "exit" ? 1 : 0,
+            stdout:
+              kind === "no-report"
+                ? "private upstream text"
+                : SPACK_INSTALL_RESULT_PREFIX + JSON.stringify(f.report("verify", f.path)),
+            stderr: "private upstream text",
+          };
+        },
+      });
+      await expect(
+        r.run("verify", f.prepared, { ...f.input, signal: controller.signal }, f.site, f.path),
+      ).rejects.toThrow();
+      if (kind === "throw") {
+        const runs = await readdir(join(f.cacheDir, "installs"));
+        expect(runs).toHaveLength(1);
+        expect(await readdir(join(f.cacheDir, "installs", runs[0] ?? "missing"))).not.toContain(
+          "diagnostic.json",
+        );
+      } else await retainedDiagnostic(f);
+    },
+  );
   test.each([
     { reason: "out-of-memory", state: "OUT_OF_MEMORY", code: "0:9" },
     { reason: "killed", state: "FAILED", code: "137:0" },
-  ] as const)("finishes the stopped worker before reporting safe %s diagnostics", async ({
-    reason,
-    state,
-    code,
-  }) => {
-    const f = await fixture();
-    const events: string[] = [];
-    const scheduler = { state, exitCode: code };
-    const r = runner({
-      async run() {
-        events.push("spawn");
-        return {
-          exitCode: 1,
-          stdout: "",
-          stderr: "private resource detail /secret",
-          terminationReason: reason,
-          scheduler,
-        };
-      },
-    });
-    await expect(
-      installWorkerExecution.run(
-        {
-          start: async () => {
-            events.push("start");
-          },
-          finish: async () => {
-            events.push("finish");
-          },
+  ] as const)(
+    "finishes the stopped worker before reporting safe %s diagnostics",
+    async ({ reason, state, code }) => {
+      const f = await fixture();
+      const events: string[] = [];
+      const scheduler = { state, exitCode: code };
+      const r = runner({
+        async run() {
+          events.push("spawn");
+          return {
+            exitCode: 1,
+            stdout: "",
+            stderr: "private resource detail /secret",
+            terminationReason: reason,
+            scheduler,
+          };
         },
-        () => r.run("install", f.prepared, f.input, f.site, f.path),
-      ),
-    ).rejects.toThrow(SPACK_WORKER_FAILURE_MESSAGES[reason]);
-    expect(events).toEqual(["start", "spawn", "finish"]);
-    const { diagnostic } = await retainedDiagnostic(f);
-    expect(diagnostic.exitCode).toBe(1);
-    expect(diagnostic.terminationReason).toBe(reason);
-    expect(diagnostic.scheduler).toEqual(scheduler);
-  });
+      });
+      await expect(
+        installWorkerExecution.run(
+          {
+            start: async () => {
+              events.push("start");
+            },
+            finish: async () => {
+              events.push("finish");
+            },
+          },
+          () => r.run("install", f.prepared, f.input, f.site, f.path),
+        ),
+      ).rejects.toThrow(SPACK_WORKER_FAILURE_MESSAGES[reason]);
+      expect(events).toEqual(["start", "spawn", "finish"]);
+      const { diagnostic } = await retainedDiagnostic(f);
+      expect(diagnostic.exitCode).toBe(1);
+      expect(diagnostic.terminationReason).toBe(reason);
+      expect(diagnostic.scheduler).toEqual(scheduler);
+    },
+  );
   test("does not infer a resource failure from arbitrary stderr", async () => {
     const f = await fixture();
     const r = runner({
@@ -769,183 +761,179 @@ describe("isolated persistent Spack worker", () => {
     }
   });
 
-  test.each([
-    "install",
-    "verify",
-    "load",
-  ] as const)("passes configured 1024 MiB through admission, command and private worker input for %s", async (action) => {
+  test.each(["install", "verify", "load"] as const)(
+    "passes configured 1024 MiB through admission, command and private worker input for %s",
+    async (action) => {
+      const f = await fixture();
+      const config = loadAgentConfig({
+        SERVER_GRPC_URL: "http://localhost:3001",
+        AGENT_ID: "fixture",
+        AGENT_SITE_NAME: "fixture",
+        AGENT_SPACK_MANAGED_MEMORY_MIB: "1024",
+      });
+      let invoked = false;
+      const r = runner(
+        {
+          async run(command, options) {
+            invoked = true;
+            for (const flag of ["--memory", "--memory-swap"]) {
+              expect(command).not.toContain(flag);
+            }
+            const path = join(options.cwd, "input", "managed-memory.json");
+            expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ memoryMib: 1024 });
+            expect((await lstat(path)).mode & 0o777).toBe(0o400);
+            expect((await lstat(join(options.cwd, "input"))).mode & 0o777).toBe(0o700);
+            expect(command).toContain(`${options.cwd}/input:/kq/input:ro`);
+            return {
+              exitCode: 0,
+              stdout: SPACK_INSTALL_RESULT_PREFIX + JSON.stringify(f.report(action, f.path)),
+              stderr: "",
+            };
+          },
+        },
+        {
+          managedMemoryMib: config.AGENT_SPACK_MANAGED_MEMORY_MIB,
+          runtimeDeps: {
+            ...runtimeDeps,
+            readFile: installMemoryFixture({
+              "/proc/meminfo": "MemTotal: 3812352 kB\nMemAvailable: 1572864 kB\n",
+            }).readFile,
+          },
+        },
+      );
+      await r.run(action, f.prepared, f.input, f.site, f.path);
+      expect(invoked).toBe(true);
+    },
+  );
+
+  test.each(["timeout", "cancel"])(
+    "propagates %s to the running transport and retains staging",
+    async (kind) => {
+      const f = await fixture();
+      const controller = new AbortController();
+      let invoked = false;
+      const r = runner(
+        {
+          async run(_command, options) {
+            invoked = true;
+            const signal = options.signal;
+            if (!signal) throw new Error("Missing signal");
+            const stopped = new Promise<never>((_resolve, reject) => {
+              signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+            });
+            if (kind === "cancel") controller.abort();
+            return stopped;
+          },
+        },
+        { installTimeoutMs: kind === "timeout" ? 1_000 : undefined },
+      );
+      await expect(
+        r.run("install", f.prepared, { ...f.input, signal: controller.signal }, f.site, f.path),
+      ).rejects.toThrow();
+      expect(invoked).toBe(true);
+      expect(await readdir(join(f.cacheDir, "installs"))).toHaveLength(1);
+    },
+  );
+});
+
+test.each([SpackProcessNotStartedError, SpackProcessStoppedError, Error])(
+  "worker lifecycle distinguishes stop evidence: %s",
+  async (Failure) => {
+    const provenStopped = Failure !== Error;
     const f = await fixture();
-    const config = loadAgentConfig({
-      SERVER_GRPC_URL: "http://localhost:3001",
-      AGENT_ID: "fixture",
-      AGENT_SITE_NAME: "fixture",
-      AGENT_SPACK_MANAGED_MEMORY_MIB: "1024",
+    const events: string[] = [];
+    const r = runner({
+      async run() {
+        events.push("spawn");
+        throw new Failure("fixture process failure");
+      },
     });
-    let invoked = false;
-    const r = runner(
-      {
-        async run(command, options) {
-          invoked = true;
-          for (const flag of ["--memory", "--memory-swap"]) {
-            expect(command).not.toContain(flag);
-          }
-          const path = join(options.cwd, "input", "managed-memory.json");
-          expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ memoryMib: 1024 });
-          expect((await lstat(path)).mode & 0o777).toBe(0o400);
-          expect((await lstat(join(options.cwd, "input"))).mode & 0o777).toBe(0o700);
-          expect(command).toContain(`${options.cwd}/input:/kq/input:ro`);
-          return {
-            exitCode: 0,
-            stdout: SPACK_INSTALL_RESULT_PREFIX + JSON.stringify(f.report(action, f.path)),
-            stderr: "",
-          };
-        },
-      },
-      {
-        managedMemoryMib: config.AGENT_SPACK_MANAGED_MEMORY_MIB,
-        runtimeDeps: {
-          ...runtimeDeps,
-          readFile: installMemoryFixture({
-            "/proc/meminfo": "MemTotal: 3812352 kB\nMemAvailable: 1572864 kB\n",
-          }).readFile,
-        },
-      },
-    );
-    await r.run(action, f.prepared, f.input, f.site, f.path);
-    expect(invoked).toBe(true);
-  });
-
-  test.each([
-    "timeout",
-    "cancel",
-  ])("propagates %s to the running transport and retains staging", async (kind) => {
-    const f = await fixture();
-    const controller = new AbortController();
-    let invoked = false;
-    const r = runner(
-      {
-        async run(_command, options) {
-          invoked = true;
-          const signal = options.signal;
-          if (!signal) throw new Error("Missing signal");
-          const stopped = new Promise<never>((_resolve, reject) => {
-            signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-          });
-          if (kind === "cancel") controller.abort();
-          return stopped;
-        },
-      },
-      { installTimeoutMs: kind === "timeout" ? 1_000 : undefined },
-    );
     await expect(
-      r.run("install", f.prepared, { ...f.input, signal: controller.signal }, f.site, f.path),
-    ).rejects.toThrow();
-    expect(invoked).toBe(true);
-    expect(await readdir(join(f.cacheDir, "installs"))).toHaveLength(1);
-  });
-});
+      installWorkerExecution.run(
+        {
+          start: async () => {
+            events.push("persist");
+          },
+          finish: async () => {
+            events.push("stopped");
+          },
+        },
+        () => r.run("install", f.prepared, f.input, f.site, f.path),
+      ),
+    ).rejects.toThrow("fixture");
+    expect(events).toEqual(provenStopped ? ["persist", "spawn", "stopped"] : ["persist", "spawn"]);
+    expect(await readdir(join(f.cacheDir, "installs"))).toHaveLength(provenStopped ? 0 : 1);
+  },
+);
 
-test.each([
-  SpackProcessNotStartedError,
-  SpackProcessStoppedError,
-  Error,
-])("worker lifecycle distinguishes stop evidence: %s", async (Failure) => {
-  const provenStopped = Failure !== Error;
-  const f = await fixture();
-  const events: string[] = [];
-  const r = runner({
-    async run() {
-      events.push("spawn");
-      throw new Failure("fixture process failure");
-    },
-  });
-  await expect(
-    installWorkerExecution.run(
-      {
-        start: async () => {
-          events.push("persist");
-        },
-        finish: async () => {
-          events.push("stopped");
-        },
+test.each(["granted", "denied", "expired", "invalid"] as const)(
+  "installation worker obeys fresh authority after preparation: %s",
+  async (decision) => {
+    const f = await fixture();
+    let authorized = false;
+    let started = false;
+    const r = runner({
+      async run() {
+        expect(authorized).toBe(true);
+        started = true;
+        return {
+          exitCode: 0,
+          stdout: SPACK_INSTALL_RESULT_PREFIX + JSON.stringify(f.report("install", f.path)),
+          stderr: "",
+        };
       },
-      () => r.run("install", f.prepared, f.input, f.site, f.path),
-    ),
-  ).rejects.toThrow("fixture");
-  expect(events).toEqual(provenStopped ? ["persist", "spawn", "stopped"] : ["persist", "spawn"]);
-  expect(await readdir(join(f.cacheDir, "installs"))).toHaveLength(provenStopped ? 0 : 1);
-});
-
-test.each([
-  "granted",
-  "denied",
-  "expired",
-  "invalid",
-] as const)("installation worker obeys fresh authority after preparation: %s", async (decision) => {
-  const f = await fixture();
-  let authorized = false;
-  let started = false;
-  const r = runner({
-    async run() {
-      expect(authorized).toBe(true);
-      started = true;
-      return {
-        exitCode: 0,
-        stdout: SPACK_INSTALL_RESULT_PREFIX + JSON.stringify(f.report("install", f.path)),
-        stderr: "",
-      };
-    },
-  });
-  const input = {
-    ...f.input,
-    authorizeInstallation: async () => {
-      authorized = true;
-      if (decision === "denied") throw new Error("authorization denied");
-      if (decision === "invalid") return Number.NaN;
-      return Date.now() + (decision === "expired" ? -1 : 10_000);
-    },
-  };
-  const operation = r.run("install", f.prepared, input, f.site, f.path);
-  if (decision === "granted") await operation;
-  else
-    await expect(operation).rejects.toThrow(
-      decision === "expired"
-        ? "SPACK_AUTHORIZATION_PENDING"
-        : decision === "invalid"
-          ? "Invalid federation installation grant expiry"
-          : "authorization denied",
-    );
-  expect(authorized).toBe(true);
-  expect(started).toBe(decision === "granted");
-  expect(await readdir(join(f.cacheDir, "installs"))).toEqual([]);
-});
-
-test.each([
-  true,
-  false,
-])("worker lifecycle distinguishes proven spawn failure: %s", async (neverStarted) => {
-  const f = await fixture();
-  const events: string[] = [];
-  const r = runner({
-    async run() {
-      events.push("spawn");
-      throw neverStarted
-        ? new SpackProcessNotStartedError("fixture")
-        : new Error("fixture uncertain worker");
-    },
-  });
-  await expect(
-    installWorkerExecution.run(
-      {
-        start: async () => {
-          events.push("persist");
-        },
-        finish: async () => {
-          events.push("stopped");
-        },
+    });
+    const input = {
+      ...f.input,
+      authorizeInstallation: async () => {
+        authorized = true;
+        if (decision === "denied") throw new Error("authorization denied");
+        if (decision === "invalid") return Number.NaN;
+        return Date.now() + (decision === "expired" ? -1 : 10_000);
       },
-      () => r.run("install", f.prepared, f.input, f.site, f.path),
-    ),
-  ).rejects.toThrow("fixture");
-  expect(events).toEqual(neverStarted ? ["persist", "spawn", "stopped"] : ["persist", "spawn"]);
-});
+    };
+    const operation = r.run("install", f.prepared, input, f.site, f.path);
+    if (decision === "granted") await operation;
+    else
+      await expect(operation).rejects.toThrow(
+        decision === "expired"
+          ? "SPACK_AUTHORIZATION_PENDING"
+          : decision === "invalid"
+            ? "Invalid federation installation grant expiry"
+            : "authorization denied",
+      );
+    expect(authorized).toBe(true);
+    expect(started).toBe(decision === "granted");
+    expect(await readdir(join(f.cacheDir, "installs"))).toEqual([]);
+  },
+);
+
+test.each([true, false])(
+  "worker lifecycle distinguishes proven spawn failure: %s",
+  async (neverStarted) => {
+    const f = await fixture();
+    const events: string[] = [];
+    const r = runner({
+      async run() {
+        events.push("spawn");
+        throw neverStarted
+          ? new SpackProcessNotStartedError("fixture")
+          : new Error("fixture uncertain worker");
+      },
+    });
+    await expect(
+      installWorkerExecution.run(
+        {
+          start: async () => {
+            events.push("persist");
+          },
+          finish: async () => {
+            events.push("stopped");
+          },
+        },
+        () => r.run("install", f.prepared, f.input, f.site, f.path),
+      ),
+    ).rejects.toThrow("fixture");
+    expect(events).toEqual(neverStarted ? ["persist", "spawn", "stopped"] : ["persist", "spawn"]);
+  },
+);

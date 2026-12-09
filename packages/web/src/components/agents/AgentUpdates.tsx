@@ -8,6 +8,8 @@ import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 
+import { MaintenanceEvidence } from "./MaintenanceEvidence";
+
 function agentUpdatesKey(agentId: string) {
   return ["agent-updates", agentId, getAuthState().revision];
 }
@@ -23,7 +25,7 @@ export function useAgentUpdates(agentId: string) {
   });
 }
 
-export function AgentUpdates({ agentId }: { agentId: string }) {
+export function AgentUpdates({ agentId, slurm }: { agentId: string; slurm?: boolean }) {
   const { t } = useTranslation();
   const id = useId();
   const role = getAuthState().role;
@@ -59,6 +61,7 @@ export function AgentUpdates({ agentId }: { agentId: string }) {
       ) : null}
       {data ? (
         <div className="space-y-3 pt-3">
+          {slurm && canManage && <MaintenanceEvidence agentId={agentId} />}
           {!data.supported ? (
             <p className="text-xs text-muted-foreground">{t("agents.updater.unsupported")}</p>
           ) : null}

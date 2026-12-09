@@ -799,7 +799,7 @@ function safeTestId(value: string): string {
 
 function validateEntries(
   entries: CommandWorkdirEntry[],
-  t: (key: string, opts?: Record<string, unknown>) => string,
+  t: (key: string, opts: { defaultValue: string }) => string,
 ): string | null {
   const seen = new Set<string>();
   for (const entry of entries) {

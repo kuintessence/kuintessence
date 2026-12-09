@@ -41,6 +41,7 @@ export interface AgentsServicePort {
     Array<{
       id: string;
       hostname: string;
+      schedulerType?: string;
       siteId: string;
       providerOrgId?: string | null;
       status: string;
@@ -51,6 +52,7 @@ export interface AgentsServicePort {
     Array<{
       id: string;
       hostname: string;
+      schedulerType?: string;
       siteId: string;
       providerOrgId?: string | null;
       status: string;

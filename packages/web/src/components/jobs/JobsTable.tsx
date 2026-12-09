@@ -1,9 +1,9 @@
-import type { ColumnDef } from "@tanstack/react-table";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { relativeFromNow, statusLabel, statusToBadgeVariant } from "../../lib/format";
 import { useCompactLayout } from "../../lib/use-compact-layout";
 import { Badge } from "../ui/badge";
+import type { DataTableColumn } from "../ui/data-table";
 import { DataTable } from "../ui/data-table";
 import type { JobRow } from "./types";
 
@@ -16,7 +16,7 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
   const { t, i18n } = useTranslation();
   const language = i18n?.resolvedLanguage ?? i18n?.language;
   const [measure, narrow] = useCompactLayout(704);
-  const columns = useMemo<ColumnDef<JobRow>[]>(
+  const columns = useMemo<DataTableColumn<JobRow>[]>(
     () => [
       {
         accessorKey: "name",
@@ -45,7 +45,7 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
             {statusLabel(row.original.status, language)}
           </Badge>
         ),
-        sortingFn: "alphanumeric",
+        sortFn: "alphanumeric",
       },
       {
         accessorKey: "submittedAt",

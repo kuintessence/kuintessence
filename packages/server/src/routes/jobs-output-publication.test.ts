@@ -93,15 +93,15 @@ test.each([
   { restricted: true, status: 403 },
   { denyAuthz: true, status: 403 },
   { missingJob: true, status: 404 },
-])("publication metadata is not read before job authorization: %j", async ({
-  status,
-  ...options
-}) => {
-  const { app, reads } = fixture(options);
-  const response = await app.request(`/api/jobs/${id}/output-publication`);
-  expect(response.status).toBe(status);
-  expect(reads()).toBe(0);
-});
+])(
+  "publication metadata is not read before job authorization: %j",
+  async ({ status, ...options }) => {
+    const { app, reads } = fixture(options);
+    const response = await app.request(`/api/jobs/${id}/output-publication`);
+    expect(response.status).toBe(status);
+    expect(reads()).toBe(0);
+  },
+);
 
 test("absence of a publication record is not reported as successful publication", async () => {
   const { app } = fixture({ missingSummary: true });

@@ -1,4 +1,4 @@
-import type { PgDb } from "@kuintessence/db";
+import { jobs, type PgDb, queueNativeProfiles } from "@kuintessence/db";
 import {
   AppError,
   ErrorCode,
@@ -7,6 +7,7 @@ import {
   QueueRegistryUpdateSchema,
   type RoleName,
 } from "@kuintessence/shared";
+import { and, eq } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { requirePlatformPermission } from "../authz/platform-guard";
 import type { AuthzService } from "../authz/service";
@@ -15,6 +16,11 @@ import type { BoundPrincipal } from "../middleware/principal-binder";
 import { assertRole } from "../middleware/rbac";
 import { kqValidator } from "../middleware/validator";
 import type { PreferenceService } from "../preferences/preference-service";
+import {
+  changedModuleBinding,
+  indexModuleBindings,
+  providerModules,
+} from "../services/module-inventory";
 import type { QueueAccessContext, QueueRegistryService } from "../services/queue-registry";
 
 async function resolveQueueContext(
@@ -96,6 +102,38 @@ export function createQueueRoutes(
       ...remote,
     ];
     return c.json({ queues });
+  });
+
+  routes.get("/queues/:id/native-environment", async (c) => {
+    const id = QueueIdSchema.parse(c.req.param("id"));
+    const ctx = await resolveQueueContext(
+      db,
+      c.get("principal" as never) as BoundPrincipal | undefined,
+      c.req.header("x-kq-active-organization"),
+    );
+    const queue = (await service.listVisible(ctx)).find((q) => q.queueId === id);
+    if (!queue) throw new AppError(ErrorCode.FORBIDDEN, "Queue outside visible scope", 403);
+    const [row] = await db
+      .select({ id: jobs.id, profile: jobs.nativeProfile })
+      .from(queueNativeProfiles)
+      .innerJoin(jobs, eq(jobs.id, queueNativeProfiles.jobId))
+      .where(
+        and(
+          eq(queueNativeProfiles.queueId, id),
+          eq(jobs.agentId, queue.agentId),
+          eq(jobs.providerOrgId, queue.providerOrgId),
+        ),
+      );
+    if (
+      !row?.profile ||
+      (row.profile.modules.length &&
+        changedModuleBinding(
+          row.profile.modules,
+          indexModuleBindings(await providerModules(db, queue.agentId, queue.providerOrgId)),
+        ))
+    )
+      return c.json({ environment: null });
+    return c.json({ environment: { id: row.id, spec: row.profile.spec } });
   });
 
   routes.get("/admin/queues", async (c) => {

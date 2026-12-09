@@ -64,6 +64,7 @@ export function slurmSpackProcess(
     qos?: string;
     managedMemoryMib?: number;
     memoryLimitMib?: number;
+    memoryOption?: (requestedMib: number) => string | undefined;
   } = {},
 ): SpackAuditProcess {
   if (!/^[A-Za-z0-9_-]+$/.test(partition)) throw new Error("Invalid Spack Slurm partition");
@@ -209,6 +210,11 @@ export function slurmSpackProcess(
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new Error("Invalid worker environment");
         return `export ${key}=${quote(value)}`;
       });
+      const memory = settings.memoryOption
+        ? settings.memoryOption(requestedMemoryMib)
+        : `--mem=${requestedMemoryMib}M`;
+      if (!previous && !memory)
+        throw new Error("Managed Spack requires a supported Slurm memory reservation");
       if (!previous)
         await writeFile(
           script,
@@ -291,7 +297,7 @@ export function slurmSpackProcess(
             "--nodes=1",
             "--ntasks=1",
             "--cpus-per-task=2",
-            `--mem=${requestedMemoryMib}M`,
+            ...(memory ? [memory] : []),
             `--time=${Math.ceil(options.timeoutMs / 60000)}`,
             `--output=${stdout}`,
             `--error=${stderr}`,

@@ -228,7 +228,12 @@ import { createFederationOutboundRoutes } from "./routes/federation-outbound";
 import { createFileRoutes } from "./routes/files";
 import { healthRoutes } from "./routes/health";
 import { createInterconnectRoutes } from "./routes/interconnect";
-import { assertUsecaseLicenseRequirements, createJobRoutes } from "./routes/jobs";
+import {
+  assertUsecaseLicenseRequirements,
+  createJobRoutes,
+  requireCanonicalJobActor,
+  submitJobSpec,
+} from "./routes/jobs";
 import { createMeCapabilityRoutes } from "./routes/me-capabilities";
 import { buildMeteringRouter, DrizzleWebhookRepository } from "./routes/metering";
 import { createMetricsRoutes, recordRequest } from "./routes/metrics";
@@ -304,6 +309,8 @@ import { DrizzleMeteringRepository } from "./services/metering-repository-drizzl
 import { WebhookDispatcher } from "./services/metering-webhook";
 import { MeteringWebhookEmitter } from "./services/metering-webhook-emitter";
 import { MeteringWorkflowAttributionService } from "./services/metering-workflow-attribution";
+import { ModuleInventoryService } from "./services/module-inventory";
+import { ModuleScanService } from "./services/module-scan";
 import { NetDriveService } from "./services/netdrive";
 import { createAuthorizedNetDriveDownloadMint } from "./services/netdrive-download-authorizer";
 import { enqueueNotification, NotificationService } from "./services/notifications";
@@ -320,6 +327,7 @@ import { SandboxManifestSigner } from "./services/sandbox-manifest-signer";
 import { SandboxNodeExecutor } from "./services/sandbox-node-executor";
 import { SandboxPolicyService } from "./services/sandbox-policy";
 import { ShellExecRegistry } from "./services/shell-exec-registry";
+import { authorizeRejection, maintenanceEvidence } from "./services/site-blockers";
 import { createSiteDiagnosticsService } from "./services/site-diagnostics";
 import { SoftwareAvailabilityService } from "./services/software-availability";
 import { SshGateway } from "./services/ssh-gateway";
@@ -476,6 +484,21 @@ const sweepTerminals = () =>
 await sweepTerminals();
 const terminalExpiryTimer = setInterval(sweepTerminals, 3600000);
 const shellExecRegistry = new ShellExecRegistry();
+const moduleScan = new ModuleScanService(db, dispatcher, shellExecRegistry);
+let scanning = false;
+const moduleScanTimer = setInterval(async () => {
+  if (scanning) return;
+  scanning = true;
+  try {
+    await moduleScan.tick();
+  } catch (err) {
+    logger.warn({ err }, "Module scan scheduler failed");
+  } finally {
+    scanning = false;
+  }
+}, 15_000);
+moduleScanTimer.unref();
+
 const transferRegistry = new TransferRegistry();
 const jobLogsService = new JobLogsService(dispatcher);
 const fileTransferStore = new PgFileTransferStore(db, agentSessions.serverId);
@@ -1411,6 +1434,7 @@ const makeRunner =
       resolveFileInput,
       journal: executionLease,
       deferSpackActivation: true,
+      supportsNativeProfiles: true,
       // Persist runs for audit and visibility in `workflow list`.
       ...(persistRun
         ? {
@@ -2228,7 +2252,7 @@ const federationMediaInventory = config.FEDERATION_SITE_ID
         : undefined,
     )
   : undefined;
-const federationMediaImportOperations =
+const federationMediaImportOperations: FederationMediaImportOperations | undefined =
   federationSigningKey && federationSender && federationMediaInventory
     ? new FederationMediaImportOperations(
         db,
@@ -2285,6 +2309,10 @@ protectedApi.route(
   createAgentRoutes(agentManager, {
     authz: authzService,
     updates: agentUpdates,
+    authorizeRejection: (id, org, job, actor) =>
+      authorizeRejection(db, dispatcher, shellExecRegistry, id, org, job, actor),
+    maintenance: (id, org, refresh) =>
+      maintenanceEvidence(db, dispatcher, shellExecRegistry, id, org, refresh),
     dispatcher,
     siteReleasesDir: config.SITE_RELEASES_DIR,
   }),
@@ -2823,6 +2851,41 @@ protectedApi.route("/", createSandboxPolicyRoutes({ db, service: sandboxPolicySe
 protectedApi.route(
   "/cp",
   buildCpRouter({
+    nativeBuild: {
+      db,
+      directory: config.SITE_RELEASES_DIR,
+      pull: async (id, command) => {
+        if (!dispatcher.interactionChannel(id)?.verifiedCertFingerprint)
+          throw new Error("Verified Agent connection required to stage materials");
+        const request = crypto.randomUUID();
+        const reply = shellExecRegistry.await(request, 245000, id);
+        if (!dispatcher.pushShellExec(id, request, command, 240)) {
+          shellExecRegistry.discard(request);
+          throw new Error("Agent offline during material preparation");
+        }
+        const result = await reply;
+        if (result.exitCode !== 0 || result.error)
+          throw new Error("Site material download or signature verification failed");
+      },
+      submit: async (c, data, nativeProfile, trial, nativeRequest) =>
+        (
+          await submitJobSpec({
+            c,
+            opts: { authz: authzService, governance: licenseRuntimeGovernance },
+            db,
+            jobService,
+            orchestrator,
+            data,
+            submitter: requireCanonicalJobActor(c),
+            route: "POST /cp/agents/:agentId/native-builds",
+            trial,
+            nativeProfile,
+            nativeRequest,
+          })
+        ).job,
+    },
+    moduleScan,
+    moduleInventory: new ModuleInventoryService(db),
     consoleService: cpConsoleService,
     preferences: preferenceService,
     availability: softwareAvailability,
@@ -3210,6 +3273,7 @@ async function shutdown(signal: string): Promise<void> {
   shuttingDown = true;
   logger.info({ signal }, "Server shutting down");
   try {
+    clearInterval(moduleScanTimer);
     clearInterval(terminalExpiryTimer);
     clearInterval(artifactGcTimer);
     artifactGcStop.abort();

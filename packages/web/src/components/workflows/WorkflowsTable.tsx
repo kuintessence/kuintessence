@@ -1,10 +1,10 @@
-import type { ColumnDef } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { compactUuid, relativeFromNow, statusLabel, statusToBadgeVariant } from "../../lib/format";
 import { useCompactLayout } from "../../lib/use-compact-layout";
 import { Badge } from "../ui/badge";
+import type { DataTableColumn } from "../ui/data-table";
 import { DataTable } from "../ui/data-table";
 
 export interface WorkflowRunRow {
@@ -30,7 +30,7 @@ export function WorkflowsTable({
   const { t, i18n } = useTranslation();
   const language = i18n?.resolvedLanguage ?? i18n?.language;
   const [measure, narrow] = useCompactLayout(704);
-  const columns = useMemo<ColumnDef<WorkflowRunRow>[]>(
+  const columns = useMemo<DataTableColumn<WorkflowRunRow>[]>(
     () => [
       {
         accessorKey: "name",
@@ -65,7 +65,7 @@ export function WorkflowsTable({
             {statusLabel(row.original.status, language)}
           </Badge>
         ),
-        sortingFn: "alphanumeric",
+        sortFn: "alphanumeric",
       },
       {
         accessorKey: "createdAt",

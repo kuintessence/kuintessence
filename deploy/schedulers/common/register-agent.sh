@@ -91,9 +91,28 @@ if [[ -z "${provider_org_id}" ]]; then
   )"
 fi
 
+# Compose fixtures have their own resource zone and cluster. Production operators select an existing target.
+resource_cluster_id="${KQ_AGENT_REGISTRATION_RESOURCE_CLUSTER_ID:-}"
+if [[ -z "$resource_cluster_id" ]]; then
+  post_resource() {
+    curl -fsS -H "Authorization: Bearer ${jwt}" -H "Content-Type: application/json" \
+      -H "X-KQ-Active-Organization: ${provider_org_id}" --data-binary @- "${server_api_url}/interconnect/provider/$1"
+  }
+  snapshot="$(curl -fsS -H "Authorization: Bearer ${jwt}" -H "X-KQ-Active-Organization: ${provider_org_id}" "${server_api_url}/interconnect/provider/snapshot")"
+  zone_id="$(KQ_JSON="$snapshot" KQ_ORG="$provider_org_id" bun -e 'process.stdout.write(JSON.parse(process.env.KQ_JSON).centers.find(c=>c.orgId===process.env.KQ_ORG && c.metadata.name==="Scheduler compose")?.id ?? "")')"
+  if [[ -z "$zone_id" ]]; then
+    zone="$(KQ_ORG="$provider_org_id" bun -e 'process.stdout.write(JSON.stringify({orgId:process.env.KQ_ORG,metadata:{name:"Scheduler compose",country:"Test",province:"",city:"",longitude:null,latitude:null,status:"unknown"}}))' | post_resource centers)"
+    zone_id="$(json_field "$zone" 'process.stdout.write(JSON.parse(process.env.KQ_JSON).id)')"
+  fi
+  resource_cluster_id="$(KQ_JSON="$snapshot" KQ_ZONE="$zone_id" bun -e 'process.stdout.write(JSON.parse(process.env.KQ_JSON).clusters.find(c=>c.centerId===process.env.KQ_ZONE && c.metadata.name===process.env.AGENT_SITE_NAME)?.id ?? "")')"
+  if [[ -z "$resource_cluster_id" ]]; then
+    resource_cluster_id="$(KQ_ZONE="$zone_id" bun -e 'process.stdout.write(JSON.stringify({centerId:process.env.KQ_ZONE,agentIds:[],metadata:{name:process.env.AGENT_SITE_NAME,status:"unknown",computeTypes:[],cpuCores:null,storageTypes:[],storageBytes:null,applications:[]}}))' | post_resource clusters | bun -e 'process.stdout.write((await Bun.stdin.json()).id)')"
+  fi
+fi
 token_body="${tmp_dir}/token-body.json"
 KQ_PROVIDER_ORG_ID="${provider_org_id}" \
 KQ_AGENT_ID="${AGENT_ID}" \
+KQ_RESOURCE_CLUSTER_ID="${resource_cluster_id}" \
 KQ_AGENT_SITE_NAME="${AGENT_SITE_NAME}" \
 KQ_TTL_SEC="${KQ_AGENT_REGISTRATION_TTL_SEC:-86400}" \
 bun -e '
@@ -101,6 +120,7 @@ bun -e '
   if (!Number.isInteger(ttl) || ttl <= 0) process.exit(1);
   process.stdout.write(JSON.stringify({
     providerOrgId: process.env.KQ_PROVIDER_ORG_ID,
+    resourceClusterId: process.env.KQ_RESOURCE_CLUSTER_ID,
     agentId: process.env.KQ_AGENT_ID,
     siteName: process.env.KQ_AGENT_SITE_NAME,
     expiresInSec: ttl,

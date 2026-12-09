@@ -621,7 +621,7 @@ describe("AuthzService", () => {
     expect(writes[0]?.updates[0]?.relationship?.resource?.objectType).toBe("queue");
     expect(outbox.updates[0]).toMatchObject({ status: "processing", attempts: 3 });
     expect(outbox.updates[0]?.nextAttemptAt).toBeInstanceOf(Date);
-    expect((outbox.updates[0]?.nextAttemptAt as Date).getTime()).toBeGreaterThan(before);
+    expect((outbox.updates[0]?.nextAttemptAt as Date)?.getTime()).toBeGreaterThan(before);
     expect(outbox.updates[1]).toMatchObject({
       status: "succeeded",
       lastError: null,

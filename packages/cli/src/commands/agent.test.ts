@@ -163,3 +163,89 @@ test("agent register forwards file token to metadata without completing registra
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("sync-modules previews and applies only the reviewed inventory revision", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "kq-sync-"));
+  const file = join(dir, "modules.txt");
+  const org = "8b971ce6-8b94-4f28-8609-430631456c2e";
+  const bound = { name: "zlib/1", external: { spec: "zlib@1", prefix: "/site/zlib" } };
+  let revision = 4;
+  let modules: Array<{ name: string; external?: { spec: string; prefix: string } }> = [
+    bound,
+    { name: "old" },
+  ];
+  let writes = 0;
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      if (
+        new URL(request.url).pathname !== "/api/cp/agents/site/module-inventory" ||
+        request.headers.get("X-KQ-Active-Organization") !== org ||
+        request.headers.get("Authorization") !== "Bearer test"
+      )
+        return new Response(null, { status: 403 });
+      if (request.method === "PUT") {
+        const body = await request.json();
+        if (body.revision !== revision) return new Response(null, { status: 409 });
+        modules = body.modules;
+        revision++;
+        writes++;
+      }
+      return Response.json({ revision, modules });
+    },
+  });
+  const run = async (...args: string[]) => {
+    const proc = Bun.spawn(
+      [
+        "bun",
+        resolve(import.meta.dir, "../index.ts"),
+        "agent",
+        "sync-modules",
+        "site",
+        file,
+        "--org",
+        org,
+        ...args,
+      ],
+      {
+        env: { ...process.env, KQ_CONFIG_FILE: join(dir, "config"), KQ_TRANSPORT_MODE: "" },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const [code, out, err] = await Promise.all([
+      proc.exited,
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+    ]);
+    if (code) throw new Error(err);
+    return JSON.parse(out);
+  };
+  try {
+    await writeFile(
+      join(dir, "config"),
+      JSON.stringify({ serverUrl: server.url.origin, token: "test" }),
+    );
+    await writeFile(file, "new/1\nzlib/1\n");
+    expect(await run()).toMatchObject({
+      added: ["new/1"],
+      missing: ["old"],
+      removed: [],
+      written: false,
+    });
+    await expect(run("--apply", "3")).rejects.toThrow("Preview");
+    expect(writes).toBe(0);
+    expect(await run("--apply", "4")).toMatchObject({ revision: 5, written: true });
+    expect(modules).toEqual([bound, { name: "old" }, { name: "new/1" }]);
+    expect(await run("--apply", "5")).toMatchObject({ revision: 5, written: false });
+    expect(await run("--prune", "--apply", "5")).toMatchObject({ revision: 6, removed: ["old"] });
+    expect(modules).toEqual([bound, { name: "new/1" }]);
+    await writeFile(file, "");
+    await expect(run("--prune", "--apply", "6")).rejects.toThrow("empty");
+    expect(writes).toBe(2);
+  } finally {
+    server.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 30_000);

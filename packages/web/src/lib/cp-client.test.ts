@@ -309,6 +309,7 @@ describe("agent registration tokens", () => {
     };
     const spy = captureFetch(token);
     const out = await createAgentRegistrationToken({
+      resourceClusterId: "cluster-1",
       providerOrgId: "org-1",
       agentId: "agent-1",
       siteName: "site-a",
@@ -320,6 +321,7 @@ describe("agent registration tokens", () => {
     expect(init?.method).toBe("POST");
     expect(init?.body).toBe(
       JSON.stringify({
+        resourceClusterId: "cluster-1",
         providerOrgId: "org-1",
         agentId: "agent-1",
         siteName: "site-a",

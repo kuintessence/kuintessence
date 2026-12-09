@@ -145,36 +145,39 @@ describe("quota request validation and history scope", () => {
     ["1000000000", null, "", "files.quota.invalidQuota"],
     ["3", 2 * 1024 ** 3, "", "files.quota.exceedsLimit"],
     ["1", null, "2000-01-01T00:00", "files.quota.expiryMustBeFuture"],
-  ] as const)("rejects invalid quota %s with limit %s and expiry %s", async (quota, limit, expiry, message) => {
-    vi.mocked(api.get).mockResolvedValue({ requests: [] });
-    render(
-      withQueryClient(
-        <StorageQuotaRequestDialog
-          open
-          onOpenChange={vi.fn()}
-          summary={{ ...summary, policy: { ...summary.policy, maxQuotaBytes: limit } }}
-        />,
-      ),
-    );
-    fireEvent.change(nativeControl(screen.getByLabelText("files.quota.requestedGb")), {
-      target: { value: quota },
-    });
-    fireEvent.change(nativeControl(screen.getByLabelText("files.quota.reason")), {
-      target: { value: "Research outputs" },
-    });
-    if (expiry)
-      fireEvent.change(nativeControl(screen.getByLabelText("files.quota.expiresAt")), {
-        target: { value: expiry },
+  ] as const)(
+    "rejects invalid quota %s with limit %s and expiry %s",
+    async (quota, limit, expiry, message) => {
+      vi.mocked(api.get).mockResolvedValue({ requests: [] });
+      render(
+        withQueryClient(
+          <StorageQuotaRequestDialog
+            open
+            onOpenChange={vi.fn()}
+            summary={{ ...summary, policy: { ...summary.policy, maxQuotaBytes: limit } }}
+          />,
+        ),
+      );
+      fireEvent.change(nativeControl(screen.getByLabelText("files.quota.requestedGb")), {
+        target: { value: quota },
       });
-    fireEvent.click(screen.getByText("files.quota.submit"));
-    expect(api.post).not.toHaveBeenCalled();
-    const invalid = nativeControl(
-      screen.getByLabelText(expiry ? "files.quota.expiresAt" : "files.quota.requestedGb"),
-    );
-    expect((await screen.findByRole("alert")).textContent).toBe(message);
-    expect(invalid.getAttribute("aria-invalid")).toBe("true");
-    expect(document.activeElement).toBe(invalid);
-  });
+      fireEvent.change(nativeControl(screen.getByLabelText("files.quota.reason")), {
+        target: { value: "Research outputs" },
+      });
+      if (expiry)
+        fireEvent.change(nativeControl(screen.getByLabelText("files.quota.expiresAt")), {
+          target: { value: expiry },
+        });
+      fireEvent.click(screen.getByText("files.quota.submit"));
+      expect(api.post).not.toHaveBeenCalled();
+      const invalid = nativeControl(
+        screen.getByLabelText(expiry ? "files.quota.expiresAt" : "files.quota.requestedGb"),
+      );
+      expect((await screen.findByRole("alert")).textContent).toBe(message);
+      expect(invalid.getAttribute("aria-invalid")).toBe("true");
+      expect(document.activeElement).toBe(invalid);
+    },
+  );
 
   test("submits a valid future expiry as UTC and allows the policy limit", async () => {
     vi.mocked(api.get).mockResolvedValue({ requests: [] });
@@ -208,35 +211,37 @@ describe("quota request validation and history scope", () => {
     await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
   });
 
-  test.each([
-    true,
-    false,
-  ])("shows only global cloud history when a cloud request exists: %s", async (hasCloud) => {
-    const row = {
-      requestedQuotaBytes: 1024 ** 3,
-      requestedExpiresAt: null,
-      status: "pending",
-      createdAt: "2026-10-08T00:00:00Z",
-    };
-    vi.mocked(api.get).mockResolvedValue({
-      requests: [
-        ...Array.from({ length: 6 }, (_, index) => ({
-          ...row,
-          id: `cluster-${index}`,
-          scope: "cluster_root",
-          scopeId: "/scratch",
-          reason: `Cluster request ${index}`,
-        })),
-        ...(hasCloud
-          ? [{ ...row, id: "cloud", scope: "cloud", scopeId: "global", reason: "Cloud request" }]
-          : []),
-      ],
-    });
-    render(
-      withQueryClient(<StorageQuotaRequestDialog open onOpenChange={vi.fn()} summary={summary} />),
-    );
-    if (hasCloud) expect(await screen.findByText("Cloud request")).toBeTruthy();
-    else expect(await screen.findByText("files.quota.noRequests")).toBeTruthy();
-    expect(screen.queryByText("Cluster request 0")).toBeNull();
-  });
+  test.each([true, false])(
+    "shows only global cloud history when a cloud request exists: %s",
+    async (hasCloud) => {
+      const row = {
+        requestedQuotaBytes: 1024 ** 3,
+        requestedExpiresAt: null,
+        status: "pending",
+        createdAt: "2026-10-08T00:00:00Z",
+      };
+      vi.mocked(api.get).mockResolvedValue({
+        requests: [
+          ...Array.from({ length: 6 }, (_, index) => ({
+            ...row,
+            id: `cluster-${index}`,
+            scope: "cluster_root",
+            scopeId: "/scratch",
+            reason: `Cluster request ${index}`,
+          })),
+          ...(hasCloud
+            ? [{ ...row, id: "cloud", scope: "cloud", scopeId: "global", reason: "Cloud request" }]
+            : []),
+        ],
+      });
+      render(
+        withQueryClient(
+          <StorageQuotaRequestDialog open onOpenChange={vi.fn()} summary={summary} />,
+        ),
+      );
+      if (hasCloud) expect(await screen.findByText("Cloud request")).toBeTruthy();
+      else expect(await screen.findByText("files.quota.noRequests")).toBeTruthy();
+      expect(screen.queryByText("Cluster request 0")).toBeNull();
+    },
+  );
 });

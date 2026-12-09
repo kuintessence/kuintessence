@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react";
 import type { ProxyOptions } from "vite";
 import { defineConfig } from "vitest/config";
 
-const repoRoot = resolve(__dirname, "../..");
+const repoRoot = resolve(import.meta.dirname, "../..");
 const serverProxyTarget = process.env.KQ_WEB_SERVER_PROXY_TARGET ?? "http://localhost:3000";
 const localRegistryPort = new URL(serverProxyTarget).port === "13000" ? "13100" : "3100";
 const registryProxyTarget =

@@ -631,6 +631,48 @@
       "when": 1795403172378,
       "tag": "0089_transfer_ownership",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796110639487,
+      "tag": "0090_glossy_scarecrow",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796175394348,
+      "tag": "0091_rare_raza",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796175692645,
+      "tag": "0092_dapper_mandroid",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1796176241252,
+      "tag": "0093_neat_redwing",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1796201479330,
+      "tag": "0094_hpc_software_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1796266156320,
+      "tag": "0095_hpc_site_requests",
+      "breakpoints": true
     }
   ]
 }

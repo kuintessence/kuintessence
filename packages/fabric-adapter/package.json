@@ -14,12 +14,12 @@
   },
   "dependencies": {
     "@kuintessence/shared": "workspace:*",
-    "zod": "^4.3.6",
+    "zod": "^4.6.7",
     "@hyperledger/fabric-gateway": "1.13.0",
-    "@grpc/grpc-js": "^1.14.0",
+    "@grpc/grpc-js": "^1.14.7",
     "@hyperledger/fabric-protos": "0.3.7"
   },
   "devDependencies": {
-    "jose": "^6.2.2"
+    "jose": "^6.2.19"
   }
 }

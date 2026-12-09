@@ -59,200 +59,198 @@ describe("managed Spack installation transaction", () => {
     expect((await new SpackInstallStore(f.site.profile.storeRoot).list())[0]?.state).toBe("failed");
     expect(await readdir(`${f.site.profile.storeRoot}/releases`)).toEqual([]);
   });
-  test.each([
-    undefined,
-    "verify-partial",
-    "verify",
-  ] as const)("recovers a persisted stopped prefix only after independent dependency verification (failure=%s)", async (failurePhase) => {
-    const f = await fixture();
-    const store = new SpackInstallStore(f.site.profile.storeRoot);
-    await store.initialize();
-    let interrupted = await store.withLock(
-      () =>
-        store.create({
-          manifestDigest: f.input.manifestDigest,
-          manifestSize: f.prepared.manifestSize,
-          siteProfileDigest: f.site.digest,
-          spec: f.input.spec,
-          rootHash: "a".repeat(32),
-        }),
-      f.input.operationId,
-    );
-    interrupted = {
-      ...interrupted,
-      state: "failed",
-      workerStopped: {
-        schedulerJobId: "456",
-        schedulerJobName: `kq-build-${randomUUID()}`,
-        schedulerBinding: "c".repeat(64),
-        noRequeue: true,
-        schedulerState: "TIMEOUT",
-        action: "install",
-        stoppedAt: new Date().toISOString(),
-        manifestDigest: f.input.manifestDigest,
-        siteProfileDigest: f.site.digest,
-        storePath: store.path(interrupted.id),
-      },
-    };
-    await store.withLock(() => store.save(interrupted));
-    const calls: string[] = [];
-    const dependency = "b".repeat(32);
-    const backend = new ManagedSpackInstallation({
-      cacheDir: f.cacheDir,
-      site: f.siteOptions,
-      loadSite: async () => f.site,
-      runner: {
-        async run(action, _prepared, input, _site, path, recovery) {
-          calls.push(action);
-          expect(input.operationId).not.toBe(interrupted.operationId);
-          expect(path).toBe(store.path(interrupted.id));
-          expect(await backend.installedList()).toEqual([]);
-          if (action === failurePhase) throw new Error("independent verification failed");
-          if (action === "verify-partial")
-            return { ...f.report(action, path), installedHashes: [dependency] };
-          if (action === "install")
-            expect(recovery).toEqual({ verifiedDependencyHashes: [dependency] });
-          await mkdir(f.report(action, path).prefix, { recursive: true });
-          return { ...f.report(action, path), installedHashes: ["a".repeat(32), dependency] };
-        },
-      },
-    });
-    const operationId = randomUUID();
-    const result = await backend.install(f.prepared, { ...f.input, operationId });
-    const current = (await store.list())[0];
-    expect(
-      JSON.parse(
-        await fs.readFile(
-          `${f.site.profile.storeRoot}/attempts/${interrupted.id}/${f.input.operationId}.json`,
-          "utf8",
-        ),
-      ),
-    ).toEqual(interrupted);
-    expect(current?.operationId).toBe(operationId);
-    if (failurePhase) {
-      expect(result.outcome).toBe("failed");
-      expect(current?.state).toBe("failed");
-      expect(await backend.installedList()).toEqual([]);
-      expect(calls).toEqual(
-        failurePhase === "verify-partial"
-          ? ["verify-partial"]
-          : ["verify-partial", "install", "verify"],
-      );
-    } else {
-      expect(result.outcome).toBe("succeeded");
-      expect(calls).toEqual(["verify-partial", "install", "verify"]);
-      expect(current).toMatchObject({
-        state: "ready",
-        id: interrupted.id,
-        resumedFrom: {
-          operationId: interrupted.operationId,
-          schedulerJobId: "456",
-          verifiedDependencyHashes: [dependency],
-          reusedDependencyCount: 1,
-        },
-      });
-      expect(await backend.installedList()).toHaveLength(1);
-    }
-  });
-  test.each([
-    false,
-    true,
-  ])("builds at its final prefix, independently verifies, survives restart, loads and removes only its release (private namespace=%s)", async (privateNamespace) => {
-    const namespace = spyOn(fs, "readlink");
-    if (privateNamespace) namespace.mockResolvedValue("pid:[9999999999]");
-    try {
+  test.each([undefined, "verify-partial", "verify"] as const)(
+    "recovers a persisted stopped prefix only after independent dependency verification (failure=%s)",
+    async (failurePhase) => {
       const f = await fixture();
-      const calls: string[] = [];
       const store = new SpackInstallStore(f.site.profile.storeRoot);
-      const runner: SpackInstallRunner = {
-        async run(action, _prepared, _input, _site, path) {
-          calls.push(action);
-          const records = await store.list();
-          if (action === "install") {
-            expect(records[0]?.state).toBe("building");
-            expect(await backend.installedList()).toEqual([]);
-            await mkdir(f.report(action, path).prefix);
-          } else if (action === "verify") {
-            expect(records[0]?.state).toBe("verifying");
-            expect(await backend.installedList()).toEqual([]);
-          }
-          return f.report(action, path);
+      await store.initialize();
+      let interrupted = await store.withLock(
+        () =>
+          store.create({
+            manifestDigest: f.input.manifestDigest,
+            manifestSize: f.prepared.manifestSize,
+            siteProfileDigest: f.site.digest,
+            spec: f.input.spec,
+            rootHash: "a".repeat(32),
+          }),
+        f.input.operationId,
+      );
+      interrupted = {
+        ...interrupted,
+        state: "failed",
+        workerStopped: {
+          schedulerJobId: "456",
+          schedulerJobName: `kq-build-${randomUUID()}`,
+          schedulerBinding: "c".repeat(64),
+          noRequeue: true,
+          schedulerState: "TIMEOUT",
+          action: "install",
+          stoppedAt: new Date().toISOString(),
+          manifestDigest: f.input.manifestDigest,
+          siteProfileDigest: f.site.digest,
+          storePath: store.path(interrupted.id),
         },
       };
-      const options = {
+      await store.withLock(() => store.save(interrupted));
+      const calls: string[] = [];
+      const dependency = "b".repeat(32);
+      const backend = new ManagedSpackInstallation({
         cacheDir: f.cacheDir,
         site: f.siteOptions,
         loadSite: async () => f.site,
-        runner,
-      };
-      const backend = new ManagedSpackInstallation(options);
-      const outcome = await backend.install(f.prepared, f.input);
-      expect(outcome.outcome).toBe("succeeded");
-      expect(calls).toEqual(["install", "verify"]);
-      const records = await store.list();
-      const record = records[0];
-      if (!record) throw new Error("Missing transaction");
-      expect(record.state).toBe("ready");
-      expect((await lstat(store.path(record.id))).mode & 0o777).toBe(0o755);
-      const restarted = new ManagedSpackInstallation(options);
-      expect(await restarted.installedList()).toEqual([
-        f.report("verify", store.path(record.id)).root,
-      ]);
-      const loaded = await restarted.operation("load", f.input.spec);
-      expect(loaded).toMatchObject({
-        outcome: "succeeded",
-        stdout: expect.stringContaining(store.path(record.id)),
-      });
-      expect(calls).toEqual(["install", "verify", "load"]);
-      expect(await restarted.operation("load", "unrelated@1.0")).toBeNull();
-      expect(await restarted.operation("load", "hello@wrong+variant")).toMatchObject({
-        outcome: "rejected",
-      });
-      expect(await restarted.operation("uninstall", f.input.spec)).toMatchObject({
-        outcome: "succeeded",
-        installed: [],
-      });
-      expect((await store.list())[0]?.state).toBe("removed");
-      expect(await readdir(`${f.site.profile.storeRoot}/releases`)).toEqual([]);
-      expect((await lstat(f.prepared.manifestPath)).isFile()).toBe(true);
-    } finally {
-      namespace.mockRestore();
-    }
-  });
-  test.each([
-    "install",
-    "verify",
-    "binding",
-  ])("does not publish on %s failure and cleans only its uncommitted prefix", async (phase) => {
-    const f = await fixture();
-    const calls: string[] = [];
-    const backend = new ManagedSpackInstallation({
-      cacheDir: f.cacheDir,
-      site: f.siteOptions,
-      loadSite: async () => f.site,
-      runner: {
-        async run(action, _prepared, _input, _site, path) {
-          calls.push(action);
-          if (action === phase) throw new Error("private upstream credential");
-          const report = f.report(action, path);
-          await mkdir(report.prefix, { recursive: true });
-          return phase === "binding"
-            ? { ...report, manifestDigest: `sha256:${"f".repeat(64)}` }
-            : report;
+        runner: {
+          async run(action, _prepared, input, _site, path, recovery) {
+            calls.push(action);
+            expect(input.operationId).not.toBe(interrupted.operationId);
+            expect(path).toBe(store.path(interrupted.id));
+            expect(await backend.installedList()).toEqual([]);
+            if (action === failurePhase) throw new Error("independent verification failed");
+            if (action === "verify-partial")
+              return { ...f.report(action, path), installedHashes: [dependency] };
+            if (action === "install")
+              expect(recovery).toEqual({ verifiedDependencyHashes: [dependency] });
+            await mkdir(f.report(action, path).prefix, { recursive: true });
+            return { ...f.report(action, path), installedHashes: ["a".repeat(32), dependency] };
+          },
         },
-      },
-    });
-    expect(await backend.install(f.prepared, f.input)).toEqual({
-      outcome: "failed",
-      exitCode: 1,
-      stderr: "SPACK_OPERATION_FAILED: managed software operation failed",
-    });
-    const store = new SpackInstallStore(f.site.profile.storeRoot);
-    expect((await store.list())[0]?.state).toBe("failed");
-    expect(await backend.installedList()).toEqual([]);
-    expect(await readdir(`${f.site.profile.storeRoot}/releases`)).toEqual([]);
-    expect(calls).toEqual(phase === "verify" ? ["install", "verify"] : ["install"]);
-  });
+      });
+      const operationId = randomUUID();
+      const result = await backend.install(f.prepared, { ...f.input, operationId });
+      const current = (await store.list())[0];
+      expect(
+        JSON.parse(
+          await fs.readFile(
+            `${f.site.profile.storeRoot}/attempts/${interrupted.id}/${f.input.operationId}.json`,
+            "utf8",
+          ),
+        ),
+      ).toEqual(interrupted);
+      expect(current?.operationId).toBe(operationId);
+      if (failurePhase) {
+        expect(result.outcome).toBe("failed");
+        expect(current?.state).toBe("failed");
+        expect(await backend.installedList()).toEqual([]);
+        expect(calls).toEqual(
+          failurePhase === "verify-partial"
+            ? ["verify-partial"]
+            : ["verify-partial", "install", "verify"],
+        );
+      } else {
+        expect(result.outcome).toBe("succeeded");
+        expect(calls).toEqual(["verify-partial", "install", "verify"]);
+        expect(current).toMatchObject({
+          state: "ready",
+          id: interrupted.id,
+          resumedFrom: {
+            operationId: interrupted.operationId,
+            schedulerJobId: "456",
+            verifiedDependencyHashes: [dependency],
+            reusedDependencyCount: 1,
+          },
+        });
+        expect(await backend.installedList()).toHaveLength(1);
+      }
+    },
+  );
+  test.each([false, true])(
+    "builds at its final prefix, independently verifies, survives restart, loads and removes only its release (private namespace=%s)",
+    async (privateNamespace) => {
+      const namespace = spyOn(fs, "readlink");
+      if (privateNamespace) namespace.mockResolvedValue("pid:[9999999999]");
+      try {
+        const f = await fixture();
+        const calls: string[] = [];
+        const store = new SpackInstallStore(f.site.profile.storeRoot);
+        const runner: SpackInstallRunner = {
+          async run(action, _prepared, _input, _site, path) {
+            calls.push(action);
+            const records = await store.list();
+            if (action === "install") {
+              expect(records[0]?.state).toBe("building");
+              expect(await backend.installedList()).toEqual([]);
+              await mkdir(f.report(action, path).prefix);
+            } else if (action === "verify") {
+              expect(records[0]?.state).toBe("verifying");
+              expect(await backend.installedList()).toEqual([]);
+            }
+            return f.report(action, path);
+          },
+        };
+        const options = {
+          cacheDir: f.cacheDir,
+          site: f.siteOptions,
+          loadSite: async () => f.site,
+          runner,
+        };
+        const backend = new ManagedSpackInstallation(options);
+        const outcome = await backend.install(f.prepared, f.input);
+        expect(outcome.outcome).toBe("succeeded");
+        expect(calls).toEqual(["install", "verify"]);
+        const records = await store.list();
+        const record = records[0];
+        if (!record) throw new Error("Missing transaction");
+        expect(record.state).toBe("ready");
+        expect((await lstat(store.path(record.id))).mode & 0o777).toBe(0o755);
+        const restarted = new ManagedSpackInstallation(options);
+        expect(await restarted.installedList()).toEqual([
+          f.report("verify", store.path(record.id)).root,
+        ]);
+        const loaded = await restarted.operation("load", f.input.spec);
+        expect(loaded).toMatchObject({
+          outcome: "succeeded",
+          stdout: expect.stringContaining(store.path(record.id)),
+        });
+        expect(calls).toEqual(["install", "verify", "load"]);
+        expect(await restarted.operation("load", "unrelated@1.0")).toBeNull();
+        expect(await restarted.operation("load", "hello@wrong+variant")).toMatchObject({
+          outcome: "rejected",
+        });
+        expect(await restarted.operation("uninstall", f.input.spec)).toMatchObject({
+          outcome: "succeeded",
+          installed: [],
+        });
+        expect((await store.list())[0]?.state).toBe("removed");
+        expect(await readdir(`${f.site.profile.storeRoot}/releases`)).toEqual([]);
+        expect((await lstat(f.prepared.manifestPath)).isFile()).toBe(true);
+      } finally {
+        namespace.mockRestore();
+      }
+    },
+  );
+  test.each(["install", "verify", "binding"])(
+    "does not publish on %s failure and cleans only its uncommitted prefix",
+    async (phase) => {
+      const f = await fixture();
+      const calls: string[] = [];
+      const backend = new ManagedSpackInstallation({
+        cacheDir: f.cacheDir,
+        site: f.siteOptions,
+        loadSite: async () => f.site,
+        runner: {
+          async run(action, _prepared, _input, _site, path) {
+            calls.push(action);
+            if (action === phase) throw new Error("private upstream credential");
+            const report = f.report(action, path);
+            await mkdir(report.prefix, { recursive: true });
+            return phase === "binding"
+              ? { ...report, manifestDigest: `sha256:${"f".repeat(64)}` }
+              : report;
+          },
+        },
+      });
+      expect(await backend.install(f.prepared, f.input)).toEqual({
+        outcome: "failed",
+        exitCode: 1,
+        stderr: "SPACK_OPERATION_FAILED: managed software operation failed",
+      });
+      const store = new SpackInstallStore(f.site.profile.storeRoot);
+      expect((await store.list())[0]?.state).toBe("failed");
+      expect(await backend.installedList()).toEqual([]);
+      expect(await readdir(`${f.site.profile.storeRoot}/releases`)).toEqual([]);
+      expect(calls).toEqual(phase === "verify" ? ["install", "verify"] : ["install"]);
+    },
+  );
   test("a crash-left writer lock is never stolen and no worker is dispatched", async () => {
     const f = await fixture();
     const store = new SpackInstallStore(f.site.profile.storeRoot);
@@ -308,51 +306,50 @@ describe("managed Spack installation transaction", () => {
       installed: [],
     });
   });
-  test.each([
-    "uninstall",
-    "load",
-    "install",
-  ] as const)("preserves %s withdrawal when writer-lock finalization throws after mutation", async (action) => {
-    const f = await fixture();
-    let fail = false;
-    const backend = new ManagedSpackInstallation({
-      cacheDir: f.cacheDir,
-      site: f.siteOptions,
-      loadSite: async () => f.site,
-      runner: {
-        async run(action, _p, _i, _s, path) {
-          if (fail) throw new Error("fixture verification failure");
-          await mkdir(f.report(action, path).prefix, { recursive: true });
-          return f.report(action, path);
+  test.each(["uninstall", "load", "install"] as const)(
+    "preserves %s withdrawal when writer-lock finalization throws after mutation",
+    async (action) => {
+      const f = await fixture();
+      let fail = false;
+      const backend = new ManagedSpackInstallation({
+        cacheDir: f.cacheDir,
+        site: f.siteOptions,
+        loadSite: async () => f.site,
+        runner: {
+          async run(action, _p, _i, _s, path) {
+            if (fail) throw new Error("fixture verification failure");
+            await mkdir(f.report(action, path).prefix, { recursive: true });
+            return f.report(action, path);
+          },
         },
-      },
-    });
-    expect((await backend.install(f.prepared, f.input)).outcome).toBe("succeeded");
-    const store = new SpackInstallStore(f.site.profile.storeRoot);
-    const [record] = await store.list();
-    if (!record) throw new Error("Missing record");
-    fail = true;
-    const original = SpackInstallStore.prototype.withLock;
-    const locked = spyOn(SpackInstallStore.prototype, "withLock").mockImplementation(
-      async function (this: SpackInstallStore, fn) {
-        await original.call(this, fn);
-        throw new Error("fixture writer-lock finalization failure");
-      },
-    );
-    try {
-      const result =
-        action === "install"
-          ? await backend.install(f.prepared, f.input)
-          : await backend.operation(action, f.input.spec);
-      expect(result).toMatchObject({ outcome: "failed", invalidatedHashes: [record.rootHash] });
-      expect((await store.list())[0]?.state).toBe(
-        action === "uninstall" ? "removed" : "unavailable",
+      });
+      expect((await backend.install(f.prepared, f.input)).outcome).toBe("succeeded");
+      const store = new SpackInstallStore(f.site.profile.storeRoot);
+      const [record] = await store.list();
+      if (!record) throw new Error("Missing record");
+      fail = true;
+      const original = SpackInstallStore.prototype.withLock;
+      const locked = spyOn(SpackInstallStore.prototype, "withLock").mockImplementation(
+        async function (this: SpackInstallStore, fn) {
+          await original.call(this, fn);
+          throw new Error("fixture writer-lock finalization failure");
+        },
       );
-      expect(await backend.installedList()).toEqual([]);
-    } finally {
-      locked.mockRestore();
-    }
-  });
+      try {
+        const result =
+          action === "install"
+            ? await backend.install(f.prepared, f.input)
+            : await backend.operation(action, f.input.spec);
+        expect(result).toMatchObject({ outcome: "failed", invalidatedHashes: [record.rootHash] });
+        expect((await store.list())[0]?.state).toBe(
+          action === "uninstall" ? "removed" : "unavailable",
+        );
+        expect(await backend.installedList()).toEqual([]);
+      } finally {
+        locked.mockRestore();
+      }
+    },
+  );
   test("missing published prefixes fail inventory instead of retaining false readiness", async () => {
     const f = await fixture();
     const backend = new ManagedSpackInstallation({
@@ -372,49 +369,48 @@ describe("managed Spack installation transaction", () => {
     await rm(record.report.prefix, { recursive: true });
     await expect(backend.installedList()).rejects.toThrow();
   });
-  test.each([
-    "load",
-    "import_preinstalled",
-    "install",
-  ] as const)("withdraws readiness on %s revalidation failure and restores only after explicit verification", async (action) => {
-    const f = await fixture();
-    let fail = false;
-    let runs = 0;
-    const backend = new ManagedSpackInstallation({
-      cacheDir: f.cacheDir,
-      site: f.siteOptions,
-      loadSite: async () => f.site,
-      runner: {
-        async run(action, _p, _i, _s, path) {
-          runs++;
-          if (fail) throw new Error("fixture corrupt native database");
-          await mkdir(f.report(action, path).prefix, { recursive: true });
-          return f.report(action, path);
+  test.each(["load", "import_preinstalled", "install"] as const)(
+    "withdraws readiness on %s revalidation failure and restores only after explicit verification",
+    async (action) => {
+      const f = await fixture();
+      let fail = false;
+      let runs = 0;
+      const backend = new ManagedSpackInstallation({
+        cacheDir: f.cacheDir,
+        site: f.siteOptions,
+        loadSite: async () => f.site,
+        runner: {
+          async run(action, _p, _i, _s, path) {
+            runs++;
+            if (fail) throw new Error("fixture corrupt native database");
+            await mkdir(f.report(action, path).prefix, { recursive: true });
+            return f.report(action, path);
+          },
         },
-      },
-    });
-    expect((await backend.install(f.prepared, f.input)).outcome).toBe("succeeded");
-    const store = new SpackInstallStore(f.site.profile.storeRoot);
-    const [record] = await store.list();
-    if (!record) throw new Error("Missing record");
-    fail = true;
-    const result =
-      action === "install"
-        ? await backend.install(f.prepared, f.input)
-        : await backend.operation(action, f.input.spec);
-    expect(result).toMatchObject({ outcome: "failed", invalidatedHashes: [record.rootHash] });
-    expect((await store.list())[0]?.state).toBe("unavailable");
-    expect(await backend.installedList()).toEqual([]);
-    expect((await lstat(store.path(record.id))).isDirectory()).toBe(true);
-    expect(await backend.operation("load", f.input.spec)).toMatchObject({ outcome: "rejected" });
-    expect(runs).toBe(3);
-    fail = false;
-    expect(await backend.operation("import_preinstalled", f.input.spec)).toMatchObject({
-      outcome: "succeeded",
-    });
-    expect((await store.list())[0]?.state).toBe("ready");
-    expect(await backend.installedList()).toHaveLength(1);
-  });
+      });
+      expect((await backend.install(f.prepared, f.input)).outcome).toBe("succeeded");
+      const store = new SpackInstallStore(f.site.profile.storeRoot);
+      const [record] = await store.list();
+      if (!record) throw new Error("Missing record");
+      fail = true;
+      const result =
+        action === "install"
+          ? await backend.install(f.prepared, f.input)
+          : await backend.operation(action, f.input.spec);
+      expect(result).toMatchObject({ outcome: "failed", invalidatedHashes: [record.rootHash] });
+      expect((await store.list())[0]?.state).toBe("unavailable");
+      expect(await backend.installedList()).toEqual([]);
+      expect((await lstat(store.path(record.id))).isDirectory()).toBe(true);
+      expect(await backend.operation("load", f.input.spec)).toMatchObject({ outcome: "rejected" });
+      expect(runs).toBe(3);
+      fail = false;
+      expect(await backend.operation("import_preinstalled", f.input.spec)).toMatchObject({
+        outcome: "succeeded",
+      });
+      expect((await store.list())[0]?.state).toBe("ready");
+      expect(await backend.installedList()).toHaveLength(1);
+    },
+  );
   test("checks policy against the recorded software, including hash and name selectors", async () => {
     const f = await fixture();
     let runs = 0;
@@ -577,40 +573,41 @@ describe("managed Spack installation transaction", () => {
       installed: [],
     });
   });
-  test.each([
-    "profile",
-    "abort",
-    "prefix",
-  ])("does not publish after %s changes during verification", async (change) => {
-    const f = await fixture();
-    const controller = new AbortController();
-    let verified = false;
-    const backend = new ManagedSpackInstallation({
-      cacheDir: f.cacheDir,
-      site: f.siteOptions,
-      loadSite: async () => {
-        if (verified && change === "profile") throw new Error("site pin changed");
-        return f.site;
-      },
-      runner: {
-        async run(action, _p, _i, _s, path) {
-          const report = f.report(action, path);
-          await mkdir(report.prefix, { recursive: true });
-          if (action === "verify") {
-            verified = true;
-            if (change === "abort") controller.abort();
-            if (change === "prefix") return { ...report, prefix: `${path}/different` };
-          }
-          return report;
+  test.each(["profile", "abort", "prefix"])(
+    "does not publish after %s changes during verification",
+    async (change) => {
+      const f = await fixture();
+      const controller = new AbortController();
+      let verified = false;
+      const backend = new ManagedSpackInstallation({
+        cacheDir: f.cacheDir,
+        site: f.siteOptions,
+        loadSite: async () => {
+          if (verified && change === "profile") throw new Error("site pin changed");
+          return f.site;
         },
-      },
-    });
-    expect(
-      (await backend.install(f.prepared, { ...f.input, signal: controller.signal })).outcome,
-    ).toBe("failed");
-    expect((await new SpackInstallStore(f.site.profile.storeRoot).list())[0]?.state).toBe("failed");
-    expect(await readdir(`${f.site.profile.storeRoot}/releases`)).toEqual([]);
-  });
+        runner: {
+          async run(action, _p, _i, _s, path) {
+            const report = f.report(action, path);
+            await mkdir(report.prefix, { recursive: true });
+            if (action === "verify") {
+              verified = true;
+              if (change === "abort") controller.abort();
+              if (change === "prefix") return { ...report, prefix: `${path}/different` };
+            }
+            return report;
+          },
+        },
+      });
+      expect(
+        (await backend.install(f.prepared, { ...f.input, signal: controller.signal })).outcome,
+      ).toBe("failed");
+      expect((await new SpackInstallStore(f.site.profile.storeRoot).list())[0]?.state).toBe(
+        "failed",
+      );
+      expect(await readdir(`${f.site.profile.storeRoot}/releases`)).toEqual([]);
+    },
+  );
   test("refuses concurrent writers while an installation is building", async () => {
     const f = await fixture();
     const entered = Promise.withResolvers<void>();
@@ -790,62 +787,62 @@ test("pinned workflow refuses legacy material without license/provenance evidenc
   expect(loads).toBe(0);
 });
 
-test.each([
-  "install",
-  "verify",
-] as const)("authorization wait at %s releases lock and resumes original checkpoint after restart", async (phase) => {
-  const f = await fixture();
-  const store = new SpackInstallStore(f.site.profile.storeRoot);
-  let waiting = true;
-  const compiled: string[] = [];
-  const calls: string[] = [];
-  const options = {
-    cacheDir: f.cacheDir,
-    site: f.siteOptions,
-    loadSite: async () => f.site,
-    runner: {
-      async run(action, _p, request, _s, path) {
-        calls.push(action);
-        if (action === phase && waiting) throw new SpackInstallationPending();
-        await request.authorizeInstallation?.(new AbortController().signal);
-        if (action === "install") {
-          compiled.push(path);
-          await mkdir(f.report(action, path).prefix);
-        }
-        return f.report(action, path);
-      },
-    } satisfies SpackInstallRunner,
-  };
-  const input = { ...f.input, authorizeInstallation: async () => Date.now() + 10_000 };
-  await expect(
-    new ManagedSpackInstallation(options).install(f.prepared, input),
-  ).rejects.toBeInstanceOf(SpackInstallationPending);
-  const [pending] = await store.list();
-  if (!pending) throw new Error("Missing checkpoint");
-  expect(pending.state).toBe(`waiting_${phase}`);
-  expect(pending.operationId).toBe(input.operationId);
-  expect(await new ManagedSpackInstallation(options).installedList()).toEqual([]);
-  await store.withLock(async () => {}); // Waiting must not monopolize unrelated installations.
-  expect((await new ManagedSpackInstallation(options).install(f.prepared, f.input)).outcome).toBe(
-    "rejected",
-  );
-  await expect(
-    new ManagedSpackInstallation(options).install(f.prepared, {
-      ...input,
-      operationId: crypto.randomUUID(),
-    }),
-  ).rejects.toBeInstanceOf(SpackInstallationPending);
-  expect(await store.list()).toHaveLength(1);
-  waiting = false;
-  expect((await new ManagedSpackInstallation(options).install(f.prepared, input)).outcome).toBe(
-    "succeeded",
-  );
-  expect(compiled).toEqual([store.path(pending.id)]);
-  expect(calls).toEqual(
-    phase === "install" ? ["install", "install", "verify"] : ["install", "verify", "verify"],
-  );
-  expect(await store.list()).toMatchObject([{ id: pending.id, state: "ready" }]);
-});
+test.each(["install", "verify"] as const)(
+  "authorization wait at %s releases lock and resumes original checkpoint after restart",
+  async (phase) => {
+    const f = await fixture();
+    const store = new SpackInstallStore(f.site.profile.storeRoot);
+    let waiting = true;
+    const compiled: string[] = [];
+    const calls: string[] = [];
+    const options = {
+      cacheDir: f.cacheDir,
+      site: f.siteOptions,
+      loadSite: async () => f.site,
+      runner: {
+        async run(action, _p, request, _s, path) {
+          calls.push(action);
+          if (action === phase && waiting) throw new SpackInstallationPending();
+          await request.authorizeInstallation?.(new AbortController().signal);
+          if (action === "install") {
+            compiled.push(path);
+            await mkdir(f.report(action, path).prefix);
+          }
+          return f.report(action, path);
+        },
+      } satisfies SpackInstallRunner,
+    };
+    const input = { ...f.input, authorizeInstallation: async () => Date.now() + 10_000 };
+    await expect(
+      new ManagedSpackInstallation(options).install(f.prepared, input),
+    ).rejects.toBeInstanceOf(SpackInstallationPending);
+    const [pending] = await store.list();
+    if (!pending) throw new Error("Missing checkpoint");
+    expect(pending.state).toBe(`waiting_${phase}`);
+    expect(pending.operationId).toBe(input.operationId);
+    expect(await new ManagedSpackInstallation(options).installedList()).toEqual([]);
+    await store.withLock(async () => {}); // Waiting must not monopolize unrelated installations.
+    expect((await new ManagedSpackInstallation(options).install(f.prepared, f.input)).outcome).toBe(
+      "rejected",
+    );
+    await expect(
+      new ManagedSpackInstallation(options).install(f.prepared, {
+        ...input,
+        operationId: crypto.randomUUID(),
+      }),
+    ).rejects.toBeInstanceOf(SpackInstallationPending);
+    expect(await store.list()).toHaveLength(1);
+    waiting = false;
+    expect((await new ManagedSpackInstallation(options).install(f.prepared, input)).outcome).toBe(
+      "succeeded",
+    );
+    expect(compiled).toEqual([store.path(pending.id)]);
+    expect(calls).toEqual(
+      phase === "install" ? ["install", "install", "verify"] : ["install", "verify", "verify"],
+    );
+    expect(await store.list()).toMatchObject([{ id: pending.id, state: "ready" }]);
+  },
+);
 
 test("compiled checkpoint cannot be rewritten and cancellation retires it", async () => {
   const f = await fixture();
@@ -915,36 +912,36 @@ test("ready release awaiting re-verification is withdrawn and invalidates invent
   expect(await store.list()).toMatchObject([{ state: "unavailable" }]);
 });
 
-test.each([
-  "denied",
-  "cancelled",
-] as const)("explicit %s authority never creates a retryable checkpoint", async (reason) => {
-  const f = await fixture();
-  const controller = new AbortController();
-  const backend = new ManagedSpackInstallation({
-    cacheDir: f.cacheDir,
-    site: f.siteOptions,
-    loadSite: async () => f.site,
-    runner: {
-      async run() {
-        if (reason === "cancelled") {
-          controller.abort();
-          throw new SpackInstallationPending();
-        }
-        throw new Error("authorization denied");
+test.each(["denied", "cancelled"] as const)(
+  "explicit %s authority never creates a retryable checkpoint",
+  async (reason) => {
+    const f = await fixture();
+    const controller = new AbortController();
+    const backend = new ManagedSpackInstallation({
+      cacheDir: f.cacheDir,
+      site: f.siteOptions,
+      loadSite: async () => f.site,
+      runner: {
+        async run() {
+          if (reason === "cancelled") {
+            controller.abort();
+            throw new SpackInstallationPending();
+          }
+          throw new Error("authorization denied");
+        },
       },
-    },
-  });
-  expect(
-    (
-      await backend.install(f.prepared, {
-        ...f.input,
-        signal: controller.signal,
-        authorizeInstallation: async () => Date.now() + 10_000,
-      })
-    ).outcome,
-  ).toBe("failed");
-  expect(await new SpackInstallStore(f.site.profile.storeRoot).list()).toMatchObject([
-    { state: "failed" },
-  ]);
-});
+    });
+    expect(
+      (
+        await backend.install(f.prepared, {
+          ...f.input,
+          signal: controller.signal,
+          authorizeInstallation: async () => Date.now() + 10_000,
+        })
+      ).outcome,
+    ).toBe("failed");
+    expect(await new SpackInstallStore(f.site.profile.storeRoot).list()).toMatchObject([
+      { state: "failed" },
+    ]);
+  },
+);

@@ -376,42 +376,46 @@ describe("transfer selection revalidation", () => {
     );
   });
 
-  test.each([
-    "cloud_to_cluster",
-    "cluster_to_cloud",
-  ] as const)("reopens the picked Agent and directory for %s", (direction) => {
-    pickerAgent.id = "agent-b";
-    pickerAgent.site = "site-b";
-    render(<NewTransferSheet {...baseProps} initialDirection={direction} />);
-    const field = screen.getByTestId(
-      direction === "cloud_to_cluster" ? "files-new-transfer-target" : "files-new-transfer-source",
-    );
-    fireEvent.click(field);
-    expect(field.getAttribute("data-initial-agent")).toBe("agent-b");
-    expect(field.getAttribute("data-initial-cluster-path")).toBe("/projects/new-root");
-  });
-  test.each([
-    "cloud_to_cluster",
-    "cluster_to_cloud",
-  ] as const)("blocks %s when the separately picked Agent goes offline", async (direction) => {
-    pickerAgent.id = "agent-b";
-    pickerAgent.site = "site-b";
-    const { rerender } = render(<NewTransferSheet {...baseProps} initialDirection={direction} />);
-    const fieldId =
-      direction === "cloud_to_cluster" ? "files-new-transfer-target" : "files-new-transfer-source";
-    fireEvent.click(screen.getByTestId(fieldId));
-    expect(screen.getByTestId("files-new-transfer-submit")).toHaveProperty("disabled", false);
-    rerender(
-      <NewTransferSheet {...baseProps} initialDirection={direction} clusterAgents={[agent]} />,
-    );
-    expect(screen.getByTestId("files-new-transfer-submit")).toHaveProperty("disabled", true);
-    fireEvent.submit(screen.getByTestId("files-new-transfer-form"));
-    expect(api.post).not.toHaveBeenCalled();
-    rerender(<NewTransferSheet {...baseProps} initialDirection={direction} />);
-    expect(screen.getByTestId("files-new-transfer-submit")).toHaveProperty("disabled", true);
-    fireEvent.click(screen.getByTestId(fieldId));
-    await waitFor(() =>
-      expect(screen.getByTestId("files-new-transfer-submit")).toHaveProperty("disabled", false),
-    );
-  });
+  test.each(["cloud_to_cluster", "cluster_to_cloud"] as const)(
+    "reopens the picked Agent and directory for %s",
+    (direction) => {
+      pickerAgent.id = "agent-b";
+      pickerAgent.site = "site-b";
+      render(<NewTransferSheet {...baseProps} initialDirection={direction} />);
+      const field = screen.getByTestId(
+        direction === "cloud_to_cluster"
+          ? "files-new-transfer-target"
+          : "files-new-transfer-source",
+      );
+      fireEvent.click(field);
+      expect(field.getAttribute("data-initial-agent")).toBe("agent-b");
+      expect(field.getAttribute("data-initial-cluster-path")).toBe("/projects/new-root");
+    },
+  );
+  test.each(["cloud_to_cluster", "cluster_to_cloud"] as const)(
+    "blocks %s when the separately picked Agent goes offline",
+    async (direction) => {
+      pickerAgent.id = "agent-b";
+      pickerAgent.site = "site-b";
+      const { rerender } = render(<NewTransferSheet {...baseProps} initialDirection={direction} />);
+      const fieldId =
+        direction === "cloud_to_cluster"
+          ? "files-new-transfer-target"
+          : "files-new-transfer-source";
+      fireEvent.click(screen.getByTestId(fieldId));
+      expect(screen.getByTestId("files-new-transfer-submit")).toHaveProperty("disabled", false);
+      rerender(
+        <NewTransferSheet {...baseProps} initialDirection={direction} clusterAgents={[agent]} />,
+      );
+      expect(screen.getByTestId("files-new-transfer-submit")).toHaveProperty("disabled", true);
+      fireEvent.submit(screen.getByTestId("files-new-transfer-form"));
+      expect(api.post).not.toHaveBeenCalled();
+      rerender(<NewTransferSheet {...baseProps} initialDirection={direction} />);
+      expect(screen.getByTestId("files-new-transfer-submit")).toHaveProperty("disabled", true);
+      fireEvent.click(screen.getByTestId(fieldId));
+      await waitFor(() =>
+        expect(screen.getByTestId("files-new-transfer-submit")).toHaveProperty("disabled", false),
+      );
+    },
+  );
 });

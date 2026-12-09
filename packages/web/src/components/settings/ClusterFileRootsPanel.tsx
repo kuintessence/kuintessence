@@ -4,7 +4,6 @@ import type {
 } from "@kuintessence/shared/browser";
 import { ApiError } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ColumnDef } from "@tanstack/react-table";
 import { Activity, HardDrive, Loader2, Plus, RefreshCw, Save } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,6 +23,7 @@ import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader } from "../ui/card";
+import type { DataTableColumn } from "../ui/data-table";
 import { DataTable } from "../ui/data-table";
 import {
   Dialog,
@@ -299,7 +299,7 @@ export function ClusterFileRootsPanel() {
     }
   };
 
-  const columns: ColumnDef<ClusterFileRootView>[] = [
+  const columns: DataTableColumn<ClusterFileRootView>[] = [
     {
       accessorKey: "label",
       header: t("settings.clusterFileRoots.label"),

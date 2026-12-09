@@ -1,17 +1,27 @@
 import {
+  type CellContext,
   type ColumnDef,
+  columnFilteringFeature,
+  columnResizingFeature,
+  columnSizingFeature,
+  columnVisibilityFeature,
+  createFilteredRowModel,
+  createPaginatedRowModel,
+  createSortedRowModel,
   type FilterFn,
+  filterFn_includesString,
   flexRender,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getPaginationRowModel,
-  getSortedRowModel,
+  globalFilteringFeature,
   type Header,
   type OnChangeFn,
   type PaginationState,
-  type Row,
+  type RowData,
+  rowPaginationFeature,
+  rowSortingFeature,
   type SortingState,
-  useReactTable,
+  sortFns,
+  tableFeatures,
+  useTable,
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { type MouseEvent, type ReactNode, useState } from "react";
@@ -22,15 +32,41 @@ import { NativeSelect } from "./native-select";
 import { PaginationControls } from "./pagination-controls";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table";
 
-export interface DataTableProps<TData, TValue> {
-  columns: ColumnDef<TData, TValue>[];
+const features = tableFeatures({
+  columnFilteringFeature,
+  globalFilteringFeature,
+  columnSizingFeature,
+  columnResizingFeature,
+  columnVisibilityFeature,
+  rowPaginationFeature,
+  rowSortingFeature,
+  paginatedRowModel: createPaginatedRowModel(),
+  filteredRowModel: createFilteredRowModel(),
+  sortedRowModel: createSortedRowModel(),
+  filterFns: { includesString: filterFn_includesString },
+  sortFns,
+});
+
+export type DataTableColumn<TData extends RowData, TValue = unknown> = ColumnDef<
+  typeof features,
+  TData,
+  TValue
+>;
+export type DataTableCellContext<TData extends RowData, TValue> = CellContext<
+  typeof features,
+  TData,
+  TValue
+>;
+
+export interface DataTableProps<TData extends RowData> {
+  columns: DataTableColumn<TData>[];
   resizable?: boolean;
   pinnedEndColumn?: string;
   caption?: string;
   scrollTestId?: string;
   data: TData[];
   globalFilter?: string;
-  globalFilterFn?: FilterFn<TData>;
+  globalFilterFn?: FilterFn<typeof features, TData>;
   onGlobalFilterChange?: (next: string) => void;
   getRowId?: (row: TData) => string;
   onRowClick?: (row: TData) => void;
@@ -53,7 +89,10 @@ export interface DataTableProps<TData, TValue> {
   rowGridTestId?: string;
 }
 
-function renderColumnHeader<TData, TValue>(header: Header<TData, TValue>, hasRows: boolean) {
+function renderColumnHeader<TData extends RowData, TValue>(
+  header: Header<typeof features, TData, TValue>,
+  hasRows: boolean,
+) {
   if (header.isPlaceholder) return null;
   const label = flexRender(header.column.columnDef.header, header.getContext());
   if (!header.column.getCanSort() || !hasRows) return label;
@@ -93,7 +132,7 @@ function isRowClick(event: MouseEvent<HTMLTableRowElement>, ignoreSelection = fa
   );
 }
 
-export function DataTable<TData, TValue>({
+export function DataTable<TData extends RowData>({
   columns,
   resizable = false,
   pinnedEndColumn,
@@ -122,10 +161,11 @@ export function DataTable<TData, TValue>({
   renderRow,
   rowGridClassName,
   rowGridTestId,
-}: DataTableProps<TData, TValue>) {
+}: DataTableProps<TData>) {
   const { t } = useTranslation();
   const [localSorting, setSorting] = useState<SortingState>([]);
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data,
     columns,
     state: {
@@ -146,15 +186,11 @@ export function DataTable<TData, TValue>({
     enableMultiSort: !manualSorting,
     onGlobalFilterChange,
     ...(globalFilterFn ? { globalFilterFn } : {}),
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
     getRowId: getRowId ? (row) => getRowId(row) : undefined,
-    initialState: { pagination: { pageSize } },
+    initialState: { pagination: { pageIndex: 0, pageSize } },
   });
   const total = rowCount ?? table.getFilteredRowModel().rows.length;
-  const pagination = table.getState().pagination;
+  const pagination = table.state.pagination;
 
   function renderTable() {
     return (
@@ -254,7 +290,7 @@ export function DataTable<TData, TValue>({
                 </TableCell>
               </TableRow>
             ) : (
-              table.getRowModel().rows.map((row: Row<TData>) => (
+              table.getRowModel().rows.map((row) => (
                 <TableRow
                   key={row.id}
                   data-testid={rowDataTestId ? rowDataTestId(row.original) : undefined}
@@ -368,7 +404,7 @@ export function DataTable<TData, TValue>({
           >
             <span aria-live="polite" className="tabular-nums">
               {t("common.pagination.page", {
-                page: table.getState().pagination.pageIndex + 1,
+                page: table.state.pagination.pageIndex + 1,
                 pages: table.getPageCount(),
               })}
             </span>

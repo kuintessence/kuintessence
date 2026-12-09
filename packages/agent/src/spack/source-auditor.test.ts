@@ -53,44 +53,43 @@ const blob = (text: string) => ({ digest: digest(text), size: Buffer.byteLength(
 
 const roots: string[] = [];
 
-test.each([
-  "offline",
-  "revoked",
-  "renewed",
-] as const)("source audit observes running installation authority: %s", async (kind) => {
-  const f = await fixture();
-  const h = harness(f, {
-    run: async (_command, options) => {
-      try {
-        await delay(kind === "renewed" ? 350 : 10000, undefined, { signal: options.signal });
-        return wire(report(f));
-      } catch {
-        throw new SpackProcessStoppedError("audit stopped");
-      }
-    },
-  });
-  let renewals = 0;
-  const task = h.auditor.audit(f.prepared, {
-    ...f.input,
-    authorizeInstallation: async (signal) => {
-      if (++renewals === 1 || kind === "renewed") return Date.now() + 200;
-      if (kind === "revoked") throw new Error("denied");
-      await delay(10000, undefined, { signal });
-      return Date.now() + 200;
-    },
-  });
-  if (kind === "renewed") expect((await task).passed).toBe(true);
-  else
-    await expect(task).rejects.toThrow(
-      kind === "revoked" ? "renewal failed" : "authorization expired",
-    );
-  expect(renewals).toBeGreaterThan(1);
-  expect(h.calls).toHaveLength(1);
-  await expectClean(f);
-  // A proven stopped audit releases the execution slot for another operation.
-  h.setRun(async () => wire(report(f)));
-  expect((await h.auditor.audit(f.prepared, f.input)).passed).toBe(true);
-});
+test.each(["offline", "revoked", "renewed"] as const)(
+  "source audit observes running installation authority: %s",
+  async (kind) => {
+    const f = await fixture();
+    const h = harness(f, {
+      run: async (_command, options) => {
+        try {
+          await delay(kind === "renewed" ? 350 : 10000, undefined, { signal: options.signal });
+          return wire(report(f));
+        } catch {
+          throw new SpackProcessStoppedError("audit stopped");
+        }
+      },
+    });
+    let renewals = 0;
+    const task = h.auditor.audit(f.prepared, {
+      ...f.input,
+      authorizeInstallation: async (signal) => {
+        if (++renewals === 1 || kind === "renewed") return Date.now() + 200;
+        if (kind === "revoked") throw new Error("denied");
+        await delay(10000, undefined, { signal });
+        return Date.now() + 200;
+      },
+    });
+    if (kind === "renewed") expect((await task).passed).toBe(true);
+    else
+      await expect(task).rejects.toThrow(
+        kind === "revoked" ? "renewal failed" : "authorization expired",
+      );
+    expect(renewals).toBeGreaterThan(1);
+    expect(h.calls).toHaveLength(1);
+    await expectClean(f);
+    // A proven stopped audit releases the execution slot for another operation.
+    h.setRun(async () => wire(report(f)));
+    expect((await h.auditor.audit(f.prepared, f.input)).passed).toBe(true);
+  },
+);
 
 test("source audit waits on pre-start authorization without spawning a worker", async () => {
   const f = await fixture();
@@ -465,37 +464,35 @@ describe("SpackSourceAuditor input boundary", () => {
     await expectClean(f);
     expect((await h.auditor.audit(f.prepared, f.input)).passed).toBe(true);
   });
-  test.each([
-    "manifest",
-    "lock",
-    "recipe",
-    "source",
-  ])("rehashes altered %s cache bytes and cleans partially staged input", async (kind) => {
-    const f = await fixture();
-    const h = harness(f);
-    const target =
-      kind === "lock"
-        ? f.prepared.manifest.lockfile.digest
-        : kind === "recipe"
-          ? f.prepared.manifest.recipes[0]?.archive.digest
-          : f.prepared.manifest.sources[0]?.blob.digest;
-    const path =
-      kind === "manifest"
-        ? f.prepared.manifestPath
-        : f.prepared.blobs.find((ref) => ref.digest === target)?.path;
-    if (!path) throw new Error("Missing fixture blob");
-    const original = await readFile(path);
-    await chmod(path, 0o600);
-    await writeFile(path, Buffer.alloc(original.length, 120));
-    await chmod(path, 0o400);
-    await expect(h.auditor.audit(f.prepared, f.input)).rejects.toThrow("SHA-256");
-    expect(h.calls).toEqual([]);
-    await expectClean(f);
-    await chmod(path, 0o600);
-    await writeFile(path, original);
-    await chmod(path, 0o400);
-    expect((await h.auditor.audit(f.prepared, f.input)).passed).toBe(true);
-  });
+  test.each(["manifest", "lock", "recipe", "source"])(
+    "rehashes altered %s cache bytes and cleans partially staged input",
+    async (kind) => {
+      const f = await fixture();
+      const h = harness(f);
+      const target =
+        kind === "lock"
+          ? f.prepared.manifest.lockfile.digest
+          : kind === "recipe"
+            ? f.prepared.manifest.recipes[0]?.archive.digest
+            : f.prepared.manifest.sources[0]?.blob.digest;
+      const path =
+        kind === "manifest"
+          ? f.prepared.manifestPath
+          : f.prepared.blobs.find((ref) => ref.digest === target)?.path;
+      if (!path) throw new Error("Missing fixture blob");
+      const original = await readFile(path);
+      await chmod(path, 0o600);
+      await writeFile(path, Buffer.alloc(original.length, 120));
+      await chmod(path, 0o400);
+      await expect(h.auditor.audit(f.prepared, f.input)).rejects.toThrow("SHA-256");
+      expect(h.calls).toEqual([]);
+      await expectClean(f);
+      await chmod(path, 0o600);
+      await writeFile(path, original);
+      await chmod(path, 0o400);
+      expect((await h.auditor.audit(f.prepared, f.input)).passed).toBe(true);
+    },
+  );
   test("rejects missing or symlinked source cache entries without following outside files", async () => {
     const f = await fixture();
     const h = harness(f);
@@ -570,36 +567,32 @@ describe("SpackSourceAuditor report boundary", () => {
     await expect(h.auditor.audit(f.prepared, f.input)).rejects.toThrow("binding or exit status");
     await expectRetained(f);
   });
-  test.each([
-    "empty",
-    "no-prefix",
-    "leading-log",
-    "invalid-json",
-    "trailing-log",
-    "two-reports",
-  ])("rejects %s stdout without accepting stderr reports or echoing private output", async (kind) => {
-    const f = await fixture();
-    const valid = wire(report(f)).stdout;
-    const outputs: Record<string, string> = {
-      empty: "",
-      "no-prefix": JSON.stringify(report(f)),
-      "leading-log": `private-output\n${valid}`,
-      "invalid-json": `${prefix}private-output`,
-      "trailing-log": `${valid}private-output`,
-      "two-reports": valid + valid,
-    };
-    const h = harness(f, {
-      run: async () => ({
-        exitCode: 0,
-        stdout: outputs[kind] ?? "",
-        stderr: `${valid}private-stderr`,
-      }),
-    });
-    await expect(h.auditor.audit(f.prepared, f.input)).rejects.toThrow(
-      /^Spack source audit (failed without a valid report|returned an invalid report)$/,
-    );
-    await expectRetained(f);
-  });
+  test.each(["empty", "no-prefix", "leading-log", "invalid-json", "trailing-log", "two-reports"])(
+    "rejects %s stdout without accepting stderr reports or echoing private output",
+    async (kind) => {
+      const f = await fixture();
+      const valid = wire(report(f)).stdout;
+      const outputs: Record<string, string> = {
+        empty: "",
+        "no-prefix": JSON.stringify(report(f)),
+        "leading-log": `private-output\n${valid}`,
+        "invalid-json": `${prefix}private-output`,
+        "trailing-log": `${valid}private-output`,
+        "two-reports": valid + valid,
+      };
+      const h = harness(f, {
+        run: async () => ({
+          exitCode: 0,
+          stdout: outputs[kind] ?? "",
+          stderr: `${valid}private-stderr`,
+        }),
+      });
+      await expect(h.auditor.audit(f.prepared, f.input)).rejects.toThrow(
+        /^Spack source audit (failed without a valid report|returned an invalid report)$/,
+      );
+      await expectRetained(f);
+    },
+  );
   test.each([
     ["wrong version", { version: 2 }],
     ["wrong validation", { validation: "static-only" }],
@@ -695,29 +688,29 @@ describe("SpackSourceAuditor lifecycle", () => {
     h.setRun(async () => wire(report(f)));
     expect((await h.auditor.audit(f.prepared, f.input)).passed).toBe(true);
   });
-  test.each([
-    true,
-    false,
-  ])("only proven spawn failure releases source audit inputs and its slot: %s", async (notStarted) => {
-    const f = await fixture();
-    const h = harness(f, {
-      run: async () => {
-        throw notStarted
-          ? new SpackProcessNotStartedError("fixture process failed")
-          : new Error("fixture process failed");
-      },
-    });
-    await expect(h.auditor.audit(f.prepared, f.input)).rejects.toThrow("fixture process failed");
-    expect(await runDirectories(f)).toHaveLength(notStarted ? 0 : 1);
-    h.setRun(async () => wire(report(f)));
-    if (!notStarted) {
-      await expect(h.auditor.audit(f.prepared, f.input)).rejects.toThrow("already running");
-      return;
-    }
-    expect((await h.auditor.audit(f.prepared, f.input)).passed).toBe(true);
-    expect(h.calls[0]?.options.cwd).not.toBe(h.calls[1]?.options.cwd);
-    expect(await runDirectories(f)).toEqual([]);
-  });
+  test.each([true, false])(
+    "only proven spawn failure releases source audit inputs and its slot: %s",
+    async (notStarted) => {
+      const f = await fixture();
+      const h = harness(f, {
+        run: async () => {
+          throw notStarted
+            ? new SpackProcessNotStartedError("fixture process failed")
+            : new Error("fixture process failed");
+        },
+      });
+      await expect(h.auditor.audit(f.prepared, f.input)).rejects.toThrow("fixture process failed");
+      expect(await runDirectories(f)).toHaveLength(notStarted ? 0 : 1);
+      h.setRun(async () => wire(report(f)));
+      if (!notStarted) {
+        await expect(h.auditor.audit(f.prepared, f.input)).rejects.toThrow("already running");
+        return;
+      }
+      expect((await h.auditor.audit(f.prepared, f.input)).passed).toBe(true);
+      expect(h.calls[0]?.options.cwd).not.toBe(h.calls[1]?.options.cwd);
+      expect(await runDirectories(f)).toEqual([]);
+    },
+  );
   test("rejects concurrent calls without deleting an active run, then permits reuse", async () => {
     const f = await fixture();
     const entered = deferred<void>();
@@ -911,18 +904,17 @@ describe("SpackSourceAuditor lifecycle", () => {
 });
 
 describe("SpackSourceAuditor runtime rejection", () => {
-  test.each([
-    { platform: "darwin" },
-    { platform: "win32" },
-    { uid: 0 },
-  ])("fails closed before inspection on unsupported runtime %j", async (runtimeDeps) => {
-    const f = await fixture();
-    const h = harness(f, { runtimeDeps });
-    await expect(h.auditor.audit(f.prepared, f.input)).rejects.toThrow("non-root Linux");
-    expect(h.inspections).toEqual([]);
-    expect(h.calls).toEqual([]);
-    await expectClean(f);
-  });
+  test.each([{ platform: "darwin" }, { platform: "win32" }, { uid: 0 }])(
+    "fails closed before inspection on unsupported runtime %j",
+    async (runtimeDeps) => {
+      const f = await fixture();
+      const h = harness(f, { runtimeDeps });
+      await expect(h.auditor.audit(f.prepared, f.input)).rejects.toThrow("non-root Linux");
+      expect(h.inspections).toEqual([]);
+      expect(h.calls).toEqual([]);
+      await expectClean(f);
+    },
+  );
   test.each([
     { apptainerPath: "apptainer" },
     { sifPath: "/tmp/../runtime.sif" },
@@ -938,29 +930,29 @@ describe("SpackSourceAuditor runtime rejection", () => {
     expect(h.calls).toEqual([]);
     await expectClean(f);
   });
-  test.each([
-    "apptainer",
-    "sif",
-  ])("rejects %s identity changes on the second verification and cleans staged input", async (kind) => {
-    const f = await fixture();
-    const path = kind === "apptainer" ? profile.apptainerPath : profile.sifPath;
-    let visits = 0;
-    const h = harness(f, {
-      runtimeDeps: {
-        inspect: async (current) => {
-          if (current === path && ++visits === 2) {
-            expect(await runDirectories(f)).toHaveLength(1);
-            return { ...identity(current), sha256: "f".repeat(64) };
-          }
-          return identity(current);
+  test.each(["apptainer", "sif"])(
+    "rejects %s identity changes on the second verification and cleans staged input",
+    async (kind) => {
+      const f = await fixture();
+      const path = kind === "apptainer" ? profile.apptainerPath : profile.sifPath;
+      let visits = 0;
+      const h = harness(f, {
+        runtimeDeps: {
+          inspect: async (current) => {
+            if (current === path && ++visits === 2) {
+              expect(await runDirectories(f)).toHaveLength(1);
+              return { ...identity(current), sha256: "f".repeat(64) };
+            }
+            return identity(current);
+          },
         },
-      },
-    });
-    await expect(h.auditor.audit(f.prepared, f.input)).rejects.toThrow("identity");
-    expect(h.calls).toEqual([]);
-    await expectClean(f);
-    expect((await h.auditor.audit(f.prepared, f.input)).passed).toBe(true);
-  });
+      });
+      await expect(h.auditor.audit(f.prepared, f.input)).rejects.toThrow("identity");
+      expect(h.calls).toEqual([]);
+      await expectClean(f);
+      expect((await h.auditor.audit(f.prepared, f.input)).passed).toBe(true);
+    },
+  );
   test.each([
     { uid: 1000 },
     { mode: 0o100777 },

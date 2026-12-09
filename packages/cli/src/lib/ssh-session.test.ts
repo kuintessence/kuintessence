@@ -33,13 +33,8 @@ function makeFakeWs(): FakeWs {
     send(data) {
       if (typeof data === "string") {
         sentText.push(data);
-      } else if (data instanceof Uint8Array) {
+      } else {
         sent.push(new Uint8Array(data));
-      } else if (data instanceof ArrayBuffer) {
-        sent.push(new Uint8Array(data));
-      } else if (typeof (data as ArrayBufferView).buffer !== "undefined") {
-        const view = data as ArrayBufferView;
-        sent.push(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
       }
     },
     close(code, reason) {

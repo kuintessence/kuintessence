@@ -443,44 +443,46 @@ test("definitive policy rejection allows abandoning the rejected intent", async 
   expect(api.post).toHaveBeenCalledTimes(1);
 });
 
-test.each([
-  "lookup",
-  "resubmit",
-])("a denied %s preserves an already uncertain submission", async (phase) => {
-  vi.mocked(api.post)
-    .mockRejectedValueOnce(new Error("lost original response"))
-    .mockRejectedValueOnce(new ApiError(403, "POLICY_DENIED", "resubmit denied"));
-  const original = vi.mocked(api.get).getMockImplementation();
-  vi.mocked(api.get).mockImplementation(async (path, requestScope) => {
-    if (path.startsWith(`${base}/`))
-      throw new ApiError(
-        phase === "lookup" ? 403 : 409,
-        phase === "lookup" ? "POLICY_DENIED" : "ASSET_UNAVAILABLE",
-        "recovery read",
-      );
-    if (!original) throw new Error("Missing fixture");
-    return original(path, requestScope);
-  });
-  mount();
-  await confirm();
-  await screen.findAllByText(/Submission outcome unknown/);
-  fireEvent.click(
-    within(screen.getByRole("dialog")).getByRole("button", { name: "Retry original request" }),
-  );
-  await waitFor(() =>
-    expect(vi.mocked(api.get).mock.calls.some(([path]) => path.startsWith(`${base}/`))).toBe(true),
-  );
-  await waitFor(() =>
-    expect(
-      (
-        within(screen.getByRole("dialog")).getByRole("button", {
-          name: "Retry original request",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(false),
-  );
-  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
-  expect(screen.getByText(/Submission outcome unknown/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
-  expect(api.post).toHaveBeenCalledTimes(phase === "lookup" ? 1 : 2);
-});
+test.each(["lookup", "resubmit"])(
+  "a denied %s preserves an already uncertain submission",
+  async (phase) => {
+    vi.mocked(api.post)
+      .mockRejectedValueOnce(new Error("lost original response"))
+      .mockRejectedValueOnce(new ApiError(403, "POLICY_DENIED", "resubmit denied"));
+    const original = vi.mocked(api.get).getMockImplementation();
+    vi.mocked(api.get).mockImplementation(async (path, requestScope) => {
+      if (path.startsWith(`${base}/`))
+        throw new ApiError(
+          phase === "lookup" ? 403 : 409,
+          phase === "lookup" ? "POLICY_DENIED" : "ASSET_UNAVAILABLE",
+          "recovery read",
+        );
+      if (!original) throw new Error("Missing fixture");
+      return original(path, requestScope);
+    });
+    mount();
+    await confirm();
+    await screen.findAllByText(/Submission outcome unknown/);
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Retry original request" }),
+    );
+    await waitFor(() =>
+      expect(vi.mocked(api.get).mock.calls.some(([path]) => path.startsWith(`${base}/`))).toBe(
+        true,
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        (
+          within(screen.getByRole("dialog")).getByRole("button", {
+            name: "Retry original request",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText(/Submission outcome unknown/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(api.post).toHaveBeenCalledTimes(phase === "lookup" ? 1 : 2);
+  },
+);

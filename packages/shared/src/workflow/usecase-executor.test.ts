@@ -426,27 +426,27 @@ describe("createUsecaseExecutor", () => {
     });
   });
 
-  test.each([
-    undefined,
-    { cpuCores: 1, maxWallTime: 60 },
-  ])("preserves usecase memory with node requirements %j", async (requirements) => {
-    const capture: { spec?: JobSubmission } = {};
-    const base = deps(capture);
-    const executor = createUsecaseExecutor({
-      ...base,
-      resolvePackage: async (...args) => ({
-        ...(await base.resolvePackage(...args)),
-        resources: { memoryMiB: 128 },
-      }),
-    });
-    await executor(workflowDsl.WorkflowNodeSchema.parse({ ...node, requirements }), {
-      params: { endTime: "500" },
-    });
-    expect(capture.spec?.resources).toEqual({
-      memoryMb: 128,
-      ...(requirements ? { cpus: 1, wallTimeSec: 60 } : {}),
-    });
-  });
+  test.each([undefined, { cpuCores: 1, maxWallTime: 60 }])(
+    "preserves usecase memory with node requirements %j",
+    async (requirements) => {
+      const capture: { spec?: JobSubmission } = {};
+      const base = deps(capture);
+      const executor = createUsecaseExecutor({
+        ...base,
+        resolvePackage: async (...args) => ({
+          ...(await base.resolvePackage(...args)),
+          resources: { memoryMiB: 128 },
+        }),
+      });
+      await executor(workflowDsl.WorkflowNodeSchema.parse({ ...node, requirements }), {
+        params: { endTime: "500" },
+      });
+      expect(capture.spec?.resources).toEqual({
+        memoryMb: 128,
+        ...(requirements ? { cpus: 1, wallTimeSec: 60 } : {}),
+      });
+    },
+  );
 
   test("maps a Manual schedulingStrategy queue into the submitted job", async () => {
     const capture: { spec?: JobSubmission } = {};
@@ -470,6 +470,36 @@ describe("createUsecaseExecutor", () => {
     ).toEqual({
       queueId,
     });
+  });
+
+  test("a queue-bound Bare workflow forwards the exact active native validation job", async () => {
+    const capture: { spec?: JobSubmission } = {};
+    const input = workflowDsl.WorkflowNodeSchema.parse({
+      type: "SoftwareUsecaseComputing",
+      id: "solve",
+      name: "solve",
+      usecaseVersionId: UUID,
+      softwareVersionId: UUID,
+      nativeProfileJobId: UUID,
+      schedulingStrategy: { type: "Manual", queues: ["site-cpu"] },
+      inputSlots: [{ type: "Text", descriptor: "endTime", from: { expr: "params.endTime" } }],
+    });
+    const local = deps(capture);
+    const resolvePackage: typeof local.resolvePackage = async (...args) => ({
+      ...(await local.resolvePackage(...args)),
+      software: { kind: "Bare" },
+    });
+    await createUsecaseExecutor({ ...local, supportsNativeProfiles: true, resolvePackage })(input, {
+      params: { endTime: "500" },
+      nodes: {},
+    });
+    expect(capture.spec?.nativeProfileJobId).toBe(UUID);
+    await expect(
+      createUsecaseExecutor({ ...local, resolvePackage })(input, {
+        params: { endTime: "500" },
+        nodes: {},
+      }),
+    ).rejects.toThrow("queue-bound");
   });
 
   test("maps a Prefer schedulingStrategy queue list into the submitted job", async () => {

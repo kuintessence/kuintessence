@@ -6,7 +6,7 @@ import { sql } from "drizzle-orm";
 import { realSpawner, type SandboxJobSpec, type Spawner } from "./adapters/base";
 import { detectScheduler } from "./adapters/detect";
 import type { PbsProAdapterDeps } from "./adapters/pbs-pro";
-import type { SlurmAdapterDeps } from "./adapters/slurm";
+import { SlurmAdapter, type SlurmAdapterDeps } from "./adapters/slurm";
 import { ContainerSpawner } from "./adapters/spawner-container";
 import type { TorqueAdapterDeps } from "./adapters/torque";
 import { AgentUpdateController, agentUpdatePath } from "./agent-update";
@@ -228,6 +228,7 @@ async function main() {
     slurmDeps,
     pbsProDeps,
     torqueDeps,
+    memoryMode: config.AGENT_SCHEDULER_MEMORY_MODE,
     k8sDeps: {
       defaultImage: config.AGENT_K8S_DEFAULT_IMAGE,
       ...(kubernetesSeccompProfileBound &&
@@ -479,8 +480,9 @@ async function main() {
   // bootstrap the SpackManager. Master switch + binary path
   // come from config; AGENT_SPACK_ENABLED=false (CI, k8s, edge) keeps the
   // manager `available=false` without probing a missing binary.
+  const materialDeliveryEnabled = config.AGENT_SPACK_ENABLED && !config.AGENT_SPACK_EXISTING_PATH;
   const materialDelivery = configureSpackMaterialClient({
-    enabled: config.AGENT_SPACK_ENABLED,
+    enabled: materialDeliveryEnabled,
     serverUrl: config.SERVER_HTTP_URL,
     cacheDir: config.AGENT_SPACK_CACHE_DIR,
     identity:
@@ -513,6 +515,10 @@ async function main() {
     const buildProcess =
       config.AGENT_SPACK_EXECUTOR === "slurm"
         ? slurmSpackProcess(config.AGENT_SPACK_BUILD_PARTITION, undefined, {
+            memoryOption:
+              adapter instanceof SlurmAdapter
+                ? (mib) => adapter.memoryOption(config.AGENT_SPACK_BUILD_PARTITION, mib, 2, 1)
+                : undefined,
             binDir: config.AGENT_SLURM_BIN_DIR,
             account: config.AGENT_SPACK_BUILD_ACCOUNT,
             qos: config.AGENT_SPACK_BUILD_QOS,
@@ -556,6 +562,7 @@ async function main() {
   const spackManager = await SpackManager.bootstrap({
     enabled: config.AGENT_SPACK_ENABLED,
     binary: config.AGENT_SPACK_PATH,
+    existingPath: config.AGENT_SPACK_EXISTING_PATH,
     spawner,
     requireServerMaterials: true,
     materialClient: materialDelivery.client,
@@ -566,7 +573,7 @@ async function main() {
     {
       available: spackManager.available,
       version: spackManager.version,
-      enabled: config.AGENT_SPACK_ENABLED,
+      enabled: config.AGENT_SPACK_ENABLED || !!config.AGENT_SPACK_EXISTING_PATH,
       sourceAuditEnabled: config.AGENT_SPACK_AUDIT_ENABLED,
       managedInstallEnabled: config.AGENT_SPACK_INSTALL_ENABLED,
     },
@@ -657,7 +664,7 @@ async function main() {
       trust: config.AGENT_SPACK_TRUST_MODE,
       executor: config.AGENT_SPACK_EXECUTOR,
       materials: materialDelivery.client?.status ?? {
-        state: config.AGENT_SPACK_ENABLED ? "blocked" : "disabled",
+        state: materialDeliveryEnabled ? "blocked" : "disabled",
         active: 0,
       },
       installation: { state: config.AGENT_SPACK_INSTALL_ENABLED ? "idle" : "disabled", active: 0 },
@@ -739,7 +746,7 @@ async function main() {
   });
 
   const maintenance = await startMaintenanceControl(
-    join(dirname(config.AGENT_DB_PATH), "maintenance.sock"),
+    config.AGENT_MAINTENANCE_SOCKET ?? join(dirname(config.AGENT_DB_PATH), "maintenance.sock"),
     {
       drain: (lease) =>
         stream.drainForMaintenance(lease, () => {

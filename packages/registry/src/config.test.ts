@@ -26,14 +26,14 @@ describe("loadRegistryConfig", () => {
     ).toBeUndefined();
   });
 
-  test.each([
-    "12345678-abcd-4abc-8def-123456789abc",
-    "12345678-ABCD-4ABC-8DEF-123456789ABC",
-  ])("material epoch accepts and normalizes a strict UUID: %s", (epoch) => {
-    expect(
-      loadRegistryConfig({ ...VALID_BASE, SPACK_MATERIAL_EPOCH: epoch }).SPACK_MATERIAL_EPOCH,
-    ).toBe("12345678-abcd-4abc-8def-123456789abc");
-  });
+  test.each(["12345678-abcd-4abc-8def-123456789abc", "12345678-ABCD-4ABC-8DEF-123456789ABC"])(
+    "material epoch accepts and normalizes a strict UUID: %s",
+    (epoch) => {
+      expect(
+        loadRegistryConfig({ ...VALID_BASE, SPACK_MATERIAL_EPOCH: epoch }).SPACK_MATERIAL_EPOCH,
+      ).toBe("12345678-abcd-4abc-8def-123456789abc");
+    },
+  );
 
   test.each([
     " ",
@@ -62,37 +62,36 @@ describe("loadRegistryConfig", () => {
     ).toBeUndefined();
   });
 
-  test.each([
-    undefined,
-    "/imports/recipes.json",
-  ])("material bootstrap accepts an absolute path with recipe bootstrap %j", (recipeManifest) => {
-    expect(
-      loadRegistryConfig({
-        ...VALID_BASE,
-        BLOB_STORE_DIR: "/data/oci",
-        SPACK_RECIPE_STORE_DIR: "/data/recipes",
-        SPACK_MATERIAL_STORE_DIR: "/data/materials",
-        SPACK_RECIPE_BOOTSTRAP_MANIFEST: recipeManifest,
-        SPACK_MATERIAL_BOOTSTRAP_MANIFEST: "/imports/materials.json",
-      }).SPACK_MATERIAL_BOOTSTRAP_MANIFEST,
-    ).toBe("/imports/materials.json");
-  });
+  test.each([undefined, "/imports/recipes.json"])(
+    "material bootstrap accepts an absolute path with recipe bootstrap %j",
+    (recipeManifest) => {
+      expect(
+        loadRegistryConfig({
+          ...VALID_BASE,
+          BLOB_STORE_DIR: "/data/oci",
+          SPACK_RECIPE_STORE_DIR: "/data/recipes",
+          SPACK_MATERIAL_STORE_DIR: "/data/materials",
+          SPACK_RECIPE_BOOTSTRAP_MANIFEST: recipeManifest,
+          SPACK_MATERIAL_BOOTSTRAP_MANIFEST: "/imports/materials.json",
+        }).SPACK_MATERIAL_BOOTSTRAP_MANIFEST,
+      ).toBe("/imports/materials.json");
+    },
+  );
 
-  test.each([
-    "relative/materials.json",
-    "https://example.invalid/materials.json",
-    " ",
-  ])("material bootstrap rejects a nonabsolute local path: %j", (manifest) => {
-    expect(() =>
-      loadRegistryConfig({
-        ...VALID_BASE,
-        BLOB_STORE_DIR: "/data/oci",
-        SPACK_RECIPE_STORE_DIR: "/data/recipes",
-        SPACK_MATERIAL_STORE_DIR: "/data/materials",
-        SPACK_MATERIAL_BOOTSTRAP_MANIFEST: manifest,
-      }),
-    ).toThrow("SPACK_MATERIAL_BOOTSTRAP_MANIFEST");
-  });
+  test.each(["relative/materials.json", "https://example.invalid/materials.json", " "])(
+    "material bootstrap rejects a nonabsolute local path: %j",
+    (manifest) => {
+      expect(() =>
+        loadRegistryConfig({
+          ...VALID_BASE,
+          BLOB_STORE_DIR: "/data/oci",
+          SPACK_RECIPE_STORE_DIR: "/data/recipes",
+          SPACK_MATERIAL_STORE_DIR: "/data/materials",
+          SPACK_MATERIAL_BOOTSTRAP_MANIFEST: manifest,
+        }),
+      ).toThrow("SPACK_MATERIAL_BOOTSTRAP_MANIFEST");
+    },
+  );
 
   for (const key of ["SPACK_MATERIAL_STORE_DIR", "SPACK_RECIPE_STORE_DIR", "BLOB_STORE_DIR"]) {
     test.each([undefined, ""])(`material bootstrap rejects ${key} set to %j`, (directory) => {

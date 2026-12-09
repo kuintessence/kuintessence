@@ -1,15 +1,15 @@
-import type { ColumnDef } from "@tanstack/react-table";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "./button";
 import { EmptyState, ErrorState, LoadingState } from "./content-state";
+import type { DataTableColumn } from "./data-table";
 import { DataTable, type DataTableProps } from "./data-table";
 import { ListToolbar } from "./list-toolbar";
 
-interface CollectionViewProps<T> {
+interface CollectionViewProps<T extends object> {
   data: T[];
   queryMode?: "local" | "server";
-  columns?: ColumnDef<T>[];
+  columns?: DataTableColumn<T>[];
   renderItem?: (item: T) => ReactNode;
   getKey: (item: T) => string;
   matches?: (item: T, query: string) => boolean;
@@ -22,12 +22,12 @@ interface CollectionViewProps<T> {
   errorTestId?: string;
   emptyTestId?: string;
   onRetry?: () => void;
-  table?: Omit<DataTableProps<T, unknown>, "columns" | "data">;
+  table?: Omit<DataTableProps<T>, "columns" | "data">;
   contentClassName?: string;
   "data-testid"?: string;
 }
 
-export function CollectionView<T>({
+export function CollectionView<T extends object>({
   data,
   queryMode = "local",
   columns,

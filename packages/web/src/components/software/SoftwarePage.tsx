@@ -21,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -313,8 +313,16 @@ export function SoftwarePage() {
   const activeCreateLink = getActiveCreateLink(activeTab);
   const canCreateActiveArtifact =
     canManageOrganization && (activeTab !== "templates" || canManagePlatform);
+  const pendingTab = useRef<SoftwareTab | null>(null);
   const updateActiveTab = (tab: SoftwareTab) => {
-    void navigate({ to: "/software", hash: SOFTWARE_SECTION_HASH[tab] });
+    if (tab === activeTab || pendingTab.current === tab) return;
+    // A pointer activation can also focus the Radix trigger before navigation completes.
+    pendingTab.current = tab;
+    void Promise.resolve(navigate({ to: "/software", hash: SOFTWARE_SECTION_HASH[tab] })).finally(
+      () => {
+        if (pendingTab.current === tab) pendingTab.current = null;
+      },
+    );
   };
   const updateTemplateSearch = (value: string) => {
     setSearch(value);

@@ -787,7 +787,7 @@ describe("manual preview inspection", () => {
 
   test("inspection URL notices distinguish Helm success from failure without claiming HTTPS success", async () => {
     const deploy = preview().jobs.deploy;
-    const verified = deploy.steps.find((step) => step.name === "Publish the verified preview URL");
+    const verified = deploy.steps.find((step) => step.name === "Report preview verification");
     const retained = deploy.steps.find((step) => step.env?.HELM_APPLIED && !step.env.DEPLOYMENT_ID);
     expect(deploy.steps.indexOf(retained)).toBeGreaterThan(
       deploy.steps.findIndex((step) => step.id === "final-check"),
@@ -835,6 +835,6 @@ describe("manual preview inspection", () => {
       }
     }
     expect(preview().jobs.deploy.steps.some((step) =>
-      step.name === "Publish the verified preview URL")).toBe(true);
+      step.name === "Report preview verification")).toBe(true);
   });
 });

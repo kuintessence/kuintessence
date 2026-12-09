@@ -138,42 +138,42 @@ describe("SchedulerQueueInventoryCache", () => {
     expect(first.observedAt.getTime()).toBe(epoch + 5_000);
   });
 
-  test.each([
-    false,
-    true,
-  ])("retries a rejected shared load with prior snapshot=%s", async (seed) => {
-    const cache = new SchedulerQueueInventoryCache();
-    if (seed) {
-      await cache.inspect(async () => observeQueue());
-      setSystemTime(epoch + 30_000);
-    }
-    const pending = Promise.withResolvers<SchedulerQueueInventory>();
-    const failure = new Error("queue collection failed");
-    let calls = 0;
-    const load = () => {
-      calls += 1;
-      return pending.promise;
-    };
-    const results = Promise.allSettled([cache.inspect(load), cache.inspect(load)]);
-    expect(calls).toBe(1);
-    pending.reject(failure);
-    for (const result of await results) {
-      expect(result.status).toBe("rejected");
-      if (result.status === "rejected") {
-        expect(result.reason).toBe(failure);
+  test.each([false, true])(
+    "retries a rejected shared load with prior snapshot=%s",
+    async (seed) => {
+      const cache = new SchedulerQueueInventoryCache();
+      if (seed) {
+        await cache.inspect(async () => observeQueue());
+        setSystemTime(epoch + 30_000);
       }
-    }
+      const pending = Promise.withResolvers<SchedulerQueueInventory>();
+      const failure = new Error("queue collection failed");
+      let calls = 0;
+      const load = () => {
+        calls += 1;
+        return pending.promise;
+      };
+      const results = Promise.allSettled([cache.inspect(load), cache.inspect(load)]);
+      expect(calls).toBe(1);
+      pending.reject(failure);
+      for (const result of await results) {
+        expect(result.status).toBe("rejected");
+        if (result.status === "rejected") {
+          expect(result.reason).toBe(failure);
+        }
+      }
 
-    const recovered = observeQueue();
-    const retry = async () => {
-      calls += 1;
-      return recovered;
-    };
-    expect(await cache.inspect(retry)).toBe(recovered);
-    expect(calls).toBe(2);
-    expect(await cache.inspect(retry)).toBe(recovered);
-    expect(calls).toBe(2);
-  });
+      const recovered = observeQueue();
+      const retry = async () => {
+        calls += 1;
+        return recovered;
+      };
+      expect(await cache.inspect(retry)).toBe(recovered);
+      expect(calls).toBe(2);
+      expect(await cache.inspect(retry)).toBe(recovered);
+      expect(calls).toBe(2);
+    },
+  );
 
   test("leaves freshness headroom across repeated heartbeats with collection and delivery delays", async () => {
     const cache = new SchedulerQueueInventoryCache();

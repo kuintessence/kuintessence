@@ -354,17 +354,17 @@ describe("filesystem boundary", () => {
     expect(JSON.parse(await readFile(outside, "utf8")).state).toBe("building");
   });
 
-  test.each([
-    "records",
-    "releases",
-  ])("rejects replaced %s directory at every operation", async (name) => {
-    const record = await create();
-    await rename(join(root, name), join(root, `${name}-original`));
-    await symlink(join(root, `${name}-original`), join(root, name));
-    await expect(store.initialize()).rejects.toThrow();
-    await expect(store.list()).rejects.toThrow();
-    await expect(store.withLock(() => store.save(record))).rejects.toThrow();
-  });
+  test.each(["records", "releases"])(
+    "rejects replaced %s directory at every operation",
+    async (name) => {
+      const record = await create();
+      await rename(join(root, name), join(root, `${name}-original`));
+      await symlink(join(root, `${name}-original`), join(root, name));
+      await expect(store.initialize()).rejects.toThrow();
+      await expect(store.list()).rejects.toThrow();
+      await expect(store.withLock(() => store.save(record))).rejects.toThrow();
+    },
+  );
 
   test("validates roots and UUID-derived paths", () => {
     for (const path of ["/usr/local/store", "/tmp", `${root}/../other`, `${root}/`, "relative"]) {
@@ -394,31 +394,28 @@ describe("filesystem boundary", () => {
     expect(await mode(join(root, "records"))).toBe(0o755);
   });
 
-  test.each([
-    "symlink",
-    "directory",
-    "writable",
-    "oversize",
-    "unknown",
-    "invalid",
-    "id",
-  ])("rejects unsafe %s records on restart and save", async (kind) => {
-    const record = await create();
-    const path = recordPath(record.id);
-    if (kind === "symlink" || kind === "directory") {
-      await rm(path);
-      if (kind === "symlink") await symlink(join(base, "outside"), path);
-      else await mkdir(path);
-    } else if (kind === "writable") await chmod(path, 0o620);
-    else if (kind === "oversize") await writeFile(path, " ".repeat(2 * 1024 ** 2 + 1));
-    else if (kind === "unknown") await writeFile(path, JSON.stringify({ ...record, extra: true }));
-    else if (kind === "id") await writeFile(path, JSON.stringify({ ...record, id: randomUUID() }));
-    else await writeFile(path, "{");
-    await expect(store.list()).rejects.toThrow();
-    await store.withLock(async () => {
-      await expect(store.save(record)).rejects.toThrow();
-    });
-  });
+  test.each(["symlink", "directory", "writable", "oversize", "unknown", "invalid", "id"])(
+    "rejects unsafe %s records on restart and save",
+    async (kind) => {
+      const record = await create();
+      const path = recordPath(record.id);
+      if (kind === "symlink" || kind === "directory") {
+        await rm(path);
+        if (kind === "symlink") await symlink(join(base, "outside"), path);
+        else await mkdir(path);
+      } else if (kind === "writable") await chmod(path, 0o620);
+      else if (kind === "oversize") await writeFile(path, " ".repeat(2 * 1024 ** 2 + 1));
+      else if (kind === "unknown")
+        await writeFile(path, JSON.stringify({ ...record, extra: true }));
+      else if (kind === "id")
+        await writeFile(path, JSON.stringify({ ...record, id: randomUUID() }));
+      else await writeFile(path, "{");
+      await expect(store.list()).rejects.toThrow();
+      await store.withLock(async () => {
+        await expect(store.save(record)).rejects.toThrow();
+      });
+    },
+  );
 
   test("refuses release symlinks on removal and publication", async () => {
     const record = await create();

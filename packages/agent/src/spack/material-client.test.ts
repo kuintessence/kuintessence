@@ -74,124 +74,124 @@ async function fixture(fetchBlob: () => Response = () => new Response(body), tex
 }
 
 describe("SpackMaterialClient", () => {
-  test.each([
-    false,
-    true,
-  ])("resumes a clean truncated EOF (Content-Length=%s) using pinned range identity", async (withLength) => {
-    const f = await fixture();
-    let requests = 0;
-    const client = new SpackMaterialClient({
-      serverUrl: "https://server.example",
-      cacheDir: f.cacheDir,
-      fetch: async (url, init) => {
-        if (url.endsWith("/manifest")) return new Response(manifestBytes);
-        const headers = new Headers(init.headers);
-        if (++requests === 1) {
-          expect(headers.has("Range")).toBe(false);
-          return new Response(body.slice(0, 7), {
-            headers: withLength ? { "Content-Length": String(blob.size) } : {},
+  test.each([false, true])(
+    "resumes a clean truncated EOF (Content-Length=%s) using pinned range identity",
+    async (withLength) => {
+      const f = await fixture();
+      let requests = 0;
+      const client = new SpackMaterialClient({
+        serverUrl: "https://server.example",
+        cacheDir: f.cacheDir,
+        fetch: async (url, init) => {
+          if (url.endsWith("/manifest")) return new Response(manifestBytes);
+          const headers = new Headers(init.headers);
+          if (++requests === 1) {
+            expect(headers.has("Range")).toBe(false);
+            return new Response(body.slice(0, 7), {
+              headers: withLength ? { "Content-Length": String(blob.size) } : {},
+            });
+          }
+          expect(headers.get("Range")).toBe("bytes=7-");
+          expect(headers.get("If-Range")).toBe(`"${blob.digest}"`);
+          return new Response(body.slice(7), {
+            status: 206,
+            headers: {
+              ETag: `"${blob.digest}"`,
+              "Content-Range": `bytes 7-${blob.size - 1}/${blob.size}`,
+            },
           });
-        }
-        expect(headers.get("Range")).toBe("bytes=7-");
-        expect(headers.get("If-Range")).toBe(`"${blob.digest}"`);
-        return new Response(body.slice(7), {
-          status: 206,
-          headers: {
-            ETag: `"${blob.digest}"`,
-            "Content-Range": `bytes 7-${blob.size - 1}/${blob.size}`,
-          },
-        });
-      },
-    });
-    const prepared = await client.prepare(input);
-    expect(requests).toBe(2);
-    expect(await readFile(prepared.blobs[0]?.path ?? "", "utf8")).toBe(body);
-  });
-  test.each([
-    false,
-    true,
-  ])("persisted partial survives ticket expiry and renewal preserves manifest pin (changed=%s)", async (changed) => {
-    const f = await fixture();
-    const cache = new SpackMaterialCache(f.cacheDir);
-    await cache.initialize();
-    await expect(
-      cache.store(
-        blob,
-        AbortSignal.timeout(1000),
-        async (write) => {
-          await write(Buffer.from(body.slice(0, 7)));
-          throw new Error("interrupted before restart");
         },
-        true,
-      ),
-    ).rejects.toThrow("interrupted");
-    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-    let blobCalls = 0;
-    const client = new SpackMaterialClient({
-      serverUrl: "https://server.example",
-      cacheDir: f.cacheDir,
-      identity: {
-        certPem: "certificate",
-        keyPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
-      },
-      fetch: async (url, init) => {
-        if (url.endsWith("/manifest")) return new Response(manifestBytes);
-        if (url.endsWith("/ticket")) {
-          expect(JSON.parse(String(init.body)).manifestDigest).toBe(input.manifestDigest);
-          return Response.json({
-            spackMaterialTicket: "renewed-ticket",
-            spackManifestDigest: changed ? digest("changed") : input.manifestDigest,
-          });
-        }
-        const headers = new Headers(init.headers);
-        expect(headers.get("Range")).toBe("bytes=7-");
-        expect(headers.get("If-Range")).toBe(`"${blob.digest}"`);
-        if (++blobCalls === 1) return new Response(null, { status: 401 });
-        expect(headers.get("Authorization")).toBe("Bearer renewed-ticket");
-        return new Response(body.slice(7), {
-          status: 206,
-          headers: {
-            ETag: `"${blob.digest}"`,
-            "Content-Range": `bytes 7-${blob.size - 1}/${blob.size}`,
-          },
-        });
-      },
-    });
-    if (changed) {
-      await expect(client.prepare(input)).rejects.toThrow("binding mismatch");
-      expect(blobCalls).toBe(1);
-    } else {
+      });
       const prepared = await client.prepare(input);
+      expect(requests).toBe(2);
       expect(await readFile(prepared.blobs[0]?.path ?? "", "utf8")).toBe(body);
-      expect(blobCalls).toBe(2);
-    }
-  });
-  test.each([
-    "fetch",
-    "body",
-  ])("ticket renewal bounds an uncooperative %s by the request deadline", async (phase) => {
-    const f = await fixture();
-    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-    let renewals = 0;
-    const client = new SpackMaterialClient({
-      serverUrl: "https://server.example",
-      cacheDir: f.cacheDir,
-      requestTimeoutMs: 20,
-      identity: {
-        certPem: "certificate",
-        keyPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
-      },
-      fetch: async (url) => {
-        if (!url.endsWith("/ticket")) return new Response(null, { status: 401 });
-        renewals++;
-        if (phase === "fetch") return new Promise<Response>(() => {});
-        return new Response(new ReadableStream({ start() {} }));
-      },
-    });
-    await expect(client.prepare(input)).rejects.toThrow("timed out");
-    expect(renewals).toBe(1);
-    expect(client.status).toEqual({ state: "failed", active: 0 });
-  });
+    },
+  );
+  test.each([false, true])(
+    "persisted partial survives ticket expiry and renewal preserves manifest pin (changed=%s)",
+    async (changed) => {
+      const f = await fixture();
+      const cache = new SpackMaterialCache(f.cacheDir);
+      await cache.initialize();
+      await expect(
+        cache.store(
+          blob,
+          AbortSignal.timeout(1000),
+          async (write) => {
+            await write(Buffer.from(body.slice(0, 7)));
+            throw new Error("interrupted before restart");
+          },
+          true,
+        ),
+      ).rejects.toThrow("interrupted");
+      const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+      let blobCalls = 0;
+      const client = new SpackMaterialClient({
+        serverUrl: "https://server.example",
+        cacheDir: f.cacheDir,
+        identity: {
+          certPem: "certificate",
+          keyPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+        },
+        fetch: async (url, init) => {
+          if (url.endsWith("/manifest")) return new Response(manifestBytes);
+          if (url.endsWith("/ticket")) {
+            expect(JSON.parse(String(init.body)).manifestDigest).toBe(input.manifestDigest);
+            return Response.json({
+              spackMaterialTicket: "renewed-ticket",
+              spackManifestDigest: changed ? digest("changed") : input.manifestDigest,
+            });
+          }
+          const headers = new Headers(init.headers);
+          expect(headers.get("Range")).toBe("bytes=7-");
+          expect(headers.get("If-Range")).toBe(`"${blob.digest}"`);
+          if (++blobCalls === 1) return new Response(null, { status: 401 });
+          expect(headers.get("Authorization")).toBe("Bearer renewed-ticket");
+          return new Response(body.slice(7), {
+            status: 206,
+            headers: {
+              ETag: `"${blob.digest}"`,
+              "Content-Range": `bytes 7-${blob.size - 1}/${blob.size}`,
+            },
+          });
+        },
+      });
+      if (changed) {
+        await expect(client.prepare(input)).rejects.toThrow("binding mismatch");
+        expect(blobCalls).toBe(1);
+      } else {
+        const prepared = await client.prepare(input);
+        expect(await readFile(prepared.blobs[0]?.path ?? "", "utf8")).toBe(body);
+        expect(blobCalls).toBe(2);
+      }
+    },
+  );
+  test.each(["fetch", "body"])(
+    "ticket renewal bounds an uncooperative %s by the request deadline",
+    async (phase) => {
+      const f = await fixture();
+      const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+      let renewals = 0;
+      const client = new SpackMaterialClient({
+        serverUrl: "https://server.example",
+        cacheDir: f.cacheDir,
+        requestTimeoutMs: 20,
+        identity: {
+          certPem: "certificate",
+          keyPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+        },
+        fetch: async (url) => {
+          if (!url.endsWith("/ticket")) return new Response(null, { status: 401 });
+          renewals++;
+          if (phase === "fetch") return new Promise<Response>(() => {});
+          return new Response(new ReadableStream({ start() {} }));
+        },
+      });
+      await expect(client.prepare(input)).rejects.toThrow("timed out");
+      expect(renewals).toBe(1);
+      expect(client.status).toEqual({ state: "failed", active: 0 });
+    },
+  );
   test("platform configuration preserves Agent startup without permitting legacy HTTP tickets", () => {
     expect(
       configureSpackMaterialClient({ enabled: false, serverUrl: "invalid", cacheDir: "/" }),
@@ -245,35 +245,35 @@ describe("SpackMaterialClient", () => {
       expect(stat.uid).toBe(process.getuid?.() ?? -1);
     }
   });
-  test.each([
-    "cache",
-    "sha256",
-  ])("rejects preexisting %s directories with any group/other permissions", async (directory) => {
-    const f = await fixture();
-    await mkdir(f.cacheDir, { mode: 0o700 });
-    const path = directory === "cache" ? f.cacheDir : join(f.cacheDir, "sha256");
-    if (directory === "sha256") await mkdir(path, { mode: 0o700 });
-    for (const mode of [0o755, 0o740, 0o710, 0o704, 0o701, 0o720, 0o702]) {
-      await chmod(path, mode);
-      await expect(f.client.prepare(input)).rejects.toThrow("group/other permissions");
-      expect((await lstat(path)).mode & 0o777).toBe(mode);
-    }
-    expect(f.calls).toEqual([]);
-  });
-  test.each([
-    "manifest",
-    "blob",
-  ])("rejects reusable %s files with group/other permissions without repairing or redownloading", async (kind) => {
-    const f = await fixture();
-    const prepared = await f.client.prepare(input);
-    const path = kind === "manifest" ? prepared.manifestPath : (prepared.blobs[0]?.path ?? "");
-    for (const mode of [0o444, 0o640, 0o604, 0o410, 0o401, 0o620, 0o602]) {
-      await chmod(path, mode);
-      await expect(f.client.prepare(input)).rejects.toThrow("group/other permissions");
-      expect((await lstat(path)).mode & 0o777).toBe(mode);
-    }
-    expect(f.calls.filter((url) => url.includes("/blobs/"))).toHaveLength(1);
-  });
+  test.each(["cache", "sha256"])(
+    "rejects preexisting %s directories with any group/other permissions",
+    async (directory) => {
+      const f = await fixture();
+      await mkdir(f.cacheDir, { mode: 0o700 });
+      const path = directory === "cache" ? f.cacheDir : join(f.cacheDir, "sha256");
+      if (directory === "sha256") await mkdir(path, { mode: 0o700 });
+      for (const mode of [0o755, 0o740, 0o710, 0o704, 0o701, 0o720, 0o702]) {
+        await chmod(path, mode);
+        await expect(f.client.prepare(input)).rejects.toThrow("group/other permissions");
+        expect((await lstat(path)).mode & 0o777).toBe(mode);
+      }
+      expect(f.calls).toEqual([]);
+    },
+  );
+  test.each(["manifest", "blob"])(
+    "rejects reusable %s files with group/other permissions without repairing or redownloading",
+    async (kind) => {
+      const f = await fixture();
+      const prepared = await f.client.prepare(input);
+      const path = kind === "manifest" ? prepared.manifestPath : (prepared.blobs[0]?.path ?? "");
+      for (const mode of [0o444, 0o640, 0o604, 0o410, 0o401, 0o620, 0o602]) {
+        await chmod(path, mode);
+        await expect(f.client.prepare(input)).rejects.toThrow("group/other permissions");
+        expect((await lstat(path)).mode & 0o777).toBe(mode);
+      }
+      expect(f.calls.filter((url) => url.includes("/blobs/"))).toHaveLength(1);
+    },
+  );
   test.each([
     "https://user:pass@server.example",
     "https://server.example/path",
@@ -294,16 +294,14 @@ describe("SpackMaterialClient", () => {
   ])("accepts controlled Server origin %s", (serverUrl) => {
     expect(() => new SpackMaterialClient({ serverUrl, cacheDir: "/tmp/cache" })).not.toThrow();
   });
-  test.each([
-    "/",
-    "relative",
-    "/tmp/../cache",
-    "/tmp/./cache",
-  ])("rejects non-dedicated or noncanonical cache path %s", (cacheDir) => {
-    expect(
-      () => new SpackMaterialClient({ serverUrl: "https://server.example", cacheDir }),
-    ).toThrow();
-  });
+  test.each(["/", "relative", "/tmp/../cache", "/tmp/./cache"])(
+    "rejects non-dedicated or noncanonical cache path %s",
+    (cacheDir) => {
+      expect(
+        () => new SpackMaterialClient({ serverUrl: "https://server.example", cacheDir }),
+      ).toThrow();
+    },
+  );
   test("rejects missing ticket/digest and operation path injection without fetching", async () => {
     const f = await fixture();
     for (const invalid of [
@@ -323,14 +321,14 @@ describe("SpackMaterialClient", () => {
     );
     expect(f.calls).toHaveLength(1);
   });
-  test.each([
-    { spec: "zlib@1.2" },
-    { spackVersion: "0.23.0" },
-  ])("requires the exact requested spec and Spack version", async (mismatch) => {
-    const f = await fixture();
-    await expect(f.client.prepare({ ...input, ...mismatch })).rejects.toThrow("binding");
-    expect(f.calls).toHaveLength(1);
-  });
+  test.each([{ spec: "zlib@1.2" }, { spackVersion: "0.23.0" }])(
+    "requires the exact requested spec and Spack version",
+    async (mismatch) => {
+      const f = await fixture();
+      await expect(f.client.prepare({ ...input, ...mismatch })).rejects.toThrow("binding");
+      expect(f.calls).toHaveLength(1);
+    },
+  );
   test("rejects manifest URLs and invalid schema despite a valid digest", async () => {
     const text = JSON.stringify({ ...manifest, url: "https://outside.example/archive" });
     const f = await fixture(undefined, text);
@@ -588,123 +586,124 @@ test("v2 evidence is downloaded and a corrupt notice is rejected by the Agent ca
   await expect(client.prepare({ ...input, manifestDigest: digest(text) })).rejects.toThrow();
 });
 
-test.each([
-  "renewed",
-  "offline",
-  "denied",
-  "cancelled",
-  "invalid-ticket",
-] as const)("Spack material transfer renews its original ticket and handles %s", async (mode) => {
-  const f = await fixture();
-  const parent = new AbortController();
-  let grants = 0;
-  let resumed = false;
-  const headers: string[] = [];
-  const timers = new Set<ReturnType<typeof setTimeout>>();
-  const server = Bun.serve({
-    port: 0,
-    fetch: (request) => {
-      headers.push(request.headers.get("authorization") ?? "");
-      const isManifest = request.url.endsWith("/manifest");
-      const content = isManifest ? manifestBytes : body;
-      if (resumed) {
-        const offset = Number(/^bytes=(\d+)-$/.exec(request.headers.get("range") ?? "")?.[1] ?? 0);
-        return new Response(
-          content.slice(offset),
-          offset
-            ? {
-                status: 206,
-                headers: {
-                  "Content-Range": `bytes ${offset}-${content.length - 1}/${content.length}`,
-                  ETag: `"${isManifest ? input.manifestDigest : blob.digest}"`,
-                },
-              }
-            : undefined,
-        );
-      }
-      return new Response(
-        new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(Buffer.from(content.slice(0, 1)));
-            if (!isManifest && mode === "cancelled") parent.abort(new Error("cancelled"));
-            const timer = setTimeout(
-              () => {
-                timers.delete(timer);
-                controller.enqueue(Buffer.from(content.slice(1)));
-                controller.close();
-              },
-              isManifest ? 300 : 900,
-            );
-            timers.add(timer);
-            request.signal.addEventListener(
-              "abort",
-              () => {
-                clearTimeout(timer);
-                timers.delete(timer);
-              },
-              { once: true },
-            );
-          },
-        }),
-      );
-    },
-  });
-  const client = new SpackMaterialClient({
-    serverUrl: `http://127.0.0.1:${server.port}`,
-    cacheDir: f.cacheDir,
-  });
-  const authorizeMaterialTransfer = async (signal: AbortSignal) => {
-    grants++;
-    if (!resumed && grants > 1) {
-      if (mode === "offline") await delay(10_000, undefined, { signal });
-      if (mode === "denied") throw new Error("permission withdrawn");
-      if (mode === "invalid-ticket") return { ticket: "bad ticket", expiresAt: Date.now() + 400 };
-    }
-    return { ticket: `ticket-${grants}`, expiresAt: Date.now() + 400 };
-  };
-  try {
-    const preparing = client.prepare({
-      ...input,
-      signal: parent.signal,
-      authorizeMaterialTransfer,
-    });
-    if (mode === "renewed") {
-      const prepared = await preparing;
-      expect(await readFile(prepared.blobs[0]?.path ?? "", "utf8")).toBe(body);
-      expect(grants).toBeGreaterThan(3);
-      expect(headers[0]).toBe("Bearer ticket-1");
-      expect(headers[1]).not.toBe(headers[0]);
-    } else {
-      if (mode === "offline")
-        await expect(preparing).rejects.toBeInstanceOf(SpackInstallationPending);
-      else {
-        let failure: unknown;
-        try {
-          await preparing;
-        } catch (error) {
-          failure = error;
+test.each(["renewed", "offline", "denied", "cancelled", "invalid-ticket"] as const)(
+  "Spack material transfer renews its original ticket and handles %s",
+  async (mode) => {
+    const f = await fixture();
+    const parent = new AbortController();
+    let grants = 0;
+    let resumed = false;
+    const headers: string[] = [];
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const server = Bun.serve({
+      port: 0,
+      fetch: (request) => {
+        headers.push(request.headers.get("authorization") ?? "");
+        const isManifest = request.url.endsWith("/manifest");
+        const content = isManifest ? manifestBytes : body;
+        if (resumed) {
+          const offset = Number(
+            /^bytes=(\d+)-$/.exec(request.headers.get("range") ?? "")?.[1] ?? 0,
+          );
+          return new Response(
+            content.slice(offset),
+            offset
+              ? {
+                  status: 206,
+                  headers: {
+                    "Content-Range": `bytes ${offset}-${content.length - 1}/${content.length}`,
+                    ETag: `"${isManifest ? input.manifestDigest : blob.digest}"`,
+                  },
+                }
+              : undefined,
+          );
         }
-        expect(failure).toBeInstanceOf(Error);
-        expect(failure).not.toBeInstanceOf(SpackInstallationPending);
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(Buffer.from(content.slice(0, 1)));
+              if (!isManifest && mode === "cancelled") parent.abort(new Error("cancelled"));
+              const timer = setTimeout(
+                () => {
+                  timers.delete(timer);
+                  controller.enqueue(Buffer.from(content.slice(1)));
+                  controller.close();
+                },
+                isManifest ? 300 : 900,
+              );
+              timers.add(timer);
+              request.signal.addEventListener(
+                "abort",
+                () => {
+                  clearTimeout(timer);
+                  timers.delete(timer);
+                },
+                { once: true },
+              );
+            },
+          }),
+        );
+      },
+    });
+    const client = new SpackMaterialClient({
+      serverUrl: `http://127.0.0.1:${server.port}`,
+      cacheDir: f.cacheDir,
+    });
+    const authorizeMaterialTransfer = async (signal: AbortSignal) => {
+      grants++;
+      if (!resumed && grants > 1) {
+        if (mode === "offline") await delay(10_000, undefined, { signal });
+        if (mode === "denied") throw new Error("permission withdrawn");
+        if (mode === "invalid-ticket") return { ticket: "bad ticket", expiresAt: Date.now() + 400 };
       }
-      expect(await Bun.file(join(f.cacheDir, "sha256", blob.digest.slice(7))).exists()).toBe(false);
-      expect(
-        (await readdir(join(f.cacheDir, "sha256"))).some((name) => name.endsWith(".tmp")),
-      ).toBe(false);
-      if (mode === "offline") {
-        resumed = true;
-        const recovered = await client.prepare({ ...input, authorizeMaterialTransfer });
-        expect(recovered.manifestDigest).toBe(input.manifestDigest);
-        expect(await readFile(recovered.blobs[0]?.path ?? "", "utf8")).toBe(body);
-        expect(headers.at(-1)).toBe(`Bearer ticket-${grants}`);
+      return { ticket: `ticket-${grants}`, expiresAt: Date.now() + 400 };
+    };
+    try {
+      const preparing = client.prepare({
+        ...input,
+        signal: parent.signal,
+        authorizeMaterialTransfer,
+      });
+      if (mode === "renewed") {
+        const prepared = await preparing;
+        expect(await readFile(prepared.blobs[0]?.path ?? "", "utf8")).toBe(body);
+        expect(grants).toBeGreaterThan(3);
+        expect(headers[0]).toBe("Bearer ticket-1");
+        expect(headers[1]).not.toBe(headers[0]);
+      } else {
+        if (mode === "offline")
+          await expect(preparing).rejects.toBeInstanceOf(SpackInstallationPending);
+        else {
+          let failure: unknown;
+          try {
+            await preparing;
+          } catch (error) {
+            failure = error;
+          }
+          expect(failure).toBeInstanceOf(Error);
+          expect(failure).not.toBeInstanceOf(SpackInstallationPending);
+        }
+        expect(await Bun.file(join(f.cacheDir, "sha256", blob.digest.slice(7))).exists()).toBe(
+          false,
+        );
+        expect(
+          (await readdir(join(f.cacheDir, "sha256"))).some((name) => name.endsWith(".tmp")),
+        ).toBe(false);
+        if (mode === "offline") {
+          resumed = true;
+          const recovered = await client.prepare({ ...input, authorizeMaterialTransfer });
+          expect(recovered.manifestDigest).toBe(input.manifestDigest);
+          expect(await readFile(recovered.blobs[0]?.path ?? "", "utf8")).toBe(body);
+          expect(headers.at(-1)).toBe(`Bearer ticket-${grants}`);
+        }
       }
+    } finally {
+      for (const timer of timers) clearTimeout(timer);
+      parent.abort();
+      server.stop(true);
     }
-  } finally {
-    for (const timer of timers) clearTimeout(timer);
-    parent.abort();
-    server.stop(true);
-  }
-});
+  },
+);
 
 test("federation installation cannot silently use an unrenewable material client", async () => {
   const f = await fixture();

@@ -4,7 +4,9 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import socket
 import sqlite3
+import threading
 import subprocess
 import tempfile
 import time
@@ -36,6 +38,34 @@ class MaintenanceTests(unittest.TestCase):
         self.env.start()
         self.addCleanup(self.env.stop)
 
+    def test_shared_home_legacy_socket_and_unsafe_runtime_directory(self):
+        with patch.dict(os.environ, {"KQ_STATE_STORAGE": "shared-home"}):
+            runtime = maintenance.control_path(self.local).parent
+            self.assertNotEqual(runtime, self.local / "state")
+            runtime.mkdir(mode=0o700)
+            self.addCleanup(runtime.rmdir)
+            legacy = self.local / "state/maintenance.sock"
+            with socket.socket(socket.AF_UNIX) as server:
+                server.bind(str(legacy))
+                legacy.chmod(0o600)
+                server.listen()
+                server.settimeout(5)
+                def reply():
+                    client, _ = server.accept()
+                    with client:
+                        data = json.loads(client.makefile("rb").readline())
+                        client.sendall(json.dumps({"ok": True, "lease": data["lease"],
+                                                   "reason": "MAINTENANCE_DRAINED"}).encode() + b"\n")
+                responder = threading.Thread(target=reply)
+                responder.start()
+                try:
+                    self.assertTrue(maintenance.maintenance_request(self.local, "drain", "a"*32)["ok"])
+                finally:
+                    responder.join()
+                runtime.chmod(0o755)
+                with self.assertRaisesRegex(ValueError, "private"):
+                    maintenance.maintenance_request(self.local, "drain", "b"*32)
+
     def write(self, path, value):
         path.write_text(value)
         path.chmod(0o600)
@@ -51,6 +81,38 @@ class MaintenanceTests(unittest.TestCase):
         self.write(directory / "kq-agent", executable.decode())
         self.write(directory / "agent.env", "export AGENT_ID=site\n")
         return directory
+
+    @patch.object(maintenance, "idle_scheduler")
+    def test_reconcile_requires_controller_proof_and_preserves_dispatch_receipt(self, scheduler):
+        job = "00000000-0000-4000-8000-000000000042"
+        now = int(time.time()*1000)
+        self.local.joinpath("current").symlink_to(self.release("site-v1"))
+        log = self.local / "rejection.json"
+        self.write(self.database.parent / ("rejection-"+job+".json"), json.dumps(
+            dict(jobId=job,agentId="site",actor="admin",status="cancelled",issuedAt=now)))
+        proof = dict(jobId=job,exitCode=1,time=now,stderr="controller unavailable")
+        self.write(log,json.dumps(proof))
+        with sqlite3.connect(self.database) as db:
+            db.execute("INSERT INTO active_remote_jobs VALUES (?,?,?, '[]',?,?)",
+                       (job,"__kq_submission_pending__","{}",now,now))
+            db.execute("INSERT INTO inbound_dispatch_pending(dispatch_id,job_id,payload,received_at) VALUES(?,?,'{}',?)",
+                       (job+":1",job,now))
+        with self.assertRaisesRegex(ValueError,"definitive"):
+            maintenance.reconcile_rejection(self.local, job, log)
+        proof["stderr"] = "sbatch: error: [Policy Reject] Partition cpu: memory limit\nsbatch: error: Batch job submission failed: Unspecified error"
+        self.write(log,json.dumps(proof))
+        with sqlite3.connect(self.database) as db:
+            db.execute("INSERT INTO job_cleanup_intents(job_id,data_deliveries,licensed_mounts,created_at,updated_at) VALUES(?,'[{}]','[]',?,?)",(job,now,now))
+        with self.assertRaisesRegex(ValueError,"owns cleanup"):
+            maintenance.reconcile_rejection(self.local, job, log)
+        with sqlite3.connect(self.database) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM active_remote_jobs").fetchone()[0],1)
+            db.execute("UPDATE job_cleanup_intents SET data_deliveries='[]'")
+        receipt=maintenance.reconcile_rejection(self.local,job,log)
+        self.assertEqual(maintenance.reconcile_rejection(self.local,job,log),receipt)
+        with sqlite3.connect(self.database) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM active_remote_jobs").fetchone()[0],0)
+            self.assertIsNotNone(db.execute("SELECT acked_at FROM inbound_dispatch_pending").fetchone()[0])
 
     def test_capacity_checks_remaining_bytes_and_inodes(self):
         info = SimpleNamespace(f_bavail=50, f_frsize=1024, f_favail=8, f_files=100)

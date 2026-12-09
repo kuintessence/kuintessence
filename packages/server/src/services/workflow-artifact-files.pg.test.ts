@@ -270,48 +270,50 @@ async function interruptedUpload(
   return { file, session };
 }
 
-test.each([
-  false,
-  true,
-])("recovers the committed upload before its transfer receipt was saved (batch=%s)", async (batch) => {
-  const f = await fixture(batch, "Checkpoint");
-  const members = f.registration.fileMembers ?? [
-    { relativePath: "result", sha256: f.artifact.contentHash, sizeBytes: f.artifact.sizeBytes },
-  ];
-  const expected = [];
-  for (const member of members) {
-    const source = batch ? `${f.replica.storageRef}/${member.relativePath}` : f.replica.storageRef;
-    const { file } = await interruptedUpload(f, member, source, batch ? member.sizeBytes : null);
-    expected.push({
-      fileMetadataId: file.id,
-      fileMetadataName: member.relativePath,
-      ...(batch ? { relativePath: member.relativePath } : {}),
-    });
-  }
-  await db
-    .update(artifactReplicas)
-    .set({ status: "expired" })
-    .where(eq(artifactReplicas.id, f.replica.id));
-  await Promise.all([
-    f.make().service.awaitCheckpointPersistence(f.workflowRunId),
-    f.make().resolve(f.ref),
-  ]);
-  expect(await f.make().resolve(f.ref)).toEqual(batch ? expected : expected[0]);
-  const receipts = await db
-    .select()
-    .from(fileTransfers)
-    .where(eq(fileTransfers.workflowRunId, f.workflowRunId));
-  expect(receipts).toHaveLength(expected.length);
-  for (const item of expected)
-    expect(receipts).toContainEqual(
-      expect.objectContaining({
-        state: "succeeded",
-        error: null,
-        netdriveFileIds: [item.fileMetadataId],
-      }),
-    );
-  expect(f.attempts).toEqual([]);
-});
+test.each([false, true])(
+  "recovers the committed upload before its transfer receipt was saved (batch=%s)",
+  async (batch) => {
+    const f = await fixture(batch, "Checkpoint");
+    const members = f.registration.fileMembers ?? [
+      { relativePath: "result", sha256: f.artifact.contentHash, sizeBytes: f.artifact.sizeBytes },
+    ];
+    const expected = [];
+    for (const member of members) {
+      const source = batch
+        ? `${f.replica.storageRef}/${member.relativePath}`
+        : f.replica.storageRef;
+      const { file } = await interruptedUpload(f, member, source, batch ? member.sizeBytes : null);
+      expected.push({
+        fileMetadataId: file.id,
+        fileMetadataName: member.relativePath,
+        ...(batch ? { relativePath: member.relativePath } : {}),
+      });
+    }
+    await db
+      .update(artifactReplicas)
+      .set({ status: "expired" })
+      .where(eq(artifactReplicas.id, f.replica.id));
+    await Promise.all([
+      f.make().service.awaitCheckpointPersistence(f.workflowRunId),
+      f.make().resolve(f.ref),
+    ]);
+    expect(await f.make().resolve(f.ref)).toEqual(batch ? expected : expected[0]);
+    const receipts = await db
+      .select()
+      .from(fileTransfers)
+      .where(eq(fileTransfers.workflowRunId, f.workflowRunId));
+    expect(receipts).toHaveLength(expected.length);
+    for (const item of expected)
+      expect(receipts).toContainEqual(
+        expect.objectContaining({
+          state: "succeeded",
+          error: null,
+          netdriveFileIds: [item.fileMetadataId],
+        }),
+      );
+    expect(f.attempts).toEqual([]);
+  },
+);
 
 test("a matching path alone cannot recover an interrupted or cancelled transfer", async () => {
   const f = await fixture(false, "Checkpoint");
@@ -374,26 +376,26 @@ test("partial batch recovery reuses verified nested receipts and waits for a liv
   expect(f.attempts).toEqual(["/isolated/result/a.dat"]);
 });
 
-test.each([
-  false,
-  true,
-])("soft-deleted persistent files are repaired on job replay (batch=%s)", async (batch) => {
-  const f = await fixture(batch, "Persistent");
-  const result = await f.make().resolve(f.ref);
-  const id = (Array.isArray(result) ? result[0] : result) as { fileMetadataId: string };
-  await db
-    .update(netdriveFiles)
-    .set({ deletedAt: new Date() })
-    .where(eq(netdriveFiles.id, id.fileMetadataId));
-  expect(await store.pendingPersistence(f.workflowRunId)).toHaveLength(1);
-  const before = f.attempts.length;
-  const repaired = await f.make().service.registerLocal(f.registration);
-  expect(repaired.persistentAt).toBeInstanceOf(Date);
-  if (!batch) expect(repaired.netdriveFileId).not.toBe(id.fileMetadataId);
-  expect(f.attempts.length).toBe(before + 1);
-  expect(await store.pendingPersistence(f.workflowRunId)).toHaveLength(0);
-  expect(await f.make().resolve(f.ref)).not.toEqual(result);
-});
+test.each([false, true])(
+  "soft-deleted persistent files are repaired on job replay (batch=%s)",
+  async (batch) => {
+    const f = await fixture(batch, "Persistent");
+    const result = await f.make().resolve(f.ref);
+    const id = (Array.isArray(result) ? result[0] : result) as { fileMetadataId: string };
+    await db
+      .update(netdriveFiles)
+      .set({ deletedAt: new Date() })
+      .where(eq(netdriveFiles.id, id.fileMetadataId));
+    expect(await store.pendingPersistence(f.workflowRunId)).toHaveLength(1);
+    const before = f.attempts.length;
+    const repaired = await f.make().service.registerLocal(f.registration);
+    expect(repaired.persistentAt).toBeInstanceOf(Date);
+    if (!batch) expect(repaired.netdriveFileId).not.toBe(id.fileMetadataId);
+    expect(f.attempts.length).toBe(before + 1);
+    expect(await store.pendingPersistence(f.workflowRunId)).toHaveLength(0);
+    expect(await f.make().resolve(f.ref)).not.toEqual(result);
+  },
+);
 
 test("GC rebuilds a missed expiry from the run end and a replay cannot revive a released source", async () => {
   const f = await fixture(false);

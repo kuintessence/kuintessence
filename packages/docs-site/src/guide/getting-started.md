@@ -6,7 +6,7 @@
 
 需要：
 
-- Bun `>=1.4.2`，固定版本见仓库 `packageManager`
+- Bun `>=1.4.5`，固定版本见仓库 `packageManager`
 - Docker 与 Docker Compose
 - Git
 
@@ -33,11 +33,11 @@ bun run dev:scheduler:compose
 
 默认入口：
 
-| 服务 | 地址 |
-|---|---|
-| Web SPA | `http://localhost:5173` 或 scheduler watch 栈的 `http://localhost:15173` |
-| Server HTTP | `http://localhost:3000` 或 scheduler watch 栈的 `http://localhost:13000` |
-| Registry | `http://localhost:3100` 或 scheduler watch 栈的 `http://localhost:13100` |
+| 服务           | 地址                                                                     |
+| -------------- | ------------------------------------------------------------------------ |
+| Web SPA        | `http://localhost:5173` 或 scheduler watch 栈的 `http://localhost:15173` |
+| Server HTTP    | `http://localhost:3000` 或 scheduler watch 栈的 `http://localhost:13000` |
+| Registry       | `http://localhost:3100` 或 scheduler watch 栈的 `http://localhost:13100` |
 | RustFS console | `http://localhost:9001` 或 scheduler watch 栈的 `http://localhost:19001` |
 
 开发模式登录页允许输入任意邮箱，并选择调试角色。生产环境应配置 SSO/OIDC。

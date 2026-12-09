@@ -112,80 +112,77 @@ describe("Agent managed material preflight", () => {
     expect(commands).toEqual([["spack", "--version"]]);
   });
 
-  test.each([
-    "passed",
-    "failed",
-    "exception",
-    "denied",
-    "invalid-lock",
-  ])("optional source auditor %s never installs or bypasses policy/preflight", async (mode) => {
-    const f = await fixture(mode === "invalid-lock" ? "invalid" : lock);
-    let audits = 0;
-    const commands: string[][] = [];
-    const auditReport: SpackSourceAuditReport = {
-      version: 1,
-      validation: "isolated-source-audit",
-      manifestDigest: f.input.manifestDigest,
-      spackVersion: "1.0.0",
-      rootHash: hash,
-      nodeCount: 1,
-      externalCount: 0,
-      verifiedNodeCount: mode === "failed" ? 0 : 1,
-      passed: mode !== "failed",
-      issues: mode === "failed" ? [{ severity: "error", code: "source-unavailable", hash }] : [],
-    };
-    const manager = await SpackManager.bootstrap({
-      requireServerMaterials: true,
-      materialClient: f.client,
-      materialAuditor: {
-        async audit(prepared, input) {
-          audits++;
-          expect(prepared).toEqual(f.prepared);
-          expect(input).toEqual(f.input);
-          if (mode === "exception") throw new Error("secret upstream URL");
-          return auditReport;
+  test.each(["passed", "failed", "exception", "denied", "invalid-lock"])(
+    "optional source auditor %s never installs or bypasses policy/preflight",
+    async (mode) => {
+      const f = await fixture(mode === "invalid-lock" ? "invalid" : lock);
+      let audits = 0;
+      const commands: string[][] = [];
+      const auditReport: SpackSourceAuditReport = {
+        version: 1,
+        validation: "isolated-source-audit",
+        manifestDigest: f.input.manifestDigest,
+        spackVersion: "1.0.0",
+        rootHash: hash,
+        nodeCount: 1,
+        externalCount: 0,
+        verifiedNodeCount: mode === "failed" ? 0 : 1,
+        passed: mode !== "failed",
+        issues: mode === "failed" ? [{ severity: "error", code: "source-unavailable", hash }] : [],
+      };
+      const manager = await SpackManager.bootstrap({
+        requireServerMaterials: true,
+        materialClient: f.client,
+        materialAuditor: {
+          async audit(prepared, input) {
+            audits++;
+            expect(prepared).toEqual(f.prepared);
+            expect(input).toEqual(f.input);
+            if (mode === "exception") throw new Error("secret upstream URL");
+            return auditReport;
+          },
         },
-      },
-      spawner: {
-        async run(command) {
-          commands.push(command);
-          return { exitCode: 0, stdout: "1.0.0", stderr: "" };
+        spawner: {
+          async run(command) {
+            commands.push(command);
+            return { exitCode: 0, stdout: "1.0.0", stderr: "" };
+          },
         },
-      },
-    });
-    if (mode === "denied") {
-      await manager.applyPolicy({
-        policyVersion: "deny",
-        lockEnabled: false,
-        denyList: ["hello@*"],
       });
-    }
-    const result = await manager.runSoftwareOperation("install", f.input.spec, f.input);
-    if (mode === "passed") {
-      expect(result).toEqual({
-        outcome: "rejected",
-        reason:
-          "Managed Spack operations require audited materials and a configured site installer",
-        stdout: JSON.stringify(auditReport),
-      });
-    } else if (mode === "failed") {
-      expect(result).toMatchObject({
-        outcome: "failed",
-        exitCode: 1,
-        stderr: "Spack source audit failed: source-unavailable",
-      });
-    } else if (mode === "exception") {
-      expect(result).toEqual({
-        outcome: "failed",
-        exitCode: 1,
-        stderr: "Spack source audit could not complete in the configured isolated runtime",
-      });
-    } else {
-      expect(result.outcome).toBe(mode === "denied" ? "rejected" : "failed");
-    }
-    expect(audits).toBe(mode === "denied" || mode === "invalid-lock" ? 0 : 1);
-    expect(commands).toEqual([["spack", "--version"]]);
-  });
+      if (mode === "denied") {
+        await manager.applyPolicy({
+          policyVersion: "deny",
+          lockEnabled: false,
+          denyList: ["hello@*"],
+        });
+      }
+      const result = await manager.runSoftwareOperation("install", f.input.spec, f.input);
+      if (mode === "passed") {
+        expect(result).toEqual({
+          outcome: "rejected",
+          reason:
+            "Managed Spack operations require audited materials and a configured site installer",
+          stdout: JSON.stringify(auditReport),
+        });
+      } else if (mode === "failed") {
+        expect(result).toMatchObject({
+          outcome: "failed",
+          exitCode: 1,
+          stderr: "Spack source audit failed: source-unavailable",
+        });
+      } else if (mode === "exception") {
+        expect(result).toEqual({
+          outcome: "failed",
+          exitCode: 1,
+          stderr: "Spack source audit could not complete in the configured isolated runtime",
+        });
+      } else {
+        expect(result.outcome).toBe(mode === "denied" ? "rejected" : "failed");
+      }
+      expect(audits).toBe(mode === "denied" || mode === "invalid-lock" ? 0 : 1);
+      expect(commands).toEqual([["spack", "--version"]]);
+    },
+  );
 
   test.each([
     ["invalid-json", "opaque", "linux-ubuntu24.04-x86_64"],
@@ -196,39 +193,42 @@ describe("Agent managed material preflight", () => {
       lock.replace('"version":"1.0.0"', '"version":"9.0.0"'),
       "linux-ubuntu24.04-x86_64",
     ],
-  ])("%s lock fails despite matching SHA-256 and never starts Spack", async (_label, text, target) => {
-    const f = await fixture(text, target);
-    const report = await preflightSpackMaterials(f.prepared, f.input);
-    expect(report.valid).toBe(false);
-    const commands: string[][] = [];
-    const manager = await SpackManager.bootstrap({
-      requireServerMaterials: true,
-      materialClient: f.client,
-      spawner: {
-        async run(command) {
-          commands.push(command);
-          return { exitCode: 0, stdout: "1.0.0", stderr: "" };
+  ])(
+    "%s lock fails despite matching SHA-256 and never starts Spack",
+    async (_label, text, target) => {
+      const f = await fixture(text, target);
+      const report = await preflightSpackMaterials(f.prepared, f.input);
+      expect(report.valid).toBe(false);
+      const commands: string[][] = [];
+      const manager = await SpackManager.bootstrap({
+        requireServerMaterials: true,
+        materialClient: f.client,
+        spawner: {
+          async run(command) {
+            commands.push(command);
+            return { exitCode: 0, stdout: "1.0.0", stderr: "" };
+          },
         },
-      },
-    });
-    expect(await manager.runSoftwareOperation("install", f.input.spec, f.input)).toMatchObject({
-      outcome: "failed",
-      stderr: expect.stringContaining("Spack lock preflight failed"),
-    });
-    expect(commands).toEqual([["spack", "--version"]]);
-  });
+      });
+      expect(await manager.runSoftwareOperation("install", f.input.spec, f.input)).toMatchObject({
+        outcome: "failed",
+        stderr: expect.stringContaining("Spack lock preflight failed"),
+      });
+      expect(commands).toEqual([["spack", "--version"]]);
+    },
+  );
 
-  test.each([
-    "manifest",
-    "lock",
-  ])("rejects replaced %s bytes between prepare and preflight", async (kind) => {
-    const f = await fixture();
-    const path = kind === "manifest" ? f.prepared.manifestPath : f.lockPath;
-    const bytes = await readFile(path);
-    await chmod(path, 0o600);
-    await writeFile(path, Buffer.alloc(bytes.length, 120));
-    await expect(preflightSpackMaterials(f.prepared, f.input)).rejects.toThrow("SHA-256");
-  });
+  test.each(["manifest", "lock"])(
+    "rejects replaced %s bytes between prepare and preflight",
+    async (kind) => {
+      const f = await fixture();
+      const path = kind === "manifest" ? f.prepared.manifestPath : f.lockPath;
+      const bytes = await readFile(path);
+      await chmod(path, 0o600);
+      await writeFile(path, Buffer.alloc(bytes.length, 120));
+      await expect(preflightSpackMaterials(f.prepared, f.input)).rejects.toThrow("SHA-256");
+    },
+  );
 
   test.each(["manifest", "lock"])("rejects symlinked %s cache entries", async (kind) => {
     const f = await fixture();

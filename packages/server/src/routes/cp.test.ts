@@ -10,7 +10,7 @@ import type { CpConsoleService } from "../services/cp-console";
 import type { DataAccessRequest, DataMarketService } from "../services/data-market";
 import type { SoftwareOperationService, SoftwareOperationView } from "../software-governance";
 import type { CertIssuanceService } from "./admin-agents";
-import { buildCpRouter } from "./cp";
+import { buildCpRouter, type CpRoutesDeps } from "./cp";
 
 const silent = pino({ level: "silent" });
 
@@ -39,6 +39,7 @@ function makeApp(
     Partial<Pick<AgentRegistrationService, "listActive">>,
   agentCerts?: Pick<CertIssuanceService, "listCerts" | "revokeCert">,
   dataMarket?: Partial<DataMarketService>,
+  moduleInventory?: CpRoutesDeps["moduleInventory"],
 ) {
   const app = new Hono();
   const operationService = {
@@ -58,6 +59,7 @@ function makeApp(
       softwareOperations: operationService as SoftwareOperationService,
       agentRegistration: agentRegistration as AgentRegistrationService | undefined,
       agentCerts,
+      moduleInventory,
       dataMarket: dataMarket as DataMarketService | undefined,
       authz,
     }),
@@ -430,6 +432,7 @@ describe("CP agent registration token routes", () => {
           return [
             {
               id: "intent-active-a",
+              resourceClusterId: providerA,
               agentId: "agent-route-active",
               siteName: "site-active",
               providerOrgId: providerA,
@@ -449,6 +452,7 @@ describe("CP agent registration token routes", () => {
     const body = (await res.json()) as {
       items: Array<{
         id: string;
+        resourceClusterId: string | null;
         agentId: string;
         siteName: string;
         providerOrgId: string;
@@ -460,6 +464,7 @@ describe("CP agent registration token routes", () => {
     expect(body.items).toEqual([
       {
         id: "intent-active-a",
+        resourceClusterId: providerA,
         agentId: "agent-route-active",
         siteName: "site-active",
         providerOrgId: providerA,
@@ -496,6 +501,7 @@ describe("CP agent registration token routes", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": "software-operation-test" },
       body: JSON.stringify({
+        resourceClusterId: providerA,
         agentId: "agent-route-a",
         siteName: "site-a",
         expiresInSec: 3600,
@@ -535,6 +541,7 @@ describe("CP agent registration token routes", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": "software-operation-test" },
       body: JSON.stringify({
+        resourceClusterId: providerA,
         agentId: "agent-route-a",
         siteName: "site-a",
         expiresInSec: 3600,
@@ -572,6 +579,7 @@ describe("CP agent registration token routes", () => {
       headers: { "Content-Type": "application/json", "Idempotency-Key": "software-operation-test" },
       body: JSON.stringify({
         providerOrgId: providerB,
+        resourceClusterId: providerA,
         agentId: "agent-route-b",
         siteName: "site-b",
         expiresInSec: 3600,
@@ -600,6 +608,7 @@ describe("CP agent registration token routes", () => {
           seen.push(input);
           return {
             id: "intent-route-a",
+            resourceClusterId: input.resourceClusterId,
             agentId: input.agentId,
             siteName: input.siteName,
             providerOrgId: input.providerOrgId,
@@ -615,6 +624,7 @@ describe("CP agent registration token routes", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": "software-operation-test" },
       body: JSON.stringify({
+        resourceClusterId: providerA,
         agentId: "agent-route-c",
         siteName: "site-c",
         expiresInSec: 3600,
@@ -624,6 +634,7 @@ describe("CP agent registration token routes", () => {
     expect(res.status).toBe(201);
     expect(seen).toEqual([
       {
+        resourceClusterId: providerA,
         agentId: "agent-route-c",
         siteName: "site-c",
         providerOrgId: providerA,
@@ -661,6 +672,7 @@ describe("CP agent registration token routes", () => {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": "software-operation-test" },
       body: JSON.stringify({
+        resourceClusterId: providerA,
         agentId: "agent-route-no-actor",
         siteName: "site-no-actor",
         expiresInSec: 3600,
@@ -692,6 +704,7 @@ describe("CP agent registration token routes", () => {
           seen.push(input);
           return {
             id: "intent-route-b",
+            resourceClusterId: input.resourceClusterId,
             agentId: input.agentId,
             siteName: input.siteName,
             providerOrgId: input.providerOrgId,
@@ -708,6 +721,7 @@ describe("CP agent registration token routes", () => {
       headers: { "Content-Type": "application/json", "Idempotency-Key": "software-operation-test" },
       body: JSON.stringify({
         providerOrgId: providerB,
+        resourceClusterId: providerA,
         agentId: "agent-route-d",
         siteName: "site-d",
         expiresInSec: 3600,
@@ -717,6 +731,7 @@ describe("CP agent registration token routes", () => {
     expect(res.status).toBe(201);
     expect(seen).toEqual([
       {
+        resourceClusterId: providerA,
         agentId: "agent-route-d",
         siteName: "site-d",
         providerOrgId: providerB,
@@ -2440,4 +2455,86 @@ describe("interrupted software operation maintenance", () => {
     );
     expect(response.status).toBe(403);
   });
+});
+
+test("module inventory requires a managed agent for writes and validates the entire snapshot", async () => {
+  const orgId = "00000000-0000-4000-8000-000000000001";
+  const agent = {
+    id: "site-agent",
+    hostname: "site",
+    siteId: "site",
+    status: "online",
+    providerOrgId: orgId,
+  };
+  let writes = 0;
+  function app(role: string) {
+    return makeApp(
+      { requestOperation: async () => operationView("unused") },
+      { listAgents: async () => [agent] },
+      undefined,
+      { sub: "person", userId: "person", role: "user", memberships: [{ orgId, role }] },
+      undefined,
+      undefined,
+      undefined,
+      {
+        snapshot: async (_scope, _agent, update) => {
+          if (update) writes++;
+          return { modules: update?.modules ?? [], revision: update ? 1 : 0 };
+        },
+      },
+    );
+  }
+  const url = "/api/cp/agents/site-agent/module-inventory";
+  const put = (modules: unknown[]) => ({
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ revision: 0, modules }),
+  });
+  expect((await app("operator").request(url)).status).toBe(200);
+  expect((await app("operator").request(url, put([{ name: "a/1" }]))).status).toBe(403);
+  expect((await app("owner").request(url, put([{ name: "a/1" }, { name: "a/1" }]))).status).toBe(
+    400,
+  );
+  expect((await app("owner").request(url.replace("site-agent", "foreign"), put([]))).status).toBe(
+    403,
+  );
+  expect((await app("owner").request(url, put([{ name: "a/1" }]))).status).toBe(200);
+  expect(writes).toBe(1);
+});
+
+test("provider admins cannot approve their own request or inspect a different provider's native builds", async () => {
+  const orgId = crypto.randomUUID(),
+    userId = crypto.randomUUID();
+  const app = new Hono();
+  app.onError(createErrorHandler(silent));
+  app.use("*", async (c, next) => {
+    c.set("principal" as never, { role: "org_admin", userId, sub: userId, orgIds: [orgId], orgId });
+    await next();
+  });
+  const consoleService = {
+    listAgents: async () => [{ id: "site" }],
+    getSoftwareOverview: async () => ({ agents: [{ agentId: "site", providerOrgId: orgId }] }),
+  } as unknown as CpConsoleService;
+  app.route(
+    "/api/cp",
+    buildCpRouter({
+      consoleService,
+      nativeBuild: {
+        directory: "/unused",
+        db: {} as NonNullable<CpRoutesDeps["nativeBuild"]>["db"],
+        pull: async () => {},
+        submit: async () => {
+          throw Error("unexpected submission");
+        },
+      },
+    }),
+  );
+  const req = (agent: string) =>
+    app.request(`/api/cp/agents/${agent}/native-builds?access=review`, {
+      method: "POST",
+      headers: { "x-kq-active-organization": orgId, "content-type": "application/json" },
+      body: JSON.stringify({ id: crypto.randomUUID(), decision: "approved" }),
+    });
+  expect((await req("site")).status).toBe(403);
+  expect((await req("other")).status).toBe(403);
 });

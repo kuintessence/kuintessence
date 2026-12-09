@@ -24,6 +24,7 @@ export function createAgentRegistrationRoutes(service: AgentRegistrationService)
     const body = MetadataSchema.parse(await c.req.json());
     const metadata = await service.metadata(body.token);
     return c.json({
+      resourceClusterId: metadata.resourceClusterId,
       id: metadata.id,
       agentId: metadata.agentId,
       siteName: metadata.siteName,

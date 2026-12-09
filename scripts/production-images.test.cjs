@@ -115,16 +115,15 @@ describe("production image publication", () => {
     expect(build.labels).toContain(`org.opencontainers.image.revision=\${{ github.sha }}`);
   });
 
-  test.each([
-    "v1.2.3",
-    "1.2.3",
-    "release-2026.10",
-  ])("stable release preserves Git tag %s and moves latest to the same build", async (tag) => {
-    expect(await tags("release", `refs/tags/${tag}`, release(tag))).toEqual([
-      `ghcr.io/example/kuintessence-server:${tag}`,
-      "ghcr.io/example/kuintessence-server:latest",
-    ]);
-  });
+  test.each(["v1.2.3", "1.2.3", "release-2026.10"])(
+    "stable release preserves Git tag %s and moves latest to the same build",
+    async (tag) => {
+      expect(await tags("release", `refs/tags/${tag}`, release(tag))).toEqual([
+        `ghcr.io/example/kuintessence-server:${tag}`,
+        "ghcr.io/example/kuintessence-server:latest",
+      ]);
+    },
+  );
 
   test("prereleases do not move latest", async () => {
     expect(await tags("release", "refs/tags/v2.0.0-rc.1", release("v2.0.0-rc.1", true))).toEqual([
@@ -132,16 +131,12 @@ describe("production image publication", () => {
     ]);
   });
 
-  test.each([
-    "main",
-    "latest",
-    "release/v1.0.0",
-    "v1+build",
-    "",
-    "a".repeat(129),
-  ])("rejects reserved or incompatible Git tag %s instead of silently renaming it", async (tag) => {
-    await expect(tags("release", `refs/tags/${tag}`, release(tag))).rejects.toThrow();
-  });
+  test.each(["main", "latest", "release/v1.0.0", "v1+build", "", "a".repeat(129)])(
+    "rejects reserved or incompatible Git tag %s instead of silently renaming it",
+    async (tag) => {
+      await expect(tags("release", `refs/tags/${tag}`, release(tag))).rejects.toThrow();
+    },
+  );
 
   test("rejects other branches, tag pushes and unpublished releases", async () => {
     await expect(tags("push", "refs/heads/feature")).rejects.toThrow();

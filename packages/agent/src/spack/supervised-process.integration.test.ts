@@ -258,17 +258,12 @@ integration("a launch delayed until after cancellation cannot pass its durable g
   expect(await Bun.file(join(f.cwd, "unexpected")).exists()).toBe(false);
 });
 
-test.each([
-  0,
-  -1,
-  NaN,
-  Infinity,
-  1024 ** 3 - 1,
-  1024 ** 3 + 1,
-  4097 * 1024 ** 2,
-])("rejects invalid memory budget %s before contacting systemd", async (memoryBytes) => {
-  await expect(prepareSpackProcessSupervision("/does-not-exist", memoryBytes)).rejects.toThrow();
-});
+test.each([0, -1, NaN, Infinity, 1024 ** 3 - 1, 1024 ** 3 + 1, 4097 * 1024 ** 2])(
+  "rejects invalid memory budget %s before contacting systemd",
+  async (memoryBytes) => {
+    await expect(prepareSpackProcessSupervision("/does-not-exist", memoryBytes)).rejects.toThrow();
+  },
+);
 
 integration(
   "source-audit cancellation without a store binding uses its persisted supervision after SQLite reopen",

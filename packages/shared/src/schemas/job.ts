@@ -109,6 +109,7 @@ export const LicensedMaterialRequestSchema = z.object({
 export type LicensedMaterialRequest = z.infer<typeof LicensedMaterialRequestSchema>;
 
 export const JobSubmitSchema = z.object({
+  nativeProfileJobId: z.uuid().optional(),
   name: z.string().min(1).max(255),
   command: z.string().min(1),
   resources: ResourceRequestSchema,

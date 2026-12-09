@@ -148,35 +148,32 @@ test("NetDrive refreshes expired URLs without changing saved intent and keeps ru
   expect(minted).toBe(1);
 });
 
-test.each([
-  "delete",
-  "hash",
-  "size",
-  "owner",
-  "missing",
-] as const)("NetDrive %s revokes both new downloads and running permission", async (change) => {
-  const prepared = await service.prepare(agentId, original);
-  if (change === "missing") await db.delete(netdriveFiles).where(eq(netdriveFiles.id, fileId));
-  else
-    await db
-      .update(netdriveFiles)
-      .set(
-        change === "delete"
-          ? { deletedAt: new Date() }
-          : change === "hash"
-            ? { sha256: "b".repeat(64) }
-            : change === "size"
-              ? { size: 5 }
-              : { ownerId: otherUserId },
-      )
-      .where(eq(netdriveFiles.id, fileId));
-  await expect(db.transaction(prepared.authorize)).rejects.toThrow("POLICY_DENIED");
-  await expect(service.prepare(agentId, original)).rejects.toThrow("POLICY_DENIED");
-  await db.update(jobs).set({ status: "running" }).where(eq(jobs.id, jobId));
-  await expect(checkFederationNetdriveJob(db, jobId, intent, identity)).rejects.toThrow(
-    "POLICY_DENIED",
-  );
-});
+test.each(["delete", "hash", "size", "owner", "missing"] as const)(
+  "NetDrive %s revokes both new downloads and running permission",
+  async (change) => {
+    const prepared = await service.prepare(agentId, original);
+    if (change === "missing") await db.delete(netdriveFiles).where(eq(netdriveFiles.id, fileId));
+    else
+      await db
+        .update(netdriveFiles)
+        .set(
+          change === "delete"
+            ? { deletedAt: new Date() }
+            : change === "hash"
+              ? { sha256: "b".repeat(64) }
+              : change === "size"
+                ? { size: 5 }
+                : { ownerId: otherUserId },
+        )
+        .where(eq(netdriveFiles.id, fileId));
+    await expect(db.transaction(prepared.authorize)).rejects.toThrow("POLICY_DENIED");
+    await expect(service.prepare(agentId, original)).rejects.toThrow("POLICY_DENIED");
+    await db.update(jobs).set({ status: "running" }).where(eq(jobs.id, jobId));
+    await expect(checkFederationNetdriveJob(db, jobId, intent, identity)).rejects.toThrow(
+      "POLICY_DENIED",
+    );
+  },
+);
 
 test("NetDrive refuses a stale object key and retries using the new location", async () => {
   const prepared = await service.prepare(agentId, original);
@@ -209,33 +206,30 @@ test("NetDrive final authorization locks the file and fails promptly on a concur
   });
 });
 
-test.each([
-  "legacy",
-  "path",
-  "missing",
-  "epoch",
-  "marker",
-] as const)("NetDrive refuses %s changes to its persisted input binding", async (change) => {
-  const changed = clone(ServerMessageSchema, original);
-  if (changed.payload.case !== "dispatchJob") throw new Error("Missing dispatch");
-  const input = changed.payload.value.inputStaging[0];
-  if (!input) throw new Error("Missing input");
-  if (change === "legacy")
-    Object.assign(input, {
-      netdriveInput: false,
-      deliveryLeaseId: "",
-      expectedSha256: "",
-      totalBytes: 0n,
-    });
-  if (change === "path") input.stagePath = "other.txt";
-  if (change === "missing") changed.payload.value.inputStaging = [];
-  if (change === "epoch") changed.payload.value.dispatchEpoch = 2n;
-  if (change === "marker") input.netdriveInput = false;
-  await save(changed);
-  await expect(checkFederationNetdriveJob(db, jobId, intent, identity)).rejects.toThrow(
-    "OPERATION_CONFLICT",
-  );
-});
+test.each(["legacy", "path", "missing", "epoch", "marker"] as const)(
+  "NetDrive refuses %s changes to its persisted input binding",
+  async (change) => {
+    const changed = clone(ServerMessageSchema, original);
+    if (changed.payload.case !== "dispatchJob") throw new Error("Missing dispatch");
+    const input = changed.payload.value.inputStaging[0];
+    if (!input) throw new Error("Missing input");
+    if (change === "legacy")
+      Object.assign(input, {
+        netdriveInput: false,
+        deliveryLeaseId: "",
+        expectedSha256: "",
+        totalBytes: 0n,
+      });
+    if (change === "path") input.stagePath = "other.txt";
+    if (change === "missing") changed.payload.value.inputStaging = [];
+    if (change === "epoch") changed.payload.value.dispatchEpoch = 2n;
+    if (change === "marker") input.netdriveInput = false;
+    await save(changed);
+    await expect(checkFederationNetdriveJob(db, jobId, intent, identity)).rejects.toThrow(
+      "OPERATION_CONFLICT",
+    );
+  },
+);
 
 test("NetDrive pending preparation is allowed, queued gaps retry, running gaps fail closed", async () => {
   await db.delete(jobDispatchOutbox).where(eq(jobDispatchOutbox.jobId, jobId));

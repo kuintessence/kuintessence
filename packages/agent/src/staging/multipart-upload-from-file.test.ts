@@ -125,46 +125,46 @@ describe("multipartUploadFromFile", () => {
     expect(result.sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
     expect(result.size).toBe(1);
   });
-  test.each([
-    "success",
-    "failure",
-    "cancel",
-    "read-revoked",
-  ] as const)("caller-owned file handle stays pinned and open after %s", async (mode) => {
-    const { filePath, bytes } = await spool("original");
-    const handle = await open(filePath, "r");
-    try {
-      await rename(filePath, `${filePath}.old`);
-      await writeFile(filePath, "replaced");
-      const controller = new AbortController();
-      let requests = 0;
-      const result = multipartUploadFromFile({
-        fileHandle: handle,
-        size: bytes.length,
-        partSize: 4,
-        maxRetries: 0,
-        signal: controller.signal,
-        authorizeRead: async () => {
-          if (mode === "read-revoked") throw new Error("revoked");
-        },
-        getPartUrls: async ([partNumber]) => [{ partNumber: partNumber ?? 0, url: "mock://part" }],
-        put: async (_url, body) => {
-          const chunk = Buffer.from(await body.arrayBuffer());
-          expect(chunk.equals(bytes.subarray(requests * 4, (requests + 1) * 4))).toBe(true);
-          requests++;
-          if (mode === "cancel") controller.abort();
-          return { ok: mode !== "failure", status: mode === "failure" ? 500 : 200, etag: "part" };
-        },
-      });
-      if (mode === "success")
-        expect((await result).sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
-      else await expect(result).rejects.toThrow();
-      expect((await handle.stat()).size).toBe(bytes.length);
-      if (mode === "read-revoked") expect(requests).toBe(0);
-    } finally {
-      await handle.close();
-    }
-  });
+  test.each(["success", "failure", "cancel", "read-revoked"] as const)(
+    "caller-owned file handle stays pinned and open after %s",
+    async (mode) => {
+      const { filePath, bytes } = await spool("original");
+      const handle = await open(filePath, "r");
+      try {
+        await rename(filePath, `${filePath}.old`);
+        await writeFile(filePath, "replaced");
+        const controller = new AbortController();
+        let requests = 0;
+        const result = multipartUploadFromFile({
+          fileHandle: handle,
+          size: bytes.length,
+          partSize: 4,
+          maxRetries: 0,
+          signal: controller.signal,
+          authorizeRead: async () => {
+            if (mode === "read-revoked") throw new Error("revoked");
+          },
+          getPartUrls: async ([partNumber]) => [
+            { partNumber: partNumber ?? 0, url: "mock://part" },
+          ],
+          put: async (_url, body) => {
+            const chunk = Buffer.from(await body.arrayBuffer());
+            expect(chunk.equals(bytes.subarray(requests * 4, (requests + 1) * 4))).toBe(true);
+            requests++;
+            if (mode === "cancel") controller.abort();
+            return { ok: mode !== "failure", status: mode === "failure" ? 500 : 200, etag: "part" };
+          },
+        });
+        if (mode === "success")
+          expect((await result).sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
+        else await expect(result).rejects.toThrow();
+        expect((await handle.stat()).size).toBe(bytes.length);
+        if (mode === "read-revoked") expect(requests).toBe(0);
+      } finally {
+        await handle.close();
+      }
+    },
+  );
 });
 
 describe("rewriteUrlWithConnectTo", () => {
@@ -284,52 +284,52 @@ test("restart resumes the same uploadId using durable part hashes and fresh URLs
   }
 });
 
-test.each([
-  "timeout",
-  "cancel",
-])("stalled PUT %s retains completed checkpoint and releases the next resume", async (mode) => {
-  const directory = await mkdtemp(join(tmpdir(), "kq-upload-deadline-"));
-  try {
-    const filePath = join(directory, "source");
-    await writeFile(filePath, "AAAABBBB");
-    const checkpoint = { path: join(directory, "state.json"), uploadId: "upload" };
-    const controller = new AbortController();
-    const opts = {
-      filePath,
-      size: 8,
-      partSize: 4,
-      checkpoint,
-      maxRetries: 0,
-      getPartUrls: async (numbers: number[]) =>
-        numbers.map((partNumber) => ({ partNumber, url: `${PART_URL_PREFIX}${partNumber}` })),
-    };
-    await expect(
-      multipartUploadFromFile({
+test.each(["timeout", "cancel"])(
+  "stalled PUT %s retains completed checkpoint and releases the next resume",
+  async (mode) => {
+    const directory = await mkdtemp(join(tmpdir(), "kq-upload-deadline-"));
+    try {
+      const filePath = join(directory, "source");
+      await writeFile(filePath, "AAAABBBB");
+      const checkpoint = { path: join(directory, "state.json"), uploadId: "upload" };
+      const controller = new AbortController();
+      const opts = {
+        filePath,
+        size: 8,
+        partSize: 4,
+        checkpoint,
+        maxRetries: 0,
+        getPartUrls: async (numbers: number[]) =>
+          numbers.map((partNumber) => ({ partNumber, url: `${PART_URL_PREFIX}${partNumber}` })),
+      };
+      await expect(
+        multipartUploadFromFile({
+          ...opts,
+          signal: controller.signal,
+          partTimeoutMs: 20,
+          put: async (url) => {
+            if (partNumberFromUrl(url) === 1) return { ok: true, status: 200, etag: "first" };
+            if (mode === "cancel") controller.abort(new Error("TRANSFER_CANCELLED"));
+            return new Promise(() => {});
+          },
+        }),
+      ).rejects.toThrow(mode === "timeout" ? "timed out" : "TRANSFER_CANCELLED");
+      expect(JSON.parse(await readFile(checkpoint.path, "utf8")).parts).toHaveLength(1);
+      const uploaded: number[] = [];
+      const resumed = await multipartUploadFromFile({
         ...opts,
-        signal: controller.signal,
-        partTimeoutMs: 20,
         put: async (url) => {
-          if (partNumberFromUrl(url) === 1) return { ok: true, status: 200, etag: "first" };
-          if (mode === "cancel") controller.abort(new Error("TRANSFER_CANCELLED"));
-          return new Promise(() => {});
+          uploaded.push(partNumberFromUrl(url));
+          return { ok: true, status: 200, etag: "second" };
         },
-      }),
-    ).rejects.toThrow(mode === "timeout" ? "timed out" : "TRANSFER_CANCELLED");
-    expect(JSON.parse(await readFile(checkpoint.path, "utf8")).parts).toHaveLength(1);
-    const uploaded: number[] = [];
-    const resumed = await multipartUploadFromFile({
-      ...opts,
-      put: async (url) => {
-        uploaded.push(partNumberFromUrl(url));
-        return { ok: true, status: 200, etag: "second" };
-      },
-    });
-    expect(uploaded).toEqual([2]);
-    expect(resumed.parts).toEqual([
-      { partNumber: 1, etag: "first" },
-      { partNumber: 2, etag: "second" },
-    ]);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
+      });
+      expect(uploaded).toEqual([2]);
+      expect(resumed.parts).toEqual([
+        { partNumber: 1, etag: "first" },
+        { partNumber: 2, etag: "second" },
+      ]);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);

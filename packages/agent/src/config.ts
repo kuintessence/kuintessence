@@ -130,7 +130,9 @@ const AgentConfigSchema = z
     AGENT_SITE_NAME: z.string().min(1),
     AGENT_SCHEDULER_TYPE: SchedulerTypeEnum.optional(),
     AGENT_SCHEDULER_VERSION: z.string().min(1).optional(),
+    AGENT_SCHEDULER_MEMORY_MODE: z.enum(["auto", "per-node", "per-cpu", "omit"]).default("auto"),
     AGENT_SLURM_TERMINAL_STATUS_BACKEND: z.enum(["sacct", "scontrol"]).default("sacct"),
+    AGENT_MAINTENANCE_SOCKET: dedicatedAbsolutePath("AGENT_MAINTENANCE_SOCKET").optional(),
     AGENT_DB_PATH: z.string().default("./agent.db"),
     AGENT_SQLITE_JOURNAL_MODE: z.enum(["wal", "delete"]).default("wal"),
     HEARTBEAT_INTERVAL_SEC: positiveInt(30),
@@ -177,6 +179,7 @@ const AgentConfigSchema = z
      * prefix (e.g. `/opt/spack/bin/spack`).
      */
     AGENT_SPACK_PATH: z.string().default("spack"),
+    AGENT_SPACK_EXISTING_PATH: dedicatedAbsolutePath("AGENT_SPACK_EXISTING_PATH").optional(),
     AGENT_SPACK_CACHE_DIR: z
       .string()
       .refine(isSpackCacheDir, "AGENT_SPACK_CACHE_DIR must be a dedicated absolute canonical path")
@@ -394,13 +397,14 @@ const AgentConfigSchema = z
     (v) =>
       !v.AGENT_SPACK_AUDIT_ENABLED ||
       (v.AGENT_SPACK_ENABLED &&
+        !v.AGENT_SPACK_EXISTING_PATH &&
         v.AGENT_SPACK_AUDIT_APPTAINER_SHA256 &&
         v.AGENT_SPACK_AUDIT_SIF_PATH &&
         v.AGENT_SPACK_AUDIT_SIF_SHA256 &&
         v.AGENT_SPACK_AUDIT_SIF_PATH !== v.AGENT_SPACK_AUDIT_APPTAINER_PATH),
     {
       message:
-        "Spack source auditing requires AGENT_SPACK_ENABLED and a complete pinned runtime profile",
+        "Spack source auditing requires AGENT_SPACK_ENABLED, a complete pinned runtime profile, and no read-only site Spack path",
       path: ["AGENT_SPACK_AUDIT_ENABLED"],
     },
   )

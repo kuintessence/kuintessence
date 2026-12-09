@@ -116,22 +116,26 @@ async function expectError(response: Response, status: number, code?: string) {
 describe("Spack upstream import HTTP authorization", () => {
   test("authenticates disabled mode without intercepting unrelated routes", async () => {
     const root = app();
+    expect(
+      await (await root.request(`${BASE}/status`, { headers: headers(OWNER) })).json(),
+    ).toEqual({ enabled: false });
     await expectError(await root.request(BASE, { method: "POST" }), 401);
     await expectError(await root.request(BASE, request({})), 503, "UPSTREAM_IMPORT_UNAVAILABLE");
     expect((await root.request("/api/health")).status).toBe(200);
   });
 
-  test.each(
-    DENIED_PRINCIPALS,
-  )("rejects publishers without both namespace read and write access before any download", async (actor) => {
-    const f = await fixture();
-    for (const input of [f.recipe, f.material]) {
-      await expectError(await f.app.request(BASE, request(input, actor)), 403);
-    }
-    expect(f.calls).toEqual([]);
-    expect(f.recipes.importBundle).not.toHaveBeenCalled();
-    expect(f.recipes.get).not.toHaveBeenCalled();
-  });
+  test.each(DENIED_PRINCIPALS)(
+    "rejects publishers without both namespace read and write access before any download",
+    async (actor) => {
+      const f = await fixture();
+      for (const input of [f.recipe, f.material]) {
+        await expectError(await f.app.request(BASE, request(input, actor)), 403);
+      }
+      expect(f.calls).toEqual([]);
+      expect(f.recipes.importBundle).not.toHaveBeenCalled();
+      expect(f.recipes.get).not.toHaveBeenCalled();
+    },
+  );
 
   test("rejects noncanonical, suspended and stale privileged JWT identities", async () => {
     const f = await fixture();

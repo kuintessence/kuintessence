@@ -28,7 +28,7 @@ COPY deploy/compose/docker-compose.pr-spack-case.yml ./deploy/compose/docker-com
 COPY deploy/compose/docker-compose.pr-spack-managed.yml ./deploy/compose/docker-compose.pr-spack-managed.yml
 RUN bun --bun run --filter @kuintessence/proto generate \
   && test "$(spack --version)" = "1.0.0" \
-  && test "$(bun --version)" = "1.4.2"
+  && test "$(bun --version)" = "1.4.5"
 
 ENV GIT_CONFIG_GLOBAL=/dev/null \
     GIT_CONFIG_NOSYSTEM=1

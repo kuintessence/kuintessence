@@ -95,113 +95,115 @@ function expectPrivateStateCleared() {
   if (confirmation) expect(confirmation).toHaveProperty("checked", false);
 }
 
-test.each(
-  changes,
-)("%s clears published rows, bindings, selected files and fetched private details", async (change) => {
-  const f = materialFixture("org/org-a/private");
-  vi.mocked(client.getSpackMaterial).mockResolvedValue(f.manifest);
-  const view = mount();
-  await prepareImport(f);
-  confirmImport();
-  await screen.findByText("1 published, 0 failed, 0 unconfirmed");
-  fireEvent.click(screen.getByRole("button", { name: "Inspect release" }));
-  await screen.findByTestId("material-release-detail");
-  expect(screen.getByRole("checkbox")).toHaveProperty("checked", true);
+test.each(changes)(
+  "%s clears published rows, bindings, selected files and fetched private details",
+  async (change) => {
+    const f = materialFixture("org/org-a/private");
+    vi.mocked(client.getSpackMaterial).mockResolvedValue(f.manifest);
+    const view = mount();
+    await prepareImport(f);
+    confirmImport();
+    await screen.findByText("1 published, 0 failed, 0 unconfirmed");
+    fireEvent.click(screen.getByRole("button", { name: "Inspect release" }));
+    await screen.findByTestId("material-release-detail");
+    expect(screen.getByRole("checkbox")).toHaveProperty("checked", true);
 
-  await changeScope(change, view);
+    await changeScope(change, view);
 
-  expectPrivateStateCleared();
-  expect(client.getSpackMaterial).toHaveBeenCalledTimes(1);
-  expect(client.publishSpackMaterial).toHaveBeenCalledTimes(1);
-});
+    expectPrivateStateCleared();
+    expect(client.getSpackMaterial).toHaveBeenCalledTimes(1);
+    expect(client.publishSpackMaterial).toHaveBeenCalledTimes(1);
+  },
+);
 
 const importCases = changes.flatMap((change) => [
   { change, stage: "upload" as const },
   { change, stage: "publish" as const },
 ]);
 
-test.each(
-  importCases,
-)("$change aborts pending $stage and ignores its late result without continuing the queue", async ({
-  change,
-  stage,
-}) => {
-  const f = materialFixture("org/org-a/private", 2);
-  const upload = deferred<SpackMaterialBlob>();
-  const publish = deferred<typeof f.binding>();
-  if (stage === "upload") vi.mocked(client.uploadSpackMaterial).mockReturnValueOnce(upload.promise);
-  else vi.mocked(client.publishSpackMaterial).mockReturnValueOnce(publish.promise);
-  const view = mount();
-  await prepareImport(f);
-  confirmImport();
-  await waitFor(() =>
-    expect(
-      stage === "upload" ? client.uploadSpackMaterial : client.publishSpackMaterial,
-    ).toHaveBeenCalledTimes(1),
-  );
-  const signal =
-    stage === "upload"
-      ? vi.mocked(client.uploadSpackMaterial).mock.calls[0]?.[3]
-      : vi.mocked(client.publishSpackMaterial).mock.calls[0]?.[1];
-  expect(signal?.aborted).toBe(false);
+test.each(importCases)(
+  "$change aborts pending $stage and ignores its late result without continuing the queue",
+  async ({ change, stage }) => {
+    const f = materialFixture("org/org-a/private", 2);
+    const upload = deferred<SpackMaterialBlob>();
+    const publish = deferred<typeof f.binding>();
+    if (stage === "upload")
+      vi.mocked(client.uploadSpackMaterial).mockReturnValueOnce(upload.promise);
+    else vi.mocked(client.publishSpackMaterial).mockReturnValueOnce(publish.promise);
+    const view = mount();
+    await prepareImport(f);
+    confirmImport();
+    await waitFor(() =>
+      expect(
+        stage === "upload" ? client.uploadSpackMaterial : client.publishSpackMaterial,
+      ).toHaveBeenCalledTimes(1),
+    );
+    const signal =
+      stage === "upload"
+        ? vi.mocked(client.uploadSpackMaterial).mock.calls[0]?.[3]
+        : vi.mocked(client.publishSpackMaterial).mock.calls[0]?.[1];
+    expect(signal?.aborted).toBe(false);
 
-  await changeScope(change, view);
-  expect(signal?.aborted).toBe(true);
-  expectPrivateStateCleared();
-  await act(async () => {
-    upload.resolve(f.lock);
-    publish.resolve(f.binding);
-  });
+    await changeScope(change, view);
+    expect(signal?.aborted).toBe(true);
+    expectPrivateStateCleared();
+    await act(async () => {
+      upload.resolve(f.lock);
+      publish.resolve(f.binding);
+    });
 
-  expectPrivateStateCleared();
-  expect(client.uploadSpackMaterial).toHaveBeenCalledTimes(stage === "upload" ? 1 : 2);
-  expect(client.publishSpackMaterial).toHaveBeenCalledTimes(stage === "upload" ? 0 : 1);
-  expect(client.getSpackMaterial).not.toHaveBeenCalled();
-});
+    expectPrivateStateCleared();
+    expect(client.uploadSpackMaterial).toHaveBeenCalledTimes(stage === "upload" ? 1 : 2);
+    expect(client.publishSpackMaterial).toHaveBeenCalledTimes(stage === "upload" ? 0 : 1);
+    expect(client.getSpackMaterial).not.toHaveBeenCalled();
+  },
+);
 
-test.each(
-  changes,
-)("%s aborts a private lookup and a late response cannot restore it", async (change) => {
-  const f = materialFixture("org/org-a/private");
-  const pending = deferred<SpackMaterialManifest>();
-  vi.mocked(client.getSpackMaterial).mockReturnValueOnce(pending.promise);
-  const view = mount();
-  findRelease(f.binding);
-  await waitFor(() => expect(client.getSpackMaterial).toHaveBeenCalledTimes(1));
-  const signal = vi.mocked(client.getSpackMaterial).mock.calls[0]?.[1];
-  expect(signal?.aborted).toBe(false);
+test.each(changes)(
+  "%s aborts a private lookup and a late response cannot restore it",
+  async (change) => {
+    const f = materialFixture("org/org-a/private");
+    const pending = deferred<SpackMaterialManifest>();
+    vi.mocked(client.getSpackMaterial).mockReturnValueOnce(pending.promise);
+    const view = mount();
+    findRelease(f.binding);
+    await waitFor(() => expect(client.getSpackMaterial).toHaveBeenCalledTimes(1));
+    const signal = vi.mocked(client.getSpackMaterial).mock.calls[0]?.[1];
+    expect(signal?.aborted).toBe(false);
 
-  await changeScope(change, view);
-  expect(signal?.aborted).toBe(true);
-  expectPrivateStateCleared();
-  await act(async () => pending.resolve(f.manifest));
+    await changeScope(change, view);
+    expect(signal?.aborted).toBe(true);
+    expectPrivateStateCleared();
+    await act(async () => pending.resolve(f.manifest));
 
-  expectPrivateStateCleared();
-  expect(client.getSpackMaterial).toHaveBeenCalledTimes(1);
-  expectNoWrites();
-});
+    expectPrivateStateCleared();
+    expect(client.getSpackMaterial).toHaveBeenCalledTimes(1);
+    expectNoWrites();
+  },
+);
 
-test.each(
-  changes,
-)("%s discards a manifest read that finishes in the old session", async (change) => {
-  const f = materialFixture("org/org-a/private");
-  const bytes = new TextEncoder().encode(JSON.stringify(f.pack));
-  const file = new File([bytes], "private-manifest.json");
-  const pending = deferred<ArrayBuffer>();
-  vi.spyOn(file, "arrayBuffer").mockReturnValue(pending.promise);
-  const view = mount();
-  fireEvent.change(screen.getByLabelText("Material manifest (JSON)"), {
-    target: { files: [file] },
-  });
-  expect(screen.getByText("Validating manifest")).toBeTruthy();
+test.each(changes)(
+  "%s discards a manifest read that finishes in the old session",
+  async (change) => {
+    const f = materialFixture("org/org-a/private");
+    const bytes = new TextEncoder().encode(JSON.stringify(f.pack));
+    const file = new File([bytes], "private-manifest.json");
+    const pending = deferred<ArrayBuffer>();
+    vi.spyOn(file, "arrayBuffer").mockReturnValue(pending.promise);
+    const view = mount();
+    fireEvent.change(screen.getByLabelText("Material manifest (JSON)"), {
+      target: { files: [file] },
+    });
+    expect(screen.getByText("Validating manifest")).toBeTruthy();
 
-  await changeScope(change, view);
-  await act(async () => pending.resolve(bytes.buffer));
+    await changeScope(change, view);
+    await act(async () => pending.resolve(bytes.buffer));
 
-  expectPrivateStateCleared();
-  expect(screen.queryByText("Validating manifest")).toBeNull();
-  expectNoWrites();
-});
+    expectPrivateStateCleared();
+    expect(screen.queryByText("Validating manifest")).toBeNull();
+    expectNoWrites();
+  },
+);
 
 test("editing a lookup binding aborts the old request and cannot display its late result", async () => {
   const f = materialFixture("org/org-a/private");
@@ -220,29 +222,29 @@ test("editing a lookup binding aborts the old request and cannot display its lat
   expect(client.getSpackMaterial).toHaveBeenCalledTimes(1);
 });
 
-test.each([
-  "loading",
-  "error",
-] as const)("capabilities becoming %s abort an active import and clear prior confirmation", async (status) => {
-  const f = materialFixture("org/org-a/private", 2);
-  const pending = deferred<SpackMaterialBlob>();
-  vi.mocked(client.uploadSpackMaterial).mockReturnValueOnce(pending.promise);
-  const view = mount();
-  await prepareImport(f);
-  confirmImport();
-  await waitFor(() => expect(client.uploadSpackMaterial).toHaveBeenCalledTimes(1));
-  const signal = vi.mocked(client.uploadSpackMaterial).mock.calls[0]?.[3];
-  access.status = status;
-  view.rerender(<SpackMaterialsPanel canManage />);
-  expect(signal?.aborted).toBe(true);
-  expect(screen.queryByLabelText("Material manifest (JSON)")).toBeNull();
-  await act(async () => pending.resolve(f.lock));
-  access.status = "ready";
-  await act(async () => view.rerender(<SpackMaterialsPanel canManage />));
-  expectPrivateStateCleared();
-  expect(client.uploadSpackMaterial).toHaveBeenCalledTimes(1);
-  expect(client.publishSpackMaterial).not.toHaveBeenCalled();
-});
+test.each(["loading", "error"] as const)(
+  "capabilities becoming %s abort an active import and clear prior confirmation",
+  async (status) => {
+    const f = materialFixture("org/org-a/private", 2);
+    const pending = deferred<SpackMaterialBlob>();
+    vi.mocked(client.uploadSpackMaterial).mockReturnValueOnce(pending.promise);
+    const view = mount();
+    await prepareImport(f);
+    confirmImport();
+    await waitFor(() => expect(client.uploadSpackMaterial).toHaveBeenCalledTimes(1));
+    const signal = vi.mocked(client.uploadSpackMaterial).mock.calls[0]?.[3];
+    access.status = status;
+    view.rerender(<SpackMaterialsPanel canManage />);
+    expect(signal?.aborted).toBe(true);
+    expect(screen.queryByLabelText("Material manifest (JSON)")).toBeNull();
+    await act(async () => pending.resolve(f.lock));
+    access.status = "ready";
+    await act(async () => view.rerender(<SpackMaterialsPanel canManage />));
+    expectPrivateStateCleared();
+    expect(client.uploadSpackMaterial).toHaveBeenCalledTimes(1);
+    expect(client.publishSpackMaterial).not.toHaveBeenCalled();
+  },
+);
 
 test("StrictMode retains a live import and aborts its request on unmount", async () => {
   const f = materialFixture();

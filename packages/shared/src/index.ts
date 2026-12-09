@@ -10,6 +10,7 @@ export * from "./data-market";
 export * from "./dsl-schema";
 export * from "./ecosystem-manifest";
 export * from "./ecosystem-materials";
+export * from "./environment-modules";
 export * from "./interconnect";
 // NetDrive shared schemas (PRD F18).
 export * from "./netdrive-types";

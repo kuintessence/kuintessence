@@ -324,7 +324,7 @@ function WorkflowTemplateFlow({ workflow }: { workflow: ParseSuccess["workflow"]
         data-testid="software-template-flow"
       >
         <ReactFlow
-          colorMode={resolved}
+          forceColorMode={resolved}
           nodes={graph.nodes satisfies Node<TemplateGraphNodeData>[]}
           edges={graph.edges satisfies Edge[]}
           nodeTypes={TEMPLATE_NODE_TYPES}

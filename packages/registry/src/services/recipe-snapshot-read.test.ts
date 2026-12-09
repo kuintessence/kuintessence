@@ -139,17 +139,17 @@ describe("RecipeGitStore bounded snapshot metadata reads", () => {
     });
   });
 
-  test.each(METADATA)("rejects oversized $name metadata before JSON parsing", async ({
-    name,
-    limit,
-  }) => {
-    const f = await fixture();
-    await writeFile(f.paths[name], "x".repeat(limit + 1));
-    await expect(f.store.getSnapshot(f.identity.id, COMMIT)).rejects.toMatchObject({
-      status: 503,
-      message: "Recipe metadata limit exceeded",
-    });
-  });
+  test.each(METADATA)(
+    "rejects oversized $name metadata before JSON parsing",
+    async ({ name, limit }) => {
+      const f = await fixture();
+      await writeFile(f.paths[name], "x".repeat(limit + 1));
+      await expect(f.store.getSnapshot(f.identity.id, COMMIT)).rejects.toMatchObject({
+        status: 503,
+        message: "Recipe metadata limit exceeded",
+      });
+    },
+  );
 
   test.each([1, 2])("honors cancellation at metadata checkpoint %i", async (stopAt) => {
     const f = await fixture();

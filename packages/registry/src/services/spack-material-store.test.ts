@@ -165,39 +165,43 @@ describe("Spack material persistence and publication", () => {
     await expect(f.store.publish(f.input, OWNER)).rejects.toMatchObject({ status: 422 });
   });
 
-  test.each([
-    "same-size",
-    "truncated",
-    "extended",
-  ])("rejects a corrupted existing blob without issuing a new namespace receipt: %s", async (corruption) => {
-    const f = await materialFixture();
-    await f.store.upload("public/original", SOURCE_BLOB.digest, byteStream(SOURCE));
-    const path = join(f.root, "blobs", SOURCE_BLOB.digest.slice(7, 9), SOURCE_BLOB.digest.slice(7));
-    const corrupted =
-      corruption === "truncated"
-        ? SOURCE.slice(1)
-        : corruption === "extended"
-          ? new Uint8Array([...SOURCE, 0])
-          : new Uint8Array(SOURCE.length).fill(120);
-    await writeFile(path, corrupted);
-    const restarted = new SpackMaterialStore(f.root, f.recipes);
-    await expect(
-      restarted.upload(f.input.repository, SOURCE_BLOB.digest, byteStream(SOURCE)),
-    ).rejects.toMatchObject({ status: 500 });
-    expect((await f.upload()).status).toBe(500);
-    await expect(
-      readFile(
-        join(
-          f.root,
-          "receipts",
-          SpackMaterialStore.repositoryId(f.input.repository),
-          `${SOURCE_BLOB.digest.slice(7)}.json`,
+  test.each(["same-size", "truncated", "extended"])(
+    "rejects a corrupted existing blob without issuing a new namespace receipt: %s",
+    async (corruption) => {
+      const f = await materialFixture();
+      await f.store.upload("public/original", SOURCE_BLOB.digest, byteStream(SOURCE));
+      const path = join(
+        f.root,
+        "blobs",
+        SOURCE_BLOB.digest.slice(7, 9),
+        SOURCE_BLOB.digest.slice(7),
+      );
+      const corrupted =
+        corruption === "truncated"
+          ? SOURCE.slice(1)
+          : corruption === "extended"
+            ? new Uint8Array([...SOURCE, 0])
+            : new Uint8Array(SOURCE.length).fill(120);
+      await writeFile(path, corrupted);
+      const restarted = new SpackMaterialStore(f.root, f.recipes);
+      await expect(
+        restarted.upload(f.input.repository, SOURCE_BLOB.digest, byteStream(SOURCE)),
+      ).rejects.toMatchObject({ status: 500 });
+      expect((await f.upload()).status).toBe(500);
+      await expect(
+        readFile(
+          join(
+            f.root,
+            "receipts",
+            SpackMaterialStore.repositoryId(f.input.repository),
+            `${SOURCE_BLOB.digest.slice(7)}.json`,
+          ),
         ),
-      ),
-    ).rejects.toMatchObject({ code: "ENOENT" });
-    expect(new Uint8Array(await readFile(path))).toEqual(corrupted);
-    expect(await readdir(join(f.root, "staging"))).toEqual([]);
-  });
+      ).rejects.toMatchObject({ code: "ENOENT" });
+      expect(new Uint8Array(await readFile(path))).toEqual(corrupted);
+      expect(await readdir(join(f.root, "staging"))).toEqual([]);
+    },
+  );
 
   test("verifies and reuses intact existing blobs for a new namespace receipt after restart", async () => {
     const f = await materialFixture();
@@ -237,31 +241,29 @@ describe("Spack material persistence and publication", () => {
     ).rejects.toMatchObject({ status: 500 });
   });
 
-  test.each([
-    "missing-root",
-    "duplicate-root",
-    "missing-commit",
-    "diagnostics",
-  ])("refuses unverified recipe selection: %s", async (kind) => {
-    const f = await materialFixture();
-    await f.seed();
-    if (kind === "diagnostics") {
-      f.recipe.snapshots[0]?.diagnostics.push({
-        severity: "error",
-        code: "BROKEN",
-        message: "broken",
+  test.each(["missing-root", "duplicate-root", "missing-commit", "diagnostics"])(
+    "refuses unverified recipe selection: %s",
+    async (kind) => {
+      const f = await materialFixture();
+      await f.seed();
+      if (kind === "diagnostics") {
+        f.recipe.snapshots[0]?.diagnostics.push({
+          severity: "error",
+          code: "BROKEN",
+          message: "broken",
+        });
+      }
+      const selection = f.input.recipes[0];
+      if (!selection) throw new Error("Missing fixture selection");
+      if (kind === "missing-root") selection.roots = ["other"];
+      if (kind === "duplicate-root") selection.roots = ["repo", "repo"];
+      if (kind === "missing-commit") selection.commit = "b".repeat(40);
+      await expect(f.store.publish(f.input, OWNER)).rejects.toMatchObject({
+        status: kind === "missing-commit" ? 404 : 422,
       });
-    }
-    const selection = f.input.recipes[0];
-    if (!selection) throw new Error("Missing fixture selection");
-    if (kind === "missing-root") selection.roots = ["other"];
-    if (kind === "duplicate-root") selection.roots = ["repo", "repo"];
-    if (kind === "missing-commit") selection.commit = "b".repeat(40);
-    await expect(f.store.publish(f.input, OWNER)).rejects.toMatchObject({
-      status: kind === "missing-commit" ? 404 : 422,
-    });
-    expect(f.recipes.archive).not.toHaveBeenCalled();
-  });
+      expect(f.recipes.archive).not.toHaveBeenCalled();
+    },
+  );
 
   test.each([
     [`org/${ORG}/recipes`, "public/materials"],
@@ -336,33 +338,34 @@ describe("material streaming bounds and cleanup", () => {
     expect(await readdir(join(f.root, "staging"))).toEqual([]);
   });
 
-  test.each([
-    "idle",
-    "total",
-  ])("%s timeout frees capacity and removes temporary files", async (kind) => {
-    const f = await materialFixture({
-      idleTimeoutMs: kind === "idle" ? 15 : 1000,
-      totalTimeoutMs: kind === "total" ? 30 : 1000,
-    });
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const cancel = mock(() => {
-      clearInterval(timer);
-    });
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        if (kind === "total") timer = setInterval(() => controller.enqueue(new Uint8Array([1])), 3);
-      },
-      cancel,
-    });
-    await expect(
-      f.store.upload(f.input.repository, SOURCE_BLOB.digest, stream),
-    ).rejects.toMatchObject({ status: 408 });
-    expect(cancel).toHaveBeenCalledTimes(1);
-    expect(await readdir(join(f.root, "staging"))).toEqual([]);
-    expect(
-      await f.store.upload(f.input.repository, SOURCE_BLOB.digest, byteStream(SOURCE)),
-    ).toEqual(SOURCE_BLOB);
-  });
+  test.each(["idle", "total"])(
+    "%s timeout frees capacity and removes temporary files",
+    async (kind) => {
+      const f = await materialFixture({
+        idleTimeoutMs: kind === "idle" ? 15 : 1000,
+        totalTimeoutMs: kind === "total" ? 30 : 1000,
+      });
+      let timer: ReturnType<typeof setInterval> | undefined;
+      const cancel = mock(() => {
+        clearInterval(timer);
+      });
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          if (kind === "total")
+            timer = setInterval(() => controller.enqueue(new Uint8Array([1])), 3);
+        },
+        cancel,
+      });
+      await expect(
+        f.store.upload(f.input.repository, SOURCE_BLOB.digest, stream),
+      ).rejects.toMatchObject({ status: 408 });
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(await readdir(join(f.root, "staging"))).toEqual([]);
+      expect(
+        await f.store.upload(f.input.repository, SOURCE_BLOB.digest, byteStream(SOURCE)),
+      ).toEqual(SOURCE_BLOB);
+    },
+  );
 
   test("bounds concurrent streams at four, cancels the fifth and permits later retries", async () => {
     const f = await materialFixture();
@@ -415,29 +418,28 @@ describe("material streaming bounds and cleanup", () => {
   });
 });
 
-test.each([
-  "root",
-  "staging",
-  "blobs",
-])("rejects redirected %s directories and resumes after storage is restored", async (layer) => {
-  const f = await materialFixture();
-  const external = await materialFixture();
-  const path = layer === "root" ? f.root : join(f.root, layer);
-  if (layer !== "root") await mkdir(path, { recursive: true });
-  const saved = path + ".saved";
-  await rename(path, saved);
-  try {
-    await symlink(external.root, path);
-    await expect(
-      f.store.upload(f.input.repository, SOURCE_BLOB.digest, byteStream(SOURCE)),
-    ).rejects.toThrow();
-    expect(await readdir(external.root)).toEqual([]);
-  } finally {
-    const { unlink } = await import("node:fs/promises");
-    await unlink(path);
-    await rename(saved, path);
-  }
-  expect(
-    await f.store.upload(f.input.repository, SOURCE_BLOB.digest, byteStream(SOURCE)),
-  ).toMatchObject(SOURCE_BLOB);
-});
+test.each(["root", "staging", "blobs"])(
+  "rejects redirected %s directories and resumes after storage is restored",
+  async (layer) => {
+    const f = await materialFixture();
+    const external = await materialFixture();
+    const path = layer === "root" ? f.root : join(f.root, layer);
+    if (layer !== "root") await mkdir(path, { recursive: true });
+    const saved = path + ".saved";
+    await rename(path, saved);
+    try {
+      await symlink(external.root, path);
+      await expect(
+        f.store.upload(f.input.repository, SOURCE_BLOB.digest, byteStream(SOURCE)),
+      ).rejects.toThrow();
+      expect(await readdir(external.root)).toEqual([]);
+    } finally {
+      const { unlink } = await import("node:fs/promises");
+      await unlink(path);
+      await rename(saved, path);
+    }
+    expect(
+      await f.store.upload(f.input.repository, SOURCE_BLOB.digest, byteStream(SOURCE)),
+    ).toMatchObject(SOURCE_BLOB);
+  },
+);

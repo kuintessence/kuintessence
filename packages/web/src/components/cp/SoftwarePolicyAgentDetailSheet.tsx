@@ -36,6 +36,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "../ui/sheet";
+import { ModuleInventoryPanel } from "./ModuleInventoryPanel";
 import { SpecList } from "./SoftwareInstalledSpecList";
 import {
   formatSoftwareOperationFailure,
@@ -121,12 +122,14 @@ function formatBatchOperationFailure(
 
 export function AgentDetailSheet({
   agent,
+  initialAction = "install",
   canManage,
   open,
   onOpenChange,
   onEdit,
 }: {
   agent: CpSoftwareAgentView | null;
+  initialAction?: BulkSoftwareOperationAction;
   canManage: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -149,8 +152,8 @@ export function AgentDetailSheet({
   });
   const [operationSpec, setOperationSpec] = useState("");
   const [operationSpecFromCatalog, setOperationSpecFromCatalog] = useState(false);
-  const [operationAction, setOperationAction] = useState<SoftwareOperationAction>("install");
-  const [batchAction, setBatchAction] = useState<BulkSoftwareOperationAction>("install");
+  const [operationAction, setOperationAction] = useState<SoftwareOperationAction>(initialAction);
+  const [batchAction, setBatchAction] = useState<BulkSoftwareOperationAction>(initialAction);
   const [batchSpecText, setBatchSpecText] = useState("");
   const [catalogTarget, setCatalogTarget] = useState<"single" | "batch" | null>(null);
   const [catalogSearch, setCatalogSearch] = useState("");
@@ -208,8 +211,8 @@ export function AgentDetailSheet({
   const resetOperationDrafts = useCallback(() => {
     setOperationSpec("");
     setOperationSpecFromCatalog(false);
-    setOperationAction("install");
-    setBatchAction("install");
+    setOperationAction(initialAction);
+    setBatchAction(initialAction);
     setBatchSpecText("");
     setOperationActionFilter(null);
     setOperationStatusFilter(null);
@@ -217,7 +220,7 @@ export function AgentDetailSheet({
     setCatalogSearch("");
     setCatalogSource("all");
     setCatalogPage(1);
-  }, []);
+  }, [initialAction]);
 
   useEffect(() => {
     if (!open) {
@@ -751,6 +754,9 @@ export function AgentDetailSheet({
                   onRetry={retryOperation}
                   refreshing={operations.isFetching}
                 />
+              </DetailSection>
+              <DetailSection title={t("cp.modules.title")}>
+                <ModuleInventoryPanel agentId={agent.agentId} canManage={canManage} />
               </DetailSection>
               <DetailSection title={t("cp.software.agent.mappings")}>
                 {agent.preinstalledMappings.length === 0 ? (

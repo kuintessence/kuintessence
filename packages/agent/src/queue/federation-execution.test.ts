@@ -21,40 +21,37 @@ const original = create(DispatchJobSchema, {
 });
 const options = { now: () => 1000, timeoutMs: 20, retryMs: 1 };
 
-test.each([
-  "grant",
-  "dispatch",
-  "installation",
-  "legacy",
-  "epoch",
-] as const)("runtime grant accepts only continuation authority: %s", async (kind) => {
-  const client: FederationExecutionClient = new FederationExecutionClient((request) => {
-    expect(request.runtimeRenewal).toBe(true);
-    expect(request.operationId).toBe("");
-    client.receive(
-      create(FederationExecutionResponseSchema, {
-        requestId: request.requestId,
-        jobId: request.jobId,
-        dispatchEpoch: kind === "epoch" ? request.dispatchEpoch + 1n : request.dispatchEpoch,
-        runtimeRenewal: kind !== "legacy",
-        decision: Decision.GRANTED,
-        expiresAtUnixMs: 2000n,
-        ...(kind === "dispatch" ? { dispatch: original } : {}),
-        ...(kind === "installation"
-          ? { installation: create(SoftwareOperationRequestSchema) }
-          : {}),
-      }),
+test.each(["grant", "dispatch", "installation", "legacy", "epoch"] as const)(
+  "runtime grant accepts only continuation authority: %s",
+  async (kind) => {
+    const client: FederationExecutionClient = new FederationExecutionClient((request) => {
+      expect(request.runtimeRenewal).toBe(true);
+      expect(request.operationId).toBe("");
+      client.receive(
+        create(FederationExecutionResponseSchema, {
+          requestId: request.requestId,
+          jobId: request.jobId,
+          dispatchEpoch: kind === "epoch" ? request.dispatchEpoch + 1n : request.dispatchEpoch,
+          runtimeRenewal: kind !== "legacy",
+          decision: Decision.GRANTED,
+          expiresAtUnixMs: 2000n,
+          ...(kind === "dispatch" ? { dispatch: original } : {}),
+          ...(kind === "installation"
+            ? { installation: create(SoftwareOperationRequestSchema) }
+            : {}),
+        }),
+      );
+      return true;
+    }, options);
+    const result = client.renewRuntime(
+      original.jobId,
+      original.dispatchEpoch,
+      new AbortController().signal,
     );
-    return true;
-  }, options);
-  const result = client.renewRuntime(
-    original.jobId,
-    original.dispatchEpoch,
-    new AbortController().signal,
-  );
-  if (kind === "grant") expect(await result).toBe(2000);
-  else await expect(result).rejects.toThrow();
-});
+    if (kind === "grant") expect(await result).toBe(2000);
+    else await expect(result).rejects.toThrow();
+  },
+);
 function response(request: FederationExecutionRequest) {
   return create(FederationExecutionResponseSchema, {
     requestId: request.requestId,
@@ -120,33 +117,30 @@ test.each([
   await expect(client.renew(original, new AbortController().signal)).rejects.toThrow();
 });
 
-test.each([
-  "expired",
-  "retry",
-  "disconnect",
-  "timeout",
-  "offline",
-] as const)("%s waits for a fresh response without accepting the old one", async (reason) => {
-  let attempts = 0;
-  const client: FederationExecutionClient = new FederationExecutionClient((request) => {
-    attempts++;
-    if (attempts === 1) {
-      if (reason === "offline") return false;
-      if (reason === "disconnect") {
-        client.disconnect();
-        return true;
-      }
-      if (reason === "timeout") return true;
-      const reply = response(request);
-      if (reason === "retry") reply.decision = Decision.RETRY;
-      else reply.expiresAtUnixMs = 999n;
-      client.receive(reply);
-    } else client.receive(response(request));
-    return true;
-  }, options);
-  expect((await client.renew(original, new AbortController().signal)).expiresAt).toBe(2000);
-  expect(attempts).toBe(2);
-});
+test.each(["expired", "retry", "disconnect", "timeout", "offline"] as const)(
+  "%s waits for a fresh response without accepting the old one",
+  async (reason) => {
+    let attempts = 0;
+    const client: FederationExecutionClient = new FederationExecutionClient((request) => {
+      attempts++;
+      if (attempts === 1) {
+        if (reason === "offline") return false;
+        if (reason === "disconnect") {
+          client.disconnect();
+          return true;
+        }
+        if (reason === "timeout") return true;
+        const reply = response(request);
+        if (reason === "retry") reply.decision = Decision.RETRY;
+        else reply.expiresAtUnixMs = 999n;
+        client.receive(reply);
+      } else client.receive(response(request));
+      return true;
+    }, options);
+    expect((await client.renew(original, new AbortController().signal)).expiresAt).toBe(2000);
+    expect(attempts).toBe(2);
+  },
+);
 
 test("cancellation interrupts a pending request and discards late responses", async () => {
   let requested: FederationExecutionRequest | undefined;
@@ -235,47 +229,44 @@ test.each([
   else await expect(pending).rejects.toThrow("invalid");
 });
 
-test.each([
-  "offline",
-  "timeout",
-  "retry",
-  "deny",
-  "cancel",
-] as const)("bounded installation authority wait classifies %s", async (kind) => {
-  const initial = create(SoftwareOperationRequestSchema, {
-    operationId: crypto.randomUUID(),
-    federationJobId: crypto.randomUUID(),
-    action: SoftwareOperationAction.INSTALL,
-    spec: "hello@1",
-    requestedBy: "owner",
-    durableReplay: true,
-    spackManifestDigest: `sha256:${"a".repeat(64)}`,
-    spackMaterialTicket: "old",
-  });
-  const requests: string[] = [];
-  const controller = new AbortController();
-  const client: FederationExecutionClient = new FederationExecutionClient(
-    (request) => {
-      requests.push(request.requestId);
-      if (kind === "offline") return false;
-      if (kind === "cancel") controller.abort(new Error("cancelled"));
-      if (kind === "retry" || kind === "deny")
-        client.receive(
-          create(FederationExecutionResponseSchema, {
-            requestId: request.requestId,
-            jobId: request.jobId,
-            operationId: request.operationId,
-            decision: kind === "deny" ? Decision.DENIED : Decision.RETRY,
-          }),
-        );
-      return true;
-    },
-    { ...options, installationWaitMs: 15, retryMs: 30 },
-  );
-  const pending = client.renewInstallation(initial, controller.signal);
-  if (kind === "deny" || kind === "cancel")
-    await expect(pending).rejects.toThrow(kind === "deny" ? "denied" : "cancelled");
-  else await expect(pending).rejects.toBeInstanceOf(SpackInstallationPending);
-  expect(requests.length).toBeGreaterThan(0);
-  expect(requests.every((id) => !client.hasPending(id))).toBe(true);
-});
+test.each(["offline", "timeout", "retry", "deny", "cancel"] as const)(
+  "bounded installation authority wait classifies %s",
+  async (kind) => {
+    const initial = create(SoftwareOperationRequestSchema, {
+      operationId: crypto.randomUUID(),
+      federationJobId: crypto.randomUUID(),
+      action: SoftwareOperationAction.INSTALL,
+      spec: "hello@1",
+      requestedBy: "owner",
+      durableReplay: true,
+      spackManifestDigest: `sha256:${"a".repeat(64)}`,
+      spackMaterialTicket: "old",
+    });
+    const requests: string[] = [];
+    const controller = new AbortController();
+    const client: FederationExecutionClient = new FederationExecutionClient(
+      (request) => {
+        requests.push(request.requestId);
+        if (kind === "offline") return false;
+        if (kind === "cancel") controller.abort(new Error("cancelled"));
+        if (kind === "retry" || kind === "deny")
+          client.receive(
+            create(FederationExecutionResponseSchema, {
+              requestId: request.requestId,
+              jobId: request.jobId,
+              operationId: request.operationId,
+              decision: kind === "deny" ? Decision.DENIED : Decision.RETRY,
+            }),
+          );
+        return true;
+      },
+      { ...options, installationWaitMs: 15, retryMs: 30 },
+    );
+    const pending = client.renewInstallation(initial, controller.signal);
+    if (kind === "deny" || kind === "cancel")
+      await expect(pending).rejects.toThrow(kind === "deny" ? "denied" : "cancelled");
+    else await expect(pending).rejects.toBeInstanceOf(SpackInstallationPending);
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests.every((id) => !client.hasPending(id))).toBe(true);
+  },
+);

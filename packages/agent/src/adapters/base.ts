@@ -288,6 +288,10 @@ export function appendEnvAndCommand(
 ): string {
   lines.push("");
   if (!spec.sandbox) {
+    // qsub exports only selected variables. Carry the shared init path into the batch shell.
+    const siteInit = process.env.KQ_MODULE_INIT;
+    if (scheduler !== "slurm" && siteInit && !Object.hasOwn(spec.envVars, "KQ_MODULE_INIT"))
+      lines.push(`export KQ_MODULE_INIT=${shellQuote(siteInit)}`);
     for (const [k, v] of Object.entries(spec.envVars)) {
       EnvironmentNameSchema.parse(k);
       const escaped = v.replace(/'/g, `'\\''`);

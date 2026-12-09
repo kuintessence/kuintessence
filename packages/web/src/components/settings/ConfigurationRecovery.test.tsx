@@ -64,20 +64,21 @@ const cases = [
     save: "cost-rates-save",
   },
 ];
-test.each(
-  cases,
-)("$id can recover from a failed read without page reload or configuration writes", async (item) => {
-  api.get.mockRejectedValueOnce(new Error("unavailable")).mockResolvedValue(item.data);
-  render(item.form);
-  await screen.findByTestId(item.error);
-  expect(screen.queryByTestId(item.save)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
-  await screen.findByTestId(item.save);
-  expect(screen.queryByTestId(item.error)).toBeNull();
-  expect(api.get).toHaveBeenCalledTimes(2);
-  expect(api.get).toHaveBeenLastCalledWith(item.path);
-  expect(api.put).not.toHaveBeenCalled();
-});
+test.each(cases)(
+  "$id can recover from a failed read without page reload or configuration writes",
+  async (item) => {
+    api.get.mockRejectedValueOnce(new Error("unavailable")).mockResolvedValue(item.data);
+    render(item.form);
+    await screen.findByTestId(item.error);
+    expect(screen.queryByTestId(item.save)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "common.retry" }));
+    await screen.findByTestId(item.save);
+    expect(screen.queryByTestId(item.error)).toBeNull();
+    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(api.get).toHaveBeenLastCalledWith(item.path);
+    expect(api.put).not.toHaveBeenCalled();
+  },
+);
 test.each(cases)("$id is read-only under mobile configuration policy", async (item) => {
   sessionStorage.setItem("kq.mobile-management-policy", "observe-approve");
   vi.spyOn(window, "matchMedia").mockReturnValue({

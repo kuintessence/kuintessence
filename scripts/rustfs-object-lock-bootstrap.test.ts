@@ -177,17 +177,14 @@ describe("RustFS Object Lock bootstrap wiring", () => {
     expect(result.stderr).toContain("Data Market committer IAM policy was not attached");
   });
 
-  test.each([
-    "version enable",
-    "retention set",
-    "ilm rule",
-    "admin policy",
-    "admin user",
-  ])("fails when %s cannot enforce its control", async (failCommand) => {
-    const result = await runBootstrapMock({ failCommand });
+  test.each(["version enable", "retention set", "ilm rule", "admin policy", "admin user"])(
+    "fails when %s cannot enforce its control",
+    async (failCommand) => {
+      const result = await runBootstrapMock({ failCommand });
 
-    expect(result.exitCode).not.toBe(0);
-  });
+      expect(result.exitCode).not.toBe(0);
+    },
+  );
 });
 
 test("recovery IAM scopes listings and version deletes to the owning prefixes", async () => {

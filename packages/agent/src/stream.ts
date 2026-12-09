@@ -70,6 +70,7 @@ import {
 import {
   createLogger,
   type InstalledSpec,
+  isHpcScheduler,
   type QueueFailureCode,
   type SchedulerQueueInventory,
   SchedulerQueueInventorySchema,
@@ -2438,6 +2439,7 @@ export class AgentStream {
           dataReplicaCopy: !!this.deps.replicaStore,
           replicaRangeTransfer: !!this.deps.replicaStore,
           jobSchedulerLimits: true,
+          moduleScanV1: isHpcScheduler(this.deps.adapter.type),
           agentUpdateV1: !!this.deps.receiveAgentUpdate,
           siteName: this.deps.siteName,
           schedulerType: schedulerTypeToProto(this.deps.adapter.type),
@@ -2446,7 +2448,8 @@ export class AgentStream {
           restrictedDataIsolation: this.hasTrustedRestrictedExecutionProfile(),
           computeHealthV1: this.computeHealthV1Capable,
           queueInventoryV1: this.queueInventoryV1Capable,
-          spackMaterialDeliveryV1: this.spackManager?.requireServerMaterials === true,
+          spackMaterialDeliveryV1:
+            this.spackManager?.requireServerMaterials === true && !this.spackManager.existingOnly,
           spackPinnedExecutionV1: this.spackManager?.pinnedExecutionAvailable === true,
           softwareOperationReplayV1:
             this.spackManager?.requireServerMaterials === true &&
@@ -4864,6 +4867,7 @@ export class AgentStream {
     return (
       this.federationExecutionCapable() &&
       this.spackManager?.requireServerMaterials === true &&
+      !this.spackManager.existingOnly &&
       !!this.persistentQueue?.softwareOperations
     );
   }

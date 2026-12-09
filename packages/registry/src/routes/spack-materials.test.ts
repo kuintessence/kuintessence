@@ -62,14 +62,14 @@ describe("material routes authentication and isolation", () => {
       method: "GET",
     },
   ];
-  test.each(paths)("requires principal and explicit storage: $method $path", async ({
-    path,
-    method,
-  }) => {
-    const app = materialApp(undefined);
-    await expectError(await app.request(path, { method }), 401);
-    await expectError(await app.request(path, { method, headers: headers() }), 503);
-  });
+  test.each(paths)(
+    "requires principal and explicit storage: $method $path",
+    async ({ path, method }) => {
+      const app = materialApp(undefined);
+      await expectError(await app.request(path, { method }), 401);
+      await expectError(await app.request(path, { method, headers: headers() }), 503);
+    },
+  );
 
   test("recovers partial uploads and lost publication responses from shared storage", async () => {
     const f = await materialFixture();
@@ -190,32 +190,31 @@ describe("material routes authentication and isolation", () => {
     expect(f.recipes.archive).not.toHaveBeenCalled();
   });
 
-  test.each([
-    USER,
-    PLATFORM,
-    { ...OWNER, orgIds: [OTHER_ORG] },
-  ])("requires publisher and namespace read/write access", async (actor) => {
-    const f = await materialFixture();
-    const upload = `${BASE}/blobs?repository=${f.input.repository}&digest=${SOURCE_BLOB.digest}`;
-    await expectError(
-      await f.app.request(upload, {
-        method: "POST",
-        headers: headers({ ...actor, orgIds: [...actor.orgIds] }, "application/octet-stream"),
-        body: byteStream(SOURCE),
-      }),
-      403,
-    );
-    for (const endpoint of ["releases", "lock-preflight"]) {
+  test.each([USER, PLATFORM, { ...OWNER, orgIds: [OTHER_ORG] }])(
+    "requires publisher and namespace read/write access",
+    async (actor) => {
+      const f = await materialFixture();
+      const upload = `${BASE}/blobs?repository=${f.input.repository}&digest=${SOURCE_BLOB.digest}`;
       await expectError(
-        await f.app.request(`${BASE}/${endpoint}`, {
+        await f.app.request(upload, {
           method: "POST",
-          headers: headers({ ...actor, orgIds: [...actor.orgIds] }),
-          body: JSON.stringify(f.input),
+          headers: headers({ ...actor, orgIds: [...actor.orgIds] }, "application/octet-stream"),
+          body: byteStream(SOURCE),
         }),
         403,
       );
-    }
-  });
+      for (const endpoint of ["releases", "lock-preflight"]) {
+        await expectError(
+          await f.app.request(`${BASE}/${endpoint}`, {
+            method: "POST",
+            headers: headers({ ...actor, orgIds: [...actor.orgIds] }),
+            body: JSON.stringify(f.input),
+          }),
+          403,
+        );
+      }
+    },
+  );
 
   test("publisher role configuration is enforced without disabling reads", async () => {
     const f = await materialFixture();
@@ -440,42 +439,39 @@ describe("material upload, validation and exact delivery", () => {
     await expectError(await f.publish(), 422);
   });
 
-  test.each([
-    "-1",
-    "1.5",
-    "garbage",
-    "1e3",
-  ])("rejects invalid Content-Length: %s", async (length) => {
-    const f = await materialFixture();
-    await expectError(
-      await f.app.request(
-        `${BASE}/blobs?repository=${f.input.repository}&digest=${SOURCE_BLOB.digest}`,
-        {
-          method: "POST",
-          headers: { ...headers(OWNER, "application/octet-stream"), "Content-Length": length },
-          body: byteStream(SOURCE),
-        },
-      ),
-      400,
-    );
-  });
+  test.each(["-1", "1.5", "garbage", "1e3"])(
+    "rejects invalid Content-Length: %s",
+    async (length) => {
+      const f = await materialFixture();
+      await expectError(
+        await f.app.request(
+          `${BASE}/blobs?repository=${f.input.repository}&digest=${SOURCE_BLOB.digest}`,
+          {
+            method: "POST",
+            headers: { ...headers(OWNER, "application/octet-stream"), "Content-Length": length },
+            body: byteStream(SOURCE),
+          },
+        ),
+        400,
+      );
+    },
+  );
 
-  test.each([
-    undefined,
-    "1",
-    "999999999999999999999",
-  ])("enforces size despite Content-Length %s", async (length) => {
-    const f = await materialFixture({ maxBlobBytes: 4 });
-    const requestHeaders = new Headers(headers(OWNER, "application/octet-stream"));
-    if (length) requestHeaders.set("Content-Length", length);
-    await expectError(
-      await f.app.request(
-        `${BASE}/blobs?repository=${f.input.repository}&digest=${SOURCE_BLOB.digest}`,
-        { method: "POST", headers: requestHeaders, body: byteStream(SOURCE) },
-      ),
-      413,
-    );
-  });
+  test.each([undefined, "1", "999999999999999999999"])(
+    "enforces size despite Content-Length %s",
+    async (length) => {
+      const f = await materialFixture({ maxBlobBytes: 4 });
+      const requestHeaders = new Headers(headers(OWNER, "application/octet-stream"));
+      if (length) requestHeaders.set("Content-Length", length);
+      await expectError(
+        await f.app.request(
+          `${BASE}/blobs?repository=${f.input.repository}&digest=${SOURCE_BLOB.digest}`,
+          { method: "POST", headers: requestHeaders, body: byteStream(SOURCE) },
+        ),
+        413,
+      );
+    },
+  );
 
   test("requires raw upload and JSON release content types; rejects empty or malformed data", async () => {
     const f = await materialFixture();

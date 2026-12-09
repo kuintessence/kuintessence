@@ -144,55 +144,55 @@ function computing(extra: Record<string, unknown> = {}) {
   };
 }
 
-test.each([
-  digest,
-  digest.slice(7),
-])("pins references and dataset inputs without rewriting original payloads (%s)", async (localDigest) => {
-  const f = fixture(
-    [
-      computing({
-        usecaseVersionId: undefined,
-        softwareVersionId: undefined,
-        usecaseRef: { ...selector, name: "compress" },
-        softwareRef: selector,
-        inputSlots: [
-          { type: "Dataset", descriptor: "reads" },
-          { type: "Text", descriptor: "label", from: { param: "label" } },
-        ],
-      }),
-    ],
-    [{ name: "label", type: "string", required: true }],
-  );
-  if (f.ds.local.kind !== "dataset") throw new Error("Expected dataset");
-  f.ds.local.version.manifestDigest = localDigest;
-  f.input.inputs.parameters.label = sourceUsecase;
-  f.input.inputs.datasets.push({
-    descriptor: "reads",
-    asset: f.ds.reference,
-    selectedEntries: ["reads.txt"],
-    targetPath: "input",
-  });
-  const before = federationCanonicalJson([...f.entries]);
-  const originalInputs = federationCanonicalJson(f.input.inputs);
-  const result = await materializeFederationWorkflow(f.input);
-  const node = result.workflow.spec.nodeDrafts[0];
-  expect(node).toMatchObject({
-    usecaseVersionId: f.uc.local.kind === "software" ? f.uc.local.revision.id : "",
-    softwareVersionId: f.sw.local.kind === "software" ? f.sw.local.revision.id : "",
-  });
-  expect(node && "inputSlots" in node ? node.inputSlots?.[0] : null).toMatchObject({
-    contents: {
-      source: "data-market",
-      assetId: f.ds.local.asset.id,
-      manifestDigest: localDigest,
+test.each([digest, digest.slice(7)])(
+  "pins references and dataset inputs without rewriting original payloads (%s)",
+  async (localDigest) => {
+    const f = fixture(
+      [
+        computing({
+          usecaseVersionId: undefined,
+          softwareVersionId: undefined,
+          usecaseRef: { ...selector, name: "compress" },
+          softwareRef: selector,
+          inputSlots: [
+            { type: "Dataset", descriptor: "reads" },
+            { type: "Text", descriptor: "label", from: { param: "label" } },
+          ],
+        }),
+      ],
+      [{ name: "label", type: "string", required: true }],
+    );
+    if (f.ds.local.kind !== "dataset") throw new Error("Expected dataset");
+    f.ds.local.version.manifestDigest = localDigest;
+    f.input.inputs.parameters.label = sourceUsecase;
+    f.input.inputs.datasets.push({
+      descriptor: "reads",
+      asset: f.ds.reference,
       selectedEntries: ["reads.txt"],
       targetPath: "input",
-    },
-  });
-  expect(result.workflow.parameters[0]?.default).toBe(sourceUsecase);
-  expect(federationCanonicalJson([...f.entries])).toBe(before);
-  expect(federationCanonicalJson(f.input.inputs)).toBe(originalInputs);
-});
+    });
+    const before = federationCanonicalJson([...f.entries]);
+    const originalInputs = federationCanonicalJson(f.input.inputs);
+    const result = await materializeFederationWorkflow(f.input);
+    const node = result.workflow.spec.nodeDrafts[0];
+    expect(node).toMatchObject({
+      usecaseVersionId: f.uc.local.kind === "software" ? f.uc.local.revision.id : "",
+      softwareVersionId: f.sw.local.kind === "software" ? f.sw.local.revision.id : "",
+    });
+    expect(node && "inputSlots" in node ? node.inputSlots?.[0] : null).toMatchObject({
+      contents: {
+        source: "data-market",
+        assetId: f.ds.local.asset.id,
+        manifestDigest: localDigest,
+        selectedEntries: ["reads.txt"],
+        targetPath: "input",
+      },
+    });
+    expect(result.workflow.parameters[0]?.default).toBe(sourceUsecase);
+    expect(federationCanonicalJson([...f.entries])).toBe(before);
+    expect(federationCanonicalJson(f.input.inputs)).toBe(originalInputs);
+  },
+);
 
 test("visits loop/inline scopes and pins ByVersion subworkflows without querying latest", async () => {
   const f = fixture([

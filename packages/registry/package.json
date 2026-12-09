@@ -19,11 +19,11 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@hono/zod-validator": "^0.7.6",
+    "@hono/zod-validator": "^0.9.1",
     "@kuintessence/db": "workspace:*",
     "@kuintessence/shared": "workspace:*",
-    "hono": "^4.12.15",
-    "pino": "^10.3.1",
-    "yaml": "^2.8.3"
+    "hono": "^4.13.23",
+    "pino": "^10.4.0",
+    "yaml": "^2.9.1"
   }
 }

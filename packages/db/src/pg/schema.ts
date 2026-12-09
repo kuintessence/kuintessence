@@ -1,9 +1,11 @@
 import type {
   CenterMetadata,
   ClusterMetadata,
+  EnvironmentModule,
   JobSchedulerLimits,
   LinkMetadata,
   MapView,
+  ModuleScanObservation,
   ProviderProfile,
   SandboxArtifactMember,
   WorkflowWaitingInvocation,
@@ -454,6 +456,73 @@ export const agents = pgTable(
   }),
 );
 
+export const agentModuleInventories = pgTable("agent_module_inventories", {
+  agentId: varchar("agent_id", { length: 255 })
+    .primaryKey()
+    .references(() => agents.agentId, { onDelete: "cascade" }),
+  providerOrgId: uuid("provider_org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  modules: jsonb("modules").$type<EnvironmentModule[]>().notNull(),
+  revision: integer("revision").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const agentMaintenanceEvidence = pgTable("agent_maintenance_evidence", {
+  agentId: varchar("agent_id", { length: 255 })
+    .primaryKey()
+    .references(() => agents.agentId, { onDelete: "cascade" }),
+  orgId: uuid("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  observedAt: timestamp("observed_at").notNull(),
+  report: jsonb("report").$type<import("@kuintessence/shared").SiteBlockers>().notNull(),
+});
+
+export const nativeAccessRequests = pgTable(
+  "native_access_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    agentId: varchar("agent_id", { length: 255 })
+      .notNull()
+      .references(() => agents.agentId, { onDelete: "cascade" }),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    base: varchar("base", { length: 64 }).notNull(),
+    kind: text("kind").$type<"directory" | "upstream" | "recipe" | "site">().notNull(),
+    target: text("target").notNull(),
+    siteBinding: jsonb("site_binding"),
+    state: text("state").$type<"pending" | "approved" | "rejected">().notNull().default("pending"),
+    requestedBy: uuid("requested_by")
+      .notNull()
+      .references(() => users.id),
+    reviewedBy: uuid("reviewed_by").references(() => users.id),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    reviewedAt: timestamp("reviewed_at"),
+  },
+  (t) => [uniqueIndex("native_access_target").on(t.orgId, t.agentId, t.base, t.kind, t.target)],
+);
+
+export const agentModuleScans = pgTable("agent_module_scans", {
+  agentId: varchar("agent_id", { length: 255 })
+    .primaryKey()
+    .references(() => agents.agentId, { onDelete: "cascade" }),
+  providerOrgId: uuid("provider_org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  intervalHours: integer("interval_hours").notNull().default(24),
+  scopes: jsonb("scopes").$type<string[][]>().notNull().default([]),
+  revision: integer("revision").notNull().default(0),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  nextRunAt: timestamp("next_run_at").defaultNow(),
+  lease: uuid("lease"),
+  leaseUntil: timestamp("lease_until"),
+  lastAttempt: timestamp("last_attempt"),
+  observations: jsonb("observations").$type<ModuleScanObservation[]>().notNull().default([]),
+});
+
 export const agentUpdateRequests = pgTable(
   "agent_update_requests",
   {
@@ -490,6 +559,9 @@ export const agentRegistrationIntents = pgTable(
     providerOrgId: uuid("provider_org_id")
       .references(() => orgs.id, { onDelete: "cascade" })
       .notNull(),
+    resourceClusterId: uuid("resource_cluster_id").references(() => computeClusters.id, {
+      onDelete: "set null",
+    }),
     tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
     expiresAt: timestamp("expires_at").notNull(),
     usedAt: timestamp("used_at"),
@@ -650,12 +722,30 @@ export const clusterFileRoots = pgTable(
   }),
 );
 
+export interface NativeProfile {
+  kind?: "externals";
+  agentId: string;
+  orgId: string;
+  queueId: string;
+  spec: string;
+  revision: string;
+  manifest: string;
+  lockDigest: string | null;
+  upstream: string | null;
+  store: string;
+  modules: EnvironmentModule[];
+}
+
 export const jobs = pgTable(
   "jobs",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     name: varchar("name", { length: 255 }).notNull(),
     command: text("command").notNull(),
+    trialProfileJobId: uuid("trial_profile_job_id"),
+    nativeRequestId: uuid("native_request_id"),
+    nativeRequestDigest: varchar("native_request_digest", { length: 64 }),
+    nativeProfile: jsonb("native_profile").$type<NativeProfile>(),
     federationQueueId: uuid("federation_queue_id"),
     federationOutputs:
       jsonb("federation_outputs").$type<
@@ -744,6 +834,9 @@ export const jobs = pgTable(
     restrictedNoEgress: boolean("restricted_no_egress").notNull().default(false),
   },
   (t) => ({
+    nativeRequestIdx: uniqueIndex("jobs_native_request_idx")
+      .on(t.submittedBy, t.nativeRequestId)
+      .where(sql`${t.nativeRequestId} is not null`),
     statusIdx: index("jobs_status_idx").on(t.status),
     agentStatusIdx: index("jobs_agent_status_idx").on(t.agentId, t.status),
     submittedByIdx: index("jobs_submitted_by_idx").on(t.submittedBy, t.submittedAt),
@@ -1901,6 +1994,18 @@ export const softwarePolicies = pgTable(
  * hash and is the natural primary identity per spec; `(agentId, hash)`
  * forms the unique key.
  */
+export const queueNativeProfiles = pgTable("queue_native_profiles", {
+  queueId: varchar("queue_id", { length: 255 })
+    .primaryKey()
+    .references(() => schedulerQueues.queueId, { onDelete: "cascade" }),
+  jobId: uuid("job_id")
+    .notNull()
+    .references(() => jobs.id),
+  revision: integer("revision").notNull(),
+  appliedBy: uuid("applied_by").references(() => users.id, { onDelete: "set null" }),
+  appliedAt: timestamp("applied_at").notNull().defaultNow(),
+});
+
 export const agentInstalledSoftware = pgTable(
   "agent_installed_software",
   {

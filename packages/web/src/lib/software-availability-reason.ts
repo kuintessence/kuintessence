@@ -1,4 +1,4 @@
-type Translate = (key: string, options?: { defaultValue?: string }) => string;
+type Translate = (key: string) => string;
 
 const EXACT_REASON_KEYS: Record<string, string> = {
   "agent control channel is offline": "offline",

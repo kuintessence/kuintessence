@@ -147,46 +147,44 @@ describe("writeRecipeBundle resource limits", () => {
     expect(stream.locked).toBe(false);
   });
 
-  test.each([
-    "locked",
-    "oversize",
-    "timeout",
-    "success",
-  ])("closes the real file after %s", async (mode) => {
-    const path = join(await fixture(), "input.bundle");
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        if (mode === "timeout" || mode === "locked") return;
-        controller.enqueue(new Uint8Array([1, 2]));
-        if (mode === "success") controller.close();
-      },
-    });
-    const reader = mode === "locked" ? stream.getReader() : undefined;
-    const opened: fs.FileHandle[] = [];
-    const original = fs.open;
-    const observation = spyOn(fs, "open").mockImplementation(
-      async (...args: Parameters<typeof fs.open>) => {
-        const file = await original(...args);
-        opened.push(file);
-        return file;
-      },
-    );
-    try {
-      const upload = writeRecipeBundle(path, stream, mode === "oversize" ? 1 : 10, {
-        idleTimeoutMs: 40,
-        totalTimeoutMs: 1000,
+  test.each(["locked", "oversize", "timeout", "success"])(
+    "closes the real file after %s",
+    async (mode) => {
+      const path = join(await fixture(), "input.bundle");
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          if (mode === "timeout" || mode === "locked") return;
+          controller.enqueue(new Uint8Array([1, 2]));
+          if (mode === "success") controller.close();
+        },
       });
-      if (mode === "success") await upload;
-      else await expect(upload).rejects.toThrow();
-      expect(opened).toHaveLength(1);
-      expect(opened[0]?.fd).toBe(-1);
-      expect(stream.locked).toBe(mode === "locked");
-    } finally {
-      observation.mockRestore();
-      reader?.releaseLock();
-      await Promise.all(opened.map((file) => file.close()));
-    }
-  });
+      const reader = mode === "locked" ? stream.getReader() : undefined;
+      const opened: fs.FileHandle[] = [];
+      const original = fs.open;
+      const observation = spyOn(fs, "open").mockImplementation(
+        async (...args: Parameters<typeof fs.open>) => {
+          const file = await original(...args);
+          opened.push(file);
+          return file;
+        },
+      );
+      try {
+        const upload = writeRecipeBundle(path, stream, mode === "oversize" ? 1 : 10, {
+          idleTimeoutMs: 40,
+          totalTimeoutMs: 1000,
+        });
+        if (mode === "success") await upload;
+        else await expect(upload).rejects.toThrow();
+        expect(opened).toHaveLength(1);
+        expect(opened[0]?.fd).toBe(-1);
+        expect(stream.locked).toBe(mode === "locked");
+      } finally {
+        observation.mockRestore();
+        reader?.releaseLock();
+        await Promise.all(opened.map((file) => file.close()));
+      }
+    },
+  );
 
   test("hashes all chunks, closes the file, and releases a successful stream", async () => {
     const directory = await fixture();
@@ -221,24 +219,24 @@ describe("writeRecipeBundle resource limits", () => {
 });
 
 describe("recipe Git text and identity", () => {
-  test.each([
-    "repo.yaml",
-    "packages/example/package.py",
-  ])("invalid UTF-8 names the metadata file %s", async (path) => {
-    const directory = await fixture();
-    await exec("git", ["init", "--bare", "--template=", directory]);
-    const bytes = Buffer.from([0xc3, 0x28]);
-    const input = join(directory, "invalid");
-    await fs.writeFile(input, bytes);
-    const oid = (await exec("git", ["-C", directory, "hash-object", "-w", input])).stdout.trim();
-    const file = { path, oid, size: bytes.length };
-    const read = createRecipeTextReader(directory, [file], DEFAULT_RECIPE_LIMITS);
-    await expect(read(file)).rejects.toMatchObject({
-      name: "RecipeStoreError",
-      status: 422,
-      message: expect.stringContaining(path),
-    });
-  });
+  test.each(["repo.yaml", "packages/example/package.py"])(
+    "invalid UTF-8 names the metadata file %s",
+    async (path) => {
+      const directory = await fixture();
+      await exec("git", ["init", "--bare", "--template=", directory]);
+      const bytes = Buffer.from([0xc3, 0x28]);
+      const input = join(directory, "invalid");
+      await fs.writeFile(input, bytes);
+      const oid = (await exec("git", ["-C", directory, "hash-object", "-w", input])).stdout.trim();
+      const file = { path, oid, size: bytes.length };
+      const read = createRecipeTextReader(directory, [file], DEFAULT_RECIPE_LIMITS);
+      await expect(read(file)).rejects.toMatchObject({
+        name: "RecipeStoreError",
+        status: 422,
+        message: expect.stringContaining(path),
+      });
+    },
+  );
 
   test("invalid UTF-8 in a tree path becomes a contextual 422", () => {
     const tree = Buffer.concat([

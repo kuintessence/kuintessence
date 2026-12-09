@@ -373,7 +373,7 @@ Registry：
 具体路由的小额 JSON/recipe 限制不变。声明长度和实际流字节均须通过各自上限，
 不能仅调整网关而保留 HTTP listener 的较小默认值。
 Registry 拒绝超限请求时返回 413，并关闭未读完请求体的连接，不进行无界 drain。
-源码运行与新构建镜像要求 Bun 1.4.2 或更高版本；旧 Bun 1.3.13 存在响应关闭头未真正
+源码运行与新构建镜像要求 Bun 1.4.5 或更高版本；旧 Bun 1.3.13 存在响应关闭头未真正
 关闭 socket、客户端复用非 2xx 已关闭连接的问题。固定 runtime 已包含上游
 [服务端关闭修复](https://github.com/oven-sh/bun/commit/2bffc927cdaf5b3a1fe38faa8e8860bdae01a62f)
 与[客户端连接池修复](https://github.com/oven-sh/bun/commit/6d3f97f9f55d85e50bbd67eeb64d6e89153b4bb9)。

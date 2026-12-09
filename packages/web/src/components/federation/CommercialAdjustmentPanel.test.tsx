@@ -175,27 +175,26 @@ test("keeps exact amounts and distinguishes signatures, evidence and accounting"
   expect(screen.getByText("Awaiting both signatures")).toBeTruthy();
   expect(screen.queryByText("Applied")).toBeNull();
 });
-test.each([
-  "pending",
-  "committed",
-  "needs_review",
-] as const)("attested local accounting is independent of %s evidence", async (state) => {
-  first().adjustment.counterpartyJws = "peer.signature";
-  first().adjustment.appliedAt = adjustment.issuedAt;
-  first().ledger = { id: adjustmentId, state, lastError: null };
-  mount();
-  await openAdjustment();
-  expect(screen.getByText("Applied")).toBeTruthy();
-  expect(
-    screen.getByText(
-      {
-        pending: "Evidence pending",
-        committed: "Evidence committed",
-        needs_review: "Evidence needs review",
-      }[state],
-    ),
-  ).toBeTruthy();
-});
+test.each(["pending", "committed", "needs_review"] as const)(
+  "attested local accounting is independent of %s evidence",
+  async (state) => {
+    first().adjustment.counterpartyJws = "peer.signature";
+    first().adjustment.appliedAt = adjustment.issuedAt;
+    first().ledger = { id: adjustmentId, state, lastError: null };
+    mount();
+    await openAdjustment();
+    expect(screen.getByText("Applied")).toBeTruthy();
+    expect(
+      screen.getByText(
+        {
+          pending: "Evidence pending",
+          committed: "Evidence committed",
+          needs_review: "Evidence needs review",
+        }[state],
+      ),
+    ).toBeTruthy();
+  },
+);
 test("direct adjustment has no chain wait", async () => {
   const direct = structuredClone(approval);
   direct.terms.agreement.mode = "bilateral_direct";
@@ -259,31 +258,27 @@ test("a lost approval response retries the same original body", async () => {
   await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
   expect(vi.mocked(api.post).mock.calls[0]).toEqual(vi.mocked(api.post).mock.calls[1]);
 });
-test.each([
-  "domainId",
-  "agreementRevisionId",
-  "sourceSiteId",
-  "unit",
-  "targetSiteId",
-])("rejects imported mismatched %s", async (field) => {
-  mount();
-  await importAdjustment({
-    ...adjustment,
-    [field]: field === "unit" ? "other" : orgId,
-  });
-  expect(screen.getByText(/Invalid adjustment or contract mismatch/)).toBeTruthy();
-  expect(api.post).not.toHaveBeenCalled();
-});
-test.each([
-  "localOrgId",
-  "localSiteId",
-  "settlementId",
-] as const)("rejects mismatched response %s", async (field) => {
-  first().adjustment[field] = revisionId;
-  mount();
-  await screen.findByRole("alert");
-  expect(screen.queryByText(adjustmentId)).toBeNull();
-});
+test.each(["domainId", "agreementRevisionId", "sourceSiteId", "unit", "targetSiteId"])(
+  "rejects imported mismatched %s",
+  async (field) => {
+    mount();
+    await importAdjustment({
+      ...adjustment,
+      [field]: field === "unit" ? "other" : orgId,
+    });
+    expect(screen.getByText(/Invalid adjustment or contract mismatch/)).toBeTruthy();
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
+test.each(["localOrgId", "localSiteId", "settlementId"] as const)(
+  "rejects mismatched response %s",
+  async (field) => {
+    first().adjustment[field] = revisionId;
+    mount();
+    await screen.findByRole("alert");
+    expect(screen.queryByText(adjustmentId)).toBeNull();
+  },
+);
 test("read-only users inspect amounts without approval, signature import or retry", async () => {
   first().ledger = { id: adjustmentId, state: "needs_review", lastError: null };
   mount({ writable: false });
@@ -301,20 +296,20 @@ test("revoking adjustment permission clears a pending approval", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(api.post).not.toHaveBeenCalled();
 });
-test.each([
-  "organizationId",
-  "authRevision",
-] as const)("switching %s clears private drafts", async (field) => {
-  const page = mount();
-  await importAdjustment();
-  page.rerender(
-    page.view({ scope: { ...scope, [field]: field === "organizationId" ? userId : "login-2" } }),
-  );
-  await waitFor(() =>
-    expect(screen.queryByRole("button", { name: "Review and approve" })).toBeNull(),
-  );
-  expect(api.post).not.toHaveBeenCalled();
-});
+test.each(["organizationId", "authRevision"] as const)(
+  "switching %s clears private drafts",
+  async (field) => {
+    const page = mount();
+    await importAdjustment();
+    page.rerender(
+      page.view({ scope: { ...scope, [field]: field === "organizationId" ? userId : "login-2" } }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Review and approve" })).toBeNull(),
+    );
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
 test("manual attachment requires confirmation and preserves institution scope", async () => {
   vi.mocked(api.post).mockResolvedValue({
     data: { ...saved, counterpartyJws: "peer.original.signature" },
@@ -422,23 +417,22 @@ test("settlement history preserves its filter and displays current charge separa
   expect(open).toHaveBeenCalledWith(settlementId);
 });
 
-test.each([
-  "chargedAmount",
-  "reason",
-  "supportingEvidenceDigest",
-])("draft rejects changed %s without approval", async (field) => {
-  vi.mocked(api.post).mockResolvedValue({
-    data: {
-      ...adjustment,
-      [field]: field === "chargedAmount" ? "1" : field === "reason" ? "Changed" : digest,
-    },
-  });
-  mount();
-  await draftInputs();
-  fireEvent.click(screen.getByRole("button", { name: "Calculate draft" }));
-  await screen.findByRole("alert");
-  expect(screen.queryByRole("button", { name: "Review and approve" })).toBeNull();
-});
+test.each(["chargedAmount", "reason", "supportingEvidenceDigest"])(
+  "draft rejects changed %s without approval",
+  async (field) => {
+    vi.mocked(api.post).mockResolvedValue({
+      data: {
+        ...adjustment,
+        [field]: field === "chargedAmount" ? "1" : field === "reason" ? "Changed" : digest,
+      },
+    });
+    mount();
+    await draftInputs();
+    fireEvent.click(screen.getByRole("button", { name: "Calculate draft" }));
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("button", { name: "Review and approve" })).toBeNull();
+  },
+);
 
 test("late draft response after permission revocation cannot restore private review", async () => {
   let resolve: (value: unknown) => void = () => {};

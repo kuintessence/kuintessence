@@ -155,151 +155,150 @@ test("reads withdrawn lifecycle independently of ordinary manifest lookup and it
   expectNoWrites();
 });
 
-test.each(
-  changes,
-)("%s clears fetched identity, history, reason and confirmation", async (change) => {
-  const f = lifecycleFixture();
-  vi.mocked(lifecycle.getSpackMaterialLifecycle).mockResolvedValueOnce(f.atRevision(1));
-  const view = mount();
-  inspectLifecycle(f.binding);
-  await screen.findByTestId("material-lifecycle-detail");
-  confirmLifecycle(RESTORE_REASON);
-  expect(lifecycleUi().getByRole("checkbox")).toHaveProperty("checked", true);
-  findRelease(f.binding);
-  await screen.findByTestId("material-release-detail");
+test.each(changes)(
+  "%s clears fetched identity, history, reason and confirmation",
+  async (change) => {
+    const f = lifecycleFixture();
+    vi.mocked(lifecycle.getSpackMaterialLifecycle).mockResolvedValueOnce(f.atRevision(1));
+    const view = mount();
+    inspectLifecycle(f.binding);
+    await screen.findByTestId("material-lifecycle-detail");
+    confirmLifecycle(RESTORE_REASON);
+    expect(lifecycleUi().getByRole("checkbox")).toHaveProperty("checked", true);
+    findRelease(f.binding);
+    await screen.findByTestId("material-release-detail");
 
-  await changeScope(change, view);
+    await changeScope(change, view);
 
-  expectLifecycleCleared();
-  expect(lifecycle.getSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
-  expect(lifecycle.changeSpackMaterialLifecycle).not.toHaveBeenCalled();
-  expectNoWrites();
-});
+    expectLifecycleCleared();
+    expect(lifecycle.getSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
+    expect(lifecycle.changeSpackMaterialLifecycle).not.toHaveBeenCalled();
+    expectNoWrites();
+  },
+);
 
 const pendingCases = changes.flatMap((change) => [
   { change, stage: "read" as const },
   { change, stage: "write" as const },
 ]);
 
-test.each(pendingCases)("$change aborts a pending $stage and ignores its late result", async ({
-  change,
-  stage,
-}) => {
-  const f = lifecycleFixture();
-  const pending = deferred<SpackMaterialLifecycleView>();
-  if (stage === "read") {
-    vi.mocked(lifecycle.getSpackMaterialLifecycle).mockReturnValueOnce(pending.promise);
-  } else {
-    vi.mocked(lifecycle.changeSpackMaterialLifecycle).mockReturnValueOnce(pending.promise);
-  }
-  const view = mount();
-  inspectLifecycle(f.binding);
-  if (stage === "write") {
+test.each(pendingCases)(
+  "$change aborts a pending $stage and ignores its late result",
+  async ({ change, stage }) => {
+    const f = lifecycleFixture();
+    const pending = deferred<SpackMaterialLifecycleView>();
+    if (stage === "read") {
+      vi.mocked(lifecycle.getSpackMaterialLifecycle).mockReturnValueOnce(pending.promise);
+    } else {
+      vi.mocked(lifecycle.changeSpackMaterialLifecycle).mockReturnValueOnce(pending.promise);
+    }
+    const view = mount();
+    inspectLifecycle(f.binding);
+    if (stage === "write") {
+      await screen.findByTestId("material-lifecycle-detail");
+      confirmLifecycle();
+      submitLifecycle();
+    }
+    const signal =
+      stage === "read"
+        ? vi.mocked(lifecycle.getSpackMaterialLifecycle).mock.calls[0]?.[1]
+        : vi.mocked(lifecycle.changeSpackMaterialLifecycle).mock.calls[0]?.[2];
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+
+    await changeScope(change, view);
+    expect(signal?.aborted).toBe(true);
+    expectLifecycleCleared();
+    const catalogReads = vi.mocked(materials.listSpackMaterials).mock.calls.length;
+    await act(async () => pending.resolve(f.atRevision(1, WITHDRAW_REASON)));
+
+    expectLifecycleCleared();
+    expect(lifecycle.getSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
+    expect(lifecycle.changeSpackMaterialLifecycle).toHaveBeenCalledTimes(stage === "write" ? 1 : 0);
+    expect(materials.listSpackMaterials).toHaveBeenCalledTimes(catalogReads);
+    expect(materials.getSpackMaterial).not.toHaveBeenCalled();
+    expectNoWrites();
+  },
+);
+
+test.each(["success", "503", "invalid-response", "stop"])(
+  "%s invalidates the selected ordinary detail and catalog without automatically repeating POST",
+  async (outcome) => {
+    const f = lifecycleFixture();
+    const refresh = deferred<SpackMaterialCatalog>();
+    const pending = deferred<SpackMaterialLifecycleView>();
+    vi.mocked(materials.listSpackMaterials).mockResolvedValueOnce(f.catalog);
+    if (outcome === "stop") {
+      vi.mocked(lifecycle.changeSpackMaterialLifecycle).mockReturnValueOnce(pending.promise);
+    } else if (outcome !== "success") {
+      vi.mocked(lifecycle.changeSpackMaterialLifecycle).mockRejectedValueOnce(
+        new SoftwareError(
+          outcome === "503" ? 503 : 502,
+          outcome === "503" ? "MATERIAL_LIFECYCLE_UNAVAILABLE" : "REGISTRY_INVALID_RESPONSE",
+          "Receipt unavailable",
+        ),
+      );
+    }
+    mount();
+    const catalog = within(await screen.findByRole("table", { name: labels.catalogTitle }));
+    fireEvent.click(catalog.getByRole("button", { name: labels.inspect }));
+    await screen.findByTestId("material-release-detail");
+    expect(lifecycleUi().getByLabelText(labels.lifecycleRepositoryId)).toHaveProperty(
+      "value",
+      f.binding.repositoryId,
+    );
+    expect(lifecycleUi().getByLabelText(labels.lifecycleManifestDigest)).toHaveProperty(
+      "value",
+      f.binding.manifestDigest,
+    );
+    expect(lifecycle.getSpackMaterialLifecycle).not.toHaveBeenCalled();
+    inspectLifecycle();
     await screen.findByTestId("material-lifecycle-detail");
+    vi.mocked(materials.listSpackMaterials).mockReturnValueOnce(refresh.promise);
     confirmLifecycle();
     submitLifecycle();
-  }
-  const signal =
-    stage === "read"
-      ? vi.mocked(lifecycle.getSpackMaterialLifecycle).mock.calls[0]?.[1]
-      : vi.mocked(lifecycle.changeSpackMaterialLifecycle).mock.calls[0]?.[2];
-  expect(signal).toBeInstanceOf(AbortSignal);
-  expect(signal?.aborted).toBe(false);
-
-  await changeScope(change, view);
-  expect(signal?.aborted).toBe(true);
-  expectLifecycleCleared();
-  const catalogReads = vi.mocked(materials.listSpackMaterials).mock.calls.length;
-  await act(async () => pending.resolve(f.atRevision(1, WITHDRAW_REASON)));
-
-  expectLifecycleCleared();
-  expect(lifecycle.getSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
-  expect(lifecycle.changeSpackMaterialLifecycle).toHaveBeenCalledTimes(stage === "write" ? 1 : 0);
-  expect(materials.listSpackMaterials).toHaveBeenCalledTimes(catalogReads);
-  expect(materials.getSpackMaterial).not.toHaveBeenCalled();
-  expectNoWrites();
-});
-
-test.each([
-  "success",
-  "503",
-  "invalid-response",
-  "stop",
-])("%s invalidates the selected ordinary detail and catalog without automatically repeating POST", async (outcome) => {
-  const f = lifecycleFixture();
-  const refresh = deferred<SpackMaterialCatalog>();
-  const pending = deferred<SpackMaterialLifecycleView>();
-  vi.mocked(materials.listSpackMaterials).mockResolvedValueOnce(f.catalog);
-  if (outcome === "stop") {
-    vi.mocked(lifecycle.changeSpackMaterialLifecycle).mockReturnValueOnce(pending.promise);
-  } else if (outcome !== "success") {
-    vi.mocked(lifecycle.changeSpackMaterialLifecycle).mockRejectedValueOnce(
-      new SoftwareError(
-        outcome === "503" ? 503 : 502,
-        outcome === "503" ? "MATERIAL_LIFECYCLE_UNAVAILABLE" : "REGISTRY_INVALID_RESPONSE",
-        "Receipt unavailable",
-      ),
+    if (outcome === "stop") {
+      fireEvent.click(lifecycleUi().getByRole("button", { name: labels.lifecycleStop }));
+      const signal = vi.mocked(lifecycle.changeSpackMaterialLifecycle).mock.calls[0]?.[2];
+      expect(signal?.aborted).toBe(true);
+    }
+    const notice =
+      outcome === "success" ? labels.lifecycleNotice.changed : labels.lifecycleNotice.uncertain;
+    await screen.findByText(notice);
+    expect(screen.queryByTestId("material-release-detail")).toBeNull();
+    expect(screen.queryByRole("table", { name: labels.catalogTitle })).toBeNull();
+    expect(screen.getByLabelText(labels.repositoryId)).toHaveProperty("value", "");
+    expect(screen.getByLabelText(labels.manifestDigest)).toHaveProperty("value", "");
+    await waitFor(() => expect(materials.listSpackMaterials).toHaveBeenCalledTimes(2));
+    expect(materials.listSpackMaterials).toHaveBeenLastCalledWith(
+      { limit: 20 },
+      expect.any(AbortSignal),
     );
-  }
-  mount();
-  const catalog = within(await screen.findByRole("table", { name: labels.catalogTitle }));
-  fireEvent.click(catalog.getByRole("button", { name: labels.inspect }));
-  await screen.findByTestId("material-release-detail");
-  expect(lifecycleUi().getByLabelText(labels.lifecycleRepositoryId)).toHaveProperty(
-    "value",
-    f.binding.repositoryId,
-  );
-  expect(lifecycleUi().getByLabelText(labels.lifecycleManifestDigest)).toHaveProperty(
-    "value",
-    f.binding.manifestDigest,
-  );
-  expect(lifecycle.getSpackMaterialLifecycle).not.toHaveBeenCalled();
-  inspectLifecycle();
-  await screen.findByTestId("material-lifecycle-detail");
-  vi.mocked(materials.listSpackMaterials).mockReturnValueOnce(refresh.promise);
-  confirmLifecycle();
-  submitLifecycle();
-  if (outcome === "stop") {
-    fireEvent.click(lifecycleUi().getByRole("button", { name: labels.lifecycleStop }));
-    const signal = vi.mocked(lifecycle.changeSpackMaterialLifecycle).mock.calls[0]?.[2];
-    expect(signal?.aborted).toBe(true);
-  }
-  const notice =
-    outcome === "success" ? labels.lifecycleNotice.changed : labels.lifecycleNotice.uncertain;
-  await screen.findByText(notice);
-  expect(screen.queryByTestId("material-release-detail")).toBeNull();
-  expect(screen.queryByRole("table", { name: labels.catalogTitle })).toBeNull();
-  expect(screen.getByLabelText(labels.repositoryId)).toHaveProperty("value", "");
-  expect(screen.getByLabelText(labels.manifestDigest)).toHaveProperty("value", "");
-  await waitFor(() => expect(materials.listSpackMaterials).toHaveBeenCalledTimes(2));
-  expect(materials.listSpackMaterials).toHaveBeenLastCalledWith(
-    { limit: 20 },
-    expect.any(AbortSignal),
-  );
-  expect(materials.getSpackMaterial).toHaveBeenCalledExactlyOnceWith(
-    f.binding,
-    expect.any(AbortSignal),
-  );
-  expect(lifecycle.changeSpackMaterialLifecycle).toHaveBeenCalledExactlyOnceWith(
-    f.binding,
-    { action: "withdraw", expectedRevision: 0, reason: WITHDRAW_REASON },
-    expect.any(AbortSignal),
-  );
-  await act(async () => {
-    refresh.resolve({ releases: [] });
-    pending.resolve(f.atRevision(1, WITHDRAW_REASON));
-  });
-  expect(screen.getByText(labels.catalogEmpty)).toBeTruthy();
-  expect(screen.queryByTestId("material-release-detail")).toBeNull();
-  expect(screen.getByText(notice)).toBeTruthy();
-  if (outcome !== "success") {
-    expect(screen.queryByTestId("material-lifecycle-detail")).toBeNull();
-  }
-  expect(lifecycle.getSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
-  expect(lifecycle.changeSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
-  expect(materials.listSpackMaterials).toHaveBeenCalledTimes(2);
-  expectNoWrites();
-});
+    expect(materials.getSpackMaterial).toHaveBeenCalledExactlyOnceWith(
+      f.binding,
+      expect.any(AbortSignal),
+    );
+    expect(lifecycle.changeSpackMaterialLifecycle).toHaveBeenCalledExactlyOnceWith(
+      f.binding,
+      { action: "withdraw", expectedRevision: 0, reason: WITHDRAW_REASON },
+      expect.any(AbortSignal),
+    );
+    await act(async () => {
+      refresh.resolve({ releases: [] });
+      pending.resolve(f.atRevision(1, WITHDRAW_REASON));
+    });
+    expect(screen.getByText(labels.catalogEmpty)).toBeTruthy();
+    expect(screen.queryByTestId("material-release-detail")).toBeNull();
+    expect(screen.getByText(notice)).toBeTruthy();
+    if (outcome !== "success") {
+      expect(screen.queryByTestId("material-lifecycle-detail")).toBeNull();
+    }
+    expect(lifecycle.getSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
+    expect(lifecycle.changeSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
+    expect(materials.listSpackMaterials).toHaveBeenCalledTimes(2);
+    expectNoWrites();
+  },
+);
 
 test.each(["success", "uncertain"])("%s discards a pending ordinary lookup", async (outcome) => {
   const f = lifecycleFixture();
@@ -471,53 +470,52 @@ test("a repository outside the active organization reveals no identity or audit 
   expect(materials.getSpackMaterial).not.toHaveBeenCalled();
 });
 
-test.each([
-  "org/org-a/materials",
-  "org/org-b/materials",
-])("mobile policy permits only manageable namespace audit reads, never writes: %s", async (repository) => {
-  vi.spyOn(window, "matchMedia").mockReturnValue({
-    matches: true,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  } as unknown as MediaQueryList);
-  setMobileManagementPolicy(true);
-  const f = lifecycleFixture(repository);
-  vi.mocked(lifecycle.getSpackMaterialLifecycle).mockResolvedValueOnce(f.atRevision(1));
-  mount();
-  expect(screen.queryByLabelText(labels.manifestFile)).toBeNull();
-  inspectLifecycle(f.binding);
-  if (repository === "org/org-a/materials") {
-    await screen.findByRole("table", { name: labels.lifecycleHistory });
-    confirmLifecycle(RESTORE_REASON);
-    expect(
-      lifecycleUi().getByRole("button", { name: labels.lifecycleAction.restore }),
-    ).toHaveProperty("disabled", true);
-    submitLifecycle("restore");
-  } else {
-    expect((await lifecycleUi().findByRole("alert")).textContent).toBe(
-      labels.lifecycleNotice.forbidden,
+test.each(["org/org-a/materials", "org/org-b/materials"])(
+  "mobile policy permits only manageable namespace audit reads, never writes: %s",
+  async (repository) => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList);
+    setMobileManagementPolicy(true);
+    const f = lifecycleFixture(repository);
+    vi.mocked(lifecycle.getSpackMaterialLifecycle).mockResolvedValueOnce(f.atRevision(1));
+    mount();
+    expect(screen.queryByLabelText(labels.manifestFile)).toBeNull();
+    inspectLifecycle(f.binding);
+    if (repository === "org/org-a/materials") {
+      await screen.findByRole("table", { name: labels.lifecycleHistory });
+      confirmLifecycle(RESTORE_REASON);
+      expect(
+        lifecycleUi().getByRole("button", { name: labels.lifecycleAction.restore }),
+      ).toHaveProperty("disabled", true);
+      submitLifecycle("restore");
+    } else {
+      expect((await lifecycleUi().findByRole("alert")).textContent).toBe(
+        labels.lifecycleNotice.forbidden,
+      );
+      expect(screen.queryByTestId("material-lifecycle-detail")).toBeNull();
+    }
+    expect(lifecycle.getSpackMaterialLifecycle).toHaveBeenCalledExactlyOnceWith(
+      f.binding,
+      expect.any(AbortSignal),
     );
-    expect(screen.queryByTestId("material-lifecycle-detail")).toBeNull();
-  }
-  expect(lifecycle.getSpackMaterialLifecycle).toHaveBeenCalledExactlyOnceWith(
-    f.binding,
-    expect.any(AbortSignal),
-  );
-  expect(lifecycle.changeSpackMaterialLifecycle).not.toHaveBeenCalled();
-  expectNoWrites();
-});
+    expect(lifecycle.changeSpackMaterialLifecycle).not.toHaveBeenCalled();
+    expectNoWrites();
+  },
+);
 
-test.each([
-  "management disabled",
-  "reader",
-  "non-member",
-])("%s exposes no lifecycle operation despite stored admin authentication", async (mode) => {
-  if (mode === "reader") access.data = capabilities("user");
-  if (mode === "non-member") access.data = { ...capabilities("org_admin"), contexts: [] };
-  mount(mode !== "management disabled");
-  await screen.findByText(labels.catalogEmpty);
-  expect(screen.queryByTestId("material-lifecycle")).toBeNull();
-  expect(lifecycle.getSpackMaterialLifecycle).not.toHaveBeenCalled();
-  expect(lifecycle.changeSpackMaterialLifecycle).not.toHaveBeenCalled();
-  expectNoWrites();
-});
+test.each(["management disabled", "reader", "non-member"])(
+  "%s exposes no lifecycle operation despite stored admin authentication",
+  async (mode) => {
+    if (mode === "reader") access.data = capabilities("user");
+    if (mode === "non-member") access.data = { ...capabilities("org_admin"), contexts: [] };
+    mount(mode !== "management disabled");
+    await screen.findByText(labels.catalogEmpty);
+    expect(screen.queryByTestId("material-lifecycle")).toBeNull();
+    expect(lifecycle.getSpackMaterialLifecycle).not.toHaveBeenCalled();
+    expect(lifecycle.changeSpackMaterialLifecycle).not.toHaveBeenCalled();
+    expectNoWrites();
+  },
+);

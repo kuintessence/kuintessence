@@ -9,107 +9,52 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as TerminalRouteImport } from './routes/terminal'
-import { Route as SoftwareRouteImport } from './routes/software'
-import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as ProvidersRouteImport } from './routes/providers'
-import { Route as OperationsRouteImport } from './routes/operations'
-import { Route as LoginRouteImport } from './routes/login'
-import { Route as JobsRouteImport } from './routes/jobs'
-import { Route as InterconnectRouteImport } from './routes/interconnect'
-import { Route as FilesRouteImport } from './routes/files'
-import { Route as FederationRouteImport } from './routes/federation'
-import { Route as DataMarketRouteImport } from './routes/data-market'
-import { Route as CpRouteImport } from './routes/cp'
-import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as WorkflowsIndexRouteImport } from './routes/workflows/index'
+import { Route as AgentsRouteImport } from './routes/agents'
+import { Route as CpRouteImport } from './routes/cp'
+import { Route as DataMarketRouteImport } from './routes/data-market'
+import { Route as FederationRouteImport } from './routes/federation'
+import { Route as FilesRouteImport } from './routes/files'
+import { Route as InterconnectRouteImport } from './routes/interconnect'
+import { Route as JobsRouteImport } from './routes/jobs'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as OperationsRouteImport } from './routes/operations'
+import { Route as ProvidersRouteImport } from './routes/providers'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SoftwareRouteImport } from './routes/software'
+import { Route as TerminalRouteImport } from './routes/terminal'
 import { Route as CpIndexRouteImport } from './routes/cp.index'
-import { Route as WorkflowsNewRouteImport } from './routes/workflows/new'
-import { Route as WorkflowsRunIdRouteImport } from './routes/workflows/$runId'
-import { Route as SoftwareScriptsRouteImport } from './routes/software.scripts'
-import { Route as JobsJobIdRouteImport } from './routes/jobs_.$jobId'
-import { Route as CpUsersRouteImport } from './routes/cp.users'
-import { Route as CpSoftwareRouteImport } from './routes/cp.software'
-import { Route as CpQueuesRouteImport } from './routes/cp.queues'
-import { Route as CpProfileRouteImport } from './routes/cp.profile'
-import { Route as CpMeteringRouteImport } from './routes/cp.metering'
-import { Route as CpInterconnectRouteImport } from './routes/cp.interconnect'
-import { Route as CpInfrastructureRouteImport } from './routes/cp.infrastructure'
-import { Route as CpDataRouteImport } from './routes/cp.data'
-import { Route as CpAuditRouteImport } from './routes/cp.audit'
-import { Route as CpAgentsRouteImport } from './routes/cp.agents'
-import { Route as CpAgentRegistrationRouteImport } from './routes/cp.agent-registration'
 import { Route as CpAccountsRouteImport } from './routes/cp.accounts'
-import { Route as SoftwareWorkflowTemplatesNewRouteImport } from './routes/software.workflow-templates.new'
-import { Route as SoftwareWorkflowTemplatesTemplateIdRouteImport } from './routes/software.workflow-templates.$templateId'
-import { Route as SoftwareUsecasesNewRouteImport } from './routes/software.usecases.new'
-import { Route as SoftwareUsecasesUsecaseIdRouteImport } from './routes/software.usecases.$usecaseId'
-import { Route as SoftwareSpackNewRouteImport } from './routes/software.spack.new'
-import { Route as SoftwareScriptsNewRouteImport } from './routes/software.scripts.new'
-import { Route as SoftwareScriptsScriptIdRouteImport } from './routes/software.scripts.$scriptId'
-import { Route as AgentsAgentIdSshRouteImport } from './routes/agents.$agentId.ssh'
+import { Route as CpAgentRegistrationRouteImport } from './routes/cp.agent-registration'
+import { Route as CpAgentsRouteImport } from './routes/cp.agents'
+import { Route as CpAuditRouteImport } from './routes/cp.audit'
+import { Route as CpDataRouteImport } from './routes/cp.data'
+import { Route as CpInfrastructureRouteImport } from './routes/cp.infrastructure'
+import { Route as CpInterconnectRouteImport } from './routes/cp.interconnect'
+import { Route as CpMeteringRouteImport } from './routes/cp.metering'
+import { Route as CpProfileRouteImport } from './routes/cp.profile'
+import { Route as CpQueuesRouteImport } from './routes/cp.queues'
+import { Route as CpSoftwareRouteImport } from './routes/cp.software'
+import { Route as CpUsersRouteImport } from './routes/cp.users'
+import { Route as JobsJobIdRouteImport } from './routes/jobs_.$jobId'
+import { Route as SoftwareScriptsRouteImport } from './routes/software.scripts'
+import { Route as WorkflowsIndexRouteImport } from './routes/workflows/index'
+import { Route as WorkflowsRunIdRouteImport } from './routes/workflows/$runId'
+import { Route as WorkflowsNewRouteImport } from './routes/workflows/new'
 import { Route as AgentsAgentIdSoftwareRouteImport } from './routes/agents.$agentId.software'
+import { Route as AgentsAgentIdSshRouteImport } from './routes/agents.$agentId.ssh'
+import { Route as SoftwareScriptsScriptIdRouteImport } from './routes/software.scripts.$scriptId'
+import { Route as SoftwareScriptsNewRouteImport } from './routes/software.scripts.new'
+import { Route as SoftwareSpackNewRouteImport } from './routes/software.spack.new'
+import { Route as SoftwareUsecasesUsecaseIdRouteImport } from './routes/software.usecases.$usecaseId'
+import { Route as SoftwareUsecasesNewRouteImport } from './routes/software.usecases.new'
+import { Route as SoftwareWorkflowTemplatesTemplateIdRouteImport } from './routes/software.workflow-templates.$templateId'
+import { Route as SoftwareWorkflowTemplatesNewRouteImport } from './routes/software.workflow-templates.new'
 import { Route as SoftwareSpackSourceNameRouteImport } from './routes/software.spack.$source.$name'
 
-const TerminalRoute = TerminalRouteImport.update({
-  id: '/terminal',
-  path: '/terminal',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SoftwareRoute = SoftwareRouteImport.update({
-  id: '/software',
-  path: '/software',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SettingsRoute = SettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ProvidersRoute = ProvidersRouteImport.update({
-  id: '/providers',
-  path: '/providers',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OperationsRoute = OperationsRouteImport.update({
-  id: '/operations',
-  path: '/operations',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const JobsRoute = JobsRouteImport.update({
-  id: '/jobs',
-  path: '/jobs',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InterconnectRoute = InterconnectRouteImport.update({
-  id: '/interconnect',
-  path: '/interconnect',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FilesRoute = FilesRouteImport.update({
-  id: '/files',
-  path: '/files',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FederationRoute = FederationRouteImport.update({
-  id: '/federation',
-  path: '/federation',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DataMarketRoute = DataMarketRouteImport.update({
-  id: '/data-market',
-  path: '/data-market',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CpRoute = CpRouteImport.update({
-  id: '/cp',
-  path: '/cp',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AgentsRoute = AgentsRouteImport.update({
@@ -117,14 +62,64 @@ const AgentsRoute = AgentsRouteImport.update({
   path: '/agents',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const CpRoute = CpRouteImport.update({
+  id: '/cp',
+  path: '/cp',
   getParentRoute: () => rootRouteImport,
 } as any)
-const WorkflowsIndexRoute = WorkflowsIndexRouteImport.update({
-  id: '/workflows/',
-  path: '/workflows/',
+const DataMarketRoute = DataMarketRouteImport.update({
+  id: '/data-market',
+  path: '/data-market',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FederationRoute = FederationRouteImport.update({
+  id: '/federation',
+  path: '/federation',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FilesRoute = FilesRouteImport.update({
+  id: '/files',
+  path: '/files',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InterconnectRoute = InterconnectRouteImport.update({
+  id: '/interconnect',
+  path: '/interconnect',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JobsRoute = JobsRouteImport.update({
+  id: '/jobs',
+  path: '/jobs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OperationsRoute = OperationsRouteImport.update({
+  id: '/operations',
+  path: '/operations',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProvidersRoute = ProvidersRouteImport.update({
+  id: '/providers',
+  path: '/providers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SoftwareRoute = SoftwareRouteImport.update({
+  id: '/software',
+  path: '/software',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TerminalRoute = TerminalRouteImport.update({
+  id: '/terminal',
+  path: '/terminal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CpIndexRoute = CpIndexRouteImport.update({
@@ -132,74 +127,9 @@ const CpIndexRoute = CpIndexRouteImport.update({
   path: '/',
   getParentRoute: () => CpRoute,
 } as any)
-const WorkflowsNewRoute = WorkflowsNewRouteImport.update({
-  id: '/workflows/new',
-  path: '/workflows/new',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const WorkflowsRunIdRoute = WorkflowsRunIdRouteImport.update({
-  id: '/workflows/$runId',
-  path: '/workflows/$runId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SoftwareScriptsRoute = SoftwareScriptsRouteImport.update({
-  id: '/scripts',
-  path: '/scripts',
-  getParentRoute: () => SoftwareRoute,
-} as any)
-const JobsJobIdRoute = JobsJobIdRouteImport.update({
-  id: '/jobs_/$jobId',
-  path: '/jobs/$jobId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CpUsersRoute = CpUsersRouteImport.update({
-  id: '/users',
-  path: '/users',
-  getParentRoute: () => CpRoute,
-} as any)
-const CpSoftwareRoute = CpSoftwareRouteImport.update({
-  id: '/software',
-  path: '/software',
-  getParentRoute: () => CpRoute,
-} as any)
-const CpQueuesRoute = CpQueuesRouteImport.update({
-  id: '/queues',
-  path: '/queues',
-  getParentRoute: () => CpRoute,
-} as any)
-const CpProfileRoute = CpProfileRouteImport.update({
-  id: '/profile',
-  path: '/profile',
-  getParentRoute: () => CpRoute,
-} as any)
-const CpMeteringRoute = CpMeteringRouteImport.update({
-  id: '/metering',
-  path: '/metering',
-  getParentRoute: () => CpRoute,
-} as any)
-const CpInterconnectRoute = CpInterconnectRouteImport.update({
-  id: '/interconnect',
-  path: '/interconnect',
-  getParentRoute: () => CpRoute,
-} as any)
-const CpInfrastructureRoute = CpInfrastructureRouteImport.update({
-  id: '/infrastructure',
-  path: '/infrastructure',
-  getParentRoute: () => CpRoute,
-} as any)
-const CpDataRoute = CpDataRouteImport.update({
-  id: '/data',
-  path: '/data',
-  getParentRoute: () => CpRoute,
-} as any)
-const CpAuditRoute = CpAuditRouteImport.update({
-  id: '/audit',
-  path: '/audit',
-  getParentRoute: () => CpRoute,
-} as any)
-const CpAgentsRoute = CpAgentsRouteImport.update({
-  id: '/agents',
-  path: '/agents',
+const CpAccountsRoute = CpAccountsRouteImport.update({
+  id: '/accounts',
+  path: '/accounts',
   getParentRoute: () => CpRoute,
 } as any)
 const CpAgentRegistrationRoute = CpAgentRegistrationRouteImport.update({
@@ -207,26 +137,104 @@ const CpAgentRegistrationRoute = CpAgentRegistrationRouteImport.update({
   path: '/agent-registration',
   getParentRoute: () => CpRoute,
 } as any)
-const CpAccountsRoute = CpAccountsRouteImport.update({
-  id: '/accounts',
-  path: '/accounts',
+const CpAgentsRoute = CpAgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
   getParentRoute: () => CpRoute,
 } as any)
-const SoftwareWorkflowTemplatesNewRoute =
-  SoftwareWorkflowTemplatesNewRouteImport.update({
-    id: '/workflow-templates/new',
-    path: '/workflow-templates/new',
-    getParentRoute: () => SoftwareRoute,
-  } as any)
-const SoftwareWorkflowTemplatesTemplateIdRoute =
-  SoftwareWorkflowTemplatesTemplateIdRouteImport.update({
-    id: '/workflow-templates/$templateId',
-    path: '/workflow-templates/$templateId',
-    getParentRoute: () => SoftwareRoute,
-  } as any)
-const SoftwareUsecasesNewRoute = SoftwareUsecasesNewRouteImport.update({
-  id: '/usecases/new',
-  path: '/usecases/new',
+const CpAuditRoute = CpAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => CpRoute,
+} as any)
+const CpDataRoute = CpDataRouteImport.update({
+  id: '/data',
+  path: '/data',
+  getParentRoute: () => CpRoute,
+} as any)
+const CpInfrastructureRoute = CpInfrastructureRouteImport.update({
+  id: '/infrastructure',
+  path: '/infrastructure',
+  getParentRoute: () => CpRoute,
+} as any)
+const CpInterconnectRoute = CpInterconnectRouteImport.update({
+  id: '/interconnect',
+  path: '/interconnect',
+  getParentRoute: () => CpRoute,
+} as any)
+const CpMeteringRoute = CpMeteringRouteImport.update({
+  id: '/metering',
+  path: '/metering',
+  getParentRoute: () => CpRoute,
+} as any)
+const CpProfileRoute = CpProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => CpRoute,
+} as any)
+const CpQueuesRoute = CpQueuesRouteImport.update({
+  id: '/queues',
+  path: '/queues',
+  getParentRoute: () => CpRoute,
+} as any)
+const CpSoftwareRoute = CpSoftwareRouteImport.update({
+  id: '/software',
+  path: '/software',
+  getParentRoute: () => CpRoute,
+} as any)
+const CpUsersRoute = CpUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => CpRoute,
+} as any)
+const JobsJobIdRoute = JobsJobIdRouteImport.update({
+  id: '/jobs_/$jobId',
+  path: '/jobs/$jobId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SoftwareScriptsRoute = SoftwareScriptsRouteImport.update({
+  id: '/scripts',
+  path: '/scripts',
+  getParentRoute: () => SoftwareRoute,
+} as any)
+const WorkflowsIndexRoute = WorkflowsIndexRouteImport.update({
+  id: '/workflows/',
+  path: '/workflows/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkflowsRunIdRoute = WorkflowsRunIdRouteImport.update({
+  id: '/workflows/$runId',
+  path: '/workflows/$runId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkflowsNewRoute = WorkflowsNewRouteImport.update({
+  id: '/workflows/new',
+  path: '/workflows/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentsAgentIdSoftwareRoute = AgentsAgentIdSoftwareRouteImport.update({
+  id: '/$agentId/software',
+  path: '/$agentId/software',
+  getParentRoute: () => AgentsRoute,
+} as any)
+const AgentsAgentIdSshRoute = AgentsAgentIdSshRouteImport.update({
+  id: '/$agentId/ssh',
+  path: '/$agentId/ssh',
+  getParentRoute: () => AgentsRoute,
+} as any)
+const SoftwareScriptsScriptIdRoute = SoftwareScriptsScriptIdRouteImport.update({
+  id: '/$scriptId',
+  path: '/$scriptId',
+  getParentRoute: () => SoftwareScriptsRoute,
+} as any)
+const SoftwareScriptsNewRoute = SoftwareScriptsNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => SoftwareScriptsRoute,
+} as any)
+const SoftwareSpackNewRoute = SoftwareSpackNewRouteImport.update({
+  id: '/spack/new',
+  path: '/spack/new',
   getParentRoute: () => SoftwareRoute,
 } as any)
 const SoftwareUsecasesUsecaseIdRoute =
@@ -235,31 +243,23 @@ const SoftwareUsecasesUsecaseIdRoute =
     path: '/usecases/$usecaseId',
     getParentRoute: () => SoftwareRoute,
   } as any)
-const SoftwareSpackNewRoute = SoftwareSpackNewRouteImport.update({
-  id: '/spack/new',
-  path: '/spack/new',
+const SoftwareUsecasesNewRoute = SoftwareUsecasesNewRouteImport.update({
+  id: '/usecases/new',
+  path: '/usecases/new',
   getParentRoute: () => SoftwareRoute,
 } as any)
-const SoftwareScriptsNewRoute = SoftwareScriptsNewRouteImport.update({
-  id: '/new',
-  path: '/new',
-  getParentRoute: () => SoftwareScriptsRoute,
-} as any)
-const SoftwareScriptsScriptIdRoute = SoftwareScriptsScriptIdRouteImport.update({
-  id: '/$scriptId',
-  path: '/$scriptId',
-  getParentRoute: () => SoftwareScriptsRoute,
-} as any)
-const AgentsAgentIdSshRoute = AgentsAgentIdSshRouteImport.update({
-  id: '/$agentId/ssh',
-  path: '/$agentId/ssh',
-  getParentRoute: () => AgentsRoute,
-} as any)
-const AgentsAgentIdSoftwareRoute = AgentsAgentIdSoftwareRouteImport.update({
-  id: '/$agentId/software',
-  path: '/$agentId/software',
-  getParentRoute: () => AgentsRoute,
-} as any)
+const SoftwareWorkflowTemplatesTemplateIdRoute =
+  SoftwareWorkflowTemplatesTemplateIdRouteImport.update({
+    id: '/workflow-templates/$templateId',
+    path: '/workflow-templates/$templateId',
+    getParentRoute: () => SoftwareRoute,
+  } as any)
+const SoftwareWorkflowTemplatesNewRoute =
+  SoftwareWorkflowTemplatesNewRouteImport.update({
+    id: '/workflow-templates/new',
+    path: '/workflow-templates/new',
+    getParentRoute: () => SoftwareRoute,
+  } as any)
 const SoftwareSpackSourceNameRoute = SoftwareSpackSourceNameRouteImport.update({
   id: '/spack/$source/$name',
   path: '/spack/$source/$name',
@@ -555,88 +555,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/terminal': {
-      id: '/terminal'
-      path: '/terminal'
-      fullPath: '/terminal'
-      preLoaderRoute: typeof TerminalRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/software': {
-      id: '/software'
-      path: '/software'
-      fullPath: '/software'
-      preLoaderRoute: typeof SoftwareRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/providers': {
-      id: '/providers'
-      path: '/providers'
-      fullPath: '/providers'
-      preLoaderRoute: typeof ProvidersRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/operations': {
-      id: '/operations'
-      path: '/operations'
-      fullPath: '/operations'
-      preLoaderRoute: typeof OperationsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/jobs': {
-      id: '/jobs'
-      path: '/jobs'
-      fullPath: '/jobs'
-      preLoaderRoute: typeof JobsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/interconnect': {
-      id: '/interconnect'
-      path: '/interconnect'
-      fullPath: '/interconnect'
-      preLoaderRoute: typeof InterconnectRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/files': {
-      id: '/files'
-      path: '/files'
-      fullPath: '/files'
-      preLoaderRoute: typeof FilesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/federation': {
-      id: '/federation'
-      path: '/federation'
-      fullPath: '/federation'
-      preLoaderRoute: typeof FederationRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/data-market': {
-      id: '/data-market'
-      path: '/data-market'
-      fullPath: '/data-market'
-      preLoaderRoute: typeof DataMarketRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/cp': {
-      id: '/cp'
-      path: '/cp'
-      fullPath: '/cp'
-      preLoaderRoute: typeof CpRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/agents': {
@@ -646,18 +569,88 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AgentsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/cp': {
+      id: '/cp'
+      path: '/cp'
+      fullPath: '/cp'
+      preLoaderRoute: typeof CpRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/workflows/': {
-      id: '/workflows/'
-      path: '/workflows'
-      fullPath: '/workflows/'
-      preLoaderRoute: typeof WorkflowsIndexRouteImport
+    '/data-market': {
+      id: '/data-market'
+      path: '/data-market'
+      fullPath: '/data-market'
+      preLoaderRoute: typeof DataMarketRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/federation': {
+      id: '/federation'
+      path: '/federation'
+      fullPath: '/federation'
+      preLoaderRoute: typeof FederationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/files': {
+      id: '/files'
+      path: '/files'
+      fullPath: '/files'
+      preLoaderRoute: typeof FilesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/interconnect': {
+      id: '/interconnect'
+      path: '/interconnect'
+      fullPath: '/interconnect'
+      preLoaderRoute: typeof InterconnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/jobs': {
+      id: '/jobs'
+      path: '/jobs'
+      fullPath: '/jobs'
+      preLoaderRoute: typeof JobsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/operations': {
+      id: '/operations'
+      path: '/operations'
+      fullPath: '/operations'
+      preLoaderRoute: typeof OperationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/providers': {
+      id: '/providers'
+      path: '/providers'
+      fullPath: '/providers'
+      preLoaderRoute: typeof ProvidersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/software': {
+      id: '/software'
+      path: '/software'
+      fullPath: '/software'
+      preLoaderRoute: typeof SoftwareRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terminal': {
+      id: '/terminal'
+      path: '/terminal'
+      fullPath: '/terminal'
+      preLoaderRoute: typeof TerminalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cp/': {
@@ -667,102 +660,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CpIndexRouteImport
       parentRoute: typeof CpRoute
     }
-    '/workflows/new': {
-      id: '/workflows/new'
-      path: '/workflows/new'
-      fullPath: '/workflows/new'
-      preLoaderRoute: typeof WorkflowsNewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/workflows/$runId': {
-      id: '/workflows/$runId'
-      path: '/workflows/$runId'
-      fullPath: '/workflows/$runId'
-      preLoaderRoute: typeof WorkflowsRunIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/software/scripts': {
-      id: '/software/scripts'
-      path: '/scripts'
-      fullPath: '/software/scripts'
-      preLoaderRoute: typeof SoftwareScriptsRouteImport
-      parentRoute: typeof SoftwareRoute
-    }
-    '/jobs_/$jobId': {
-      id: '/jobs_/$jobId'
-      path: '/jobs/$jobId'
-      fullPath: '/jobs/$jobId'
-      preLoaderRoute: typeof JobsJobIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/cp/users': {
-      id: '/cp/users'
-      path: '/users'
-      fullPath: '/cp/users'
-      preLoaderRoute: typeof CpUsersRouteImport
-      parentRoute: typeof CpRoute
-    }
-    '/cp/software': {
-      id: '/cp/software'
-      path: '/software'
-      fullPath: '/cp/software'
-      preLoaderRoute: typeof CpSoftwareRouteImport
-      parentRoute: typeof CpRoute
-    }
-    '/cp/queues': {
-      id: '/cp/queues'
-      path: '/queues'
-      fullPath: '/cp/queues'
-      preLoaderRoute: typeof CpQueuesRouteImport
-      parentRoute: typeof CpRoute
-    }
-    '/cp/profile': {
-      id: '/cp/profile'
-      path: '/profile'
-      fullPath: '/cp/profile'
-      preLoaderRoute: typeof CpProfileRouteImport
-      parentRoute: typeof CpRoute
-    }
-    '/cp/metering': {
-      id: '/cp/metering'
-      path: '/metering'
-      fullPath: '/cp/metering'
-      preLoaderRoute: typeof CpMeteringRouteImport
-      parentRoute: typeof CpRoute
-    }
-    '/cp/interconnect': {
-      id: '/cp/interconnect'
-      path: '/interconnect'
-      fullPath: '/cp/interconnect'
-      preLoaderRoute: typeof CpInterconnectRouteImport
-      parentRoute: typeof CpRoute
-    }
-    '/cp/infrastructure': {
-      id: '/cp/infrastructure'
-      path: '/infrastructure'
-      fullPath: '/cp/infrastructure'
-      preLoaderRoute: typeof CpInfrastructureRouteImport
-      parentRoute: typeof CpRoute
-    }
-    '/cp/data': {
-      id: '/cp/data'
-      path: '/data'
-      fullPath: '/cp/data'
-      preLoaderRoute: typeof CpDataRouteImport
-      parentRoute: typeof CpRoute
-    }
-    '/cp/audit': {
-      id: '/cp/audit'
-      path: '/audit'
-      fullPath: '/cp/audit'
-      preLoaderRoute: typeof CpAuditRouteImport
-      parentRoute: typeof CpRoute
-    }
-    '/cp/agents': {
-      id: '/cp/agents'
-      path: '/agents'
-      fullPath: '/cp/agents'
-      preLoaderRoute: typeof CpAgentsRouteImport
+    '/cp/accounts': {
+      id: '/cp/accounts'
+      path: '/accounts'
+      fullPath: '/cp/accounts'
+      preLoaderRoute: typeof CpAccountsRouteImport
       parentRoute: typeof CpRoute
     }
     '/cp/agent-registration': {
@@ -772,32 +674,144 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CpAgentRegistrationRouteImport
       parentRoute: typeof CpRoute
     }
-    '/cp/accounts': {
-      id: '/cp/accounts'
-      path: '/accounts'
-      fullPath: '/cp/accounts'
-      preLoaderRoute: typeof CpAccountsRouteImport
+    '/cp/agents': {
+      id: '/cp/agents'
+      path: '/agents'
+      fullPath: '/cp/agents'
+      preLoaderRoute: typeof CpAgentsRouteImport
       parentRoute: typeof CpRoute
     }
-    '/software/workflow-templates/new': {
-      id: '/software/workflow-templates/new'
-      path: '/workflow-templates/new'
-      fullPath: '/software/workflow-templates/new'
-      preLoaderRoute: typeof SoftwareWorkflowTemplatesNewRouteImport
+    '/cp/audit': {
+      id: '/cp/audit'
+      path: '/audit'
+      fullPath: '/cp/audit'
+      preLoaderRoute: typeof CpAuditRouteImport
+      parentRoute: typeof CpRoute
+    }
+    '/cp/data': {
+      id: '/cp/data'
+      path: '/data'
+      fullPath: '/cp/data'
+      preLoaderRoute: typeof CpDataRouteImport
+      parentRoute: typeof CpRoute
+    }
+    '/cp/infrastructure': {
+      id: '/cp/infrastructure'
+      path: '/infrastructure'
+      fullPath: '/cp/infrastructure'
+      preLoaderRoute: typeof CpInfrastructureRouteImport
+      parentRoute: typeof CpRoute
+    }
+    '/cp/interconnect': {
+      id: '/cp/interconnect'
+      path: '/interconnect'
+      fullPath: '/cp/interconnect'
+      preLoaderRoute: typeof CpInterconnectRouteImport
+      parentRoute: typeof CpRoute
+    }
+    '/cp/metering': {
+      id: '/cp/metering'
+      path: '/metering'
+      fullPath: '/cp/metering'
+      preLoaderRoute: typeof CpMeteringRouteImport
+      parentRoute: typeof CpRoute
+    }
+    '/cp/profile': {
+      id: '/cp/profile'
+      path: '/profile'
+      fullPath: '/cp/profile'
+      preLoaderRoute: typeof CpProfileRouteImport
+      parentRoute: typeof CpRoute
+    }
+    '/cp/queues': {
+      id: '/cp/queues'
+      path: '/queues'
+      fullPath: '/cp/queues'
+      preLoaderRoute: typeof CpQueuesRouteImport
+      parentRoute: typeof CpRoute
+    }
+    '/cp/software': {
+      id: '/cp/software'
+      path: '/software'
+      fullPath: '/cp/software'
+      preLoaderRoute: typeof CpSoftwareRouteImport
+      parentRoute: typeof CpRoute
+    }
+    '/cp/users': {
+      id: '/cp/users'
+      path: '/users'
+      fullPath: '/cp/users'
+      preLoaderRoute: typeof CpUsersRouteImport
+      parentRoute: typeof CpRoute
+    }
+    '/jobs_/$jobId': {
+      id: '/jobs_/$jobId'
+      path: '/jobs/$jobId'
+      fullPath: '/jobs/$jobId'
+      preLoaderRoute: typeof JobsJobIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/software/scripts': {
+      id: '/software/scripts'
+      path: '/scripts'
+      fullPath: '/software/scripts'
+      preLoaderRoute: typeof SoftwareScriptsRouteImport
       parentRoute: typeof SoftwareRoute
     }
-    '/software/workflow-templates/$templateId': {
-      id: '/software/workflow-templates/$templateId'
-      path: '/workflow-templates/$templateId'
-      fullPath: '/software/workflow-templates/$templateId'
-      preLoaderRoute: typeof SoftwareWorkflowTemplatesTemplateIdRouteImport
-      parentRoute: typeof SoftwareRoute
+    '/workflows/': {
+      id: '/workflows/'
+      path: '/workflows'
+      fullPath: '/workflows/'
+      preLoaderRoute: typeof WorkflowsIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/software/usecases/new': {
-      id: '/software/usecases/new'
-      path: '/usecases/new'
-      fullPath: '/software/usecases/new'
-      preLoaderRoute: typeof SoftwareUsecasesNewRouteImport
+    '/workflows/$runId': {
+      id: '/workflows/$runId'
+      path: '/workflows/$runId'
+      fullPath: '/workflows/$runId'
+      preLoaderRoute: typeof WorkflowsRunIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/workflows/new': {
+      id: '/workflows/new'
+      path: '/workflows/new'
+      fullPath: '/workflows/new'
+      preLoaderRoute: typeof WorkflowsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agents/$agentId/software': {
+      id: '/agents/$agentId/software'
+      path: '/$agentId/software'
+      fullPath: '/agents/$agentId/software'
+      preLoaderRoute: typeof AgentsAgentIdSoftwareRouteImport
+      parentRoute: typeof AgentsRoute
+    }
+    '/agents/$agentId/ssh': {
+      id: '/agents/$agentId/ssh'
+      path: '/$agentId/ssh'
+      fullPath: '/agents/$agentId/ssh'
+      preLoaderRoute: typeof AgentsAgentIdSshRouteImport
+      parentRoute: typeof AgentsRoute
+    }
+    '/software/scripts/$scriptId': {
+      id: '/software/scripts/$scriptId'
+      path: '/$scriptId'
+      fullPath: '/software/scripts/$scriptId'
+      preLoaderRoute: typeof SoftwareScriptsScriptIdRouteImport
+      parentRoute: typeof SoftwareScriptsRoute
+    }
+    '/software/scripts/new': {
+      id: '/software/scripts/new'
+      path: '/new'
+      fullPath: '/software/scripts/new'
+      preLoaderRoute: typeof SoftwareScriptsNewRouteImport
+      parentRoute: typeof SoftwareScriptsRoute
+    }
+    '/software/spack/new': {
+      id: '/software/spack/new'
+      path: '/spack/new'
+      fullPath: '/software/spack/new'
+      preLoaderRoute: typeof SoftwareSpackNewRouteImport
       parentRoute: typeof SoftwareRoute
     }
     '/software/usecases/$usecaseId': {
@@ -807,40 +821,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SoftwareUsecasesUsecaseIdRouteImport
       parentRoute: typeof SoftwareRoute
     }
-    '/software/spack/new': {
-      id: '/software/spack/new'
-      path: '/spack/new'
-      fullPath: '/software/spack/new'
-      preLoaderRoute: typeof SoftwareSpackNewRouteImport
+    '/software/usecases/new': {
+      id: '/software/usecases/new'
+      path: '/usecases/new'
+      fullPath: '/software/usecases/new'
+      preLoaderRoute: typeof SoftwareUsecasesNewRouteImport
       parentRoute: typeof SoftwareRoute
     }
-    '/software/scripts/new': {
-      id: '/software/scripts/new'
-      path: '/new'
-      fullPath: '/software/scripts/new'
-      preLoaderRoute: typeof SoftwareScriptsNewRouteImport
-      parentRoute: typeof SoftwareScriptsRoute
+    '/software/workflow-templates/$templateId': {
+      id: '/software/workflow-templates/$templateId'
+      path: '/workflow-templates/$templateId'
+      fullPath: '/software/workflow-templates/$templateId'
+      preLoaderRoute: typeof SoftwareWorkflowTemplatesTemplateIdRouteImport
+      parentRoute: typeof SoftwareRoute
     }
-    '/software/scripts/$scriptId': {
-      id: '/software/scripts/$scriptId'
-      path: '/$scriptId'
-      fullPath: '/software/scripts/$scriptId'
-      preLoaderRoute: typeof SoftwareScriptsScriptIdRouteImport
-      parentRoute: typeof SoftwareScriptsRoute
-    }
-    '/agents/$agentId/ssh': {
-      id: '/agents/$agentId/ssh'
-      path: '/$agentId/ssh'
-      fullPath: '/agents/$agentId/ssh'
-      preLoaderRoute: typeof AgentsAgentIdSshRouteImport
-      parentRoute: typeof AgentsRoute
-    }
-    '/agents/$agentId/software': {
-      id: '/agents/$agentId/software'
-      path: '/$agentId/software'
-      fullPath: '/agents/$agentId/software'
-      preLoaderRoute: typeof AgentsAgentIdSoftwareRouteImport
-      parentRoute: typeof AgentsRoute
+    '/software/workflow-templates/new': {
+      id: '/software/workflow-templates/new'
+      path: '/workflow-templates/new'
+      fullPath: '/software/workflow-templates/new'
+      preLoaderRoute: typeof SoftwareWorkflowTemplatesNewRouteImport
+      parentRoute: typeof SoftwareRoute
     }
     '/software/spack/$source/$name': {
       id: '/software/spack/$source/$name'

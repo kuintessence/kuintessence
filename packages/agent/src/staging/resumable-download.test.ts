@@ -402,65 +402,65 @@ test("loops short writes at the correct source and file offsets", async () => {
   }
 });
 
-test.each([
-  "zero",
-  "ENOSPC",
-])("keeps the actually written prefix after %s and resumes at that offset", async (failure) => {
-  const dir = await mkdtemp(join(tmpdir(), "dl-write-fault-"));
-  const local = join(dir, "data");
-  const body = Buffer.from("abcdefgh");
-  try {
-    await withFilePatch(
-      (path, flags, file) => {
-        if (path !== local || (flags !== "w" && typeof flags !== "number")) return;
-        const original = file.write.bind(file);
-        let writes = 0;
-        Object.assign(file, {
-          write: async (buffer: Buffer, offset: number, length: number, position: number) => {
-            if (writes++ === 0) return original(buffer, offset, Math.min(length, 2), position);
-            if (failure === "ENOSPC")
-              throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
-            return { bytesWritten: 0, buffer };
-          },
-        });
-      },
-      async () => {
-        await expect(
-          resumableDownload({
-            downloadUrl: "https://object.invalid",
-            localPath: local,
-            size: body.length,
-            sha256: await sha256Hex(body),
-            window: body.length,
-            http: rangeServer(body).http,
-          }),
-        ).rejects.toThrow(failure === "ENOSPC" ? "STORAGE_CAPACITY_BYTES" : "made no progress");
-      },
-    );
-    expect(await readFile(local, "utf8")).toBe("ab");
-    expect(JSON.parse(await readFile(`${local}.netdrive-download.json`, "utf8")).bytesWritten).toBe(
-      2,
-    );
-    const server = rangeServer(body);
-    let requests = 0;
-    await resumableDownload({
-      downloadUrl: "https://object.invalid/renewed",
-      localPath: local,
-      size: body.length,
-      sha256: await sha256Hex(body),
-      window: body.length,
-      http: async (request) => {
-        requests++;
-        expect(request.headers?.Range).toBe("bytes=2-7");
-        return server.http(request);
-      },
-    });
-    expect(requests).toBe(1);
-    expect(await readFile(local)).toEqual(body);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
+test.each(["zero", "ENOSPC"])(
+  "keeps the actually written prefix after %s and resumes at that offset",
+  async (failure) => {
+    const dir = await mkdtemp(join(tmpdir(), "dl-write-fault-"));
+    const local = join(dir, "data");
+    const body = Buffer.from("abcdefgh");
+    try {
+      await withFilePatch(
+        (path, flags, file) => {
+          if (path !== local || (flags !== "w" && typeof flags !== "number")) return;
+          const original = file.write.bind(file);
+          let writes = 0;
+          Object.assign(file, {
+            write: async (buffer: Buffer, offset: number, length: number, position: number) => {
+              if (writes++ === 0) return original(buffer, offset, Math.min(length, 2), position);
+              if (failure === "ENOSPC")
+                throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
+              return { bytesWritten: 0, buffer };
+            },
+          });
+        },
+        async () => {
+          await expect(
+            resumableDownload({
+              downloadUrl: "https://object.invalid",
+              localPath: local,
+              size: body.length,
+              sha256: await sha256Hex(body),
+              window: body.length,
+              http: rangeServer(body).http,
+            }),
+          ).rejects.toThrow(failure === "ENOSPC" ? "STORAGE_CAPACITY_BYTES" : "made no progress");
+        },
+      );
+      expect(await readFile(local, "utf8")).toBe("ab");
+      expect(
+        JSON.parse(await readFile(`${local}.netdrive-download.json`, "utf8")).bytesWritten,
+      ).toBe(2);
+      const server = rangeServer(body);
+      let requests = 0;
+      await resumableDownload({
+        downloadUrl: "https://object.invalid/renewed",
+        localPath: local,
+        size: body.length,
+        sha256: await sha256Hex(body),
+        window: body.length,
+        http: async (request) => {
+          requests++;
+          expect(request.headers?.Range).toBe("bytes=2-7");
+          return server.http(request);
+        },
+      });
+      expect(requests).toBe(1);
+      expect(await readFile(local)).toEqual(body);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+);
 
 test("checkpoint ENOSPC preserves the prior offset and overwrites only the unacknowledged tail on retry", async () => {
   const dir = await mkdtemp(join(tmpdir(), "dl-checkpoint-fault-"));

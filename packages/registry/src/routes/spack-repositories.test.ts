@@ -160,21 +160,21 @@ describe("recipe repository authentication and visibility", () => {
     expect(store.list).not.toHaveBeenCalled();
   });
 
-  test.each([
-    null,
-    { ...SUPER, suspended: true },
-  ])("rejects a missing or suspended canonical principal", async (canonical) => {
-    const { store } = createStore();
-    const app = createApp(store, {
-      ...JWT_OPTIONS,
-      resolveCanonicalPrincipal: async () => canonical,
-    });
-    await expectError(
-      await app.request(BASE, { headers: { Authorization: `Bearer ${token()}` } }),
-      401,
-    );
-    expect(store.list).not.toHaveBeenCalled();
-  });
+  test.each([null, { ...SUPER, suspended: true }])(
+    "rejects a missing or suspended canonical principal",
+    async (canonical) => {
+      const { store } = createStore();
+      const app = createApp(store, {
+        ...JWT_OPTIONS,
+        resolveCanonicalPrincipal: async () => canonical,
+      });
+      await expectError(
+        await app.request(BASE, { headers: { Authorization: `Bearer ${token()}` } }),
+        401,
+      );
+      expect(store.list).not.toHaveBeenCalled();
+    },
+  );
 
   test("uses canonical role and memberships instead of stale privileged JWT claims", async () => {
     const { store } = createStore([REPO, repository("public/builtin")]);
@@ -268,26 +268,26 @@ describe("recipe repository writes and validation", () => {
     );
   });
 
-  test.each([
-    PLATFORM,
-    { ...OWNER, orgIds: [OTHER_ORG] },
-  ])("import requires read and write scope before invoking the store", async (principal) => {
-    const { store } = createStore();
-    await expectError(
-      await createApp(store).request(IMPORT, {
-        method: "POST",
-        headers: headers(
-          { ...principal, orgIds: [...principal.orgIds] },
-          "application/octet-stream",
-        ),
-        body: "bundle",
-      }),
-      403,
-    );
-    expect(store.importBundle).not.toHaveBeenCalled();
-    expect(store.get).not.toHaveBeenCalled();
-    expect(store.list).not.toHaveBeenCalled();
-  });
+  test.each([PLATFORM, { ...OWNER, orgIds: [OTHER_ORG] }])(
+    "import requires read and write scope before invoking the store",
+    async (principal) => {
+      const { store } = createStore();
+      await expectError(
+        await createApp(store).request(IMPORT, {
+          method: "POST",
+          headers: headers(
+            { ...principal, orgIds: [...principal.orgIds] },
+            "application/octet-stream",
+          ),
+          body: "bundle",
+        }),
+        403,
+      );
+      expect(store.importBundle).not.toHaveBeenCalled();
+      expect(store.get).not.toHaveBeenCalled();
+      expect(store.list).not.toHaveBeenCalled();
+    },
+  );
 
   test("organization publishers cannot write the public namespace", async () => {
     const { store } = createStore();
@@ -301,27 +301,27 @@ describe("recipe repository writes and validation", () => {
     );
   });
 
-  test.each([
-    "PUT",
-    "DELETE",
-  ])("%s requires write scope even when the publisher can read", async (method) => {
-    const publicRepo = repository("public/builtin");
-    const { store } = createStore([publicRepo]);
-    const app = createApp(store);
-    expect((await app.request(`${BASE}/${publicRepo.id}`, { headers: headers() })).status).toBe(
-      200,
-    );
-    await expectError(
-      await app.request(`${BASE}/${publicRepo.id}/active`, {
-        method,
-        headers: headers(),
-        body: JSON.stringify(method === "PUT" ? ACTIVATION : { expectedActiveCommit: COMMIT }),
-      }),
-      403,
-    );
-    expect(store.activate).not.toHaveBeenCalled();
-    expect(store.deactivate).not.toHaveBeenCalled();
-  });
+  test.each(["PUT", "DELETE"])(
+    "%s requires write scope even when the publisher can read",
+    async (method) => {
+      const publicRepo = repository("public/builtin");
+      const { store } = createStore([publicRepo]);
+      const app = createApp(store);
+      expect((await app.request(`${BASE}/${publicRepo.id}`, { headers: headers() })).status).toBe(
+        200,
+      );
+      await expectError(
+        await app.request(`${BASE}/${publicRepo.id}/active`, {
+          method,
+          headers: headers(),
+          body: JSON.stringify(method === "PUT" ? ACTIVATION : { expectedActiveCommit: COMMIT }),
+        }),
+        403,
+      );
+      expect(store.activate).not.toHaveBeenCalled();
+      expect(store.deactivate).not.toHaveBeenCalled();
+    },
+  );
 
   test.each(["PUT", "DELETE"])("conceals unreadable targets for %s", async (method) => {
     const { store } = createStore();
@@ -337,46 +337,40 @@ describe("recipe repository writes and validation", () => {
     expect(store.deactivate).not.toHaveBeenCalled();
   });
 
-  test.each([
-    "not-an-id",
-    ORG,
-    "a".repeat(63),
-    "A".repeat(64),
-    "%2e%2e%2fsecret",
-  ])("rejects invalid repository id %s before storage access", async (id) => {
-    const { store } = createStore();
-    const app = createApp(store);
-    for (const [suffix, method] of [
-      ["", "GET"],
-      ["/active", "PUT"],
-      ["/active", "DELETE"],
-      [`/snapshots/${COMMIT}/archive`, "GET"],
-    ]) {
-      await expectError(
-        await app.request(`${BASE}/${id}${suffix}`, { method, headers: headers() }),
-        422,
-        "VALIDATION_ERROR",
-      );
-    }
-    expect(store.get).not.toHaveBeenCalled();
-  });
+  test.each(["not-an-id", ORG, "a".repeat(63), "A".repeat(64), "%2e%2e%2fsecret"])(
+    "rejects invalid repository id %s before storage access",
+    async (id) => {
+      const { store } = createStore();
+      const app = createApp(store);
+      for (const [suffix, method] of [
+        ["", "GET"],
+        ["/active", "PUT"],
+        ["/active", "DELETE"],
+        [`/snapshots/${COMMIT}/archive`, "GET"],
+      ]) {
+        await expectError(
+          await app.request(`${BASE}/${id}${suffix}`, { method, headers: headers() }),
+          422,
+          "VALIDATION_ERROR",
+        );
+      }
+      expect(store.get).not.toHaveBeenCalled();
+    },
+  );
 
-  test.each([
-    "HEAD",
-    "main",
-    "a".repeat(39),
-    "A".repeat(40),
-    "--output=oops",
-  ])("exports reject non-immutable commit %s", async (commit) => {
-    const { store } = createStore();
-    await expectError(
-      await createApp(store).request(`${BASE}/${REPO.id}/snapshots/${commit}/archive`, {
-        headers: headers(),
-      }),
-      422,
-    );
-    expect(store.archive).not.toHaveBeenCalled();
-  });
+  test.each(["HEAD", "main", "a".repeat(39), "A".repeat(40), "--output=oops"])(
+    "exports reject non-immutable commit %s",
+    async (commit) => {
+      const { store } = createStore();
+      await expectError(
+        await createApp(store).request(`${BASE}/${REPO.id}/snapshots/${commit}/archive`, {
+          headers: headers(),
+        }),
+        422,
+      );
+      expect(store.archive).not.toHaveBeenCalled();
+    },
+  );
 
   test.each([
     "",
@@ -417,22 +411,24 @@ describe("recipe repository writes and validation", () => {
     expect(store.importBundle).not.toHaveBeenCalled();
   });
 
-  test.each([
-    "application/json",
-    "text/plain",
-    "multipart/form-data",
-  ])("import rejects %s rather than interpreting local paths or URLs", async (type) => {
-    const { store } = createStore();
-    await expectError(
-      await createApp(store).request(IMPORT, {
-        method: "POST",
-        headers: headers(OWNER, type),
-        body: JSON.stringify({ bundlePath: "/tmp/recipes.bundle", url: "https://example.invalid" }),
-      }),
-      415,
-    );
-    expect(store.importBundle).not.toHaveBeenCalled();
-  });
+  test.each(["application/json", "text/plain", "multipart/form-data"])(
+    "import rejects %s rather than interpreting local paths or URLs",
+    async (type) => {
+      const { store } = createStore();
+      await expectError(
+        await createApp(store).request(IMPORT, {
+          method: "POST",
+          headers: headers(OWNER, type),
+          body: JSON.stringify({
+            bundlePath: "/tmp/recipes.bundle",
+            url: "https://example.invalid",
+          }),
+        }),
+        415,
+      );
+      expect(store.importBundle).not.toHaveBeenCalled();
+    },
+  );
 
   test.each(["PUT", "DELETE"])("%s reports malformed JSON as 400", async (method) => {
     const { store } = createStore();
@@ -465,37 +461,36 @@ describe("recipe repository writes and validation", () => {
     expect(store.activate).not.toHaveBeenCalled();
   });
 
-  test.each([
-    {},
-    { expectedActiveCommit: null },
-    { expectedActiveCommit: "HEAD" },
-  ])("deactivation requires a valid expected commit: %j", async (body) => {
-    const { store } = createStore();
-    await expectError(
-      await createApp(store).request(ACTIVE, {
-        method: "DELETE",
-        headers: headers(),
-        body: JSON.stringify(body),
-      }),
-      422,
-    );
-    expect(store.deactivate).not.toHaveBeenCalled();
-  });
+  test.each([{}, { expectedActiveCommit: null }, { expectedActiveCommit: "HEAD" }])(
+    "deactivation requires a valid expected commit: %j",
+    async (body) => {
+      const { store } = createStore();
+      await expectError(
+        await createApp(store).request(ACTIVE, {
+          method: "DELETE",
+          headers: headers(),
+          body: JSON.stringify(body),
+        }),
+        422,
+      );
+      expect(store.deactivate).not.toHaveBeenCalled();
+    },
+  );
 
-  test.each([
-    null,
-    PREVIOUS,
-  ])("activation preserves expected CAS %s and actor", async (expected) => {
-    const { store } = createStore();
-    const response = await createApp(store).request(ACTIVE, {
-      method: "PUT",
-      headers: headers(),
-      body: JSON.stringify({ ...ACTIVATION, expectedActiveCommit: expected }),
-    });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ...REPO, activeCommit: COMMIT });
-    expect(store.activate).toHaveBeenCalledWith(REPO.id, COMMIT, expected, OWNER.sub, false);
-  });
+  test.each([null, PREVIOUS])(
+    "activation preserves expected CAS %s and actor",
+    async (expected) => {
+      const { store } = createStore();
+      const response = await createApp(store).request(ACTIVE, {
+        method: "PUT",
+        headers: headers(),
+        body: JSON.stringify({ ...ACTIVATION, expectedActiveCommit: expected }),
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ...REPO, activeCommit: COMMIT });
+      expect(store.activate).toHaveBeenCalledWith(REPO.id, COMMIT, expected, OWNER.sub, false);
+    },
+  );
 
   test("deactivation preserves CAS and returns history without deleting it", async () => {
     const { store } = createStore();
@@ -555,44 +550,40 @@ describe("recipe bundle upload and archive streaming", () => {
     expect(store.importBundle).not.toHaveBeenCalled();
   });
 
-  test.each([
-    "-1",
-    "garbage",
-    "1.5",
-    "1e3",
-    "1,2",
-  ])("rejects invalid Content-Length %s", async (length) => {
-    const { store } = createStore();
-    await expectError(
-      await createApp(store).request(IMPORT, {
-        method: "POST",
-        headers: { ...headers(OWNER, "application/octet-stream"), "Content-Length": length },
-        body: "bundle",
-      }),
-      400,
-    );
-    expect(store.importBundle).not.toHaveBeenCalled();
-  });
+  test.each(["-1", "garbage", "1.5", "1e3", "1,2"])(
+    "rejects invalid Content-Length %s",
+    async (length) => {
+      const { store } = createStore();
+      await expectError(
+        await createApp(store).request(IMPORT, {
+          method: "POST",
+          headers: { ...headers(OWNER, "application/octet-stream"), "Content-Length": length },
+          body: "bundle",
+        }),
+        400,
+      );
+      expect(store.importBundle).not.toHaveBeenCalled();
+    },
+  );
 
-  test.each([
-    undefined,
-    "1",
-    "0",
-  ])("enforces actual streaming size despite Content-Length %s", async (length) => {
-    const { store } = createStore();
-    const requestHeaders = new Headers(headers(OWNER, "application/octet-stream"));
-    if (length !== undefined) requestHeaders.set("Content-Length", length);
-    await expectError(
-      await createApp(store).request(IMPORT, {
-        method: "POST",
-        headers: requestHeaders,
-        body: byteStream(new Uint8Array(8), new Uint8Array(9)),
-      }),
-      413,
-    );
-    expect(store.importBundle).toHaveBeenCalledTimes(1);
-    expect(store.importBundle.mock.calls[0]?.[1]).toBeInstanceOf(ReadableStream);
-  });
+  test.each([undefined, "1", "0"])(
+    "enforces actual streaming size despite Content-Length %s",
+    async (length) => {
+      const { store } = createStore();
+      const requestHeaders = new Headers(headers(OWNER, "application/octet-stream"));
+      if (length !== undefined) requestHeaders.set("Content-Length", length);
+      await expectError(
+        await createApp(store).request(IMPORT, {
+          method: "POST",
+          headers: requestHeaders,
+          body: byteStream(new Uint8Array(8), new Uint8Array(9)),
+        }),
+        413,
+      );
+      expect(store.importBundle).toHaveBeenCalledTimes(1);
+      expect(store.importBundle.mock.calls[0]?.[1]).toBeInstanceOf(ReadableStream);
+    },
+  );
 
   test("accepts the exact upload limit", async () => {
     const { store, imports } = createStore();
@@ -616,22 +607,23 @@ describe("recipe bundle upload and archive streaming", () => {
     );
   });
 
-  test.each([
-    400, 413, 422, 429, 503,
-  ] as const)("preserves store upload error %s", async (status) => {
-    const { store } = createStore();
-    store.importBundle.mockImplementation(async () => {
-      throw new RecipeStoreError(status, "Recipe upload rejected");
-    });
-    await expectError(
-      await createApp(store).request(IMPORT, {
-        method: "POST",
-        headers: headers(OWNER, "application/octet-stream"),
-        body: "bundle",
-      }),
-      status,
-    );
-  });
+  test.each([400, 413, 422, 429, 503] as const)(
+    "preserves store upload error %s",
+    async (status) => {
+      const { store } = createStore();
+      store.importBundle.mockImplementation(async () => {
+        throw new RecipeStoreError(status, "Recipe upload rejected");
+      });
+      await expectError(
+        await createApp(store).request(IMPORT, {
+          method: "POST",
+          headers: headers(OWNER, "application/octet-stream"),
+          body: "bundle",
+        }),
+        status,
+      );
+    },
+  );
 
   test("exports immutable tar bytes with safe download headers", async () => {
     const { store } = createStore();

@@ -100,7 +100,7 @@ describe.each(operations)("$method visibility client", ({ method, run, runBindin
       }),
     );
     expect(hash).toHaveBeenCalledExactlyOnceWith("SHA-256", new TextEncoder().encode(repository));
-    expect((fetcher.mock.calls[0]?.[1] as RequestInit).body).toBe(
+    expect((fetcher.mock.calls[0]?.[1] as RequestInit)?.body).toBe(
       method === "POST" ? JSON.stringify(change) : undefined,
     );
   });

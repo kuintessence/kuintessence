@@ -69,7 +69,7 @@ vi.mock("@xyflow/react", () => {
     Handle: () => React.createElement("span"),
     MarkerType: { ArrowClosed: "arrowclosed" },
     Position: { Left: "left", Right: "right", Top: "top", Bottom: "bottom" },
-    useStore: () => 0,
+    useViewportStore: () => 0,
     useReactFlow: () => ({ fitView: vi.fn() }),
   };
 });
@@ -345,57 +345,57 @@ describe("WorkflowDagView error UI", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  test.each([
-    "http",
-    "network",
-  ])("keeps local job nodes visible after a %s lookup failure", async (failure) => {
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.endsWith("/api/jobs/job-solve")) {
-        return failure === "network"
-          ? Promise.reject(new Error("offline"))
-          : Promise.resolve(
-              Response.json(
-                { error: { code: "NOT_FOUND", message: "Job unavailable" } },
-                { status: 404 },
-              ),
-            );
-      }
-      if (url.endsWith("/api/jobs/job-post")) {
+  test.each(["http", "network"])(
+    "keeps local job nodes visible after a %s lookup failure",
+    async (failure) => {
+      const fetchMock = vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/jobs/job-solve")) {
+          return failure === "network"
+            ? Promise.reject(new Error("offline"))
+            : Promise.resolve(
+                Response.json(
+                  { error: { code: "NOT_FOUND", message: "Job unavailable" } },
+                  { status: 404 },
+                ),
+              );
+        }
+        if (url.endsWith("/api/jobs/job-post")) {
+          return Promise.resolve(
+            Response.json({ id: "job-post", name: "Post", status: "running", submittedAt: "t" }),
+          );
+        }
         return Promise.resolve(
-          Response.json({ id: "job-post", name: "Post", status: "running", submittedAt: "t" }),
+          Response.json(
+            localWorkflowRunBody({ solve: "job-solve", post: "job-post", preview: "" }, "running"),
+          ),
         );
-      }
-      return Promise.resolve(
-        Response.json(
-          localWorkflowRunBody({ solve: "job-solve", post: "job-post", preview: "" }, "running"),
-        ),
-      );
-    });
-    vi.stubGlobal("fetch", fetchMock);
+      });
+      vi.stubGlobal("fetch", fetchMock);
 
-    render(<WorkflowDagView runId="local-run" />, { wrapper: makeWrapper() });
+      render(<WorkflowDagView runId="local-run" />, { wrapper: makeWrapper() });
 
-    await waitFor(() => {
-      expect(screen.getByTestId("workflow-node-post").textContent).toContain("Running");
-    });
-    const solve = screen.getByTestId("workflow-node-solve");
-    expect(solve.textContent).toContain("Unknown");
-    expect(screen.getByTestId("workflow-node-preview").textContent).toContain("Unknown");
-    const requestedJobUrls = fetchMock.mock.calls
-      .map(([input]) => String(input))
-      .filter((url) => url.includes("/api/jobs/"));
-    expect(requestedJobUrls.sort()).toEqual([
-      "/platform/api/jobs/job-post",
-      "/platform/api/jobs/job-solve",
-    ]);
-    expect(screen.queryByTestId("run-graph")).toBeNull();
-    expect(screen.queryByTestId("dag-edges")).toBeNull();
-    const jobButton = solve.querySelector("button");
-    if (!jobButton) throw new Error("related job button missing");
-    fireEvent.click(jobButton);
-    expect(screen.getByTestId("job-detail-sheet").textContent).toBe("job-solve");
-  });
+      await waitFor(() => {
+        expect(screen.getByTestId("workflow-node-post").textContent).toContain("Running");
+      });
+      const solve = screen.getByTestId("workflow-node-solve");
+      expect(solve.textContent).toContain("Unknown");
+      expect(screen.getByTestId("workflow-node-preview").textContent).toContain("Unknown");
+      const requestedJobUrls = fetchMock.mock.calls
+        .map(([input]) => String(input))
+        .filter((url) => url.includes("/api/jobs/"));
+      expect(requestedJobUrls.sort()).toEqual([
+        "/platform/api/jobs/job-post",
+        "/platform/api/jobs/job-solve",
+      ]);
+      expect(screen.queryByTestId("run-graph")).toBeNull();
+      expect(screen.queryByTestId("dag-edges")).toBeNull();
+      const jobButton = solve.querySelector("button");
+      if (!jobButton) throw new Error("related job button missing");
+      fireEvent.click(jobButton);
+      expect(screen.getByTestId("job-detail-sheet").textContent).toBe("job-solve");
+    },
+  );
 
   test("renders the React Flow graph view when a run carries a graph", async () => {
     mockFetchOnce(
@@ -592,66 +592,66 @@ describe("WorkflowDagView error UI", () => {
     });
   });
 
-  test.each([
-    "running",
-    "awaiting_approval",
-  ])("cancels a %s run through the canonical endpoint", async (initialStatus) => {
-    const calls: Array<{ method: string; url: string }> = [];
-    let status = initialStatus;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-        const url = String(input);
-        const method = init?.method ?? "GET";
-        calls.push({ method, url });
-        if (method === "POST" && url.endsWith("/api/workflows/run-cancel/cancel")) {
-          status = "cancelling";
+  test.each(["running", "awaiting_approval"])(
+    "cancels a %s run through the canonical endpoint",
+    async (initialStatus) => {
+      const calls: Array<{ method: string; url: string }> = [];
+      let status = initialStatus;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          const method = init?.method ?? "GET";
+          calls.push({ method, url });
+          if (method === "POST" && url.endsWith("/api/workflows/run-cancel/cancel")) {
+            status = "cancelling";
+            return Promise.resolve(
+              new Response(JSON.stringify({ runId: "run-cancel", status }), {
+                status: 200,
+                headers: { "Content-Type": "application/json" },
+              }),
+            );
+          }
           return Promise.resolve(
-            new Response(JSON.stringify({ runId: "run-cancel", status }), {
+            new Response(JSON.stringify({ ...workflowRunBody(status), id: "run-cancel" }), {
               status: 200,
               headers: { "Content-Type": "application/json" },
             }),
           );
-        }
-        return Promise.resolve(
-          new Response(JSON.stringify({ ...workflowRunBody(status), id: "run-cancel" }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          }),
-        );
-      }),
-    );
-
-    const qc = new QueryClient();
-    qc.setQueryData(["workflows-list"], { data: [{ id: "run-cancel", status: initialStatus }] });
-    render(<WorkflowDagView runId="run-cancel" />, { wrapper: makeWrapper(qc) });
-
-    const button = await screen.findByTestId("workflow-cancel-run");
-    if (initialStatus === "awaiting_approval") {
-      expect(screen.getByTestId("workflow-awaiting-approval").textContent).toContain(
-        "workflows.run.awaitingApproval",
+        }),
       );
-    }
-    expect(button.textContent).toContain("workflows.run.cancel");
 
-    fireEvent.click(button);
-    expect(calls.some((c) => c.method === "POST")).toBe(false);
-    fireEvent.click(await screen.findByText("workflows.run.keepRunning"));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(calls.some((c) => c.method === "POST")).toBe(false);
-    fireEvent.click(button);
-    fireEvent.click(await screen.findByTestId("workflow-cancel-confirm"));
+      const qc = new QueryClient();
+      qc.setQueryData(["workflows-list"], { data: [{ id: "run-cancel", status: initialStatus }] });
+      render(<WorkflowDagView runId="run-cancel" />, { wrapper: makeWrapper(qc) });
 
-    await waitFor(() => {
-      expect(
-        calls.some(
-          (c) => c.method === "POST" && c.url === "/platform/api/workflows/run-cancel/cancel",
-        ),
-      ).toBe(true);
-    });
-    expect(await screen.findByText("Cancelling")).toBeTruthy();
-    expect(qc.getQueryState(["workflows-list"])?.isInvalidated).toBe(true);
-  });
+      const button = await screen.findByTestId("workflow-cancel-run");
+      if (initialStatus === "awaiting_approval") {
+        expect(screen.getByTestId("workflow-awaiting-approval").textContent).toContain(
+          "workflows.run.awaitingApproval",
+        );
+      }
+      expect(button.textContent).toContain("workflows.run.cancel");
+
+      fireEvent.click(button);
+      expect(calls.some((c) => c.method === "POST")).toBe(false);
+      fireEvent.click(await screen.findByText("workflows.run.keepRunning"));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(calls.some((c) => c.method === "POST")).toBe(false);
+      fireEvent.click(button);
+      fireEvent.click(await screen.findByTestId("workflow-cancel-confirm"));
+
+      await waitFor(() => {
+        expect(
+          calls.some(
+            (c) => c.method === "POST" && c.url === "/platform/api/workflows/run-cancel/cancel",
+          ),
+        ).toBe(true);
+      });
+      expect(await screen.findByText("Cancelling")).toBeTruthy();
+      expect(qc.getQueryState(["workflows-list"])?.isInvalidated).toBe(true);
+    },
+  );
 
   test("does not show cancel action for a completed run", async () => {
     mockFetchOnce(workflowRunBody("completed"), {
@@ -708,50 +708,53 @@ describe("WorkflowDagView recovery", () => {
     expect(await screen.findByText("async-run")).toBeTruthy();
   });
 
-  test.each([
-    false,
-    true,
-  ])("reports failed linked jobs and recovers (all failed: %s)", async (allFailed) => {
-    let recovered = false;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.includes("/api/jobs/")) {
-          if (!recovered && (allFailed || url.endsWith("job-post"))) {
+  test.each([false, true])(
+    "reports failed linked jobs and recovers (all failed: %s)",
+    async (allFailed) => {
+      let recovered = false;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.includes("/api/jobs/")) {
+            if (!recovered && (allFailed || url.endsWith("job-post"))) {
+              return Promise.resolve(
+                Response.json(
+                  { error: { code: "FORBIDDEN", message: "private" } },
+                  { status: 403 },
+                ),
+              );
+            }
             return Promise.resolve(
-              Response.json({ error: { code: "FORBIDDEN", message: "private" } }, { status: 403 }),
+              Response.json({
+                id: url.split("/").pop(),
+                name: "node",
+                status: "completed",
+                submittedAt: "t",
+              }),
             );
           }
           return Promise.resolve(
             Response.json({
-              id: url.split("/").pop(),
-              name: "node",
-              status: "completed",
-              submittedAt: "t",
+              ...localWorkflowRunBody({ solve: "job-solve", post: "job-post" }, "completed"),
+              result: { status: { solve: "Succeeded", post: "Pending" }, values: {} },
             }),
           );
-        }
-        return Promise.resolve(
-          Response.json({
-            ...localWorkflowRunBody({ solve: "job-solve", post: "job-post" }, "completed"),
-            result: { status: { solve: "Succeeded", post: "Pending" }, values: {} },
-          }),
-        );
-      }),
-    );
-    render(<WorkflowDagView runId="partial-run" />, { wrapper: makeWrapper() });
-    const warning = await screen.findByTestId("workflow-jobs-error");
-    expect(warning.textContent).not.toContain("private");
-    expect(screen.getByTestId("workflow-node-post").textContent).toContain("Pending");
-    expect(screen.getByTestId("workflow-node-solve").textContent).toContain(
-      allFailed ? "Succeeded" : "Completed",
-    );
-    recovered = true;
-    fireEvent.click(screen.getByRole("button", { name: "globalError.retry" }));
-    await waitFor(() => expect(screen.queryByTestId("workflow-jobs-error")).toBeNull());
-    expect(screen.getByTestId("workflow-node-post").textContent).toContain("Completed");
-  });
+        }),
+      );
+      render(<WorkflowDagView runId="partial-run" />, { wrapper: makeWrapper() });
+      const warning = await screen.findByTestId("workflow-jobs-error");
+      expect(warning.textContent).not.toContain("private");
+      expect(screen.getByTestId("workflow-node-post").textContent).toContain("Pending");
+      expect(screen.getByTestId("workflow-node-solve").textContent).toContain(
+        allFailed ? "Succeeded" : "Completed",
+      );
+      recovered = true;
+      fireEvent.click(screen.getByRole("button", { name: "globalError.retry" }));
+      await waitFor(() => expect(screen.queryByTestId("workflow-jobs-error")).toBeNull());
+      expect(screen.getByTestId("workflow-node-post").textContent).toContain("Completed");
+    },
+  );
 
   test("does not keep polling settled jobs for a finished run", async () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) =>
@@ -806,24 +809,26 @@ test("keeps delayed cancellation scoped to the original workflow after navigatio
   });
 });
 
-test.each([
-  false,
-  true,
-])("media export link carries the original workflow and direction: receiver=%s", async (receiver) => {
-  const body = {
-    ...workflowRunBody(receiver ? "completed" : "running"),
-    graph: {
-      nodes: [{ id: "remote", name: "Remote task", kind: receiver ? "Script" : "Federation" }],
-      edges: [],
-    },
-    ...(receiver
-      ? { input: { federationReservationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" } }
-      : {}),
-  };
-  mockFetchOnce(body, { status: 200, headers: { "Content-Type": "application/json" } });
-  render(<WorkflowDagView runId={body.id} />, { wrapper: makeWrapper() });
-  const link = await screen.findByRole("link", { name: "federation.delivery.prepareFromWorkflow" });
-  expect(link.getAttribute("href")).toBe(
-    `/federation?mediaWorkflow=${body.id}&mediaKind=${receiver ? "task-result" : "task-input"}`,
-  );
-});
+test.each([false, true])(
+  "media export link carries the original workflow and direction: receiver=%s",
+  async (receiver) => {
+    const body = {
+      ...workflowRunBody(receiver ? "completed" : "running"),
+      graph: {
+        nodes: [{ id: "remote", name: "Remote task", kind: receiver ? "Script" : "Federation" }],
+        edges: [],
+      },
+      ...(receiver
+        ? { input: { federationReservationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" } }
+        : {}),
+    };
+    mockFetchOnce(body, { status: 200, headers: { "Content-Type": "application/json" } });
+    render(<WorkflowDagView runId={body.id} />, { wrapper: makeWrapper() });
+    const link = await screen.findByRole("link", {
+      name: "federation.delivery.prepareFromWorkflow",
+    });
+    expect(link.getAttribute("href")).toBe(
+      `/federation?mediaWorkflow=${body.id}&mediaKind=${receiver ? "task-result" : "task-input"}`,
+    );
+  },
+);

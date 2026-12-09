@@ -31,6 +31,7 @@ export interface JobSubmitDraft {
   memMb: number;
   placementSelection: PlacementSelection;
   legacyQueueId?: string;
+  nativeProfileJobId?: string;
   selectedUsecaseId: string | null;
   usecaseInputs: JobUsecaseInputs;
   usecaseDataInputs: JobDataInputs;
@@ -86,6 +87,7 @@ export function loadJobSubmitDraft(key: string | null): JobSubmitDraft | null {
       cpus: stored.cpus,
       memMb: stored.memMb,
       placementSelection: stored.placementSelection,
+      ...(stored.nativeProfileJobId ? { nativeProfileJobId: stored.nativeProfileJobId } : {}),
       ...(stored.legacyQueueId ? { legacyQueueId: stored.legacyQueueId } : {}),
       selectedUsecaseId: stored.selectedUsecaseId,
       usecaseInputs: stored.usecaseInputs,
@@ -163,6 +165,11 @@ function parseDraft(value: unknown): JobSubmitDraft | null {
     cpus: value.cpus,
     memMb: value.memMb,
     placementSelection: value.placementSelection,
+    ...(typeof value.nativeProfileJobId === "string" &&
+    /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(value.nativeProfileJobId) &&
+    value.placementSelection.mode !== "auto"
+      ? { nativeProfileJobId: value.nativeProfileJobId }
+      : {}),
     ...(isStringWithin(value.legacyQueueId, 255) && value.legacyQueueId
       ? { legacyQueueId: value.legacyQueueId }
       : {}),

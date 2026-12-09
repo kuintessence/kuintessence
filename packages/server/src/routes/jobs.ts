@@ -34,7 +34,7 @@ import { PgDataPrerequisiteRepository } from "../services/data-prerequisite-repo
 import { createPgDataSelectionValidator } from "../services/data-selection-validation";
 import type { JobLogAccessAuditor, JobLogAccessScope } from "../services/job-log-access-auditor";
 import { type JobLogsService, JobLogsUnavailableError } from "../services/job-logs-service";
-import type { JobListOptions, JobService } from "../services/job-service";
+import type { JobListOptions, JobService, JobSubmitOptions } from "../services/job-service";
 import type { LicenseRuntimeGovernanceService } from "../services/license-runtime-governance";
 import type { PlacementOrchestrator } from "../services/placement-orchestrator";
 import { SelectableDatasetService } from "../services/selectable-datasets";
@@ -667,7 +667,7 @@ export function createJobRoutes(
   return routes;
 }
 
-async function submitJobSpec(input: {
+export async function submitJobSpec(input: {
   c: ContextLike;
   opts: JobRouteOptions;
   db: PgDb;
@@ -682,6 +682,9 @@ async function submitJobSpec(input: {
   };
   route: string;
   trustedMaterialization?: boolean;
+  trial?: JobSubmitOptions["trial"];
+  nativeProfile?: JobSubmitOptions["nativeProfile"];
+  nativeRequest?: JobSubmitOptions["nativeRequest"];
 }) {
   const { c, opts, db, jobService, orchestrator, data, submitter, route, trustedMaterialization } =
     input;
@@ -691,6 +694,12 @@ async function submitJobSpec(input: {
       data,
     );
     if (remote) {
+      if (data.nativeProfileJobId)
+        throw new AppError(
+          ErrorCode.VALIDATION_ERROR,
+          "Select the local queue that verified this profile",
+          409,
+        );
       if (!opts.federationJobs)
         throw new AppError(
           ErrorCode.JOB_DISPATCH_FAILED,
@@ -720,10 +729,16 @@ async function submitJobSpec(input: {
   await validateJobSubmitIntent({ c, opts, orchestrator, data, submitter, route });
   await assertRawSoftwareRequirements(db, data, submitter, opts.governance);
   const queueId = data.schedulingStrategy?.queueId ?? null;
-  const job = await jobService.submit(data, submitter.userId, {
+  const options = {
     orgId: submitter.orgId,
     trustedMaterialization: trustedMaterialization === true,
-  });
+    trial: input.trial,
+    ...(input.nativeProfile ? { nativeProfile: input.nativeProfile } : {}),
+  };
+  const { job, replay } = input.nativeRequest
+    ? await jobService.submitNativeOnce(data, submitter.userId, options, input.nativeRequest)
+    : { job: await jobService.submit(data, submitter.userId, options), replay: false };
+  if (replay) return { job, placementResult: { selectedAgentId: job.agentId, rejections: [] } };
   const effectiveWorkingDir =
     data.workingDir ?? (opts.defaultRunBase ? `${opts.defaultRunBase}/${job.id}` : undefined);
   if (effectiveWorkingDir && !data.workingDir) {
@@ -741,7 +756,7 @@ async function submitJobSpec(input: {
 
   const placementResult = await orchestrator.placeAndDispatch({
     jobId: job.id,
-    job: dispatchData,
+    job: data.nativeProfileJobId ? { ...dispatchData, command: job.command } : dispatchData,
     restrictedNoEgress: job.restrictedNoEgress,
     userId: submitter.userId,
     userRole: submitter.role,
@@ -1274,7 +1289,7 @@ function boundJobActor(c: ContextLike): JobActor {
   };
 }
 
-function requireCanonicalJobActor(c: ContextLike): {
+export function requireCanonicalJobActor(c: ContextLike): {
   userId: string;
   role: RoleName;
   orgId: string | null;

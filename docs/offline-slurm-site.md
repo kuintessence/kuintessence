@@ -145,3 +145,139 @@ Slurm 内存请求为 `max(2048, AGENT_SPACK_MANAGED_MEMORY_MIB) + 512` MiB，�
 部署前仍须准备本站 OS/CPU/glibc、编译器与 MPI 匹配的签名 CLI/Agent、SIF、Spack 入口、site profile、lock 与完整离线材料。`module avail` 不是计算节点可运行证据；先执行 modules 小作业，再验真实软件。工具包的 `result.json` 提供版本化、脱敏的计算节点 inventory；编译器/MPI 只对明确选择的 module 做版本探测。该报告用于准备本站发行物，不证明整个异构分区或 Apptainer 隔离能力。
 
 构建恢复先确认旧 Slurm worker 已停止且不会重新排队，并私密保留失败 attempt。相同 spec、材料、profile、runtime 下可在原 record/prefix 恢复：独立只读 Slurm 验证已完成依赖的安装清单、依赖闭包与文件内容；安装前后重查摘要、权限和 mtime，未完成根包重新构建，最后另起完整验证才发布 ready。不承诺从任意编译指令继续。无法证明原 owner 停止、缺少 staging 绑定、依赖损坏或 Slurm 记账不明确时拒绝，保留现场给站点调查。更新自动下载与维护激活分开，回滚必须满足相同 stateFormat 与停止 Agent/构建的条件。
+
+## 导入集群的 Environment Modules
+
+在与作业相同的登录环境中收集可见清单。Tcl Environment Modules 5 可用下面的命令包含隐藏模块。Lmod 可用 `module --terse --show_hidden avail`。对于分层 MODULEPATH，先加载站点要求的编译器或 MPI，再分别收集各层清单。
+
+```bash
+module -t avail --all > modules.txt 2>&1
+```
+
+在 **算力中心 → 软件 → 集群策略 → 集群详情 → 本地 Environment Modules** 合并清单文件，核对数量并保存。合并按完整名称去重，名称行保留已有 external 配置，三列行更新对应配置。编辑框可直接删除已下线模块。两人并发保存时，后提交的一方需要先重新载入。每份文本支持 2 MB，每个 Agent 最多 20,000 行有效模块。
+
+也可以在已登录 KQ 的运维机上用 CLI 同步，集群登录节点只负责列出模块。以下 Bash 示例适用于 Tcl Modules。等 SSH 成功退出后再预览；分层站点应先把各层完整输出合并到同一文件。
+
+```bash
+ssh hpc-login "bash -lc 'module -t avail --all 2>&1'" > modules.txt &&
+  kq agent sync-modules "$AGENT_ID" modules.txt --org "$PROVIDER_ORG_ID"
+```
+
+预览中的 `added`、`updated`、`missing` 分别列出新增、修改 external、此次未见的模块。默认保留未见项，已有 external 在导入纯名称行时保留。核对文件和预览中的 `revision` 后，用同一文件和选项执行以下命令。相同清单重复同步不会增加修订号。
+
+```bash
+kq agent sync-modules "$AGENT_ID" modules.txt --org "$PROVIDER_ORG_ID" --apply "$REVISION"
+```
+
+若需移除已下线模块，在预览和应用时都加 `--prune`，先核对 `removed` 里的每一项。仅对覆盖所有层的完整清单使用该选项；清单为空或修订号失配时会中止。移除批准配方引用的模块会使该配方暂时无法提交。
+
+需要在 Spack 中使用的软件可按下列方式加入清单。三列分别为 module 名、带版本的 Spack spec、站点确认的绝对安装前缀，以制表符分隔。页面可导出已配置条目的 `packages.yaml`。文件合并只登记模块名或显式填写的映射。要确认程序在某分区可运行，仍需在计算节点加载、运行并核对版本或链接库。
+
+```bash
+printf 'zlib/1.3_gcc\tzlib@1.3\t/opt/site/zlib/1.3\n' >> modules.txt
+```
+
+## 用站点批准的配方提交原生 Spack 构建
+
+在没有作业级 user namespace 或 cgroup 委派的 Slurm 分区，算力中心管理员可从同一详情页提交已批准的原生构建。构建以普通作业账号执行，具有该账号的文件权限。仅登记已审阅、可公开再分发的配方和源码，由站点签名发行通道交付到集群。受许可材料需要走各自的受治理安装流程。
+
+使用原生配方的站点可在新版启动器的 `site.env` 设置 `KQ_ENABLE_SPACK=1` 和 `KQ_SPACK_MODE=native`。此模式通过普通 Slurm 作业执行站点批准的配方，Agent 升级只需 Agent 和 CLI 发行。默认的 `managed` 模式继续校验计算节点隔离、SIF 和站点 profile。
+
+部署者在 Server 的 `SITE_RELEASES_DIR/native-builds/<providerOrgId>/<agentId>.json` 登记一个数组，每项批准一个 spec、一个队列与一组材料。该目录只供 Server 读取。以下摘要与路径均为示例，应替换为站点验收过的值。
+
+```json
+[{
+  "spec": "example@1.0",
+  "queueId": "site-cpu",
+  "manifest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "lockDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "files": ["native-build.py", "recipes.tar.gz", "spack.tar.gz", "example.tar.gz"],
+  "releaseRoot": "/shared/kq/releases",
+  "store": "/shared/kq/native-store",
+  "workRoot": "/shared/kq/jobs",
+  "resources": {"cpus": 2, "memoryMb": 4096, "wallTimeSec": 1200},
+  "modules": [{"name": "zlib/1.3_gcc", "external": {"spec": "zlib@1.3", "prefix": "/opt/site/zlib/1.3"}}]
+}]
+```
+
+同一 Agent 可按队列分别批准相同 spec。每个 `(queueId, spec)` 填写一条记录，材料、资源、模块和 lock 可以随队列变化。在详情页按按钮上的队列选择目标。
+
+登录节点先经 KQ 下载并验签，将列出的 tool 文件暂存到 `releaseRoot/<manifest>/`。在原生构建按钮提交时，Server 复核算力中心管理权限、集群软件策略、当前 module 配置及队列归属。提交人的队列权限、取消和查询沿用 KQ 作业接口。工作目录按请求隔离。构建作业复验每个输入的 SHA-256，加载列出的模块，并将选定 externals 写入 `KQ_NATIVE_PACKAGES` 指向的文件。站点的 `native-build.py` 负责离线具体化、安装到 `KQ_NATIVE_STORE`、实际运行并检查软件，以及写出 `spack.lock` 和 `result.json`。回执必须含调度器的完整 `jobId` 和 lock 的 `lockSha256`。站点变更配方、ABI、模块或 lock 后需更新批准记录。
+
+在集群详情的验证历史中展开“查看该环境的试运行记录”，可按环境逐页查看 Slurm 作业和样例回执，每页 50 条。平台使用原 Slurm 作业的探针记录和回执摘要定位获准方案；同一目录下的另一份配方不会替代原方案。映射发生变更后，新提交的验证、试运行及使用该环境的普通作业会重新核对映射。历史回执仍可查阅。提交后打开作业详情查看调度状态和回执。原生作业与容器式受管安装分别记账。原生作业成功不会向受管软件库存登记可用性。网页在提交原生构建、external 验证、上游验证或环境试运行前保存本次请求标识。若浏览器断线，在同一标签页刷新后点击 **恢复提交并查看原作业**。平台按提交人和请求标识找回原作业，同时校验机构、Agent 和输入是否一致。API 调用者可用 UUID 作为 `Idempotency-Key`，重试时沿用同一值。
+
+批准记录的 `lockDigest` 可通过 `python3 packages/server/src/services/native-spack-lock.py /path/to/spack.lock` 计算。它按键排序并固定根节点顺序，仍包含每个具体依赖、变体、DAG hash 及 external 绑定。每次作业回执中的 `lockSha256` 对应原始文件字节。
+
+## 从集群详情接入并验证软件
+
+已绑定的 Slurm、PBS Pro 和 Torque 登录节点可从集群详情扫描 module、登记 external 并导出 Spack 配置。Environment Modules 和已有 Spack 是两个可选的软件来源。没有模块系统时，扫描显示“本站未配置”，保留上次清单与 external 映射。若要复用已有 Spack，在集群详情展开 **软件扫描与配置 → 查看或导入已有的 Spack 软件**，按 spec 选择 **导入预装**。Agent 通过 `spack find --json` 核对现有安装。Slurm 接入包使用 `KQ_ENABLE_SPACK=1`、`KQ_SPACK_MODE=native` 和已有可执行文件的绝对路径 `KQ_SITE_SPACK_PATH` 启用只读接入。
+
+使用模块的站点需要让 Agent 登录环境能运行 `module`。站点使用自定义初始化脚本时，在 Agent 服务环境设置 `KQ_MODULE_INIT` 为其绝对路径，再重启服务并重扫。初始化脚本应可重复加载，且在执行作业的节点上以同一绝对路径可读。配置该路径后，扫描与原生作业会优先加载它。普通 PBS Pro 和 Torque 作业显式携带该路径，作业自行设置的值优先。扫描失败时保留上次清单，并区分命令缺失、初始化脚本失败与前置模块加载失败。原生构建、队列验证与环境试运行沿用站点批准的队列和配方。在 PBS Pro 和 Torque 上，配方应从 `KQ_NATIVE_JOB_ID` 读取带服务器后缀的完整作业号。Slurm 配方仍可读取 `SLURM_JOB_ID`。
+
+
+1. 在 **算力中心 → 集群** 打开目标资源集群并选择 **接入 Agent**。也可从 Agent 注册页选择机构、可用区下的集群，或就地新建。签发后即可在集群详情看到待接入的 Agent。已有 Agent 在本机构的“待绑定的 Agent”中补选集群；旧的未兑换令牌可在注册页补选后继续使用。
+2. 按注册页命令在登录节点兑换令牌。Server 一次写入令牌使用时间、证书、机构归属和资源台账绑定。集群详情可分别核对心跳、调度器、队列与软件清单。仍有 Agent 或有效注册令牌的集群需先解除绑定或撤销令牌才能删除。
+3. 在集群详情展开 **软件扫描与配置 → 扫描 Environment Modules**。支持扫描的 Agent 经 mTLS 上线后首次自动扫描；默认每 24 小时一次，间隔可设为 0 关闭周期。需要查看分层模块时，每行填一组编译器／MPI 模块，按实际加载顺序排列。离线请求会等待重连。结果列出各环境的时间、模块数和错误；扫描保留人工录入项与 external，管理员可核对“本次未发现”后编辑清单。
+4. 在清单录入或合并 external 的完整模块名、固定 spec、绝对前缀。打开目标队列的配方详情，从许可目录中的映射选择模块，填写要检验的相对路径，例如 `bin/example` 或 `lib/libexample.so`。可在同一次验证中添加多个模块。网页提交管理员核对过的 spec 和前缀；映射被其他人修改时，需刷新清单后重新选择探针。平台在队列分配的计算节点上逐个加载模块、运行程序的 `--version` 或加载共享库，成功后才允许应用该配置。
+5. 原生安装先核对发行摘要、各材料的名称、大小与 SHA-256、模块映射及依赖锁，再选择 **批准材料并提交离线验证**。登录节点从 KQ 获取缺少的材料并验签。作业详情提供调度状态、日志、取消和输出。成功时记录安装树中实际存在的 DAG、前缀及配置文件摘要。
+6. 验证只读上游时，在相同配方、队列下选择站点许可的另一棵安装树。验证作业使用空的本地安装目录，执行 `spack find` 与 `spack location`，核对已验证 DAG 的安装前缀并运行站点探针。此操作只访问现场共享文件系统。Registry 在线上游导入使用平台另行配置的出口代理。
+7. 验证作业成功后选择 **应用此版本**。同一队列只有一个当前版本；要回退，可对历史成功记录再次选择应用。失败或取消的作业保留原配置。已提交作业保持提交时固定的配置。保留安装树中的已验证前缀及已加载模块，直至引用它们的作业结束。
+
+普通作业可在提交 JSON 中指定 `"nativeProfileJobId": "<已应用的验证作业 UUID>"` 及 `"schedulingStrategy": {"queueId":"site-cpu"}`。平台 Workflow 的 Bare `SoftwareUsecaseComputing` 节点可填相同字段，并设 `schedulingStrategy: {type: Manual, queues: [site-cpu]}`。服务端在作业入库时固定配置，作业在自己的工作目录创建私有 Spack 配置。集群页也提供该版本的 shell 加载命令。
+
+### 从网页申请首份站点方案
+
+在集群的“软件扫描与配置”中展开 **初始站点方案**。填入本站已绑定的批处理队列 ID、受站点控制的 `siteEnv`、发行缓存目录 `releaseRoot`、作业目录 `workRoot`、安装目录 `store` 和作业资源，再填平台已发布的 `发行 SHA-256/包名@版本`。需要接入 external 或只读上游时，可以按下例的结构填写 `externalRoots`、`profileTools`。配置仅填写路径，凭据保留在现场。
+
+平台管理员在同一面板核对申请的全部路径、资源和发行后批准。每个队列可批准一份初始方案。获准后，算力中心可以继续申请目录、上游和签名配方，登录节点通过原 KQ 通道拉取材料并验签。已有部署文件的站点继续读取原方案。
+
+### 为站点设置原生配方发行通道
+
+站点首次接入时，部署者可以把原批准数组放入下列对象的 `approved` 字段，旧记录保留原审核摘要和作业历史。在 `channels` 中配置站点许可的材料通道、路径和资源。日常配方通过 KQ 签名发行更新，管理员在网页上逐次审批。以下为虚构路径。
+
+```json
+{
+  "approved": [],
+  "channels": [{
+    "channel": "site-native-recipes",
+    "queueId": "site-cpu",
+    "releaseRoot": "/shared/kq/releases",
+    "workRoot": "/shared/kq/jobs",
+    "store": "/shared/kq/native-store",
+    "siteEnv": "/home/site/kq/site.env",
+    "resources": {"cpus": 2, "memoryMb": 4096, "wallTimeSec": 1200},
+    "externalRoots": ["/opt/site/software"],
+    "profileTools": {
+      "spack": "/shared/kq/runtime/spack/bin/spack",
+      "trees": ["/shared/site/spack-store"],
+      "probe": ["bin/example", "--version"]
+    }
+  }]
+}
+```
+
+发行中包含角色为 `tool` 的 `native-recipes.json`，内容为配方数组。每项包含上例批准数组中的 `spec`、`lockDigest`、`modules`、`files`；`files` 包含受信任的 `native-build.py` 和构建需要的全部 KQ tool 材料。`siteEnv` 是登录节点上站点控制的配置文件。KQ 使用该文件中的 HTTPS 入口、隧道、CA 和 Ed25519 公钥。Server 校验目录文件的发行摘要，登录节点验签并逐件校验，计算作业再次验证实际输入。应将程序和共享库探针的 `externalRoots` 限于站点维护的受信软件树。
+
+## 站点调度器的内存请求
+
+普通 Slurm 站点保持 `KQ_SCHEDULER_MEMORY_MODE=auto` 即可。每次 Agent 启动读取 `sbatch --help`，并通过既有分区清单读取 `DefMemPerCPU`、`MaxMemPerCPU`。分区按 CPU 计费内存且客户端支持时使用 `--mem-per-cpu`，将作业总 MiB 除以总 CPU 数后向上取整。按节点请求时使用 `--mem`。客户端没有公布可用内存参数时，普通作业省略该指令，由调度器分配默认内存。探测只查询客户端和控制器，不提交探测作业。
+
+管理员可为隐藏了策略的站点指定 `per-cpu`、`per-node` 或 `omit`。直接配置 Agent 时对应 `AGENT_SCHEDULER_MEMORY_MODE`。PBS Pro 和 Torque 上线时查询 `qmgr -c "list resource mem"`，调度器明确报告资源不存在时省略内存请求。旧版本缺少查询命令时沿用该调度器原有内存语法，管理员也可指定 `omit`。内存估算仍用于平台选队列。需要显式资源预留的隔离作业及受管 Spack 在没有可用内存参数时会报告原因。已提交作业的调度资源保持原值。
+
+### 同名模块和批量登记
+
+在扫描计划中分别填写各组编译器及 MPI 模块。清单以加载顺序标识同名软件，如 `gcc/12 > mpi/4 > example/1`。清单文件第一列也使用此格式，未指定环境的旧清单继续按默认环境读取。Spack 导出的 `modules` 包含前置模块。计算节点按选定环境验证，每个验证作业对同一模块名称只能选择一个环境。
+
+展开“批量登记 external”，每页预览 20 个待登记项。单一可识别版本、唯一安装目录且有探针的项可一起确认。同一环境出现相同推断 spec、多个候选目录或缺少探针时，逐项核对。登记完成后，在目标队列运行文件探针及业务样例。
+
+在软件验证历史中勾选“浏览全部验证历史”，按队列和验证结果查找并重新应用旧版本。验证上游树时，可在 **浏览全部验证历史** 的对应构建记录上直接选择树，使用该次验证的 DAG。试运行和普通作业加载已验证环境时，若计算节点需要初始化 module，将使用站点配置的 `KQ_MODULE_INIT`。工作流编辑器中，选择 Bare 用例后可设置批处理队列和生效环境；修改队列后须重新选择环境。
+
+### 扫描覆盖与批量核对进度
+
+在扫描设置中，对已成功扫描的环境点击 **检查下一批 module 的层级声明**。每次用 `module show` 检查最多 20 项，列出声明子 MODULEPATH 的候选项与检查失败项。把候选加入计划并保存，下一轮会分别报告各层的软件数量、时间和错误。最多配置 32 组，每组最多 4 个有序前置模块。动态生成、未在 `module show` 中呈现的层级可手工填写。
+
+批量 external 预览会在当前浏览器标签页按账号会话、机构、Agent 及扫描时间保存逐项结果、页码和勾选情况。刷新后可接着检查剩余项，或重查本页待核对项。新扫描会使旧预览失效。应用或回退队列环境时，会重新核对当前获准方案、上游及 module 的 scope、spec、prefix；发生变化时，先重新验证再应用。
+
+“本次未发现”逐个比较扫描成功的加载环境。扫描失败或未纳入本轮计划的环境保留原清单。单项和批量登记 external 时，平台在保存事务内同时核对扫描时间和清单版本。移出计划的层会立即退出扫描候选。等待新扫描期间，平台也会拒绝根据旧页面新登记或修改该层的 external。
+
+仅通过 Tcl 或 Lmod 的 `PATH` 声明软件的站点，可以从指向 `<prefix>/bin` 的路径发现安装目录。批量预览检查候选程序的可执行权限和共享库的可读权限，实际运行仍在目标队列内验证。

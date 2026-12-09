@@ -110,7 +110,20 @@ export function WorkflowResourcesStep({
       if (raw.type !== "SoftwareUsecaseComputing" && raw.type !== "Script") return node;
       return {
         ...node,
-        data: { ...node.data, raw: { ...raw, schedulingStrategy: nextStrategy } },
+        data: {
+          ...node.data,
+          raw: {
+            ...raw,
+            schedulingStrategy: nextStrategy,
+            ...(raw.type === "SoftwareUsecaseComputing" &&
+            raw.nativeProfileJobId &&
+            (type !== "Manual" ||
+              raw.schedulingStrategy?.type !== "Manual" ||
+              fallbackQueueId !== selectedQueueId)
+              ? { nativeProfileJobId: undefined }
+              : {}),
+          },
+        },
       };
     });
     onYamlChange(graphToYaml(parsed.graph.header, nextNodes, parsed.graph.edges));

@@ -97,27 +97,30 @@ describe("SettingsPage deep links", () => {
     ["#security/federation-permissions", "federation-permissions", "FederationPermissionsPanel"],
     ["#security/federation-storage", "federation-storage", "FederationStoragePanel"],
     ["#security/federation-trust", "federation-trust", "FederationTrustPanel"],
-  ])("opens and scrolls to the requested section after a refresh: %s", async (hash, sectionId, panel) => {
-    router.hash = hash;
-    render(<SettingsPage />);
+  ])(
+    "opens and scrolls to the requested section after a refresh: %s",
+    async (hash, sectionId, panel) => {
+      router.hash = hash;
+      render(<SettingsPage />);
 
-    const section = await screen.findByTestId(panel);
-    expect(section.closest("section")?.id).toBe(sectionId);
-    expect(section.closest("section")?.hidden).toBe(false);
-    expect(document.getElementById("branding")).toBeNull();
-    await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
-  });
+      const section = await screen.findByTestId(panel);
+      expect(section.closest("section")?.id).toBe(sectionId);
+      expect(section.closest("section")?.hidden).toBe(false);
+      expect(document.getElementById("branding")).toBeNull();
+      await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
+    },
+  );
 
-  test.each([
-    "#branding",
-    "#security/branding",
-  ])("opens branding outside security at %s", (hash) => {
-    router.hash = hash;
-    render(<SettingsPage />);
-    expect(screen.getByRole("heading", { name: "settings.tabs.branding" })).toBeTruthy();
-    expect(document.getElementById("branding")).toBeTruthy();
-    expect(screen.queryByTestId("settings-section-navigation")).toBeNull();
-  });
+  test.each(["#branding", "#security/branding"])(
+    "opens branding outside security at %s",
+    (hash) => {
+      router.hash = hash;
+      render(<SettingsPage />);
+      expect(screen.getByRole("heading", { name: "settings.tabs.branding" })).toBeTruthy();
+      expect(document.getElementById("branding")).toBeTruthy();
+      expect(screen.queryByTestId("settings-section-navigation")).toBeNull();
+    },
+  );
 
   test("ships localized agent labels in both supported CP locales", () => {
     expect(en.cp.common.agentStatus).toMatchObject({ online: "Online", sick: "Unhealthy" });
@@ -130,15 +133,18 @@ describe("SettingsPage deep links", () => {
     "#security/federation-trust",
     "#security/federation-storage",
     "#security/federation-permissions",
-  ])("keeps a restricted platform hash explicit instead of falling back to personal settings: %s", (hash) => {
-    router.hash = hash;
-    router.role = "org_admin";
-    render(<SettingsPage />);
+  ])(
+    "keeps a restricted platform hash explicit instead of falling back to personal settings: %s",
+    (hash) => {
+      router.hash = hash;
+      router.role = "org_admin";
+      render(<SettingsPage />);
 
-    expect(screen.getByTestId("settings-restricted-deep-link")).toBeTruthy();
-    expect(screen.queryByText("settings.personalSections.account.title")).toBeNull();
-    expect(screen.getByText("settings.restrictedDeepLink.returnToAccessible")).toBeTruthy();
-  });
+      expect(screen.getByTestId("settings-restricted-deep-link")).toBeTruthy();
+      expect(screen.queryByText("settings.personalSections.account.title")).toBeNull();
+      expect(screen.getByText("settings.restrictedDeepLink.returnToAccessible")).toBeTruthy();
+    },
+  );
 });
 
 vi.mock("../function-maps/FunctionMaps", () => ({ FunctionMaps: () => null }));

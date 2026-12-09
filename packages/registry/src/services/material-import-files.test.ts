@@ -41,50 +41,46 @@ describe("bounded material import reader", () => {
     expect(await new Response(again).arrayBuffer()).toEqual(f.bytes.buffer);
   });
 
-  test.each([
-    "content",
-    "truncate",
-    "extend",
-    "replace",
-    "parent",
-    "abort",
-  ] as const)("does not finish a file changed during reading: %s", async (kind) => {
-    const f = await fixture();
-    const controller = new AbortController();
-    const stream = await openMaterialImportFile(
-      f.root,
-      "files/source",
-      f.bytes.length,
-      f.bytes.length,
-      controller.signal,
-    );
-    const reader = stream.getReader();
-    await reader.read();
-    const path = join(f.root, "files", "source");
-    if (kind === "content") await writeFile(path, new Uint8Array(f.bytes.length).fill(43));
-    if (kind === "truncate") await writeFile(path, "short");
-    if (kind === "extend") await writeFile(path, new Uint8Array(f.bytes.length + 1));
-    if (kind === "replace") {
-      await rm(path);
-      await writeFile(path, f.bytes);
-    }
-    if (kind === "parent") {
-      await rename(join(f.root, "files"), join(f.root, "moved"));
-      await symlink(join(f.root, "moved"), join(f.root, "files"));
-    }
-    if (kind === "abort") controller.abort();
-    try {
-      await expect(
-        (async () => {
-          while (!(await reader.read()).done) {
-            /* Drain fixture. */
-          }
-        })(),
-      ).rejects.toThrow();
-    } finally {
-      reader.releaseLock();
-    }
-  });
+  test.each(["content", "truncate", "extend", "replace", "parent", "abort"] as const)(
+    "does not finish a file changed during reading: %s",
+    async (kind) => {
+      const f = await fixture();
+      const controller = new AbortController();
+      const stream = await openMaterialImportFile(
+        f.root,
+        "files/source",
+        f.bytes.length,
+        f.bytes.length,
+        controller.signal,
+      );
+      const reader = stream.getReader();
+      await reader.read();
+      const path = join(f.root, "files", "source");
+      if (kind === "content") await writeFile(path, new Uint8Array(f.bytes.length).fill(43));
+      if (kind === "truncate") await writeFile(path, "short");
+      if (kind === "extend") await writeFile(path, new Uint8Array(f.bytes.length + 1));
+      if (kind === "replace") {
+        await rm(path);
+        await writeFile(path, f.bytes);
+      }
+      if (kind === "parent") {
+        await rename(join(f.root, "files"), join(f.root, "moved"));
+        await symlink(join(f.root, "moved"), join(f.root, "files"));
+      }
+      if (kind === "abort") controller.abort();
+      try {
+        await expect(
+          (async () => {
+            while (!(await reader.read()).done) {
+              /* Drain fixture. */
+            }
+          })(),
+        ).rejects.toThrow();
+      } finally {
+        reader.releaseLock();
+      }
+    },
+  );
 
   test("rejects a writable or symlinked package directory without modifying it", async () => {
     const f = await fixture();

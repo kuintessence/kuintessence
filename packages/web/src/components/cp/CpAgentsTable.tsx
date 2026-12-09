@@ -181,7 +181,7 @@ export function CpAgentsTable({ embedded = false }: { embedded?: boolean }) {
                   </TableRow>
                   <TableRow className="block sm:table-row">
                     <TableCell colSpan={5} className="block px-4 pb-3 sm:table-cell sm:px-3">
-                      <AgentUpdates agentId={a.id} />
+                      <AgentUpdates agentId={a.id} slurm={a.schedulerType === "slurm"} />
                     </TableCell>
                   </TableRow>
                   {rootsAgentId === a.id ? (

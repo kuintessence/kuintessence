@@ -11,6 +11,7 @@ import {
   siteReleaseSchema,
 } from "@kuintessence/shared";
 import { type Context, Hono } from "hono";
+import { z } from "zod";
 import {
   agentResourceFromProviderOrg,
   assertOwnedResourceAccess,
@@ -25,6 +26,8 @@ import type { AgentUpdateService } from "../services/agent-update";
 
 export interface AgentRouteOptions {
   authz?: AuthzService;
+  authorizeRejection?: (id: string, org: string, job: string, actor: string) => Promise<void>;
+  maintenance?: (id: string, org: string, refresh: boolean) => Promise<unknown>;
   updates?: Pick<AgentUpdateService, "list" | "request">;
   dispatcher?: Pick<AgentDispatcher, "getChannel">;
   siteReleasesDir?: string;
@@ -96,6 +99,35 @@ export function createAgentRoutes(agentManager: AgentManager, options: AgentRout
     return c.json(agent);
   });
 
+  routes.on(["GET", "POST"], "/agents/:id/maintenance-evidence", async (c) => {
+    const agent = await updateTarget(c, "manage");
+    if (!agent.providerOrgId || agent.schedulerType !== "slurm" || !options.maintenance)
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "Select a bound Slurm site", 409);
+    const evidence = await options.maintenance(
+      agent.agentId,
+      agent.providerOrgId,
+      c.req.method === "POST",
+    );
+    return c.json({
+      lastHeartbeat: agent.lastHeartbeat,
+      computeHealthObservedAt: agent.computeHealthObservedAt,
+      evidence,
+    });
+  });
+
+  routes.post("/agents/:id/maintenance-evidence/rejections", async (c) => {
+    const agent = await updateTarget(c, "manage");
+    if (!agent.providerOrgId || agent.schedulerType !== "slurm" || !options.authorizeRejection)
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "Select a bound Slurm site", 409);
+    const { jobId } = z.strictObject({ jobId: z.uuid() }).parse(await c.req.json());
+    await options.authorizeRejection(
+      agent.agentId,
+      agent.providerOrgId,
+      jobId,
+      requireAgentPrincipal(c).userId,
+    );
+    return c.json({ ok: true });
+  });
   routes.get("/agents/:id/updates", async (c) => {
     const agent = await updateTarget(c, "read");
     return c.json({

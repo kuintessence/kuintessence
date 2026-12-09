@@ -3,8 +3,14 @@ import { chmod, mkdir, open, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { generateCsr, persistCertBundle } from "@kuintessence/agent/auth";
+import {
+  ModuleInventorySnapshotSchema,
+  parseModuleList,
+  reconcileModuleInventory,
+} from "@kuintessence/shared";
 import { siteFetch } from "@kuintessence/shared/site-transport";
 import type { Command } from "commander";
+import { z } from "zod";
 import { createAgentServer } from "../agent-serve/server";
 import { ApiClient } from "../lib/api-client";
 import { loadCliConfig } from "../lib/config";
@@ -79,11 +85,18 @@ export function registerAgentCommand(program: Command): void {
     .command("create")
     .description("Create a one-time Agent registration token for a compute center")
     .requiredOption("--provider-org <uuid>", "Provider organization id")
+    .requiredOption("--resource-cluster <uuid>", "Resource cluster in the provider organization")
     .requiredOption("--agent-id <id>", "Pre-allocated Agent id")
     .requiredOption("--site-name <name>", "Human-readable site name")
     .option("--ttl-sec <n>", `Token lifetime in seconds (default ${DEFAULT_AGENT_TOKEN_TTL_SEC})`)
     .action(
-      async (opts: { providerOrg: string; agentId: string; siteName: string; ttlSec?: string }) => {
+      async (opts: {
+        providerOrg: string;
+        resourceCluster: string;
+        agentId: string;
+        siteName: string;
+        ttlSec?: string;
+      }) => {
         const config = loadCliConfig();
         const client = ApiClient.fromConfig(config);
         const expiresInSec = opts.ttlSec ? parsePositiveInt(opts.ttlSec, "--ttl-sec") : undefined;
@@ -91,6 +104,7 @@ export function registerAgentCommand(program: Command): void {
           "/cp/agent-registration-tokens",
           {
             providerOrgId: opts.providerOrg,
+            resourceClusterId: z.uuid().parse(opts.resourceCluster),
             agentId: opts.agentId,
             siteName: opts.siteName,
             expiresInSec: expiresInSec ?? DEFAULT_AGENT_TOKEN_TTL_SEC,
@@ -100,6 +114,66 @@ export function registerAgentCommand(program: Command): void {
         console.log(`Provider: ${r.providerOrgId}`);
         console.log(`Expires: ${r.expiresAt}`);
         console.log(`Token: ${r.token}`);
+      },
+    );
+
+  a.command("sync-modules <agentId> <file>")
+    .description("Preview local module inventory changes and apply a reviewed revision")
+    .requiredOption("--org <uuid>", "Active compute center organization")
+    .option("--apply <revision>", "Save changes against this inventory revision")
+    .option("--prune", "Remove modules absent from this complete listing")
+    .action(
+      async (
+        agentId: string,
+        file: string,
+        opts: { org: string; apply?: string; prune?: boolean },
+      ) => {
+        const organizationId = z.uuid().parse(opts.org);
+        if (!/^[a-zA-Z0-9_-][\w.-]{0,254}$/.test(agentId)) throw new Error("Invalid Agent id");
+        const config = loadCliConfig();
+        if (!config.token) throw new Error("Run kq login first");
+        const bytes = await Bun.file(file).slice(0, 2_000_001).arrayBuffer();
+        if (bytes.byteLength > 2_000_000) throw new Error("Module inventory exceeds 2 MB");
+        const incoming = parseModuleList(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+        const client = new ApiClient(config.serverUrl.replace(/\/+$/, ""), config.token, {
+          organizationId,
+        });
+        const path = `/cp/agents/${encodeURIComponent(agentId)}/module-inventory`;
+        const current = ModuleInventorySnapshotSchema.parse(await client.get(path));
+        let revision = current.revision;
+        if (opts.apply !== undefined && opts.apply !== String(revision))
+          throw new Error(
+            `Inventory revision is ${revision}. Preview the changes again before applying.`,
+          );
+        const { modules, added, updated, missing } = reconcileModuleInventory(
+          current.modules,
+          incoming,
+          opts.prune,
+        );
+        const removed = opts.prune ? missing : [];
+        const changed = added.length + updated.length + removed.length > 0;
+        const write = opts.apply !== undefined && changed;
+        if (write) {
+          revision = ModuleInventorySnapshotSchema.parse(
+            await client.put(path, { revision, modules }),
+          ).revision;
+        }
+        console.log(
+          JSON.stringify(
+            {
+              agentId,
+              revision,
+              written: write,
+              total: modules.length,
+              added,
+              updated,
+              missing,
+              removed,
+            },
+            null,
+            2,
+          ),
+        );
       },
     );
 

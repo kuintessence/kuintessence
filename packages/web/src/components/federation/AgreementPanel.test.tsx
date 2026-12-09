@@ -187,37 +187,35 @@ test("reviews retry of the original signatures and refreshes the current agreeme
   ).toEqual(exchange);
 });
 
-test.each([
-  "read-only",
-  "mobile",
-  "suspended",
-  "disabled",
-  "complete",
-])("does not offer signature retry when %s", async (mode) => {
-  rows = [approval];
-  exchange.sync = { ...pendingExchange, state: "needs_review", lastError: "POLICY_DENIED" };
-  if (mode === "read-only") grants = ["agreement.read"];
-  if (mode === "mobile") device.readOnly = true;
-  if (mode === "suspended") rows = [{ ...approval, state: "suspended" }];
-  if (mode === "disabled") exchange.enabled = false;
-  if (mode === "complete")
-    exchange.sync = {
-      ...pendingExchange,
-      state: "complete",
-      lastError: null,
-      verifiedAt: "2026-11-08T11:00:00.000Z",
-    };
-  mount();
-  await openDetail();
-  await screen.findByRole("heading", { name: "Signature exchange" });
-  await waitFor(() =>
-    expect(api.get).toHaveBeenCalledWith(`/federation/agreements/${revisionId}/exchange`, scope),
-  );
-  if (mode === "complete") await screen.findByText("Counterparty signature verified and imported");
-  else await screen.findByText("Review required");
-  expect(screen.queryByRole("button", { name: "Retry signature exchange" })).toBeNull();
-  expect(api.post).not.toHaveBeenCalled();
-});
+test.each(["read-only", "mobile", "suspended", "disabled", "complete"])(
+  "does not offer signature retry when %s",
+  async (mode) => {
+    rows = [approval];
+    exchange.sync = { ...pendingExchange, state: "needs_review", lastError: "POLICY_DENIED" };
+    if (mode === "read-only") grants = ["agreement.read"];
+    if (mode === "mobile") device.readOnly = true;
+    if (mode === "suspended") rows = [{ ...approval, state: "suspended" }];
+    if (mode === "disabled") exchange.enabled = false;
+    if (mode === "complete")
+      exchange.sync = {
+        ...pendingExchange,
+        state: "complete",
+        lastError: null,
+        verifiedAt: "2026-11-08T11:00:00.000Z",
+      };
+    mount();
+    await openDetail();
+    await screen.findByRole("heading", { name: "Signature exchange" });
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(`/federation/agreements/${revisionId}/exchange`, scope),
+    );
+    if (mode === "complete")
+      await screen.findByText("Counterparty signature verified and imported");
+    else await screen.findByText("Review required");
+    expect(screen.queryByRole("button", { name: "Retry signature exchange" })).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
 
 test("keeps historical verification visible when communication is disabled", async () => {
   rows = [approval];
@@ -326,14 +324,17 @@ test.each([
   [{ ...terms, validUntil: "2025-01-02T00:00:00.000Z" }, /has expired/],
   [{ ...terms, sourceSiteId: userId }, /not a party/],
   [{ ...terms, budgetLimit: "1" }, /Task limit exceeds budget/],
-])("rejects unsupported, expired, foreign and invalid terms without writing", async (input, message) => {
-  mount();
-  await importTerms(input);
-  expect(screen.getByRole("alert").textContent).toMatch(message);
-  const sign = screen.queryByRole("button", { name: "Sign agreement" });
-  if (sign) expect((sign as HTMLButtonElement).disabled).toBe(true);
-  expect(api.post).not.toHaveBeenCalled();
-});
+])(
+  "rejects unsupported, expired, foreign and invalid terms without writing",
+  async (input, message) => {
+    mount();
+    await importTerms(input);
+    expect(screen.getByRole("alert").textContent).toMatch(message);
+    const sign = screen.queryByRole("button", { name: "Sign agreement" });
+    if (sign) expect((sign as HTMLButtonElement).disabled).toBe(true);
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
 
 test("retains the exact reviewed request when signing fails", async () => {
   vi.mocked(api.post).mockRejectedValueOnce(new Error("permission revoked"));
@@ -348,21 +349,21 @@ test("retains the exact reviewed request when signing fails", async () => {
   expect(vi.mocked(api.post).mock.calls[1]).toEqual(vi.mocked(api.post).mock.calls[0]);
 });
 
-test.each([
-  "read-only",
-  "mobile",
-])("keeps %s access read-only without hiding signatures", async (mode) => {
-  rows = [approval];
-  if (mode === "mobile") device.readOnly = true;
-  else grants = ["agreement.read"];
-  mount();
-  await openDetail();
-  expect(screen.queryByRole("button", { name: "Import agreement terms" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Permanently revoke" })).toBeNull();
-  expect((screen.getByLabelText("Our signature") as HTMLTextAreaElement).value).toBe(
-    approval.approvalJws,
-  );
-});
+test.each(["read-only", "mobile"])(
+  "keeps %s access read-only without hiding signatures",
+  async (mode) => {
+    rows = [approval];
+    if (mode === "mobile") device.readOnly = true;
+    else grants = ["agreement.read"];
+    mount();
+    await openDetail();
+    expect(screen.queryByRole("button", { name: "Import agreement terms" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Permanently revoke" })).toBeNull();
+    expect((screen.getByLabelText("Our signature") as HTMLTextAreaElement).value).toBe(
+      approval.approvalJws,
+    );
+  },
+);
 
 test("blocks ungranted readers before fetching any agreement data", async () => {
   grants = [];

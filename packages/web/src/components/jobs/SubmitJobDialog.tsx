@@ -1,9 +1,4 @@
-import {
-  type JobDataInputs,
-  type JobSubmit,
-  type QueueRegistryView,
-  QueueRegistryViewSchema,
-} from "@kuintessence/shared/browser";
+import { isHpcScheduler, type JobDataInputs, type JobSubmit } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FilePlus2,
@@ -28,6 +23,7 @@ import {
 import {
   buildSchedulingStrategy,
   type PlacementSelection,
+  parseVisibleQueues,
   queueDisplayName,
   queueEligibility,
   queueTargetMode,
@@ -95,13 +91,6 @@ interface MaterializeResp {
   job: JobSubmit;
 }
 
-function parseVisibleQueues(value: unknown): QueueRegistryView[] {
-  if (typeof value !== "object" || value === null || !("queues" in value)) {
-    throw new Error("Queue list response is invalid");
-  }
-  return QueueRegistryViewSchema.array().parse(value.queues);
-}
-
 function queueSubmissionErrorCode(error: unknown): string | null {
   if (typeof error !== "object" || error === null || !("code" in error)) return null;
   return typeof error.code === "string" ? error.code : null;
@@ -138,6 +127,9 @@ export function SubmitJobDialog({
   useEffect(() => {
     if (queueSubmitError) queueErrorRef.current?.focus();
   }, [queueSubmitError]);
+  const [nativeSelection, setNativeSelection] = useState<{ queue: string; job: string } | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
   const [usecasePickerOpen, setUsecasePickerOpen] = useState(false);
   const [selectedUsecaseId, setSelectedUsecaseId] = useState<string | null>(null);
@@ -165,6 +157,7 @@ export function SubmitJobDialog({
   });
 
   const resetForm = useCallback(() => {
+    setNativeSelection(null);
     setMode("usecase");
     setName("");
     setCommand(DEFAULT_COMMAND);
@@ -192,6 +185,7 @@ export function SubmitJobDialog({
       setDraftRestored(false);
       return;
     }
+    setNativeSelection(null);
     setDraftHydratedForKey(null);
     const draft = loadJobSubmitDraft(draftStorageKey);
     if (draft) {
@@ -202,6 +196,8 @@ export function SubmitJobDialog({
       setMemMb(draft.memMb);
       const draftPlacement = draft.placementSelection;
       setPlacementSelection(draftPlacement);
+      if (draft.nativeProfileJobId && draftPlacement.mode !== "auto")
+        setNativeSelection({ queue: draftPlacement.queueId, job: draft.nativeProfileJobId });
       if (draftPlacement.mode !== "auto") {
         setRecentQueueIds((current) => ({
           ...current,
@@ -249,6 +245,26 @@ export function SubmitJobDialog({
             queue.queueId === placementSelection.queueId &&
             queueTargetMode(queue) === placementSelection.mode,
         ) ?? null);
+  const envQuery = useQuery({
+    queryKey: [
+      "queue-native-environment",
+      activeOrganizationId,
+      getAuthState().revision,
+      selectedQueue?.queueId,
+    ],
+    enabled:
+      open &&
+      mode === "command" &&
+      isHpcScheduler(selectedQueue?.schedulerType) &&
+      !selectedQueue?.federation,
+    queryFn: () =>
+      api.get<{ environment: { id: string; spec: string } | null }>(
+        `/queues/${encodeURIComponent(selectedQueue?.queueId ?? "")}/native-environment`,
+      ),
+    retry: false,
+  });
+  const nativeJobId =
+    nativeSelection?.queue === selectedQueue?.queueId ? nativeSelection?.job : undefined;
   const selectedQueueEligibility = selectedQueue ? queueEligibility(selectedQueue) : null;
   const explicitPlacementBlocked =
     placementSelection.mode !== "auto" &&
@@ -371,6 +387,7 @@ export function SubmitJobDialog({
       cpus,
       memMb,
       placementSelection,
+      nativeProfileJobId: nativeJobId,
       selectedUsecaseId,
       usecaseInputs,
       usecaseDataInputs,
@@ -390,6 +407,7 @@ export function SubmitJobDialog({
     name,
     open,
     placementSelection,
+    nativeJobId,
     selectedUsecaseId,
     usecaseDataInputs,
     usecaseInputs,
@@ -402,10 +420,11 @@ export function SubmitJobDialog({
       name: name.trim(),
       command,
       resources: { cpus, memoryMb: memMb },
+      ...(nativeJobId ? { nativeProfileJobId: nativeJobId } : {}),
       ...(inputStaging.length > 0 ? { inputStaging } : {}),
       ...(schedulingStrategy ? { schedulingStrategy } : {}),
     };
-  }, [name, command, commandWorkdirEntries, cpus, memMb, schedulingStrategy]);
+  }, [name, command, commandWorkdirEntries, cpus, memMb, schedulingStrategy, nativeJobId]);
 
   const usecasePayload = useCallback(() => {
     if (
@@ -498,6 +517,10 @@ export function SubmitJobDialog({
     }
     if (mode === "usecase" && !canSubmitUsecase) {
       toast.error(t("jobs.usecase.inputRequired", { defaultValue: "Complete required inputs" }));
+      return;
+    }
+    if (mode === "command" && nativeJobId && nativeJobId !== envQuery.data?.environment?.id) {
+      setQueueSubmitError(t("cp.modules.changed"));
       return;
     }
     if (explicitPlacementBlocked) {
@@ -1166,6 +1189,35 @@ export function SubmitJobDialog({
                   )}
                 </ResourceSelectField>
               )}
+              {mode === "command" &&
+                selectedQueue &&
+                (nativeJobId || envQuery.data?.environment) && (
+                  <label>
+                    {t("cp.modules.environment")}
+                    <NativeSelect
+                      value={nativeJobId ?? ""}
+                      onChange={(e) =>
+                        setNativeSelection(
+                          e.target.value
+                            ? { queue: selectedQueue.queueId, job: e.target.value }
+                            : null,
+                        )
+                      }
+                    >
+                      <option value="">{t("cp.modules.noEnvironment")}</option>
+                      {nativeJobId && nativeJobId !== envQuery.data?.environment?.id && (
+                        <option disabled value={nativeJobId}>
+                          {t("cp.modules.changed")}
+                        </option>
+                      )}
+                      {envQuery.data?.environment && (
+                        <option value={envQuery.data.environment.id}>
+                          {envQuery.data.environment.spec}
+                        </option>
+                      )}
+                    </NativeSelect>
+                  </label>
+                )}
               {!queuesQ.isLoading && !queuesQ.error && queues.length === 0 ? (
                 <p className="text-xs text-muted-foreground" data-testid="submit-job-queue-empty">
                   {t("jobs.queueEmptyDiagnostic", {

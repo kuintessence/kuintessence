@@ -194,62 +194,62 @@ describe("RemoteBackend", () => {
     ]);
   });
 
-  test.each([
-    undefined,
-    null,
-  ])("getWorkflowDetail needs a result or graph nodes (%s)", async (result) => {
-    for (const graph of [undefined, null, { nodes: [], edges: [] }]) {
+  test.each([undefined, null])(
+    "getWorkflowDetail needs a result or graph nodes (%s)",
+    async (result) => {
+      for (const graph of [undefined, null, { nodes: [], edges: [] }]) {
+        const client = stubClient({
+          id: "w2",
+          name: "pending-result",
+          status: "running",
+          description: "computing",
+          graph,
+          stepJobs: { prep: "job-1", solve: "job-2" },
+          result,
+        });
+        const backend = new RemoteBackend(client, { serverUrl: "http://server.test" });
+        const d = await backend.getWorkflowDetail("w2");
+        expect(d.status).toBe("running");
+        expect(d.description).toBe("computing");
+        expect(d.steps).toEqual([]);
+        expect(d.result).toBe(result);
+        expect(d.graph).toBe(graph);
+        expect(d.stepJobs).toEqual({ prep: "job-1", solve: "job-2" });
+      }
+    },
+  );
+
+  test.each([undefined, null])(
+    "maps active graph nodes to jobs without result (%s)",
+    async (result) => {
+      const graph = {
+        nodes: [
+          { id: "solve", name: "Solve", kind: "SoftwareUsecaseComputing" },
+          { id: "collect", name: "Collect", kind: "NoAction" },
+        ],
+        edges: [],
+      };
       const client = stubClient({
-        id: "w2",
-        name: "pending-result",
+        id: "active",
+        name: "computing",
         status: "running",
-        description: "computing",
         graph,
-        stepJobs: { prep: "job-1", solve: "job-2" },
+        stepJobs: { orphan: "job-outside", solve: "job-solve" },
         result,
       });
       const backend = new RemoteBackend(client, { serverUrl: "http://server.test" });
-      const d = await backend.getWorkflowDetail("w2");
-      expect(d.status).toBe("running");
-      expect(d.description).toBe("computing");
-      expect(d.steps).toEqual([]);
-      expect(d.result).toBe(result);
-      expect(d.graph).toBe(graph);
-      expect(d.stepJobs).toEqual({ prep: "job-1", solve: "job-2" });
-    }
-  });
-
-  test.each([
-    undefined,
-    null,
-  ])("maps active graph nodes to jobs without result (%s)", async (result) => {
-    const graph = {
-      nodes: [
-        { id: "solve", name: "Solve", kind: "SoftwareUsecaseComputing" },
-        { id: "collect", name: "Collect", kind: "NoAction" },
-      ],
-      edges: [],
-    };
-    const client = stubClient({
-      id: "active",
-      name: "computing",
-      status: "running",
-      graph,
-      stepJobs: { orphan: "job-outside", solve: "job-solve" },
-      result,
-    });
-    const backend = new RemoteBackend(client, { serverUrl: "http://server.test" });
-    const detail = await backend.getWorkflowDetail("active");
-    expect(detail.status).toBe("running");
-    expect(detail.result).toBe(result);
-    expect(detail.graph).toBe(graph);
-    expect(detail.stepJobs).toEqual({ orphan: "job-outside", solve: "job-solve" });
-    expect(detail.steps).toEqual([
-      { id: "solve", status: "unknown", info: "job job-solve" },
-      { id: "collect", status: "unknown", info: undefined },
-    ]);
-    expect(graph.edges).toEqual([]);
-  });
+      const detail = await backend.getWorkflowDetail("active");
+      expect(detail.status).toBe("running");
+      expect(detail.result).toBe(result);
+      expect(detail.graph).toBe(graph);
+      expect(detail.stepJobs).toEqual({ orphan: "job-outside", solve: "job-solve" });
+      expect(detail.steps).toEqual([
+        { id: "solve", status: "unknown", info: "job job-solve" },
+        { id: "collect", status: "unknown", info: undefined },
+      ]);
+      expect(graph.edges).toEqual([]);
+    },
+  );
 
   test("maps graph nodes before any jobs are submitted", async () => {
     const client = stubClient({

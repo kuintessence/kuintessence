@@ -970,44 +970,43 @@ describe("JobRunner", () => {
   });
 });
 
-test.each([
-  "submit",
-  "receipt",
-  "receipt-submission-error",
-] as const)("uncertain %s retains durable job inputs without publishing a failure", async (boundary) => {
-  const reports: JobStatusReport[] = [];
-  let cleaned = false;
-  let reconciled = false;
-  const runner = new JobRunner({
-    adapter: makeAdapter({
-      submit: async () => {
-        if (boundary === "submit") throw new Error("submission response lost");
-        return { schedulerJobId: "accepted" };
+test.each(["submit", "receipt", "receipt-submission-error"] as const)(
+  "uncertain %s retains durable job inputs without publishing a failure",
+  async (boundary) => {
+    const reports: JobStatusReport[] = [];
+    let cleaned = false;
+    let reconciled = false;
+    const runner = new JobRunner({
+      adapter: makeAdapter({
+        submit: async () => {
+          if (boundary === "submit") throw new Error("submission response lost");
+          return { schedulerJobId: "accepted" };
+        },
+      }),
+      onSchedulerSubmitted: async () => {
+        if (boundary === "receipt-submission-error")
+          throw new SchedulerSubmissionError("receipt write failed after acceptance");
+        throw new Error("receipt write failed");
       },
-    }),
-    onSchedulerSubmitted: async () => {
-      if (boundary === "receipt-submission-error")
-        throw new SchedulerSubmissionError("receipt write failed after acceptance");
-      throw new Error("receipt write failed");
-    },
-    onSubmissionUncertain: async (spec) => {
-      expect(spec.jobId).toBe(baseSpec.jobId);
-      reconciled = true;
-      return true;
-    },
-    onStatusUpdate: (report) => {
-      reports.push(report);
-    },
-    onJobFinished: () => {
-      cleaned = true;
-    },
-    sleep: noSleep,
-  });
-  await runner.run(baseSpec);
-  expect(reconciled).toBe(true);
-  expect(reports).toEqual([]);
-  expect(cleaned).toBe(false);
-});
+      onSubmissionUncertain: async (spec) => {
+        expect(spec.jobId).toBe(baseSpec.jobId);
+        reconciled = true;
+        return true;
+      },
+      onStatusUpdate: (report) => {
+        reports.push(report);
+      },
+      onJobFinished: () => {
+        cleaned = true;
+      },
+      sleep: noSleep,
+    });
+    await runner.run(baseSpec);
+    expect(reconciled).toBe(true);
+    expect(reports).toEqual([]);
+    expect(cleaned).toBe(false);
+  },
+);
 
 test("confirmed scheduler rejection reports failure despite a pending durable intent", async () => {
   const reports: JobStatusReport[] = [];
@@ -1173,27 +1172,27 @@ test("terminal runner reports preserve scheduler accounting independently of dec
   expect(reports.find((report) => report.status === "completed")?.accounting).toEqual(accounting);
 });
 
-test.each([
-  false,
-  true,
-])("runner preserves leased cancellation without a Kubernetes UID, resume=%s", async (resume) => {
-  const epochs: Array<number | undefined> = [];
-  const adapter = makeAdapter({});
-  adapter.cancel = async (_id, lookup) => {
-    epochs.push(lookup?.federationDispatchEpoch);
-  };
-  const runner = new JobRunner({
-    adapter,
-    onStatusUpdate: () => {},
-    sleep: async () => {
-      await runner.cancelAndKill();
-    },
-  });
-  const spec = { ...baseSpec, federationDispatchEpoch: 7 };
-  if (resume) await runner.resume(spec, "original");
-  else await runner.run(spec);
-  expect(epochs).toEqual([7]);
-});
+test.each([false, true])(
+  "runner preserves leased cancellation without a Kubernetes UID, resume=%s",
+  async (resume) => {
+    const epochs: Array<number | undefined> = [];
+    const adapter = makeAdapter({});
+    adapter.cancel = async (_id, lookup) => {
+      epochs.push(lookup?.federationDispatchEpoch);
+    };
+    const runner = new JobRunner({
+      adapter,
+      onStatusUpdate: () => {},
+      sleep: async () => {
+        await runner.cancelAndKill();
+      },
+    });
+    const spec = { ...baseSpec, federationDispatchEpoch: 7 };
+    if (resume) await runner.resume(spec, "original");
+    else await runner.run(spec);
+    expect(epochs).toEqual([7]);
+  },
+);
 
 test("cancel request acceptance does not release artifacts before confirmed termination", async () => {
   const submitted = Promise.withResolvers<void>();

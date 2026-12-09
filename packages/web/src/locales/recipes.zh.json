@@ -1,5 +1,7 @@
 {
   "spackOnline": {
+    "disabled": "Registry 未启用在线导入。离线材料仍可从 KQ 导入。",
+    "unconfirmed": "暂时无法读取 Registry 在线导入状态。",
     "recipeTitle": "在线导入 recipe",
     "materialTitle": "在线导入材料",
     "recipeManifest": "选择 recipe 在线导入清单（JSON）",

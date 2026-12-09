@@ -231,16 +231,16 @@ describe("Spack binding retirement (isolated real PG)", () => {
     await expect(references(ready).acquireOperation(input)).rejects.toMatchObject(REFERENCE_ERROR);
   });
 
-  test.each([
-    "queued",
-    "running",
-  ])("rejects %s installs even without registered references", async (status) => {
-    const { command, state } = await fixture();
-    await operation(release(), status);
-    await expect(rollout.execute(command)).rejects.toMatchObject(ERROR);
-    expect((await inspect()).revision).toBe(state.revision);
-    expect(await db.select().from(spackMaterialBindingRetirements)).toEqual([]);
-  });
+  test.each(["queued", "running"])(
+    "rejects %s installs even without registered references",
+    async (status) => {
+      const { command, state } = await fixture();
+      await operation(release(), status);
+      await expect(rollout.execute(command)).rejects.toMatchObject(ERROR);
+      expect((await inspect()).revision).toBe(state.revision);
+      expect(await db.select().from(spackMaterialBindingRetirements)).toEqual([]);
+    },
+  );
 
   test("rejects orphan references even when they belong to another release", async () => {
     const { command } = await fixture();

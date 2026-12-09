@@ -48,7 +48,7 @@ function fieldAsString(source: Record<string, unknown>, field: string): string |
   return null;
 }
 
-function auditSummary(row: AuditEntry, t: (key: string, opts?: Record<string, unknown>) => string) {
+function auditSummary(row: AuditEntry, t: (key: string, opts: { value: string }) => string) {
   const diff = isRecord(row.diff) ? row.diff : null;
   const after = diff && isRecord(diff.after) ? diff.after : null;
   const before = diff && isRecord(diff.before) ? diff.before : null;

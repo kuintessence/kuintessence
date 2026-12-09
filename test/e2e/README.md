@@ -47,19 +47,19 @@ DATABASE_URL=postgres://user:pass@host:5432/dbname bun run test:e2e
 
 ## 覆盖范围
 
-| 步骤 | 检查内容 |
-|---|---|
-| 1 | `GET /api/health` 返回 `{ status: "ok" }` |
-| 2 | `POST /api/auth/login` 返回带 `expiresIn: 900` 的 JWT |
-| 3 | 受保护路由在无 Authorization header 时返回 401 |
-| 4 | `POST /api/jobs` 提交作业，返回 `status: pending` |
-| 5 | `GET /api/jobs/:id` 按 ID 获取作业 |
-| 6 | `GET /api/jobs` 列表包含已提交作业 |
-| 7 | `GET /api/agents` 返回数组（可为空，不要求 Agent） |
-| 8 | `POST /api/jobs/:id/cancel` 将作业转为 `cancelled` |
-| 9 | 查询未知 UUID 的 `GET /api/jobs/:id` 返回 404 |
-| 10 | 非法 email 登录返回 400 |
-| 11 | 非法 role 登录返回 400 |
+| 步骤 | 检查内容                                              |
+| ---- | ----------------------------------------------------- |
+| 1    | `GET /api/health` 返回 `{ status: "ok" }`             |
+| 2    | `POST /api/auth/login` 返回带 `expiresIn: 900` 的 JWT |
+| 3    | 受保护路由在无 Authorization header 时返回 401        |
+| 4    | `POST /api/jobs` 提交作业，返回 `status: pending`     |
+| 5    | `GET /api/jobs/:id` 按 ID 获取作业                    |
+| 6    | `GET /api/jobs` 列表包含已提交作业                    |
+| 7    | `GET /api/agents` 返回数组（可为空，不要求 Agent）    |
+| 8    | `POST /api/jobs/:id/cancel` 将作业转为 `cancelled`    |
+| 9    | 查询未知 UUID 的 `GET /api/jobs/:id` 返回 404         |
+| 10   | 非法 email 登录返回 400                               |
+| 11   | 非法 role 登录返回 400                                |
 
 ## 说明
 

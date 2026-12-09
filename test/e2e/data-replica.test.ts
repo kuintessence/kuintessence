@@ -350,43 +350,41 @@ describe.skipIf(!databaseUrl)("managed object replicas", () => {
     await coordinator.accept(agent, cert, await store.execute(await next()));
     await expect(stat(bytes)).rejects.toMatchObject({ code: "ENOENT" });
   });
-  test.each([
-    "cancel",
-    "revoke",
-    "root",
-    "receipt",
-  ] as const)("rejects publication after %s and collects verified bytes", async (mode) => {
-    const task = await createReplica();
-    const receipt = await store.execute(await next());
-    if (mode === "cancel") {
-      await coordinator.cancel(version, task.id, org);
-      await coordinator.cancel(version, task.id, org);
-    } else if (mode === "root") {
-      await db
-        .update(clusterFileRoots)
-        .set({ path: "/changed" })
-        .where(eq(clusterFileRoots.id, root));
-    } else if (mode === "revoke") {
-      await db
-        .update(dataAccessPolicies)
-        .set({ status: "revoked" })
-        .where(eq(dataAccessPolicies.dataAssetId, asset));
-    } else {
-      receipt.files = [];
-    }
-    await coordinator.accept(agent, cert, receipt);
-    expect(await status(task.id)).toBe(
-      mode === "cancel" ? "deleted" : mode === "receipt" ? "mismatch" : "failed",
-    );
-    expect(await visible()).toEqual([]);
-    const cleanup = await next();
-    expect(cleanup.release).toBe(true);
-    await coordinator.accept(agent, cert, await store.execute(cleanup));
-    await coordinator.accept(agent, cert, receipt);
-    await expect(stat(join(directory, "data", ".kq-replicas", task.id))).rejects.toMatchObject({
-      code: "ENOENT",
-    });
-  });
+  test.each(["cancel", "revoke", "root", "receipt"] as const)(
+    "rejects publication after %s and collects verified bytes",
+    async (mode) => {
+      const task = await createReplica();
+      const receipt = await store.execute(await next());
+      if (mode === "cancel") {
+        await coordinator.cancel(version, task.id, org);
+        await coordinator.cancel(version, task.id, org);
+      } else if (mode === "root") {
+        await db
+          .update(clusterFileRoots)
+          .set({ path: "/changed" })
+          .where(eq(clusterFileRoots.id, root));
+      } else if (mode === "revoke") {
+        await db
+          .update(dataAccessPolicies)
+          .set({ status: "revoked" })
+          .where(eq(dataAccessPolicies.dataAssetId, asset));
+      } else {
+        receipt.files = [];
+      }
+      await coordinator.accept(agent, cert, receipt);
+      expect(await status(task.id)).toBe(
+        mode === "cancel" ? "deleted" : mode === "receipt" ? "mismatch" : "failed",
+      );
+      expect(await visible()).toEqual([]);
+      const cleanup = await next();
+      expect(cleanup.release).toBe(true);
+      await coordinator.accept(agent, cert, await store.execute(cleanup));
+      await coordinator.accept(agent, cert, receipt);
+      await expect(stat(join(directory, "data", ".kq-replicas", task.id))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    },
+  );
   test("a newly started Agent resumes at the persisted byte offset", async () => {
     const task = await createReplica();
     const short = new AgentReplicaStore(roots, async () => new Response("go"));
@@ -434,284 +432,279 @@ describe.skipIf(!databaseUrl)("managed object replicas", () => {
     await coordinator.accept(agent, cert, await store.execute(retry));
     expect(await status(task.id)).toBe("available");
   });
-  test.each([
-    false,
-    true,
-  ])("reverifies expired target bytes after reconnection (corrupt=%s)", async (corrupt) => {
-    const task = await createReplica();
-    const first = await store.execute(await next());
-    await coordinator.accept(agent, cert, first);
-    await db
-      .update(dataReplicas)
-      .set({ verifiedAt: new Date(clock().getTime() - 86_400_000) })
-      .where(eq(dataReplicas.id, task.id));
-    expect(await visible()).toEqual([]);
-    online = false;
-    await coordinator.tick();
-    expect(await status(task.id)).toBe("pending");
-    const target = join(directory, "data", ".kq-replicas", task.id, "inputs/x");
-    if (corrupt) await writeFile(target, "evil");
-    online = true;
-    offset = 31_000;
-    const reconnected = new AgentReplicaStore(roots, async () => {
-      throw new Error("existing target must be measured locally");
-    });
-    const attempt = await next();
-    expect(attempt.attemptId).not.toBe(first.attemptId);
-    await coordinator.accept(agent, cert, first);
-    expect(await visible()).toEqual([]);
-    const receipt = await reconnected.execute(attempt);
-    await coordinator.accept(agent, cert, receipt);
-    expect(await status(task.id)).toBe(corrupt ? "mismatch" : "available");
-    expect(await visible()).toHaveLength(corrupt ? 0 : 1);
-    if (corrupt) {
-      await coordinator.accept(agent, cert, await reconnected.execute(await next()));
-      await expect(stat(target)).rejects.toMatchObject({ code: "ENOENT" });
-    }
-  });
-  test.each([
-    "copy",
-    "cross-server",
-    "revoke",
-    "replace",
-    "wrong-sender",
-    "empty",
-    "resume",
-  ])("CP-local range transfer validates both centers and the pinned bytes (%s)", async (mode) => {
-    const bytes = Buffer.alloc(mode === "empty" ? 0 : REPLICA_RANGE_BYTES + 7, "x");
-    const sha = createHash("sha256").update(bytes).digest("hex");
-    const sourceRoots = new AgentDataRoots({
-      datasetRoot: join(directory, "origin"),
-      jobWorkRoot: join(directory, "origin-jobs"),
-      managedRoots: { [sourceRoot]: "." },
-    });
-    await sourceRoots.initialize();
-    await mkdir(join(directory, "origin", "dataset", "inputs"), { recursive: true });
-    const path = join(directory, "origin", "dataset", "inputs", "x");
-    await writeFile(path, bytes);
-    const reader = new AgentReplicaStore(sourceRoots).reader;
-    await db.insert(agents).values({
-      agentId: sourceAgent,
-      providerOrgId: org,
-      siteId: "origin",
-      siteName: "origin",
-      clusterId: "origin",
-      schedulerType: "slurm",
-      schedulerVersion: "1",
-      topology: { managedDatasetRootIds: [sourceRoot] },
-    });
-    await db.insert(agentCerts).values({
-      agentId: sourceAgent,
-      subjectCn: sourceAgent,
-      certPem: "fixture",
-      fingerprintSha256: sourceCert,
-      expiresAt: new Date(Date.now() + 86400000),
-    });
-    await db.insert(clusterFileRoots).values({
-      id: sourceRoot,
-      label: "origin",
-      providerOrgId: org,
-      agentId: sourceAgent,
-      path: "/datasets",
-    });
-    await db
-      .update(dataLocations)
-      .set({
+  test.each([false, true])(
+    "reverifies expired target bytes after reconnection (corrupt=%s)",
+    async (corrupt) => {
+      const task = await createReplica();
+      const first = await store.execute(await next());
+      await coordinator.accept(agent, cert, first);
+      await db
+        .update(dataReplicas)
+        .set({ verifiedAt: new Date(clock().getTime() - 86_400_000) })
+        .where(eq(dataReplicas.id, task.id));
+      expect(await visible()).toEqual([]);
+      online = false;
+      await coordinator.tick();
+      expect(await status(task.id)).toBe("pending");
+      const target = join(directory, "data", ".kq-replicas", task.id, "inputs/x");
+      if (corrupt) await writeFile(target, "evil");
+      online = true;
+      offset = 31_000;
+      const reconnected = new AgentReplicaStore(roots, async () => {
+        throw new Error("existing target must be measured locally");
+      });
+      const attempt = await next();
+      expect(attempt.attemptId).not.toBe(first.attemptId);
+      await coordinator.accept(agent, cert, first);
+      expect(await visible()).toEqual([]);
+      const receipt = await reconnected.execute(attempt);
+      await coordinator.accept(agent, cert, receipt);
+      expect(await status(task.id)).toBe(corrupt ? "mismatch" : "available");
+      expect(await visible()).toHaveLength(corrupt ? 0 : 1);
+      if (corrupt) {
+        await coordinator.accept(agent, cert, await reconnected.execute(await next()));
+        await expect(stat(target)).rejects.toMatchObject({ code: "ENOENT" });
+      }
+    },
+  );
+  test.each(["copy", "cross-server", "revoke", "replace", "wrong-sender", "empty", "resume"])(
+    "CP-local range transfer validates both centers and the pinned bytes (%s)",
+    async (mode) => {
+      const bytes = Buffer.alloc(mode === "empty" ? 0 : REPLICA_RANGE_BYTES + 7, "x");
+      const sha = createHash("sha256").update(bytes).digest("hex");
+      const sourceRoots = new AgentDataRoots({
+        datasetRoot: join(directory, "origin"),
+        jobWorkRoot: join(directory, "origin-jobs"),
+        managedRoots: { [sourceRoot]: "." },
+      });
+      await sourceRoots.initialize();
+      await mkdir(join(directory, "origin", "dataset", "inputs"), { recursive: true });
+      const path = join(directory, "origin", "dataset", "inputs", "x");
+      await writeFile(path, bytes);
+      const reader = new AgentReplicaStore(sourceRoots).reader;
+      await db.insert(agents).values({
         agentId: sourceAgent,
         providerOrgId: org,
         siteId: "origin",
-        managedRootId: sourceRoot,
-        kind: "cp-local",
-        uri: null,
-        relativePath: "dataset",
-      })
-      .where(eq(dataLocations.id, location));
-    await db
-      .update(dataAssetVersions)
-      .set({ manifest: { attestedBy: sourceAgent }, sizeBytes: bytes.length })
-      .where(eq(dataAssetVersions.id, version));
-    await db
-      .update(dataAssetFiles)
-      .set({ sizeBytes: bytes.length, digest: sha, metadata: {} })
-      .where(eq(dataAssetFiles.id, file));
-    await db
-      .update(dataAssetManifestEntries)
-      .set({ sizeBytes: bytes.length, digest: sha })
-      .where(eq(dataAssetManifestEntries.dataAssetVersionId, version));
-    const sourceOrigin = "wss://source.example",
-      targetOrigin = "wss://target.example";
-    const remoteServer = async (agentId: string, fingerprint: string, origin: string) => {
-      const sessions = new AgentSessions(db, 90, origin);
-      const sessionId = randomUUID();
-      await sessions.claim(agentId, sessionId, {
-        schedulerLimits: false,
-        pinnedSpack: false,
-        replicaRangeFingerprint: fingerprint,
+        siteName: "origin",
+        clusterId: "origin",
+        schedulerType: "slurm",
+        schedulerVersion: "1",
+        topology: { managedDatasetRootIds: [sourceRoot] },
       });
-      const dispatcher = new AgentDispatcher();
-      dispatcher.register(agentId, {
-        controlSessionId: sessionId,
-        verifiedCertFingerprint: fingerprint,
-        dataReplicaCopy: true,
-        replicaRangeTransfer: true,
-        close: () => {},
-        push: ({ payload }) => {
-          switch (payload.case) {
-            case "dataReplicaCommand":
-              commands.push(payload.value);
-              break;
-            case "replicaRangeRead":
-              reads.push(payload.value);
-              break;
-            case "replicaRangeResult":
-              replies.push(payload.value);
-              break;
-          }
-        },
+      await db.insert(agentCerts).values({
+        agentId: sourceAgent,
+        subjectCn: sourceAgent,
+        certPem: "fixture",
+        fingerprintSha256: sourceCert,
+        expiresAt: new Date(Date.now() + 86400000),
       });
-      const relay = new InteractionRelay({
-        sessions,
-        secret: "range-relay-fixture",
-        origins: [sourceOrigin, targetOrigin],
-        local: (id) => dispatcher.getChannel(id),
-        receive: async () => {},
-        connect: (url, token) => {
-          const peer = relays.get(new URL(url).origin);
-          const binding = peer?.authorize("Bearer " + token);
-          if (!binding || !peer) throw new Error("Peer rejected signed route");
-          const socket = {
-            readyState: 1 as const,
-            bufferedAmount: 0,
-            binaryType: "arraybuffer" as const,
-            onopen: () => {},
-            onclose: () => {},
-            onmessage: () => {},
-            onerror: () => {},
-            close: () => {},
-            send: (data: unknown) => {
-              if (!(data instanceof Uint8Array) || !flow) throw new Error("Missing relay frame");
-              deliveries.push(flow.command(Uint8Array.from(data).buffer));
-            },
-          };
-          const flow = peer.accept(binding, {
-            bufferedAmount: 0,
-            send: () => {},
-            close: () => socket.onclose(),
-          });
-          queueMicrotask(() => socket.onopen());
-          return socket;
-        },
+      await db.insert(clusterFileRoots).values({
+        id: sourceRoot,
+        label: "origin",
+        providerOrgId: org,
+        agentId: sourceAgent,
+        path: "/datasets",
       });
-      dispatcher.interactionRelay = relay;
-      relays.set(origin, relay);
-      return {
-        coordinator: new DataReplicaCoordinator(db, undefined, dispatcher, clock),
-        sessions,
-        dispatcher,
-      };
-    };
-    let sourceCoordinator: DataReplicaCoordinator;
-    let sourceOwner: Awaited<ReturnType<typeof remoteServer>> | undefined;
-    let targetOwner: Awaited<ReturnType<typeof remoteServer>> | undefined;
-    if (mode === "cross-server") {
-      sourceOwner = await remoteServer(sourceAgent, sourceCert, sourceOrigin);
-      targetOwner = await remoteServer(agent, cert, targetOrigin);
-      for (const relay of relays.values()) await relay.refresh();
-      coordinator = targetOwner.coordinator;
-      sourceCoordinator = sourceOwner.coordinator;
-    } else {
-      coordinator = new DataReplicaCoordinator(db, undefined, dispatch, clock);
-      sourceCoordinator = coordinator;
-    }
-    const drain = async () => {
-      await Promise.all(deliveries.splice(0));
-    };
-    const task = await createReplica();
-    if (sourceOwner) {
-      await sourceOwner.coordinator.tick(sourceOwner.sessions.serverId);
-      expect(commands).toHaveLength(0);
-    }
-    const command = await next();
-    expect(command.managedSource).toBe(true);
-    let interrupted = false;
-    const copy = (targetStore: AgentReplicaStore, cmd: DataReplicaCommand) =>
-      targetStore.execute(cmd, async (range) => {
-        if (mode === "resume" && range.offset > 0n && !interrupted) {
-          interrupted = true;
-          throw new Error("connection lost");
-        }
-        await coordinator.relay(agent, cert, range);
-        await drain();
-        const read = reads.shift();
-        if (!read) throw new Error("missing source read");
-        if (mode === "replace" && range.offset > 0n)
-          await writeFile(path, Buffer.alloc(bytes.length, "y"));
-        const result = await reader.read(read);
-        if (mode === "revoke")
-          await db
-            .update(dataAccessPolicies)
-            .set({ status: "revoked" })
-            .where(eq(dataAccessPolicies.dataAssetId, asset));
-        await sourceCoordinator.relay(
-          mode === "wrong-sender" ? agent : sourceAgent,
-          mode === "wrong-sender" ? cert : sourceCert,
-          range,
-          result,
-        );
-        await drain();
-        const reply = replies.shift();
-        if (!reply) throw new Error("no authorized reply");
-        return reply;
-      });
-    let receipt = await copy(store, command);
-    if (mode === "resume") {
-      expect(receipt.outcome).toBe("retry");
-      await coordinator.accept(agent, cert, receipt);
-      offset = 11_000;
-      receipt = await copy(new AgentReplicaStore(roots), await next());
-    }
-    await coordinator.accept(agent, cert, receipt);
-    const target = join(directory, "data", ".kq-replicas", task.id, "inputs", "x");
-    if (["copy", "empty", "resume", "cross-server"].includes(mode)) {
-      expect(receipt.outcome).toBe("copied");
-      expect(await status(task.id)).toBe("available");
-      expect(await readFile(target)).toEqual(bytes);
-      await coordinator.accept(agent, cert, receipt);
-      expect((await visible()).some((r) => r.agentId === agent)).toBe(true);
-      if (sourceOwner && targetOwner) {
-        // The sender still caches the old route while the old owner still has the physical socket.
-        await targetOwner.sessions.claim(sourceAgent, randomUUID(), {
+      await db
+        .update(dataLocations)
+        .set({
+          agentId: sourceAgent,
+          providerOrgId: org,
+          siteId: "origin",
+          managedRootId: sourceRoot,
+          kind: "cp-local",
+          uri: null,
+          relativePath: "dataset",
+        })
+        .where(eq(dataLocations.id, location));
+      await db
+        .update(dataAssetVersions)
+        .set({ manifest: { attestedBy: sourceAgent }, sizeBytes: bytes.length })
+        .where(eq(dataAssetVersions.id, version));
+      await db
+        .update(dataAssetFiles)
+        .set({ sizeBytes: bytes.length, digest: sha, metadata: {} })
+        .where(eq(dataAssetFiles.id, file));
+      await db
+        .update(dataAssetManifestEntries)
+        .set({ sizeBytes: bytes.length, digest: sha })
+        .where(eq(dataAssetManifestEntries.dataAssetVersionId, version));
+      const sourceOrigin = "wss://source.example",
+        targetOrigin = "wss://target.example";
+      const remoteServer = async (agentId: string, fingerprint: string, origin: string) => {
+        const sessions = new AgentSessions(db, 90, origin);
+        const sessionId = randomUUID();
+        await sessions.claim(agentId, sessionId, {
           schedulerLimits: false,
           pinnedSpack: false,
-          replicaRangeFingerprint: sourceCert,
+          replicaRangeFingerprint: fingerprint,
         });
-        const range = {
-          replicaId: task.id,
-          attemptId: command.attemptId,
-          requestId: randomUUID(),
-          path: "inputs/x",
-          offset: 0n,
+        const dispatcher = new AgentDispatcher();
+        dispatcher.register(agentId, {
+          controlSessionId: sessionId,
+          verifiedCertFingerprint: fingerprint,
+          dataReplicaCopy: true,
+          replicaRangeTransfer: true,
+          close: () => {},
+          push: ({ payload }) => {
+            switch (payload.case) {
+              case "dataReplicaCommand":
+                commands.push(payload.value);
+                break;
+              case "replicaRangeRead":
+                reads.push(payload.value);
+                break;
+              case "replicaRangeResult":
+                replies.push(payload.value);
+                break;
+            }
+          },
+        });
+        const relay = new InteractionRelay({
+          sessions,
+          secret: "range-relay-fixture",
+          origins: [sourceOrigin, targetOrigin],
+          local: (id) => dispatcher.getChannel(id),
+          receive: async () => {},
+          connect: (url, token) => {
+            const peer = relays.get(new URL(url).origin);
+            const binding = peer?.authorize("Bearer " + token);
+            if (!binding || !peer) throw new Error("Peer rejected signed route");
+            const socket = {
+              readyState: 1 as const,
+              bufferedAmount: 0,
+              binaryType: "arraybuffer" as const,
+              onopen: () => {},
+              onclose: () => {},
+              onmessage: () => {},
+              onerror: () => {},
+              close: () => {},
+              send: (data: unknown) => {
+                if (!(data instanceof Uint8Array) || !flow) throw new Error("Missing relay frame");
+                deliveries.push(flow.command(Uint8Array.from(data).buffer));
+              },
+            };
+            const flow = peer.accept(binding, {
+              bufferedAmount: 0,
+              send: () => {},
+              close: () => socket.onclose(),
+            });
+            queueMicrotask(() => socket.onopen());
+            return socket;
+          },
+        });
+        dispatcher.interactionRelay = relay;
+        relays.set(origin, relay);
+        return {
+          coordinator: new DataReplicaCoordinator(db, undefined, dispatcher, clock),
+          sessions,
+          dispatcher,
         };
-        expect(
-          targetOwner.dispatcher.pushReplicaRange(sourceAgent, sourceCert, {
-            case: "replicaRangeResult",
-            value: create(ReplicaRangeResultSchema, { range, outcome: "retry" }),
-          }),
-        ).toBe(true);
-        await drain();
-        expect(replies).toHaveLength(0);
+      };
+      let sourceCoordinator: DataReplicaCoordinator;
+      let sourceOwner: Awaited<ReturnType<typeof remoteServer>> | undefined;
+      let targetOwner: Awaited<ReturnType<typeof remoteServer>> | undefined;
+      if (mode === "cross-server") {
+        sourceOwner = await remoteServer(sourceAgent, sourceCert, sourceOrigin);
+        targetOwner = await remoteServer(agent, cert, targetOrigin);
+        for (const relay of relays.values()) await relay.refresh();
+        coordinator = targetOwner.coordinator;
+        sourceCoordinator = sourceOwner.coordinator;
+      } else {
+        coordinator = new DataReplicaCoordinator(db, undefined, dispatch, clock);
+        sourceCoordinator = coordinator;
       }
-    } else {
-      expect(receipt.outcome).toBe(mode === "replace" ? "mismatch" : "retry");
-      expect(replies).toHaveLength(0);
-      expect((await visible()).some((r) => r.agentId === agent)).toBe(false);
-      if (mode !== "replace") await coordinator.cancel(version, task.id, org);
-      await coordinator.accept(agent, cert, await store.execute(await next()));
-      await expect(
-        stat(join(directory, "data", ".kq-replicas", task.id + ".partial")),
-      ).rejects.toMatchObject({ code: "ENOENT" });
-    }
-  });
+      const drain = async () => {
+        await Promise.all(deliveries.splice(0));
+      };
+      const task = await createReplica();
+      if (sourceOwner) {
+        await sourceOwner.coordinator.tick(sourceOwner.sessions.serverId);
+        expect(commands).toHaveLength(0);
+      }
+      const command = await next();
+      expect(command.managedSource).toBe(true);
+      let interrupted = false;
+      const copy = (targetStore: AgentReplicaStore, cmd: DataReplicaCommand) =>
+        targetStore.execute(cmd, async (range) => {
+          if (mode === "resume" && range.offset > 0n && !interrupted) {
+            interrupted = true;
+            throw new Error("connection lost");
+          }
+          await coordinator.relay(agent, cert, range);
+          await drain();
+          const read = reads.shift();
+          if (!read) throw new Error("missing source read");
+          if (mode === "replace" && range.offset > 0n)
+            await writeFile(path, Buffer.alloc(bytes.length, "y"));
+          const result = await reader.read(read);
+          if (mode === "revoke")
+            await db
+              .update(dataAccessPolicies)
+              .set({ status: "revoked" })
+              .where(eq(dataAccessPolicies.dataAssetId, asset));
+          await sourceCoordinator.relay(
+            mode === "wrong-sender" ? agent : sourceAgent,
+            mode === "wrong-sender" ? cert : sourceCert,
+            range,
+            result,
+          );
+          await drain();
+          const reply = replies.shift();
+          if (!reply) throw new Error("no authorized reply");
+          return reply;
+        });
+      let receipt = await copy(store, command);
+      if (mode === "resume") {
+        expect(receipt.outcome).toBe("retry");
+        await coordinator.accept(agent, cert, receipt);
+        offset = 11_000;
+        receipt = await copy(new AgentReplicaStore(roots), await next());
+      }
+      await coordinator.accept(agent, cert, receipt);
+      const target = join(directory, "data", ".kq-replicas", task.id, "inputs", "x");
+      if (["copy", "empty", "resume", "cross-server"].includes(mode)) {
+        expect(receipt.outcome).toBe("copied");
+        expect(await status(task.id)).toBe("available");
+        expect(await readFile(target)).toEqual(bytes);
+        await coordinator.accept(agent, cert, receipt);
+        expect((await visible()).some((r) => r.agentId === agent)).toBe(true);
+        if (sourceOwner && targetOwner) {
+          // The sender still caches the old route while the old owner still has the physical socket.
+          await targetOwner.sessions.claim(sourceAgent, randomUUID(), {
+            schedulerLimits: false,
+            pinnedSpack: false,
+            replicaRangeFingerprint: sourceCert,
+          });
+          const range = {
+            replicaId: task.id,
+            attemptId: command.attemptId,
+            requestId: randomUUID(),
+            path: "inputs/x",
+            offset: 0n,
+          };
+          expect(
+            targetOwner.dispatcher.pushReplicaRange(sourceAgent, sourceCert, {
+              case: "replicaRangeResult",
+              value: create(ReplicaRangeResultSchema, { range, outcome: "retry" }),
+            }),
+          ).toBe(true);
+          await drain();
+          expect(replies).toHaveLength(0);
+        }
+      } else {
+        expect(receipt.outcome).toBe(mode === "replace" ? "mismatch" : "retry");
+        expect(replies).toHaveLength(0);
+        expect((await visible()).some((r) => r.agentId === agent)).toBe(false);
+        if (mode !== "replace") await coordinator.cancel(version, task.id, org);
+        await coordinator.accept(agent, cert, await store.execute(await next()));
+        await expect(
+          stat(join(directory, "data", ".kq-replicas", task.id + ".partial")),
+        ).rejects.toMatchObject({ code: "ENOENT" });
+      }
+    },
+  );
   test("requires explicit current disclosure consent before enqueueing", async () => {
     await db.delete(dataAccessPolicies).where(eq(dataAccessPolicies.dataAssetId, asset));
     await expect(createReplica()).rejects.toMatchObject({ statusCode: 403 });

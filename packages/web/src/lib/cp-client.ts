@@ -1,3 +1,4 @@
+import type { ModuleScanSettings, ModuleScanView } from "@kuintessence/shared/browser";
 /**
  * CP Console API client.
  *
@@ -10,7 +11,7 @@
  * live in `packages/server/src/services/cp-console.ts`.
  */
 
-import { ApiError } from "@kuintessence/shared/browser";
+import { ApiError, type ModuleInventory } from "@kuintessence/shared/browser";
 import { getAuthState } from "./auth";
 import { authenticatedHeaders, fetchAuthed } from "./authenticated-fetch";
 import { assertMobileMutationAllowed } from "./mobile-management-policy";
@@ -324,6 +325,7 @@ export interface AuditSearchPage {
 }
 
 export interface CpAgent {
+  schedulerType?: string;
   providerOrgId?: string | null;
   id: string;
   hostname: string;
@@ -350,12 +352,14 @@ export interface AgentRegistrationProviderOrg {
 }
 
 export interface AgentRegistrationContext {
+  clusters?: Array<{ id: string; name: string; orgId: string; center: string }>;
   providerOrgs: AgentRegistrationProviderOrg[];
   isPlatformWide: boolean;
   schedulers: AgentRegistrationScheduler[];
 }
 
 export interface AgentRegistrationTokenCreate {
+  resourceClusterId: string;
   providerOrgId: string;
   agentId: string;
   siteName: string;
@@ -372,6 +376,7 @@ export interface AgentRegistrationToken {
 }
 
 export interface ActiveAgentRegistrationToken {
+  resourceClusterId?: string | null;
   id: string;
   agentId: string;
   siteName: string;
@@ -487,6 +492,17 @@ export async function previewSoftwareAvailability(
   payload: AvailabilityPreviewRequest,
 ): Promise<SoftwareAvailabilityPreview> {
   return post<SoftwareAvailabilityPreview>("/software/availability-preview", payload);
+}
+
+export function getModuleInventory(agentId: string, signal?: AbortSignal) {
+  return get<ModuleInventory>(`/agents/${encodeURIComponent(agentId)}/module-inventory`, signal);
+}
+
+export function saveModuleInventory(
+  agentId: string,
+  inventory: ModuleInventory & { scanAttempt?: string },
+) {
+  return put<ModuleInventory>(`/agents/${encodeURIComponent(agentId)}/module-inventory`, inventory);
 }
 
 export function estimateInstallation(
@@ -630,4 +646,165 @@ export async function createAgentRegistrationToken(
 
 export async function revokeAgentRegistrationToken(id: string): Promise<void> {
   await del(`/agent-registration-tokens/${encodeURIComponent(id)}`);
+}
+
+export type NativeAccessRow = {
+  id: string;
+  kind: "directory" | "upstream" | "recipe" | "site";
+  siteBinding?: unknown;
+  target: string;
+  base: string;
+  state: "pending" | "approved" | "rejected";
+};
+export function nativeAccess(
+  id: string,
+  request:
+    | { kind: Exclude<NativeAccessRow["kind"], "site">; target: string; base: string }
+    | { kind: "site"; target: string; siteBinding: unknown }
+    | { id: string; decision: "approved" | "rejected" },
+) {
+  return post<{ ok: boolean }>(
+    `/agents/${encodeURIComponent(id)}/native-builds?access=${"decision" in request ? "review" : "request"}`,
+    request,
+  );
+}
+export type NativeTrialIntent = { jobId: string; sample: string };
+export function runNativeTrial(id: string, intent: NativeTrialIntent, requestId: string) {
+  return post<{ id: string }>(`/agents/${encodeURIComponent(id)}/native-builds?trial=1`, intent, {
+    "Idempotency-Key": requestId,
+  });
+}
+export interface CpNativeBuild {
+  grantTarget?: string;
+  acceptsRequests?: boolean;
+  spec: string;
+  revision: string;
+  queueId: string;
+  lockDigest: string;
+  manifest: string;
+  modules: ModuleInventory["modules"];
+  trees: string[];
+  externalRoots: string[];
+  files: { name: string; sha256: string; size: number }[];
+}
+export interface CpNativeProfile {
+  canApply?: boolean;
+  samples?: string[];
+  bindings?: ModuleInventory["modules"];
+  kind?: "upstream" | "externals" | "build";
+  jobId: string;
+  schedulerJobId: string | null;
+  spec: string;
+  queueId: string;
+  revision: string;
+  upstream: string | null;
+  status: string;
+  verified: boolean;
+  active: boolean;
+  queueRevision: number;
+  activation: string | null;
+}
+export function applyNativeBuild(agentId: string, profile: CpNativeProfile) {
+  return put<{ ok: boolean }>(`/agents/${encodeURIComponent(agentId)}/native-builds`, {
+    jobId: profile.jobId,
+    queueRevision: profile.queueRevision,
+  });
+}
+export function listNativeHistory(
+  id: string,
+  offset: number,
+  queue: string,
+  verified: boolean,
+  signal?: AbortSignal,
+) {
+  const q = new URLSearchParams({
+    history: "1",
+    offset: String(offset),
+    verified: verified ? "1" : "0",
+  });
+  if (queue) q.set("queue", queue);
+  return get<{ items: CpNativeProfile[]; more: boolean; queues: string[] }>(
+    `/agents/${encodeURIComponent(id)}/native-builds?${q}`,
+    signal,
+  );
+}
+export interface CpNativeTrial {
+  id: string;
+  profile: string;
+  status: string;
+  slurm: string | null;
+  sample: {
+    jobId: string;
+    sample: string;
+    expected: string;
+    actual: string;
+    passed: boolean;
+  } | null;
+}
+export function listNativeTrials(
+  id: string,
+  profile: string,
+  offset: number,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams({ trialHistory: profile, offset: String(offset) });
+  return get<{ items: CpNativeTrial[]; more: boolean }>(
+    `/agents/${encodeURIComponent(id)}/native-builds?${query}`,
+    signal,
+  );
+}
+export function listNativeBuilds(agentId: string, signal?: AbortSignal) {
+  return get<{
+    items: CpNativeBuild[];
+    history: CpNativeProfile[];
+    accessRequests?: NativeAccessRow[];
+    trials?: CpNativeTrial[];
+  }>(`/agents/${encodeURIComponent(agentId)}/native-builds`, signal);
+}
+export type NativeSource =
+  | { upstream: string; baseJobId: string }
+  | { externals: (ModuleInventory["modules"][number] & { probe: string })[] };
+export type NativeBuildIntent = { spec: string; revision: string } & Partial<NativeSource>;
+export function submitNativeBuild(agentId: string, intent: NativeBuildIntent, requestId: string) {
+  return post<{ id: string }>(`/agents/${encodeURIComponent(agentId)}/native-builds`, intent, {
+    "Idempotency-Key": requestId,
+  });
+}
+
+export function bindRegistrationTarget(
+  id: string,
+  providerOrgId: string,
+  resourceClusterId: string,
+) {
+  return put<{ saved: boolean }>(`/agent-registration-tokens/${encodeURIComponent(id)}/target`, {
+    providerOrgId,
+    resourceClusterId,
+  });
+}
+
+export function getModuleScan(id: string, signal?: AbortSignal) {
+  return get<ModuleScanView>(`/agents/${encodeURIComponent(id)}/module-scan`, signal);
+}
+export function inspectModuleLayers(
+  id: string,
+  scope: string[],
+  offset: number,
+  observedAt: string,
+) {
+  return post<{ rows: { name: string; status: "layer" | "leaf" | "error" }[]; more: boolean }>(
+    `/agents/${encodeURIComponent(id)}/module-scan?layers=1`,
+    { scope, offset, observedAt },
+  );
+}
+export function inspectModule(id: string, name: string, scope?: string[]) {
+  return post<{ name: string; hints: { prefix: string; evidence: string; probes: string[] }[] }>(
+    `/agents/${encodeURIComponent(id)}/module-scan?inspect=${encodeURIComponent(name)}`,
+    { scope },
+  );
+}
+export function requestModuleScan(id: string) {
+  return post<ModuleScanView>(`/agents/${encodeURIComponent(id)}/module-scan`, {});
+}
+export function saveModuleScan(id: string, settings: ModuleScanSettings & { revision: number }) {
+  return put<ModuleScanView>(`/agents/${encodeURIComponent(id)}/module-scan`, settings);
 }

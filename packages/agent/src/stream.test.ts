@@ -1953,118 +1953,118 @@ describe("AgentStream", () => {
       }),
     ]);
   });
-  test.each([
-    "job",
-    "data",
-  ] as const)("durable %s cancellation during pre-run preparation waits for cleanup", async (kind) => {
-    const db = createSqliteDb(":memory:");
-    const inboundAcks = new InboundAcks(db);
-    const outboundQueue = new OutboundQueue(db);
-    const revocationTombstones = new JobRevocationTombstones(db);
-    let submitCalls = 0;
-    let cancelCalls = 0;
-    let releaseCalls = 0;
-    let markPreparationStarted: (() => void) | undefined;
-    const preparationStarted = new Promise<void>((resolve) => {
-      markPreparationStarted = resolve;
-    });
-    let releasePreparation: (() => void) | undefined;
-    const preparation = new Promise<void>((resolve) => {
-      releasePreparation = resolve;
-    });
-    const { client } = makeMockClient([]);
-    const stream = new AgentStream({
-      client,
-      adapter: makeAdapter({
-        submit: async () => {
-          submitCalls += 1;
-          return { schedulerJobId: "must-not-submit" };
-        },
-        cancel: async () => {
-          cancelCalls += 1;
-        },
-      }),
-      agentId: "agent-cancel-preparation",
-      siteName: "test-site",
-      heartbeatIntervalMs: 60_000,
-      logger: silent,
-      inboundAcks,
-      outboundQueue,
-      revocationTombstones,
-      cleanupIntents: new JobCleanupIntents(db),
-      prepareJobWorkRoot: async () => {
-        markPreparationStarted?.();
-        await preparation;
-        return "/managed/jobs/cancel-preparation";
-      },
-      removeJobWorkRoot: async () => {
-        releaseCalls += 1;
-      },
-    });
-    const harness = stream as unknown as {
-      handleServerMessage: (message: ServerMessage) => Promise<void>;
-    };
-
-    await harness.handleServerMessage(
-      create(ServerMessageSchema, {
-        payload: {
-          case: "dispatchJob",
-          value: create(DispatchJobSchema, {
-            jobId: "cancel-preparation",
-            name: "cancel preparation",
-            command: "true",
-            cpus: 1,
-            memoryMb: 64n,
-            wallTimeSec: 60n,
-            dispatchEpoch: 1n,
-            expectedOutputs: [
-              { descriptor: "result", path: "result.txt", isBatch: false, pathsOnly: true },
-            ],
-          }),
-        },
-      }),
-    );
-    await preparationStarted;
-
-    let cancellationComplete = false;
-    const cancelling = harness
-      .handleServerMessage(
-        kind === "job"
-          ? cancelJobMessage("cancel-preparation", 1)
-          : create(ServerMessageSchema, {
-              payload: {
-                case: "dataDeliveryRevoke",
-                value: {
-                  jobId: "cancel-preparation",
-                  revokedEpoch: 1n,
-                  reasonCode: "DATA_GRANT_REVOKED",
-                  destroyRestrictedWorkRoot: false,
-                },
-              },
-            }),
-      )
-      .then(() => {
-        cancellationComplete = true;
+  test.each(["job", "data"] as const)(
+    "durable %s cancellation during pre-run preparation waits for cleanup",
+    async (kind) => {
+      const db = createSqliteDb(":memory:");
+      const inboundAcks = new InboundAcks(db);
+      const outboundQueue = new OutboundQueue(db);
+      const revocationTombstones = new JobRevocationTombstones(db);
+      let submitCalls = 0;
+      let cancelCalls = 0;
+      let releaseCalls = 0;
+      let markPreparationStarted: (() => void) | undefined;
+      const preparationStarted = new Promise<void>((resolve) => {
+        markPreparationStarted = resolve;
       });
-    await settle();
-    expect(cancellationComplete).toBe(false);
-    releasePreparation?.();
-    await cancelling;
-    await waitForCondition(async () => (await outboundQueue.pendingCount()) === 1);
+      let releasePreparation: (() => void) | undefined;
+      const preparation = new Promise<void>((resolve) => {
+        releasePreparation = resolve;
+      });
+      const { client } = makeMockClient([]);
+      const stream = new AgentStream({
+        client,
+        adapter: makeAdapter({
+          submit: async () => {
+            submitCalls += 1;
+            return { schedulerJobId: "must-not-submit" };
+          },
+          cancel: async () => {
+            cancelCalls += 1;
+          },
+        }),
+        agentId: "agent-cancel-preparation",
+        siteName: "test-site",
+        heartbeatIntervalMs: 60_000,
+        logger: silent,
+        inboundAcks,
+        outboundQueue,
+        revocationTombstones,
+        cleanupIntents: new JobCleanupIntents(db),
+        prepareJobWorkRoot: async () => {
+          markPreparationStarted?.();
+          await preparation;
+          return "/managed/jobs/cancel-preparation";
+        },
+        removeJobWorkRoot: async () => {
+          releaseCalls += 1;
+        },
+      });
+      const harness = stream as unknown as {
+        handleServerMessage: (message: ServerMessage) => Promise<void>;
+      };
 
-    const replay = (await outboundQueue.loadForReplay()).map((entry) => entry.item);
-    expect(submitCalls).toBe(0);
-    expect(cancelCalls).toBe(0);
-    expect(releaseCalls).toBe(1);
-    expect(replay).toEqual([
-      expect.objectContaining({
-        kind: "jobStatus",
-        report: expect.objectContaining({ jobId: "cancel-preparation", status: "cancelled" }),
-      }),
-    ]);
-    expect(await inboundAcks.pendingInbound()).toEqual([]);
-    stream.stop();
-  });
+      await harness.handleServerMessage(
+        create(ServerMessageSchema, {
+          payload: {
+            case: "dispatchJob",
+            value: create(DispatchJobSchema, {
+              jobId: "cancel-preparation",
+              name: "cancel preparation",
+              command: "true",
+              cpus: 1,
+              memoryMb: 64n,
+              wallTimeSec: 60n,
+              dispatchEpoch: 1n,
+              expectedOutputs: [
+                { descriptor: "result", path: "result.txt", isBatch: false, pathsOnly: true },
+              ],
+            }),
+          },
+        }),
+      );
+      await preparationStarted;
+
+      let cancellationComplete = false;
+      const cancelling = harness
+        .handleServerMessage(
+          kind === "job"
+            ? cancelJobMessage("cancel-preparation", 1)
+            : create(ServerMessageSchema, {
+                payload: {
+                  case: "dataDeliveryRevoke",
+                  value: {
+                    jobId: "cancel-preparation",
+                    revokedEpoch: 1n,
+                    reasonCode: "DATA_GRANT_REVOKED",
+                    destroyRestrictedWorkRoot: false,
+                  },
+                },
+              }),
+        )
+        .then(() => {
+          cancellationComplete = true;
+        });
+      await settle();
+      expect(cancellationComplete).toBe(false);
+      releasePreparation?.();
+      await cancelling;
+      await waitForCondition(async () => (await outboundQueue.pendingCount()) === 1);
+
+      const replay = (await outboundQueue.loadForReplay()).map((entry) => entry.item);
+      expect(submitCalls).toBe(0);
+      expect(cancelCalls).toBe(0);
+      expect(releaseCalls).toBe(1);
+      expect(replay).toEqual([
+        expect.objectContaining({
+          kind: "jobStatus",
+          report: expect.objectContaining({ jobId: "cancel-preparation", status: "cancelled" }),
+        }),
+      ]);
+      expect(await inboundAcks.pendingInbound()).toEqual([]);
+      stream.stop();
+    },
+  );
   test("assigns a managed working directory to value-output Workflow jobs", async () => {
     const serverMsgs = [
       create(ServerMessageSchema, {
@@ -2308,38 +2308,38 @@ describe("AgentStream", () => {
     expect(await inboundAcks.pendingInbound()).toHaveLength(0);
     stream.stop();
   });
-  test.each([
-    true,
-    false,
-  ])("status cannot acknowledge another dispatch epoch (bound=%s)", async (bound) => {
-    const inboundAcks = new InboundAcks(createSqliteDb(":memory:"));
-    for (const epoch of [1, 2])
-      await inboundAcks.persistInbound({
-        jobId: "epoch-bound",
-        dispatchId: `epoch-bound:${epoch}`,
-        payload: {},
+  test.each([true, false])(
+    "status cannot acknowledge another dispatch epoch (bound=%s)",
+    async (bound) => {
+      const inboundAcks = new InboundAcks(createSqliteDb(":memory:"));
+      for (const epoch of [1, 2])
+        await inboundAcks.persistInbound({
+          jobId: "epoch-bound",
+          dispatchId: `epoch-bound:${epoch}`,
+          payload: {},
+        });
+      const { client } = makeMockClient([]);
+      const stream = new AgentStream({
+        client,
+        adapter: makeAdapter(),
+        agentId: "agent-epoch-bound",
+        siteName: "test-site",
+        heartbeatIntervalMs: 60_000,
+        logger: silent,
+        inboundAcks,
       });
-    const { client } = makeMockClient([]);
-    const stream = new AgentStream({
-      client,
-      adapter: makeAdapter(),
-      agentId: "agent-epoch-bound",
-      siteName: "test-site",
-      heartbeatIntervalMs: 60_000,
-      logger: silent,
-      inboundAcks,
-    });
-    activeStreams.push(stream);
-    const harness = stream as unknown as {
-      dispatchIdsByJob: Map<string, string>;
-      onJobTransition(report: JobStatusReport): Promise<void>;
-    };
-    if (bound) harness.dispatchIdsByJob.set("epoch-bound", "epoch-bound:1");
-    await harness.onJobTransition({ jobId: "epoch-bound", status: "running" });
-    expect((await inboundAcks.pendingInbound()).map((row) => row.dispatchId)).toEqual(
-      bound ? ["epoch-bound:2"] : ["epoch-bound:1", "epoch-bound:2"],
-    );
-  });
+      activeStreams.push(stream);
+      const harness = stream as unknown as {
+        dispatchIdsByJob: Map<string, string>;
+        onJobTransition(report: JobStatusReport): Promise<void>;
+      };
+      if (bound) harness.dispatchIdsByJob.set("epoch-bound", "epoch-bound:1");
+      await harness.onJobTransition({ jobId: "epoch-bound", status: "running" });
+      expect((await inboundAcks.pendingInbound()).map((row) => row.dispatchId)).toEqual(
+        bound ? ["epoch-bound:2"] : ["epoch-bound:1", "epoch-bound:2"],
+      );
+    },
+  );
 
   test("releases an implicit work root when cancellation short-circuits submission", async () => {
     const released: string[] = [];
@@ -5466,6 +5466,7 @@ describe("AgentStream", () => {
   test.each([
     "absent",
     "standalone",
+    "existing-site",
     "managed",
     "managed-disabled",
     "managed-without-ledger",
@@ -5482,7 +5483,8 @@ describe("AgentStream", () => {
       mode === "absent"
         ? undefined
         : await SpackManager.bootstrap({
-            enabled: mode !== "managed-disabled",
+            enabled: mode !== "managed-disabled" && mode !== "existing-site",
+            existingPath: mode === "existing-site" ? "/opt/site/spack" : undefined,
             requireServerMaterials: mode.startsWith("managed"),
             spawner: {
               async run() {
@@ -5515,138 +5517,138 @@ describe("AgentStream", () => {
     if (register?.payload.case === "register") {
       expect(register.payload.value.spackMaterialDeliveryV1).toBe(mode.startsWith("managed"));
       expect(register.payload.value.softwareOperationReplayV1).toBe(
-        mode.startsWith("managed") && mode !== "managed-without-ledger",
+        (mode.startsWith("managed") && mode !== "managed-without-ledger") ||
+          mode === "existing-site",
       );
     }
   });
-  test.each([
-    "missing",
-    "expired",
-    "prepared",
-  ] as const)("managed SoftwareOperationRequest never spawns install when materials are %s", async (mode) => {
-    const operationId = "00000000-0000-4000-8000-000000000001";
-    const manifestDigest = `sha256:${"a".repeat(64)}`;
-    const ticket = mode === "missing" ? "" : "test-ticket";
-    const { client, sent } = makeMockClient(
-      [
-        create(ServerMessageSchema, {
-          payload: {
-            case: "registerResponse",
-            value: create(RegisterResponseSchema, { accepted: true }),
-          },
-        }),
-        create(ServerMessageSchema, {
-          payload: {
-            case: "softwareOperationRequest",
-            value: create(SoftwareOperationRequestSchema, {
-              operationId,
-              action: SoftwareOperationAction.INSTALL,
-              spec: "zlib@1.3.1",
-              spackMaterialTicket: ticket,
-              spackManifestDigest: manifestDigest,
-            }),
-          },
-        }),
-      ],
-      100,
-    );
-    const requests: SpackMaterialPrepareInput[] = [];
-    const calls: string[][] = [];
-    const prepared: PreparedSpackMaterials = {
-      manifestDigest,
-      manifestPath: "/cache/manifest",
-      manifestSize: 1,
-      blobs: [],
-      manifest: {
-        version: 1,
-        repository: "public/test",
-        spec: "zlib@1.3.1",
-        spackVersion: "0.22.1",
-        target: "linux-x86_64",
-        redistribution: "unrestricted",
-        recipes: [],
-        sources: [],
-        lockfile: { digest: manifestDigest, size: 1 },
-      },
-    };
-    const spackManager = await SpackManager.bootstrap({
-      requireServerMaterials: true,
-      spawner: {
-        async run(command) {
-          calls.push(command);
-          if (command[1] !== "--version") throw new Error("Unexpected Spack execution");
-          return { exitCode: 0, stdout: "0.22.1", stderr: "" };
-        },
-      },
-      materialClient: {
-        async prepare(input) {
-          requests.push(input);
-          if (mode === "expired") throw new Error("Spack material HTTP 401");
-          return prepared;
-        },
-      },
-    });
-    const stream = softwareStream({
-      client,
-      adapter: makeAdapter(),
-      agentId: "agent-001",
-      siteName: "test-site",
-      heartbeatIntervalMs: 60_000,
-      logger: silent,
-      reconnectBackoffMs: 1,
-      sleep: async () => {},
-      spackManager,
-    });
-    activeStreams.push(stream);
-    const running = stream.start();
-    await waitForCondition(() =>
-      (sent as AgentMessage[]).some(
-        (message) =>
-          message.payload.case === "softwareOperationResult" &&
-          [SoftwareOperationStatus.REJECTED, SoftwareOperationStatus.FAILED].includes(
-            message.payload.value.status,
-          ),
-      ),
-    );
-    stream.stop();
-    await running;
-    const results = (sent as AgentMessage[]).flatMap((message) =>
-      message.payload.case === "softwareOperationResult" ? [message.payload.value] : [],
-    );
-    expect(results.some((result) => result.status === SoftwareOperationStatus.SUCCEEDED)).toBe(
-      false,
-    );
-    const final = results.find((result) =>
-      [SoftwareOperationStatus.REJECTED, SoftwareOperationStatus.FAILED].includes(result.status),
-    );
-    expect(final).toBeDefined();
-    if (mode === "expired") {
-      expect(final?.status).toBe(SoftwareOperationStatus.FAILED);
-      expect(final?.stderr).toContain("401");
-    } else if (mode === "prepared") {
-      expect(final?.status).toBe(SoftwareOperationStatus.FAILED);
-      expect(final?.stderr).toContain("Spack material preflight failed");
-    } else {
-      expect(final?.status).toBe(SoftwareOperationStatus.REJECTED);
-      expect(final?.error).toContain("ticket");
-    }
-    expect(requests).toEqual(
-      mode === "missing"
-        ? []
-        : [
-            {
-              operationId,
-              ticket,
-              manifestDigest,
-              spec: "zlib@1.3.1",
-              spackVersion: "0.22.1",
-              signal: expect.any(AbortSignal),
+  test.each(["missing", "expired", "prepared"] as const)(
+    "managed SoftwareOperationRequest never spawns install when materials are %s",
+    async (mode) => {
+      const operationId = "00000000-0000-4000-8000-000000000001";
+      const manifestDigest = `sha256:${"a".repeat(64)}`;
+      const ticket = mode === "missing" ? "" : "test-ticket";
+      const { client, sent } = makeMockClient(
+        [
+          create(ServerMessageSchema, {
+            payload: {
+              case: "registerResponse",
+              value: create(RegisterResponseSchema, { accepted: true }),
             },
-          ],
-    );
-    if (mode !== "missing") expect(requests[0]?.signal?.aborted).toBe(true);
-    expect(calls).toEqual([["spack", "--version"]]);
-  });
+          }),
+          create(ServerMessageSchema, {
+            payload: {
+              case: "softwareOperationRequest",
+              value: create(SoftwareOperationRequestSchema, {
+                operationId,
+                action: SoftwareOperationAction.INSTALL,
+                spec: "zlib@1.3.1",
+                spackMaterialTicket: ticket,
+                spackManifestDigest: manifestDigest,
+              }),
+            },
+          }),
+        ],
+        100,
+      );
+      const requests: SpackMaterialPrepareInput[] = [];
+      const calls: string[][] = [];
+      const prepared: PreparedSpackMaterials = {
+        manifestDigest,
+        manifestPath: "/cache/manifest",
+        manifestSize: 1,
+        blobs: [],
+        manifest: {
+          version: 1,
+          repository: "public/test",
+          spec: "zlib@1.3.1",
+          spackVersion: "0.22.1",
+          target: "linux-x86_64",
+          redistribution: "unrestricted",
+          recipes: [],
+          sources: [],
+          lockfile: { digest: manifestDigest, size: 1 },
+        },
+      };
+      const spackManager = await SpackManager.bootstrap({
+        requireServerMaterials: true,
+        spawner: {
+          async run(command) {
+            calls.push(command);
+            if (command[1] !== "--version") throw new Error("Unexpected Spack execution");
+            return { exitCode: 0, stdout: "0.22.1", stderr: "" };
+          },
+        },
+        materialClient: {
+          async prepare(input) {
+            requests.push(input);
+            if (mode === "expired") throw new Error("Spack material HTTP 401");
+            return prepared;
+          },
+        },
+      });
+      const stream = softwareStream({
+        client,
+        adapter: makeAdapter(),
+        agentId: "agent-001",
+        siteName: "test-site",
+        heartbeatIntervalMs: 60_000,
+        logger: silent,
+        reconnectBackoffMs: 1,
+        sleep: async () => {},
+        spackManager,
+      });
+      activeStreams.push(stream);
+      const running = stream.start();
+      await waitForCondition(() =>
+        (sent as AgentMessage[]).some(
+          (message) =>
+            message.payload.case === "softwareOperationResult" &&
+            [SoftwareOperationStatus.REJECTED, SoftwareOperationStatus.FAILED].includes(
+              message.payload.value.status,
+            ),
+        ),
+      );
+      stream.stop();
+      await running;
+      const results = (sent as AgentMessage[]).flatMap((message) =>
+        message.payload.case === "softwareOperationResult" ? [message.payload.value] : [],
+      );
+      expect(results.some((result) => result.status === SoftwareOperationStatus.SUCCEEDED)).toBe(
+        false,
+      );
+      const final = results.find((result) =>
+        [SoftwareOperationStatus.REJECTED, SoftwareOperationStatus.FAILED].includes(result.status),
+      );
+      expect(final).toBeDefined();
+      if (mode === "expired") {
+        expect(final?.status).toBe(SoftwareOperationStatus.FAILED);
+        expect(final?.stderr).toContain("401");
+      } else if (mode === "prepared") {
+        expect(final?.status).toBe(SoftwareOperationStatus.FAILED);
+        expect(final?.stderr).toContain("Spack material preflight failed");
+      } else {
+        expect(final?.status).toBe(SoftwareOperationStatus.REJECTED);
+        expect(final?.error).toContain("ticket");
+      }
+      expect(requests).toEqual(
+        mode === "missing"
+          ? []
+          : [
+              {
+                operationId,
+                ticket,
+                manifestDigest,
+                spec: "zlib@1.3.1",
+                spackVersion: "0.22.1",
+                signal: expect.any(AbortSignal),
+              },
+            ],
+      );
+      if (mode !== "missing") expect(requests[0]?.signal?.aborted).toBe(true);
+      expect(calls).toEqual([["spack", "--version"]]);
+    },
+  );
   test("inbound SoftwareOperationRequest runs Spack operation and emits result", async () => {
     const serverMsgs = [
       create(ServerMessageSchema, {
@@ -6213,36 +6215,36 @@ describe("AgentStream", () => {
         await f.dispose();
       }
     });
-    test.each([
-      "disconnect",
-      "spill",
-    ] as const)("the shared shutdown budget can expire during %s without cancelling result persistence", async (phase) => {
-      const f = await pendingSpillFixture(0);
-      try {
-        await f.prepare();
-        const stopping = f.stream.stop();
-        f.closeFirst.resolve();
-        if (phase === "spill") {
-          f.probeRelease.resolve();
-          await f.persistEntered.promise;
+    test.each(["disconnect", "spill"] as const)(
+      "the shared shutdown budget can expire during %s without cancelling result persistence",
+      async (phase) => {
+        const f = await pendingSpillFixture(0);
+        try {
+          await f.prepare();
+          const stopping = f.stream.stop();
+          f.closeFirst.resolve();
+          if (phase === "spill") {
+            f.probeRelease.resolve();
+            await f.persistEntered.promise;
+          }
+          await stopping;
+          expect(f.persistFinished()).toBe(false);
+          if (phase === "disconnect") {
+            expect(f.persistStarted()).toBe(false);
+            f.probeRelease.resolve();
+            await f.persistEntered.promise;
+          }
+          // start() must reuse the expired budget even when the last spill is registered later.
+          await f.running;
+          expect(f.persistFinished()).toBe(false);
+          f.persistRelease.resolve();
+          await f.persisted.promise;
+          expect(f.persistFinished()).toBe(true);
+        } finally {
+          await f.dispose();
         }
-        await stopping;
-        expect(f.persistFinished()).toBe(false);
-        if (phase === "disconnect") {
-          expect(f.persistStarted()).toBe(false);
-          f.probeRelease.resolve();
-          await f.persistEntered.promise;
-        }
-        // start() must reuse the expired budget even when the last spill is registered later.
-        await f.running;
-        expect(f.persistFinished()).toBe(false);
-        f.persistRelease.resolve();
-        await f.persisted.promise;
-        expect(f.persistFinished()).toBe(true);
-      } finally {
-        await f.dispose();
-      }
-    });
+      },
+    );
     test("stop and start wait for cleanup, withdrawal and persistence; queued work never starts", async () => {
       const sqlite = new Database(":memory:");
       runSqliteMigrations(sqlite);
@@ -6787,124 +6789,124 @@ describe("AgentStream", () => {
     const failed = results.find((r) => r.payload.value.status === SoftwareOperationStatus.FAILED);
     expect(failed?.payload.value.error).toBe("spack is unavailable on this Agent");
   });
-  test.each([
-    false,
-    true,
-  ])("managed receipt survives queue loss and replays without rerunning execution (durable=%s)", async (durableReplay) => {
-    const sqlite = new Database(":memory:");
-    runSqliteMigrations(sqlite);
-    const db = drizzle(sqlite, { schema });
-    const outboundQueue = new OutboundQueue(db);
-    const operationId = "bbe907be-8f2d-40c6-984d-3156d83668ed";
-    const spackManager = await SpackManager.bootstrap({
-      requireServerMaterials: true,
-      spawner: { run: async () => ({ exitCode: 0, stdout: "1.0.0", stderr: "" }) },
-    });
-    let runs = 0;
-    spackManager.runSoftwareOperation = async () => {
-      const [receipt] = await db.select().from(schema.softwareExecutions);
-      expect(receipt?.operationId).toBe(operationId);
-      expect(receipt?.started).toBe(true);
-      runs++;
-      return { outcome: "succeeded", stdout: "verified", installed: [] };
-    };
-    const request = create(ServerMessageSchema, {
-      payload: {
-        case: "softwareOperationRequest",
-        value: create(SoftwareOperationRequestSchema, {
-          operationId,
-          action: SoftwareOperationAction.LOAD,
-          spec: "fixture@1",
-          durableReplay,
-          requestedBy: "requester",
-          spackManifestDigest: `sha256:${"a".repeat(64)}`,
-          spackMaterialTicket: "first-ticket",
-        }),
-      },
-    });
-    const closeConnection = Promise.withResolvers<void>();
-    const connection = makeReplayReconnectClient(
-      create(ServerMessageSchema, {
-        payload: {
-          case: "registerResponse",
-          value: create(RegisterResponseSchema, { accepted: true }),
-        },
-      }),
-      closeConnection.promise,
-    );
-    const sent = connection.sentByConnection[0] ?? [];
-    const deps = {
-      client: connection.clientFactory(),
-      adapter: makeAdapter(),
-      agentId: "fixture-agent",
-      siteName: "test-site",
-      heartbeatIntervalMs: 60000,
-      logger: silent,
-      outboundQueue,
-      spackManager,
-      reconnectBackoffMs: 1,
-      sleep: async () => {},
-    };
-    const before = new AgentStream(deps);
-    const state = before as unknown as {
-      connected: boolean;
-      softwareOperationQueue: Promise<void>;
-      outboundQueue: OutboundItem[];
-    };
-    state.connected = true;
-    await deliverServerMessage(before, request);
-    await state.softwareOperationQueue;
-    expect(
-      state.outboundQueue.some(
-        (item) =>
-          item.kind === "softwareOperationResult" &&
-          item.status === SoftwareOperationStatus.SUCCEEDED,
-      ),
-    ).toBe(true);
-    const resultCount = state.outboundQueue.length;
-    if (request.payload.case !== "softwareOperationRequest") throw new Error("Missing request");
-    await deliverServerMessage(
-      before,
-      create(ServerMessageSchema, {
+  test.each([false, true])(
+    "managed receipt survives queue loss and replays without rerunning execution (durable=%s)",
+    async (durableReplay) => {
+      const sqlite = new Database(":memory:");
+      runSqliteMigrations(sqlite);
+      const db = drizzle(sqlite, { schema });
+      const outboundQueue = new OutboundQueue(db);
+      const operationId = "bbe907be-8f2d-40c6-984d-3156d83668ed";
+      const spackManager = await SpackManager.bootstrap({
+        requireServerMaterials: true,
+        spawner: { run: async () => ({ exitCode: 0, stdout: "1.0.0", stderr: "" }) },
+      });
+      let runs = 0;
+      spackManager.runSoftwareOperation = async () => {
+        const [receipt] = await db.select().from(schema.softwareExecutions);
+        expect(receipt?.operationId).toBe(operationId);
+        expect(receipt?.started).toBe(true);
+        runs++;
+        return { outcome: "succeeded", stdout: "verified", installed: [] };
+      };
+      const request = create(ServerMessageSchema, {
         payload: {
           case: "softwareOperationRequest",
-          value: { ...request.payload.value, requestedBy: "changed-requester" },
+          value: create(SoftwareOperationRequestSchema, {
+            operationId,
+            action: SoftwareOperationAction.LOAD,
+            spec: "fixture@1",
+            durableReplay,
+            requestedBy: "requester",
+            spackManifestDigest: `sha256:${"a".repeat(64)}`,
+            spackMaterialTicket: "first-ticket",
+          }),
         },
-      }),
-    );
-    await state.softwareOperationQueue;
-    expect(state.outboundQueue).toHaveLength(resultCount);
-    request.payload.value.spackMaterialTicket = "renewed-ticket";
-    state.outboundQueue.length = 0;
-    await before.stop();
-    const restarted = new AgentStream(deps);
-    const running = restarted.start();
-    try {
-      await waitForCondition(() =>
-        (sent as AgentMessage[]).some(
-          (message) =>
-            message.payload.case === "softwareOperationResult" &&
-            message.payload.value.status === SoftwareOperationStatus.SUCCEEDED,
-        ),
+      });
+      const closeConnection = Promise.withResolvers<void>();
+      const connection = makeReplayReconnectClient(
+        create(ServerMessageSchema, {
+          payload: {
+            case: "registerResponse",
+            value: create(RegisterResponseSchema, { accepted: true }),
+          },
+        }),
+        closeConnection.promise,
       );
-      await deliverServerMessage(restarted, request);
-      const results = () =>
-        (sent as AgentMessage[]).flatMap((message) =>
-          message.payload.case === "softwareOperationResult" ? [message.payload.value] : [],
+      const sent = connection.sentByConnection[0] ?? [];
+      const deps = {
+        client: connection.clientFactory(),
+        adapter: makeAdapter(),
+        agentId: "fixture-agent",
+        siteName: "test-site",
+        heartbeatIntervalMs: 60000,
+        logger: silent,
+        outboundQueue,
+        spackManager,
+        reconnectBackoffMs: 1,
+        sleep: async () => {},
+      };
+      const before = new AgentStream(deps);
+      const state = before as unknown as {
+        connected: boolean;
+        softwareOperationQueue: Promise<void>;
+        outboundQueue: OutboundItem[];
+      };
+      state.connected = true;
+      await deliverServerMessage(before, request);
+      await state.softwareOperationQueue;
+      expect(
+        state.outboundQueue.some(
+          (item) =>
+            item.kind === "softwareOperationResult" &&
+            item.status === SoftwareOperationStatus.SUCCEEDED,
+        ),
+      ).toBe(true);
+      const resultCount = state.outboundQueue.length;
+      if (request.payload.case !== "softwareOperationRequest") throw new Error("Missing request");
+      await deliverServerMessage(
+        before,
+        create(ServerMessageSchema, {
+          payload: {
+            case: "softwareOperationRequest",
+            value: { ...request.payload.value, requestedBy: "changed-requester" },
+          },
+        }),
+      );
+      await state.softwareOperationQueue;
+      expect(state.outboundQueue).toHaveLength(resultCount);
+      request.payload.value.spackMaterialTicket = "renewed-ticket";
+      state.outboundQueue.length = 0;
+      await before.stop();
+      const restarted = new AgentStream(deps);
+      const running = restarted.start();
+      try {
+        await waitForCondition(() =>
+          (sent as AgentMessage[]).some(
+            (message) =>
+              message.payload.case === "softwareOperationResult" &&
+              message.payload.value.status === SoftwareOperationStatus.SUCCEEDED,
+          ),
         );
-      await waitForCondition(() => results().length >= 2);
-      expect(results().map((result) => result.replayed)).toEqual([true, true]);
-      expect(runs).toBe(1);
-      const saved = [];
-      for await (const result of outboundQueue.softwareOperations.results()) saved.push(result);
-      expect(saved).toMatchObject([{ operationId, status: SoftwareOperationStatus.SUCCEEDED }]);
-    } finally {
-      closeConnection.resolve();
-      await restarted.stop();
-      await running;
-      sqlite.close();
-    }
-  });
+        await deliverServerMessage(restarted, request);
+        const results = () =>
+          (sent as AgentMessage[]).flatMap((message) =>
+            message.payload.case === "softwareOperationResult" ? [message.payload.value] : [],
+          );
+        await waitForCondition(() => results().length >= 2);
+        expect(results().map((result) => result.replayed)).toEqual([true, true]);
+        expect(runs).toBe(1);
+        const saved = [];
+        for await (const result of outboundQueue.softwareOperations.results()) saved.push(result);
+        expect(saved).toMatchObject([{ operationId, status: SoftwareOperationStatus.SUCCEEDED }]);
+      } finally {
+        closeConnection.resolve();
+        await restarted.stop();
+        await running;
+        sqlite.close();
+      }
+    },
+  );
   for (const source of ["journal", "outbox"] as const) {
     for (const inventory of ["unknown", "empty", "populated"] as const) {
       test(`historical ${source} replay preserves ${inventory} current inventory`, async () => {
@@ -7716,116 +7718,116 @@ describe("AgentStream workflow Spack dispatch", () => {
       drain: () => Promise.all([...harness.pendingSpackPreparations]),
     };
   }
-  test.each([
-    false,
-    true,
-  ])("revoking a grouped Spack member only aborts the load after the last member leaves (cancel both=%s)", async (cancelBoth) => {
-    let loads = 0;
-    let loadSignal: AbortSignal | undefined;
-    const release = Promise.withResolvers<void>();
-    const f = await fixture(async (_action, _spec, _materials, signal) => {
-      loads++;
-      loadSignal = signal;
-      await release.promise;
-      return loadSuccess;
-    });
-    const group = "e".repeat(64);
-    const [first, second] = [crypto.randomUUID(), crypto.randomUUID()] as const;
-    try {
-      for (const jobId of [first, second])
-        await deliverServerMessage(f.stream, dispatch({ jobId, forEachGroup: group }));
-      await waitForCondition(() => f.harness.pendingSpackLoadCleanups.size === 2 && loads === 1);
-      await deliverServerMessage(f.stream, cancelJobMessage(first, 1));
-      expect(loadSignal?.aborted).toBe(false);
-      if (cancelBoth) {
-        await deliverServerMessage(f.stream, cancelJobMessage(second, 1));
-        expect(loadSignal?.aborted).toBe(true);
-      }
-      release.resolve();
-      await f.drain();
-      await waitForCondition(
-        () =>
-          f.harness.pendingSpackLoadCleanups.size === 0 && (cancelBoth || f.submitted.length === 1),
-      );
-      expect(f.submitted.map((spec) => spec.jobId)).toEqual(cancelBoth ? [] : [second]);
-      expect(loads).toBe(1);
-    } finally {
-      release.resolve();
-    }
-  });
-  test.each([
-    "store queue",
-    "policy change",
-    "different pin",
-  ])("a grouped pinned load is revalidated after %s", async (barrier) => {
-    const group = "f".repeat(64);
-    const release = Promise.withResolvers<void>();
-    const pins: string[] = [];
-    let standaloneLoads = 0;
-    const f = await fixture(async () => {
-      standaloneLoads++;
-      return loadSuccess;
-    });
-    const pin = {
-      dagHash: "a".repeat(32),
-      manifestDigest: `sha256:${"b".repeat(64)}`,
-      lockfileDigest: `sha256:${"c".repeat(64)}`,
-      spackVersion: "1.0.0",
-      target: "linux-ubuntu24.04-x86_64",
-    };
-    f.spackManager.loadPinnedWorkflow = async (_spec, actual) => {
-      pins.push(actual.dagHash);
-      if (pins.length === 1) {
+  test.each([false, true])(
+    "revoking a grouped Spack member only aborts the load after the last member leaves (cancel both=%s)",
+    async (cancelBoth) => {
+      let loads = 0;
+      let loadSignal: AbortSignal | undefined;
+      const release = Promise.withResolvers<void>();
+      const f = await fixture(async (_action, _spec, _materials, signal) => {
+        loads++;
+        loadSignal = signal;
         await release.promise;
         return loadSuccess;
-      }
-      return { outcome: "rejected", reason: "installation no longer verifies" };
-    };
-    const first = crypto.randomUUID(),
-      second = crypto.randomUUID();
-    const pinned = (jobId: string, dagHash: string) =>
-      dispatch({
-        jobId,
-        forEachGroup: group,
-        command: SPACK_PINNED_EXECUTION_PLACEHOLDER,
-        spackExecution: { ...intent, pin: { ...pin, dagHash } },
       });
-    try {
-      await deliverServerMessage(f.stream, pinned(first, pin.dagHash));
-      await waitForCondition(() => pins.length === 1);
-      if (barrier === "store queue") {
-        await deliverServerMessage(f.stream, dispatch({ jobId: crypto.randomUUID() }));
-        await waitForCondition(() => f.harness.pendingSpackLoadCleanups.size === 2);
+      const group = "e".repeat(64);
+      const [first, second] = [crypto.randomUUID(), crypto.randomUUID()] as const;
+      try {
+        for (const jobId of [first, second])
+          await deliverServerMessage(f.stream, dispatch({ jobId, forEachGroup: group }));
+        await waitForCondition(() => f.harness.pendingSpackLoadCleanups.size === 2 && loads === 1);
+        await deliverServerMessage(f.stream, cancelJobMessage(first, 1));
+        expect(loadSignal?.aborted).toBe(false);
+        if (cancelBoth) {
+          await deliverServerMessage(f.stream, cancelJobMessage(second, 1));
+          expect(loadSignal?.aborted).toBe(true);
+        }
+        release.resolve();
+        await f.drain();
+        await waitForCondition(
+          () =>
+            f.harness.pendingSpackLoadCleanups.size === 0 &&
+            (cancelBoth || f.submitted.length === 1),
+        );
+        expect(f.submitted.map((spec) => spec.jobId)).toEqual(cancelBoth ? [] : [second]);
+        expect(loads).toBe(1);
+      } finally {
+        release.resolve();
       }
-      if (barrier === "policy change")
-        await f.spackManager.applyPolicy({
-          policyVersion: "updated",
-          lockEnabled: true,
-          allowList: [],
-          denyList: [],
+    },
+  );
+  test.each(["store queue", "policy change", "different pin"])(
+    "a grouped pinned load is revalidated after %s",
+    async (barrier) => {
+      const group = "f".repeat(64);
+      const release = Promise.withResolvers<void>();
+      const pins: string[] = [];
+      let standaloneLoads = 0;
+      const f = await fixture(async () => {
+        standaloneLoads++;
+        return loadSuccess;
+      });
+      const pin = {
+        dagHash: "a".repeat(32),
+        manifestDigest: `sha256:${"b".repeat(64)}`,
+        lockfileDigest: `sha256:${"c".repeat(64)}`,
+        spackVersion: "1.0.0",
+        target: "linux-ubuntu24.04-x86_64",
+      };
+      f.spackManager.loadPinnedWorkflow = async (_spec, actual) => {
+        pins.push(actual.dagHash);
+        if (pins.length === 1) {
+          await release.promise;
+          return loadSuccess;
+        }
+        return { outcome: "rejected", reason: "installation no longer verifies" };
+      };
+      const first = crypto.randomUUID(),
+        second = crypto.randomUUID();
+      const pinned = (jobId: string, dagHash: string) =>
+        dispatch({
+          jobId,
+          forEachGroup: group,
+          command: SPACK_PINNED_EXECUTION_PLACEHOLDER,
+          spackExecution: { ...intent, pin: { ...pin, dagHash } },
         });
-      const secondHash = barrier === "different pin" ? "b".repeat(32) : pin.dagHash;
-      await deliverServerMessage(f.stream, pinned(second, secondHash));
-      await waitForCondition(
-        () => f.harness.pendingSpackLoadCleanups.size === (barrier === "store queue" ? 3 : 2),
-      );
-      release.resolve();
-      await f.drain();
-      await waitForCondition(() => f.submitted.some((spec) => spec.jobId === first));
-      expect(pins).toEqual([pin.dagHash, secondHash]);
-      expect(standaloneLoads).toBe(barrier === "store queue" ? 1 : 0);
-      expect(f.submitted.some((spec) => spec.jobId === second)).toBe(false);
-      expect(f.reports).toContainEqual(
-        expect.objectContaining({
-          jobId: second,
-          status: "failed",
-          message: SPACK_ACTIVATION_FAILURE,
-        }),
-      );
-    } finally {
-      release.resolve();
-    }
-  });
+      try {
+        await deliverServerMessage(f.stream, pinned(first, pin.dagHash));
+        await waitForCondition(() => pins.length === 1);
+        if (barrier === "store queue") {
+          await deliverServerMessage(f.stream, dispatch({ jobId: crypto.randomUUID() }));
+          await waitForCondition(() => f.harness.pendingSpackLoadCleanups.size === 2);
+        }
+        if (barrier === "policy change")
+          await f.spackManager.applyPolicy({
+            policyVersion: "updated",
+            lockEnabled: true,
+            allowList: [],
+            denyList: [],
+          });
+        const secondHash = barrier === "different pin" ? "b".repeat(32) : pin.dagHash;
+        await deliverServerMessage(f.stream, pinned(second, secondHash));
+        await waitForCondition(
+          () => f.harness.pendingSpackLoadCleanups.size === (barrier === "store queue" ? 3 : 2),
+        );
+        release.resolve();
+        await f.drain();
+        await waitForCondition(() => f.submitted.some((spec) => spec.jobId === first));
+        expect(pins).toEqual([pin.dagHash, secondHash]);
+        expect(standaloneLoads).toBe(barrier === "store queue" ? 1 : 0);
+        expect(f.submitted.some((spec) => spec.jobId === second)).toBe(false);
+        expect(f.reports).toContainEqual(
+          expect.objectContaining({
+            jobId: second,
+            status: "failed",
+            message: SPACK_ACTIVATION_FAILURE,
+          }),
+        );
+      } finally {
+        release.resolve();
+      }
+    },
+  );
   test("persists pinned execution and rejects a mismatched environment before scheduler submission", async () => {
     let legacy = 0;
     const f = await fixture(async () => {
@@ -8175,49 +8177,45 @@ describe("AgentStream workflow Spack dispatch", () => {
     await waitForCondition(() => f.reports.some((report) => report.status === "completed"));
     expect(await f.inboundAcks.pendingInbound()).toEqual([]);
   });
-  test.each([
-    "failed",
-    "rejected",
-    "throws",
-    "empty",
-    "bad-shell",
-    "unavailable",
-  ] as const)("rejects %s activation without submission", async (mode) => {
-    const f = await fixture(
-      async () => {
-        if (mode === "throws") throw new Error("private runtime diagnostic");
-        if (mode === "rejected") {
-          return { outcome: "rejected", reason: "private non-root or policy rejection" };
-        }
-        if (mode === "empty") return { ...loadSuccess, stdout: "" };
-        if (mode === "bad-shell") return { ...loadSuccess, stdout: "export PATH='" };
-        return { outcome: "failed", exitCode: 9, stderr: "private managed installation path" };
-      },
-      {
-        ...(mode === "unavailable" ? { spackManager: undefined } : {}),
-        spackActivationSpawner: {
-          run: async () => ({
-            exitCode: mode === "bad-shell" ? 2 : 0,
-            stdout: "",
-            stderr: "private shell diagnostic",
-          }),
+  test.each(["failed", "rejected", "throws", "empty", "bad-shell", "unavailable"] as const)(
+    "rejects %s activation without submission",
+    async (mode) => {
+      const f = await fixture(
+        async () => {
+          if (mode === "throws") throw new Error("private runtime diagnostic");
+          if (mode === "rejected") {
+            return { outcome: "rejected", reason: "private non-root or policy rejection" };
+          }
+          if (mode === "empty") return { ...loadSuccess, stdout: "" };
+          if (mode === "bad-shell") return { ...loadSuccess, stdout: "export PATH='" };
+          return { outcome: "failed", exitCode: 9, stderr: "private managed installation path" };
         },
-      },
-    );
-    let poolCalls = 0;
-    f.harness.pool.submit = async (spec) => {
-      poolCalls++;
-      return { jobId: spec.jobId };
-    };
-    await deliverServerMessage(f.stream, dispatch());
-    await f.drain();
-    expect(poolCalls).toBe(0);
-    expect(f.submitted).toEqual([]);
-    expect(f.reports).toEqual([
-      { jobId: "workflow-spack", status: "failed", message: SPACK_ACTIVATION_FAILURE },
-    ]);
-    expect(await f.inboundAcks.pendingInbound()).toEqual([]);
-  });
+        {
+          ...(mode === "unavailable" ? { spackManager: undefined } : {}),
+          spackActivationSpawner: {
+            run: async () => ({
+              exitCode: mode === "bad-shell" ? 2 : 0,
+              stdout: "",
+              stderr: "private shell diagnostic",
+            }),
+          },
+        },
+      );
+      let poolCalls = 0;
+      f.harness.pool.submit = async (spec) => {
+        poolCalls++;
+        return { jobId: spec.jobId };
+      };
+      await deliverServerMessage(f.stream, dispatch());
+      await f.drain();
+      expect(poolCalls).toBe(0);
+      expect(f.submitted).toEqual([]);
+      expect(f.reports).toEqual([
+        { jobId: "workflow-spack", status: "failed", message: SPACK_ACTIVATION_FAILURE },
+      ]);
+      expect(await f.inboundAcks.pendingInbound()).toEqual([]);
+    },
+  );
   test.each(["placeholder", "shape", "sandbox"] as const)("rejects %s", async (mode) => {
     let loads = 0;
     const f = await fixture(async () => {
@@ -8383,223 +8381,219 @@ describe("jobStatusReportToProto", () => {
 });
 
 describe("federation execution boundaries", () => {
-  test.each([
-    "grant",
-    "deny",
-    "cancel",
-    "unsupported",
-    "watchdog-missing",
-  ] as const)("%s at the final submission boundary", async (outcome) => {
+  test.each(["grant", "deny", "cancel", "unsupported", "watchdog-missing"] as const)(
+    "%s at the final submission boundary",
+    async (outcome) => {
+      const db = createSqliteDb(":memory:");
+      const validated = Promise.withResolvers<void>();
+      const releaseValidation = Promise.withResolvers<void>();
+      const grants: string[] = [];
+      const submitted: JobSpec[] = [];
+      const reports: JobStatusReport[] = [];
+      const dispatch = create(DispatchJobSchema, {
+        jobId: crypto.randomUUID(),
+        command: "echo immutable",
+        cpus: 1,
+        memoryMb: 128n,
+        dispatchEpoch: 1n,
+        federationExecution: true,
+        queueTargetMode: QueueTargetMode.NAMED,
+        queueName: "approved",
+        queueValidationMode: QueueValidationMode.ENFORCE,
+      });
+      const stream = new AgentStream({
+        client: makePendingRegisteredClient(false, false, {
+          supported: outcome !== "unsupported",
+          onMessage: async (message) => {
+            if (message.payload.case !== "federationExecutionRequest") return;
+            const request = message.payload.value;
+            grants.push(request.requestId);
+            if (grants.length === 2 && outcome === "cancel") return;
+            await deliverServerMessage(
+              stream,
+              create(ServerMessageSchema, {
+                payload: {
+                  case: "federationExecutionResponse",
+                  value: create(FederationExecutionResponseSchema, {
+                    requestId: request.requestId,
+                    jobId: request.jobId,
+                    dispatchEpoch: request.dispatchEpoch,
+                    decision:
+                      grants.length === 2 && outcome === "deny"
+                        ? FederationExecutionDecision.DENIED
+                        : FederationExecutionDecision.GRANTED,
+                    dispatch,
+                    expiresAtUnixMs: BigInt(Date.now() + 10_000),
+                  }),
+                },
+              }),
+            );
+          },
+        }),
+        adapter: makeAdapter({
+          validateQueueTarget: async () => {
+            validated.resolve();
+            await releaseValidation.promise;
+            return { accepted: true, resolvedQueueName: "approved" };
+          },
+          submit: async (spec) => {
+            submitted.push(spec);
+            return { schedulerJobId: "federated-scheduler-job" };
+          },
+        }),
+        agentId: "federation-agent",
+        siteName: "test-site",
+        heartbeatIntervalMs: 60_000,
+        jobSleep: async () => {},
+        logger: silent,
+        inboundAcks: new InboundAcks(db),
+        ...(outcome === "watchdog-missing"
+          ? {}
+          : { assertFederationRuntimeWatchdog: async () => {} }),
+        activeRemoteJobs: new ActiveRemoteJobs(db),
+        revocationTombstones: new JobRevocationTombstones(db),
+        cleanupIntents: new JobCleanupIntents(db),
+      });
+      stream.enqueueStatusUpdate = async (report) => {
+        reports.push(report);
+      };
+      activeStreams.push(stream);
+      const running = stream.start();
+      try {
+        await settle(20);
+        await deliverServerMessage(
+          stream,
+          create(ServerMessageSchema, { payload: { case: "dispatchJob", value: dispatch } }),
+        );
+        if (outcome === "unsupported") {
+          await waitForCondition(() => reports.some((report) => report.status === "failed"));
+          expect(grants).toHaveLength(0);
+        } else {
+          await validated.promise;
+          expect(grants).toHaveLength(1);
+          expect(submitted).toHaveLength(0);
+          releaseValidation.resolve();
+          await waitForCondition(() => grants.length === (outcome === "watchdog-missing" ? 1 : 2));
+          if (outcome === "cancel") {
+            expect(submitted).toHaveLength(0);
+            await deliverServerMessage(stream, cancelJobMessage(dispatch.jobId, 1));
+          }
+          await waitForCondition(() =>
+            reports.some((report) => ["completed", "failed", "cancelled"].includes(report.status)),
+          );
+          expect(new Set(grants).size).toBe(outcome === "watchdog-missing" ? 1 : 2);
+        }
+        expect(submitted).toHaveLength(outcome === "grant" ? 1 : 0);
+        if (outcome === "grant") expect(submitted[0]?.command).toBe("echo immutable");
+      } finally {
+        releaseValidation.resolve();
+        stream.stop();
+        await running;
+      }
+    },
+  );
+});
+
+test.each(["grant", "deny", "unsupported"] as const)(
+  "federation installation receives fresh authority at both boundaries: %s",
+  async (outcome) => {
     const db = createSqliteDb(":memory:");
-    const validated = Promise.withResolvers<void>();
-    const releaseValidation = Promise.withResolvers<void>();
-    const grants: string[] = [];
-    const submitted: JobSpec[] = [];
-    const reports: JobStatusReport[] = [];
-    const dispatch = create(DispatchJobSchema, {
-      jobId: crypto.randomUUID(),
-      command: "echo immutable",
-      cpus: 1,
-      memoryMb: 128n,
-      dispatchEpoch: 1n,
-      federationExecution: true,
-      queueTargetMode: QueueTargetMode.NAMED,
-      queueName: "approved",
-      queueValidationMode: QueueValidationMode.ENFORCE,
+    const spackManager = await SpackManager.bootstrap({
+      requireServerMaterials: true,
+      spawner: { run: async () => ({ exitCode: 0, stdout: "1.0.0", stderr: "" }) },
     });
+    const request = create(SoftwareOperationRequestSchema, {
+      operationId: crypto.randomUUID(),
+      federationJobId: crypto.randomUUID(),
+      action: SoftwareOperationAction.INSTALL,
+      spec: "hello@1",
+      requestedBy: "owner",
+      spackMaterialTicket: "expired",
+      spackManifestDigest: `sha256:${"a".repeat(64)}`,
+      durableReplay: true,
+    });
+    let grants = 0;
+    let leasesSupported = false;
+    let prepared = false;
+    let started = false;
+    spackManager.runSoftwareOperation = async (_action, _spec, materials, signal) => {
+      prepared = true;
+      expect(materials?.ticket).toBe("renewed");
+      if (!materials?.authorizeInstallation || !signal)
+        throw new Error("Missing installation authority");
+      await materials.authorizeInstallation(signal);
+      started = true;
+      return { outcome: "succeeded", stdout: "", installed: [] };
+    };
     const stream = new AgentStream({
       client: makePendingRegisteredClient(false, false, {
-        supported: outcome !== "unsupported",
+        supported: true,
+        installationSupported: outcome !== "unsupported",
         onMessage: async (message) => {
+          if (message.payload.case === "register")
+            leasesSupported = message.payload.value.federationInstallationLeaseV1;
           if (message.payload.case !== "federationExecutionRequest") return;
-          const request = message.payload.value;
-          grants.push(request.requestId);
-          if (grants.length === 2 && outcome === "cancel") return;
+          grants++;
+          const renewal = message.payload.value;
           await deliverServerMessage(
             stream,
             create(ServerMessageSchema, {
               payload: {
                 case: "federationExecutionResponse",
                 value: create(FederationExecutionResponseSchema, {
-                  requestId: request.requestId,
-                  jobId: request.jobId,
-                  dispatchEpoch: request.dispatchEpoch,
+                  requestId: renewal.requestId,
+                  jobId: renewal.jobId,
+                  operationId: renewal.operationId,
                   decision:
-                    grants.length === 2 && outcome === "deny"
+                    grants === 2 && outcome === "deny"
                       ? FederationExecutionDecision.DENIED
                       : FederationExecutionDecision.GRANTED,
-                  dispatch,
                   expiresAtUnixMs: BigInt(Date.now() + 10_000),
+                  installation: { ...request, spackMaterialTicket: "renewed" },
                 }),
               },
             }),
           );
         },
       }),
-      adapter: makeAdapter({
-        validateQueueTarget: async () => {
-          validated.resolve();
-          await releaseValidation.promise;
-          return { accepted: true, resolvedQueueName: "approved" };
-        },
-        submit: async (spec) => {
-          submitted.push(spec);
-          return { schedulerJobId: "federated-scheduler-job" };
-        },
-      }),
-      agentId: "federation-agent",
-      siteName: "test-site",
-      heartbeatIntervalMs: 60_000,
-      jobSleep: async () => {},
+      adapter: makeAdapter(),
+      agentId: "install-agent",
+      siteName: "test",
       logger: silent,
+      heartbeatIntervalMs: 60_000,
+      spackManager,
       inboundAcks: new InboundAcks(db),
-      ...(outcome === "watchdog-missing"
-        ? {}
-        : { assertFederationRuntimeWatchdog: async () => {} }),
+      assertFederationRuntimeWatchdog: async () => {},
       activeRemoteJobs: new ActiveRemoteJobs(db),
-      revocationTombstones: new JobRevocationTombstones(db),
       cleanupIntents: new JobCleanupIntents(db),
+      revocationTombstones: new JobRevocationTombstones(db),
+      outboundQueue: new OutboundQueue(db),
     });
-    stream.enqueueStatusUpdate = async (report) => {
-      reports.push(report);
-    };
     activeStreams.push(stream);
     const running = stream.start();
     try {
       await settle(20);
       await deliverServerMessage(
         stream,
-        create(ServerMessageSchema, { payload: { case: "dispatchJob", value: dispatch } }),
+        create(ServerMessageSchema, {
+          payload: { case: "softwareOperationRequest", value: request },
+        }),
       );
-      if (outcome === "unsupported") {
-        await waitForCondition(() => reports.some((report) => report.status === "failed"));
-        expect(grants).toHaveLength(0);
-      } else {
-        await validated.promise;
-        expect(grants).toHaveLength(1);
-        expect(submitted).toHaveLength(0);
-        releaseValidation.resolve();
-        await waitForCondition(() => grants.length === (outcome === "watchdog-missing" ? 1 : 2));
-        if (outcome === "cancel") {
-          expect(submitted).toHaveLength(0);
-          await deliverServerMessage(stream, cancelJobMessage(dispatch.jobId, 1));
-        }
-        await waitForCondition(() =>
-          reports.some((report) => ["completed", "failed", "cancelled"].includes(report.status)),
-        );
-        expect(new Set(grants).size).toBe(outcome === "watchdog-missing" ? 1 : 2);
-      }
-      expect(submitted).toHaveLength(outcome === "grant" ? 1 : 0);
-      if (outcome === "grant") expect(submitted[0]?.command).toBe("echo immutable");
+      await waitForCondition(async () => {
+        for await (const result of new OutboundQueue(db).softwareOperations.results())
+          if (result.operationId === request.operationId) return true;
+        return false;
+      });
+      expect(leasesSupported).toBe(true);
+      expect(grants).toBe(outcome === "unsupported" ? 0 : 2);
+      expect(prepared).toBe(outcome !== "unsupported");
+      expect(started).toBe(outcome === "grant");
     } finally {
-      releaseValidation.resolve();
       stream.stop();
       await running;
     }
-  });
-});
-
-test.each([
-  "grant",
-  "deny",
-  "unsupported",
-] as const)("federation installation receives fresh authority at both boundaries: %s", async (outcome) => {
-  const db = createSqliteDb(":memory:");
-  const spackManager = await SpackManager.bootstrap({
-    requireServerMaterials: true,
-    spawner: { run: async () => ({ exitCode: 0, stdout: "1.0.0", stderr: "" }) },
-  });
-  const request = create(SoftwareOperationRequestSchema, {
-    operationId: crypto.randomUUID(),
-    federationJobId: crypto.randomUUID(),
-    action: SoftwareOperationAction.INSTALL,
-    spec: "hello@1",
-    requestedBy: "owner",
-    spackMaterialTicket: "expired",
-    spackManifestDigest: `sha256:${"a".repeat(64)}`,
-    durableReplay: true,
-  });
-  let grants = 0;
-  let leasesSupported = false;
-  let prepared = false;
-  let started = false;
-  spackManager.runSoftwareOperation = async (_action, _spec, materials, signal) => {
-    prepared = true;
-    expect(materials?.ticket).toBe("renewed");
-    if (!materials?.authorizeInstallation || !signal)
-      throw new Error("Missing installation authority");
-    await materials.authorizeInstallation(signal);
-    started = true;
-    return { outcome: "succeeded", stdout: "", installed: [] };
-  };
-  const stream = new AgentStream({
-    client: makePendingRegisteredClient(false, false, {
-      supported: true,
-      installationSupported: outcome !== "unsupported",
-      onMessage: async (message) => {
-        if (message.payload.case === "register")
-          leasesSupported = message.payload.value.federationInstallationLeaseV1;
-        if (message.payload.case !== "federationExecutionRequest") return;
-        grants++;
-        const renewal = message.payload.value;
-        await deliverServerMessage(
-          stream,
-          create(ServerMessageSchema, {
-            payload: {
-              case: "federationExecutionResponse",
-              value: create(FederationExecutionResponseSchema, {
-                requestId: renewal.requestId,
-                jobId: renewal.jobId,
-                operationId: renewal.operationId,
-                decision:
-                  grants === 2 && outcome === "deny"
-                    ? FederationExecutionDecision.DENIED
-                    : FederationExecutionDecision.GRANTED,
-                expiresAtUnixMs: BigInt(Date.now() + 10_000),
-                installation: { ...request, spackMaterialTicket: "renewed" },
-              }),
-            },
-          }),
-        );
-      },
-    }),
-    adapter: makeAdapter(),
-    agentId: "install-agent",
-    siteName: "test",
-    logger: silent,
-    heartbeatIntervalMs: 60_000,
-    spackManager,
-    inboundAcks: new InboundAcks(db),
-    assertFederationRuntimeWatchdog: async () => {},
-    activeRemoteJobs: new ActiveRemoteJobs(db),
-    cleanupIntents: new JobCleanupIntents(db),
-    revocationTombstones: new JobRevocationTombstones(db),
-    outboundQueue: new OutboundQueue(db),
-  });
-  activeStreams.push(stream);
-  const running = stream.start();
-  try {
-    await settle(20);
-    await deliverServerMessage(
-      stream,
-      create(ServerMessageSchema, {
-        payload: { case: "softwareOperationRequest", value: request },
-      }),
-    );
-    await waitForCondition(async () => {
-      for await (const result of new OutboundQueue(db).softwareOperations.results())
-        if (result.operationId === request.operationId) return true;
-      return false;
-    });
-    expect(leasesSupported).toBe(true);
-    expect(grants).toBe(outcome === "unsupported" ? 0 : 2);
-    expect(prepared).toBe(outcome !== "unsupported");
-    expect(started).toBe(outcome === "grant");
-  } finally {
-    stream.stop();
-    await running;
-  }
-});
+  },
+);
 
 test.each([
   "grant",
@@ -8776,1108 +8770,1096 @@ test.each([
   }
 });
 
-test.each([
-  "found",
-  "retry",
-  "revoked",
-  "revoked-pending",
-] as const)("reconciles a submission after abrupt Agent process exit: %s", async (outcome) => {
-  const root = await mkdtemp(join(tmpdir(), "kq-fed-crash-"));
-  const databasePath = join(root, "agent.sqlite");
-  const schedulerPath = join(root, "scheduler.json");
-  const jobId = crypto.randomUUID();
-  const child = Bun.spawn(
-    [
-      process.execPath,
-      new URL("../test/fixtures/federation-submission-crash.ts", import.meta.url).pathname,
-      databasePath,
+test.each(["found", "retry", "revoked", "revoked-pending"] as const)(
+  "reconciles a submission after abrupt Agent process exit: %s",
+  async (outcome) => {
+    const root = await mkdtemp(join(tmpdir(), "kq-fed-crash-"));
+    const databasePath = join(root, "agent.sqlite");
+    const schedulerPath = join(root, "scheduler.json");
+    const jobId = crypto.randomUUID();
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        new URL("../test/fixtures/federation-submission-crash.ts", import.meta.url).pathname,
+        databasePath,
+        jobId,
+        schedulerPath,
+      ],
+      { stdout: "pipe", stderr: "pipe", timeout: 10_000 },
+    );
+    const childError = new Response(child.stderr).text();
+    expect(await child.exited, await childError).toBe(73);
+    expect(JSON.parse(readFileSync(schedulerPath, "utf8"))).toEqual({
       jobId,
-      schedulerPath,
-    ],
-    { stdout: "pipe", stderr: "pipe", timeout: 10_000 },
-  );
-  const childError = new Response(child.stderr).text();
-  expect(await child.exited, await childError).toBe(73);
-  expect(JSON.parse(readFileSync(schedulerPath, "utf8"))).toEqual({
-    jobId,
-    schedulerJobId: "accepted-before-crash",
-  });
-  const sqlite = new Database(databasePath);
-  const db = drizzle(sqlite, { schema });
-  const inbox = new InboundAcks(db);
-  const active = new ActiveRemoteJobs(db);
-  const cleanup = new JobCleanupIntents(db);
-  const tombstones = new JobRevocationTombstones(db);
-  expect((await inbox.pendingInbound())[0]?.payload.federationSubmissionStarted).toBe(true);
-  expect(await active.listActive()).toHaveLength(0);
-  const revoked = outcome.startsWith("revoked");
-  if (revoked) await tombstones.record(jobId, 1);
-  let lookups = 0;
-  let available = outcome !== "retry";
-  let stopped = outcome !== "revoked-pending";
-  let submits = 0;
-  let cancels = 0;
-  let polls = 0;
-  const reports: JobStatusReport[] = [];
-  const stream = new AgentStream({
-    client: makePendingRegisteredClient(false, false, {
-      supported: true,
-      onMessage: async () => {},
-    }),
-    agentId: "agent",
-    siteName: "site",
-    heartbeatIntervalMs: 20,
-    logger: silent,
-    inboundAcks: inbox,
-    assertFederationRuntimeWatchdog: async () => {},
-    activeRemoteJobs: active,
-    cleanupIntents: cleanup,
-    revocationTombstones: tombstones,
-    jobSleep: async () => {},
-    adapter: {
-      type: "test",
-      version: "1",
-      findByKuintessenceJobId: async (lookup) => {
-        expect(lookup.jobId).toBe(jobId);
-        expect(lookup.submittedAfterUnixMs).toBeGreaterThan(0);
-        lookups++;
-        return available
-          ? { status: "found", schedulerJobId: "accepted-before-crash" }
-          : { status: "indeterminate", reason: "scheduler unavailable" };
+      schedulerJobId: "accepted-before-crash",
+    });
+    const sqlite = new Database(databasePath);
+    const db = drizzle(sqlite, { schema });
+    const inbox = new InboundAcks(db);
+    const active = new ActiveRemoteJobs(db);
+    const cleanup = new JobCleanupIntents(db);
+    const tombstones = new JobRevocationTombstones(db);
+    expect((await inbox.pendingInbound())[0]?.payload.federationSubmissionStarted).toBe(true);
+    expect(await active.listActive()).toHaveLength(0);
+    const revoked = outcome.startsWith("revoked");
+    if (revoked) await tombstones.record(jobId, 1);
+    let lookups = 0;
+    let available = outcome !== "retry";
+    let stopped = outcome !== "revoked-pending";
+    let submits = 0;
+    let cancels = 0;
+    let polls = 0;
+    const reports: JobStatusReport[] = [];
+    const stream = new AgentStream({
+      client: makePendingRegisteredClient(false, false, {
+        supported: true,
+        onMessage: async () => {},
+      }),
+      agentId: "agent",
+      siteName: "site",
+      heartbeatIntervalMs: 20,
+      logger: silent,
+      inboundAcks: inbox,
+      assertFederationRuntimeWatchdog: async () => {},
+      activeRemoteJobs: active,
+      cleanupIntents: cleanup,
+      revocationTombstones: tombstones,
+      jobSleep: async () => {},
+      adapter: {
+        type: "test",
+        version: "1",
+        findByKuintessenceJobId: async (lookup) => {
+          expect(lookup.jobId).toBe(jobId);
+          expect(lookup.submittedAfterUnixMs).toBeGreaterThan(0);
+          lookups++;
+          return available
+            ? { status: "found", schedulerJobId: "accepted-before-crash" }
+            : { status: "indeterminate", reason: "scheduler unavailable" };
+        },
+        submit: async () => {
+          submits++;
+          return { schedulerJobId: "duplicate" };
+        },
+        cancel: async () => {
+          cancels++;
+        },
+        confirmStopped: async () => stopped,
+        status: async (id) => {
+          expect(id).toBe("accepted-before-crash");
+          polls++;
+          if (polls === 1) throw new Error("temporary status outage");
+          return { status: "completed", exitCode: 0 };
+        },
       },
-      submit: async () => {
-        submits++;
-        return { schedulerJobId: "duplicate" };
+    });
+    stream.enqueueStatusUpdate = async (report) => {
+      reports.push(report);
+    };
+    activeStreams.push(stream);
+    const running = stream.start();
+    try {
+      if (revoked) {
+        if (!stopped) {
+          await waitForCondition(() => cancels > 0);
+          expect(reports).toEqual([]);
+          expect(await cleanup.list()).toHaveLength(1);
+          expect(await inbox.pendingInbound()).toHaveLength(1);
+          stopped = true;
+        }
+        await waitForCondition(() => reports.some((report) => report.status === "cancelled"));
+        await waitForCondition(async () => (await cleanup.list()).length === 0);
+        expect(polls).toBe(0);
+        expect(await inbox.pendingInbound()).toHaveLength(0);
+      } else {
+        if (outcome === "retry") {
+          await waitForCondition(() => lookups > 0);
+          expect(reports).toEqual([]);
+          expect(await cleanup.list()).toHaveLength(1);
+          available = true;
+        }
+        await waitForCondition(() => reports.some((report) => report.status === "completed"));
+        await waitForCondition(async () => (await cleanup.list()).length === 0);
+        expect(await inbox.pendingInbound()).toHaveLength(0);
+        expect(reports.some((report) => report.status === "failed")).toBe(false);
+        expect(polls).toBe(2);
+        expect(await active.listActive()).toHaveLength(0);
+      }
+      expect(submits).toBe(0);
+      expect(cancels > 0).toBe(revoked);
+    } finally {
+      await stream.stop();
+      await running;
+      await settle();
+      sqlite.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  15_000,
+);
+
+test.each(["job", "data", "tombstone-only"] as const)(
+  "retries %s revocation until stop and cleanup are confirmed",
+  async (kind) => {
+    const db = createSqliteDb(":memory:");
+    const active = new ActiveRemoteJobs(db);
+    const intents = new JobCleanupIntents(db);
+    const tombstones = new JobRevocationTombstones(db);
+    const jobId = crypto.randomUUID();
+    await active.recordSubmitted({
+      schedulerJobId: "original-id",
+      dispatchId: `${jobId}:3`,
+      expectedOutputs: [],
+      spec: {
+        jobId,
+        name: "original",
+        command: "true",
+        cpus: 1,
+        memoryMb: 128,
+        gpus: 0,
+        wallTimeSec: 60,
+        workingDir: "/managed/original",
+        envVars: {},
       },
-      cancel: async () => {
-        cancels++;
+    });
+    await intents.recordSchedulerSubmitting(jobId, {
+      schedulerName: "original",
+      schedulerNamespace: "original-ns",
+    });
+    await intents.recordSchedulerSubmitted(jobId, "original-id");
+    await intents.recordDataDelivery(jobId, {
+      bindingId: "input",
+      targetPath: "/managed/original/input",
+      method: "stage-copy",
+    });
+    let stopped = false;
+    let failCleanup = true;
+    let cancelled = 0;
+    let cleanupCalls = 0;
+    const acknowledgements: string[] = [];
+    const adapter = makeAdapter({
+      cancel: async (id) => {
+        expect(id).toBe("original-id");
+        cancelled++;
       },
       confirmStopped: async () => stopped,
-      status: async (id) => {
-        expect(id).toBe("accepted-before-crash");
-        polls++;
-        if (polls === 1) throw new Error("temporary status outage");
-        return { status: "completed", exitCode: 0 };
+      submit: async () => {
+        throw new Error("revocation must not submit");
       },
-    },
-  });
-  stream.enqueueStatusUpdate = async (report) => {
-    reports.push(report);
-  };
-  activeStreams.push(stream);
-  const running = stream.start();
-  try {
-    if (revoked) {
-      if (!stopped) {
-        await waitForCondition(() => cancels > 0);
-        expect(reports).toEqual([]);
-        expect(await cleanup.list()).toHaveLength(1);
-        expect(await inbox.pendingInbound()).toHaveLength(1);
-        stopped = true;
-      }
-      await waitForCondition(() => reports.some((report) => report.status === "cancelled"));
-      await waitForCondition(async () => (await cleanup.list()).length === 0);
-      expect(polls).toBe(0);
-      expect(await inbox.pendingInbound()).toHaveLength(0);
+    });
+    const stream = new AgentStream({
+      client: makePendingRegisteredClient(false, false, {
+        supported: false,
+        onMessage: async (message) => {
+          if (
+            message.payload.case === "cancelJobAck" ||
+            message.payload.case === "dataDeliveryRevokeAck"
+          )
+            acknowledgements.push(message.payload.case);
+        },
+      }),
+      adapter,
+      agentId: "agent",
+      siteName: "site",
+      logger: silent,
+      heartbeatIntervalMs: 20,
+      inboundAcks: new InboundAcks(db),
+      assertFederationRuntimeWatchdog: async () => {},
+      activeRemoteJobs: active,
+      cleanupIntents: intents,
+      revocationTombstones: tombstones,
+      dataDeliveryExecutor: {
+        prepare: async () => [],
+        recover: async () => {},
+        release: async () => {
+          cleanupCalls++;
+          if (failCleanup) throw new Error("temporary cleanup failure");
+        },
+      },
+    });
+    activeStreams.push(stream);
+    if (kind === "tombstone-only") {
+      await tombstones.record(jobId, 3);
     } else {
-      if (outcome === "retry") {
-        await waitForCondition(() => lookups > 0);
-        expect(reports).toEqual([]);
-        expect(await cleanup.list()).toHaveLength(1);
-        available = true;
-      }
-      await waitForCondition(() => reports.some((report) => report.status === "completed"));
-      await waitForCondition(async () => (await cleanup.list()).length === 0);
-      expect(await inbox.pendingInbound()).toHaveLength(0);
-      expect(reports.some((report) => report.status === "failed")).toBe(false);
-      expect(polls).toBe(2);
-      expect(await active.listActive()).toHaveLength(0);
+      await deliverServerMessage(
+        stream,
+        kind === "job"
+          ? cancelJobMessage(jobId, 3)
+          : create(ServerMessageSchema, {
+              payload: {
+                case: "dataDeliveryRevoke",
+                value: {
+                  jobId,
+                  reasonCode: "DATA_GRANT_REVOKED",
+                  revokedEpoch: 3n,
+                  destroyRestrictedWorkRoot: false,
+                },
+              },
+            }),
+      );
+      expect(cancelled).toBe(1);
+      expect(cleanupCalls).toBe(0);
     }
-    expect(submits).toBe(0);
-    expect(cancels > 0).toBe(revoked);
-  } finally {
-    await stream.stop();
-    await running;
-    await settle();
-    sqlite.close();
-    await rm(root, { recursive: true, force: true });
-  }
-}, 15_000);
+    const running = stream.start();
+    try {
+      await waitForCondition(() => cancelled >= 2);
+      expect(cleanupCalls).toBe(0);
+      expect(acknowledgements).toEqual([]);
+      expect(await active.listActive()).toHaveLength(1);
+      stopped = true;
+      await waitForCondition(() => cleanupCalls > 0);
+      expect(acknowledgements).toEqual([]);
+      expect(await intents.list()).toHaveLength(1);
+      failCleanup = false;
+      await waitForCondition(() => acknowledgements.length > 0);
+      expect(new Set(acknowledgements)).toEqual(
+        new Set([kind === "data" ? "dataDeliveryRevokeAck" : "cancelJobAck"]),
+      );
+      expect(await active.listActive()).toHaveLength(0);
+      expect(await intents.list()).toHaveLength(0);
+    } finally {
+      await stream.stop();
+      await running;
+    }
+  },
+);
 
-test.each([
-  "job",
-  "data",
-  "tombstone-only",
-] as const)("retries %s revocation until stop and cleanup are confirmed", async (kind) => {
-  const db = createSqliteDb(":memory:");
-  const active = new ActiveRemoteJobs(db);
-  const intents = new JobCleanupIntents(db);
-  const tombstones = new JobRevocationTombstones(db);
-  const jobId = crypto.randomUUID();
-  await active.recordSubmitted({
-    schedulerJobId: "original-id",
-    dispatchId: `${jobId}:3`,
-    expectedOutputs: [],
-    spec: {
-      jobId,
-      name: "original",
-      command: "true",
-      cpus: 1,
-      memoryMb: 128,
-      gpus: 0,
-      wallTimeSec: 60,
-      workingDir: "/managed/original",
-      envVars: {},
-    },
-  });
-  await intents.recordSchedulerSubmitting(jobId, {
-    schedulerName: "original",
-    schedulerNamespace: "original-ns",
-  });
-  await intents.recordSchedulerSubmitted(jobId, "original-id");
-  await intents.recordDataDelivery(jobId, {
-    bindingId: "input",
-    targetPath: "/managed/original/input",
-    method: "stage-copy",
-  });
-  let stopped = false;
-  let failCleanup = true;
-  let cancelled = 0;
-  let cleanupCalls = 0;
-  const acknowledgements: string[] = [];
-  const adapter = makeAdapter({
-    cancel: async (id) => {
-      expect(id).toBe("original-id");
-      cancelled++;
-    },
-    confirmStopped: async () => stopped,
-    submit: async () => {
-      throw new Error("revocation must not submit");
-    },
-  });
-  const stream = new AgentStream({
-    client: makePendingRegisteredClient(false, false, {
-      supported: false,
-      onMessage: async (message) => {
-        if (
-          message.payload.case === "cancelJobAck" ||
-          message.payload.case === "dataDeliveryRevokeAck"
-        )
-          acknowledgements.push(message.payload.case);
+test.each(["job", "data"] as const)(
+  "a delayed %s revocation cannot cancel a newer dispatch epoch",
+  async (kind) => {
+    const db = createSqliteDb(":memory:");
+    const active = new ActiveRemoteJobs(db);
+    const intents = new JobCleanupIntents(db);
+    const jobId = crypto.randomUUID();
+    await active.recordSubmitted({
+      schedulerJobId: "new-id",
+      dispatchId: `${jobId}:3`,
+      expectedOutputs: [],
+      spec: {
+        jobId,
+        name: "new",
+        command: "true",
+        cpus: 1,
+        memoryMb: 128,
+        gpus: 0,
+        wallTimeSec: 60,
+        workingDir: "",
+        envVars: {},
       },
-    }),
-    adapter,
-    agentId: "agent",
-    siteName: "site",
-    logger: silent,
-    heartbeatIntervalMs: 20,
-    inboundAcks: new InboundAcks(db),
-    assertFederationRuntimeWatchdog: async () => {},
-    activeRemoteJobs: active,
-    cleanupIntents: intents,
-    revocationTombstones: tombstones,
-    dataDeliveryExecutor: {
-      prepare: async () => [],
-      recover: async () => {},
-      release: async () => {
-        cleanupCalls++;
-        if (failCleanup) throw new Error("temporary cleanup failure");
-      },
-    },
-  });
-  activeStreams.push(stream);
-  if (kind === "tombstone-only") {
-    await tombstones.record(jobId, 3);
-  } else {
+    });
+    await intents.recordSchedulerSubmitted(jobId, "new-id");
+    let cancelled = 0;
+    const stream = new AgentStream({
+      client: makeMockClient([]).client,
+      adapter: makeAdapter({
+        cancel: async () => {
+          cancelled++;
+        },
+      }),
+      agentId: "agent",
+      siteName: "site",
+      heartbeatIntervalMs: 60_000,
+      logger: silent,
+      assertFederationRuntimeWatchdog: async () => {},
+      activeRemoteJobs: active,
+      cleanupIntents: intents,
+      revocationTombstones: new JobRevocationTombstones(db),
+    });
+    activeStreams.push(stream);
     await deliverServerMessage(
       stream,
       kind === "job"
-        ? cancelJobMessage(jobId, 3)
+        ? cancelJobMessage(jobId, 2)
         : create(ServerMessageSchema, {
             payload: {
               case: "dataDeliveryRevoke",
               value: {
                 jobId,
                 reasonCode: "DATA_GRANT_REVOKED",
-                revokedEpoch: 3n,
+                revokedEpoch: 2n,
                 destroyRestrictedWorkRoot: false,
               },
             },
           }),
     );
-    expect(cancelled).toBe(1);
-    expect(cleanupCalls).toBe(0);
-  }
-  const running = stream.start();
-  try {
-    await waitForCondition(() => cancelled >= 2);
-    expect(cleanupCalls).toBe(0);
-    expect(acknowledgements).toEqual([]);
+    expect(cancelled).toBe(0);
+    expect((await intents.list())[0]?.revoked).toBe(false);
     expect(await active.listActive()).toHaveLength(1);
-    stopped = true;
-    await waitForCondition(() => cleanupCalls > 0);
-    expect(acknowledgements).toEqual([]);
-    expect(await intents.list()).toHaveLength(1);
-    failCleanup = false;
-    await waitForCondition(() => acknowledgements.length > 0);
-    expect(new Set(acknowledgements)).toEqual(
-      new Set([kind === "data" ? "dataDeliveryRevokeAck" : "cancelJobAck"]),
-    );
-    expect(await active.listActive()).toHaveLength(0);
-    expect(await intents.list()).toHaveLength(0);
-  } finally {
     await stream.stop();
-    await running;
-  }
-});
+  },
+);
 
-test.each([
-  "job",
-  "data",
-] as const)("a delayed %s revocation cannot cancel a newer dispatch epoch", async (kind) => {
-  const db = createSqliteDb(":memory:");
-  const active = new ActiveRemoteJobs(db);
-  const intents = new JobCleanupIntents(db);
-  const jobId = crypto.randomUUID();
-  await active.recordSubmitted({
-    schedulerJobId: "new-id",
-    dispatchId: `${jobId}:3`,
-    expectedOutputs: [],
-    spec: {
+test.each(["before-receive", "queued", "renewal", "running", "uncertain", "data"] as const)(
+  "federation installation cancellation waits for its own stopped worker: %s",
+  async (kind) => {
+    const db = createSqliteDb(":memory:");
+    const directory = await mkdtemp(join(tmpdir(), "kq-install-cancel-"));
+    const store = new SpackInstallStore(join(directory, "store"));
+    await store.initialize();
+    const tombstones = new JobRevocationTombstones(db);
+    const outbound = new OutboundQueue(db);
+    const spackManager = await SpackManager.bootstrap({
+      requireServerMaterials: true,
+      spawner: { run: async () => ({ exitCode: 0, stdout: "1.0.0", stderr: "" }) },
+    });
+    const request = create(SoftwareOperationRequestSchema, {
+      operationId: crypto.randomUUID(),
+      federationJobId: crypto.randomUUID(),
+      action: SoftwareOperationAction.INSTALL,
+      spec: "hello@1",
+      requestedBy: "owner",
+      spackMaterialTicket: "initial",
+      spackManifestDigest: `sha256:${"a".repeat(64)}`,
+      durableReplay: true,
+    });
+    const begun = Promise.withResolvers<void>();
+    const aborted = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let installs = 0;
+    spackManager.runSoftwareOperation = async (_action, spec, _materials, signal) => {
+      if (spec === "blocker") {
+        begun.resolve();
+        await release.promise;
+        return { outcome: "succeeded", stdout: "", installed: [] };
+      }
+      installs++;
+      if (!signal) throw new Error("Missing cancellation signal");
+      return store.withLock(async () => {
+        const worker = installWorkerExecution.getStore();
+        if (!worker) throw new Error("Missing worker binding");
+        await worker.start(crypto.randomUUID());
+        begun.resolve();
+        signal.addEventListener("abort", () => aborted.resolve(), { once: true });
+        if (signal.aborted) aborted.resolve();
+        await aborted.promise;
+        await release.promise;
+        if (kind !== "uncertain") await worker.finish();
+        return { outcome: "failed", exitCode: 1, stderr: "cancelled" };
+      });
+    };
+    let grants = 0;
+    const acknowledgements: string[] = [];
+    const installationStopProofs: boolean[] = [];
+    const stream = new AgentStream({
+      client: makePendingRegisteredClient(false, false, {
+        supported: true,
+        installationSupported: true,
+        onMessage: async (message) => {
+          if (
+            message.payload.case === "cancelJobAck" ||
+            message.payload.case === "dataDeliveryRevokeAck"
+          )
+            acknowledgements.push(message.payload.case);
+          if (message.payload.case === "cancelJobAck")
+            installationStopProofs.push(message.payload.value.installationsStopped);
+          if (message.payload.case !== "federationExecutionRequest") return;
+          grants++;
+          if (kind === "renewal") return;
+          const renewal = message.payload.value;
+          await deliverServerMessage(
+            stream,
+            create(ServerMessageSchema, {
+              payload: {
+                case: "federationExecutionResponse",
+                value: {
+                  requestId: renewal.requestId,
+                  jobId: renewal.jobId,
+                  operationId: renewal.operationId,
+                  decision: FederationExecutionDecision.GRANTED,
+                  expiresAtUnixMs: BigInt(Date.now() + 10_000),
+                  installation: { ...request, spackMaterialTicket: "renewed" },
+                },
+              },
+            }),
+          );
+        },
+      }),
+      adapter: makeAdapter(),
+      agentId: "install-agent",
+      siteName: "test",
+      logger: silent,
+      heartbeatIntervalMs: 20,
+      spackManager,
+      inboundAcks: new InboundAcks(db),
+      assertFederationRuntimeWatchdog: async () => {},
+      activeRemoteJobs: new ActiveRemoteJobs(db),
+      cleanupIntents: new JobCleanupIntents(db),
+      revocationTombstones: tombstones,
+      outboundQueue: outbound,
+    });
+    activeStreams.push(stream);
+    const running = stream.start();
+    try {
+      await settle(20);
+      if (kind === "before-receive") {
+        await deliverServerMessage(stream, cancelJobMessage(request.federationJobId, 1));
+      }
+      if (kind === "queued") {
+        await deliverServerMessage(
+          stream,
+          create(ServerMessageSchema, {
+            payload: {
+              case: "softwareOperationRequest",
+              value: {
+                ...request,
+                operationId: crypto.randomUUID(),
+                federationJobId: "",
+                spec: "blocker",
+              },
+            },
+          }),
+        );
+        await begun.promise;
+      }
+      await deliverServerMessage(
+        stream,
+        create(ServerMessageSchema, {
+          payload: { case: "softwareOperationRequest", value: request },
+        }),
+      );
+      if (kind === "renewal") await waitForCondition(() => grants === 1);
+      if (["running", "uncertain", "data"].includes(kind)) await begun.promise;
+      const cancellation = deliverServerMessage(
+        stream,
+        kind === "data"
+          ? create(ServerMessageSchema, {
+              payload: {
+                case: "dataDeliveryRevoke",
+                value: {
+                  jobId: request.federationJobId,
+                  reasonCode: "DATA_GRANT_REVOKED",
+                  revokedEpoch: 1n,
+                },
+              },
+            })
+          : cancelJobMessage(request.federationJobId, 1),
+      );
+      if (["running", "uncertain", "data"].includes(kind)) {
+        await aborted.promise;
+        await settle(20);
+        expect(acknowledgements).toEqual([]);
+        release.resolve();
+      }
+      await cancellation;
+      if (kind === "uncertain") {
+        await settle(60);
+        expect(acknowledgements).toEqual([]);
+        expect(await outbound.softwareOperations.revokedJobs()).toHaveLength(1);
+      } else {
+        await waitForCondition(() => acknowledgements.length > 0);
+        expect(acknowledgements).toContain(
+          kind === "data" ? "dataDeliveryRevokeAck" : "cancelJobAck",
+        );
+        await outbound.softwareOperations.assertJobStopped(request.federationJobId);
+        if (kind !== "data") expect(installationStopProofs).toContain(true);
+      }
+      expect(installs).toBe(["running", "uncertain", "data"].includes(kind) ? 1 : 0);
+      if (kind === "queued" || kind === "before-receive") expect(grants).toBe(0);
+    } finally {
+      release.resolve();
+      aborted.resolve();
+      await stream.stop();
+      await running;
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test.each(["resume", "cancel", "deny"] as const)(
+  "federation installation authorization wait through AgentStream: %s",
+  async (kind) => {
+    const db = createSqliteDb(":memory:");
+    const outbound = new OutboundQueue(db);
+    const spackManager = await SpackManager.bootstrap({
+      requireServerMaterials: true,
+      spawner: { run: async () => ({ exitCode: 0, stdout: "1.0.0", stderr: "" }) },
+    });
+    const request = create(SoftwareOperationRequestSchema, {
+      operationId: crypto.randomUUID(),
+      federationJobId: crypto.randomUUID(),
+      action: SoftwareOperationAction.INSTALL,
+      spec: "hello@1",
+      requestedBy: "owner",
+      spackMaterialTicket: "initial",
+      spackManifestDigest: `sha256:${"a".repeat(64)}`,
+      durableReplay: true,
+    });
+    let installs = 0;
+    let unrelated = 0;
+    let deny = false;
+    let cancelAck = false;
+    let terminalDelivered = false;
+    const release = Promise.withResolvers<void>();
+    spackManager.runSoftwareOperation = async (_action, spec, context) => {
+      if (spec === "unrelated") {
+        unrelated++;
+        return { outcome: "succeeded", stdout: "", installed: [] };
+      }
+      installs++;
+      const grant = await context?.authorizeMaterialTransfer?.(new AbortController().signal);
+      expect(grant?.ticket).toBe("fresh");
+      expect(grant?.expiresAt).toBeGreaterThan(Date.now());
+      if (installs === 1) throw new SpackInstallationPending();
+      await release.promise;
+      return { outcome: "succeeded", stdout: "", installed: [] };
+    };
+    const stream = new AgentStream({
+      client: makePendingRegisteredClient(false, false, {
+        supported: true,
+        installationSupported: true,
+        onMessage: async (message) => {
+          if (
+            message.payload.case === "softwareOperationResult" &&
+            message.payload.value.operationId === request.operationId &&
+            message.payload.value.status !== SoftwareOperationStatus.RUNNING
+          )
+            terminalDelivered = true;
+          if (message.payload.case === "cancelJobAck")
+            cancelAck = message.payload.value.installationsStopped;
+          if (message.payload.case !== "federationExecutionRequest") return;
+          const renewal = message.payload.value;
+          await deliverServerMessage(
+            stream,
+            create(ServerMessageSchema, {
+              payload: {
+                case: "federationExecutionResponse",
+                value: {
+                  requestId: renewal.requestId,
+                  jobId: renewal.jobId,
+                  operationId: renewal.operationId,
+                  decision: deny
+                    ? FederationExecutionDecision.DENIED
+                    : FederationExecutionDecision.GRANTED,
+                  expiresAtUnixMs: BigInt(Date.now() + 10_000),
+                  installation: { ...request, spackMaterialTicket: "fresh" },
+                },
+              },
+            }),
+          );
+        },
+      }),
+      adapter: makeAdapter(),
+      agentId: "install-agent",
+      siteName: "test",
+      logger: silent,
+      heartbeatIntervalMs: 20,
+      spackManager,
+      inboundAcks: new InboundAcks(db),
+      assertFederationRuntimeWatchdog: async () => {},
+      activeRemoteJobs: new ActiveRemoteJobs(db),
+      cleanupIntents: new JobCleanupIntents(db),
+      revocationTombstones: new JobRevocationTombstones(db),
+      outboundQueue: outbound,
+    });
+    activeStreams.push(stream);
+    const running = stream.start();
+    const deliver = (value = request) =>
+      deliverServerMessage(
+        stream,
+        create(ServerMessageSchema, { payload: { case: "softwareOperationRequest", value } }),
+      );
+    try {
+      await settle(20);
+      await deliver();
+      await waitForCondition(
+        async () =>
+          (await db.select().from(schema.softwareExecutions))[0]?.authorizationWaiting === true,
+      );
+      expect((await db.select().from(schema.softwareExecutions))[0]?.result).toBeNull();
+      await deliver({
+        ...request,
+        operationId: crypto.randomUUID(),
+        federationJobId: "",
+        spec: "unrelated",
+      });
+      await waitForCondition(() => unrelated === 1);
+      if (kind === "cancel") {
+        await deliverServerMessage(stream, cancelJobMessage(request.federationJobId, 1));
+        await waitForCondition(() => cancelAck);
+        await deliver();
+      } else {
+        deny = kind === "deny";
+        await deliver();
+        if (!deny) {
+          await waitForCondition(() => installs === 2);
+          await deliver(); // An active replay must not create another worker.
+          release.resolve();
+        }
+      }
+      await waitForCondition(async () =>
+        (await db.select().from(schema.softwareExecutions)).some(
+          (r) => r.operationId === request.operationId && r.result !== null,
+        ),
+      );
+      const saved = (await db.select().from(schema.softwareExecutions)).find(
+        (r) => r.operationId === request.operationId,
+      );
+      expect(saved?.result).toMatchObject({
+        status:
+          kind === "resume" ? SoftwareOperationStatus.SUCCEEDED : SoftwareOperationStatus.FAILED,
+      });
+      expect(saved?.authorizationWaiting).toBe(false);
+      expect(installs).toBe(kind === "resume" ? 2 : 1);
+      await waitForCondition(() => terminalDelivered);
+      if (kind === "deny") {
+        await deliverServerMessage(stream, cancelJobMessage(request.federationJobId, 1));
+        await waitForCondition(() => cancelAck);
+      }
+    } finally {
+      release.resolve();
+      await stream.stop();
+      await running;
+    }
+  },
+);
+
+test.each(["denied", "timeout", "stop-retry", "takeover"] as const)(
+  "running federation job renews without redispatch and stops on %s",
+  async (outcome) => {
+    const db = createSqliteDb(":memory:");
+    const inbox = new InboundAcks(db);
+    const active = new ActiveRemoteJobs(db);
+    const cleanup = new JobCleanupIntents(db);
+    const reports: JobStatusReport[] = [];
+    let runtimeRequests = 0;
+    let submissions = 0;
+    let cancels = 0;
+    let stopped = outcome !== "stop-retry";
+    const dispatch = create(DispatchJobSchema, {
+      jobId: crypto.randomUUID(),
+      dispatchEpoch: 7n,
+      federationExecution: true,
+      command: "sleep 1",
+      cpus: 1,
+      memoryMb: 128n,
+    });
+    const stream = new AgentStream({
+      client: makePendingRegisteredClient(false, false, {
+        supported: true,
+        onMessage: async (message) => {
+          if (message.payload.case !== "federationExecutionRequest") return;
+          const request = message.payload.value;
+          if (request.runtimeRenewal) runtimeRequests++;
+          if (runtimeRequests >= 3 && outcome === "timeout") return;
+          await deliverServerMessage(
+            stream,
+            create(ServerMessageSchema, {
+              payload: {
+                case: "federationExecutionResponse",
+                value: create(FederationExecutionResponseSchema, {
+                  requestId: request.requestId,
+                  jobId: request.jobId,
+                  dispatchEpoch: request.dispatchEpoch,
+                  operationId: request.operationId,
+                  runtimeRenewal: request.runtimeRenewal,
+                  decision:
+                    runtimeRequests >= 3 && outcome !== "takeover"
+                      ? FederationExecutionDecision.DENIED
+                      : FederationExecutionDecision.GRANTED,
+                  expiresAtUnixMs: BigInt(Date.now() + 250),
+                  ...(request.runtimeRenewal ? {} : { dispatch }),
+                }),
+              },
+            }),
+          );
+        },
+      }),
+      adapter: {
+        ...makeAdapter({
+          submit: async () => {
+            submissions++;
+            return { schedulerJobId: "runtime-job" };
+          },
+          cancel: async () => {
+            cancels++;
+          },
+          confirmStopped: async () => stopped,
+        }),
+        status: async () => ({ status: "running" }),
+      },
+      agentId: "agent",
+      siteName: "site",
+      logger: silent,
+      heartbeatIntervalMs: outcome === "stop-retry" ? 60_000 : 20,
+      jobPollIntervalMs: 10,
+      inboundAcks: inbox,
+      assertFederationRuntimeWatchdog: async () => {},
+      activeRemoteJobs: active,
+      cleanupIntents: cleanup,
+      revocationTombstones: new JobRevocationTombstones(db),
+    });
+    stream.enqueueStatusUpdate = async (report) => {
+      reports.push(report);
+    };
+    activeStreams.push(stream);
+    const running = stream.start();
+    try {
+      await settle(20);
+      await deliverServerMessage(
+        stream,
+        create(ServerMessageSchema, { payload: { case: "dispatchJob", value: dispatch } }),
+      );
+      await waitForCondition(() => runtimeRequests >= 2);
+      expect(cancels).toBe(0);
+      expect((await inbox.get(`${dispatch.jobId}:7`))?.payload.federationRuntime).toMatchObject({
+        state: "active",
+      });
+      if (outcome === "takeover") {
+        const next = await inbox.claimRuntime(`${dispatch.jobId}:7`);
+        await waitForCondition(() => runtimeRequests === 3);
+        await Bun.sleep(150);
+        expect(cancels).toBe(0);
+        expect(submissions).toBe(1);
+        expect(await active.listActive()).toHaveLength(1);
+        expect(
+          reports.some((report) => ["cancelled", "failed", "completed"].includes(report.status)),
+        ).toBe(false);
+        expect((await inbox.get(`${dispatch.jobId}:7`))?.payload.federationRuntime).toMatchObject({
+          owner: next.owner,
+          state: "active",
+        });
+        return;
+      }
+      await waitForCondition(() => cancels > 0);
+      if (!stopped) {
+        expect((await inbox.get(`${dispatch.jobId}:7`))?.payload.federationRuntime).toMatchObject({
+          state: "stopping",
+        });
+        expect(await active.listActive()).toHaveLength(1);
+        expect(await cleanup.list()).toHaveLength(1);
+        expect(reports.some((report) => report.status === "cancelled")).toBe(false);
+        stopped = true;
+      }
+      await waitForCondition(() => reports.some((report) => report.status === "cancelled"), 2500);
+      expect(submissions).toBe(1);
+      expect(runtimeRequests).toBe(3);
+      expect(await active.listActive()).toHaveLength(0);
+      expect((await inbox.get(`${dispatch.jobId}:7`))?.payload.federationRuntime).toMatchObject({
+        state: "finished",
+      });
+    } finally {
+      await stream.stop();
+      await running;
+    }
+  },
+);
+
+test.each(["active", "expired", "stopping", "legacy", "watchdog-stopped"] as const)(
+  "acknowledged federation runtime survives SQLite reopen: %s",
+  async (outcome) => {
+    const root = await mkdtemp(join(tmpdir(), "kq-runtime-restart-"));
+    const path = join(root, "agent.sqlite");
+    const sqlite = new Database(path);
+    runSqliteMigrations(sqlite);
+    const firstDb = drizzle(sqlite, { schema });
+    const inbox = new InboundAcks(firstDb);
+    const jobId = crypto.randomUUID();
+    const dispatchId = `${jobId}:9`;
+    const dispatch = create(DispatchJobSchema, {
       jobId,
-      name: "new",
-      command: "true",
+      dispatchEpoch: 9n,
+      federationExecution: true,
+    });
+    const spec: JobSpec = {
+      jobId,
+      name: "original",
+      command: "sleep 1",
       cpus: 1,
       memoryMb: 128,
       gpus: 0,
       wallTimeSec: 60,
-      workingDir: "",
       envVars: {},
-    },
-  });
-  await intents.recordSchedulerSubmitted(jobId, "new-id");
-  let cancelled = 0;
-  const stream = new AgentStream({
-    client: makeMockClient([]).client,
-    adapter: makeAdapter({
-      cancel: async () => {
-        cancelled++;
+      workingDir: "/tmp",
+    };
+    await inbox.persistInbound({
+      dispatchId,
+      jobId,
+      payload: {
+        federationExecution: true,
+        federationReceipt: federationDispatchReceipt(dispatch),
       },
-    }),
-    agentId: "agent",
-    siteName: "site",
-    heartbeatIntervalMs: 60_000,
-    logger: silent,
-    assertFederationRuntimeWatchdog: async () => {},
-    activeRemoteJobs: active,
-    cleanupIntents: intents,
-    revocationTombstones: new JobRevocationTombstones(db),
-  });
-  activeStreams.push(stream);
-  await deliverServerMessage(
-    stream,
-    kind === "job"
-      ? cancelJobMessage(jobId, 2)
-      : create(ServerMessageSchema, {
-          payload: {
-            case: "dataDeliveryRevoke",
-            value: {
-              jobId,
-              reasonCode: "DATA_GRANT_REVOKED",
-              revokedEpoch: 2n,
-              destroyRestrictedWorkRoot: false,
-            },
+    });
+    await inbox.markSubmissionStarted(
+      dispatchId,
+      { spec, expectedOutputs: [] },
+      outcome === "legacy"
+        ? undefined
+        : { owner: "previous-process", expiresAt: Date.now() + 400, state: "active" },
+    );
+    if (outcome === "stopping")
+      await inbox.setRuntimeState(dispatchId, "previous-process", "stopping");
+    if (outcome === "watchdog-stopped") {
+      await inbox.setRuntimeState(dispatchId, "previous-process", "stopping");
+      await inbox.recordRuntimeStop(dispatchId, "original-scheduler-job");
+      await new JobRevocationTombstones(firstDb).record(jobId, 9);
+    }
+    await inbox.markAcked(dispatchId);
+    await new ActiveRemoteJobs(firstDb).recordSubmitted({
+      spec,
+      schedulerJobId: "original-scheduler-job",
+      expectedOutputs: [],
+      dispatchId,
+    });
+    await new JobCleanupIntents(firstDb).recordSchedulerSubmitted(jobId, "original-scheduler-job");
+    sqlite.close();
+    if (outcome === "expired") await Bun.sleep(450);
+    const reopened = new Database(path);
+    const db = drizzle(reopened, { schema });
+    const restoredInbox = new InboundAcks(db);
+    const reports: JobStatusReport[] = [];
+    let renewals = 0;
+    let cancels = 0;
+    const stream = new AgentStream({
+      client: makePendingRegisteredClient(false, false, {
+        supported: true,
+        onMessage: async (message) => {
+          if (message.payload.case !== "federationExecutionRequest") return;
+          const request = message.payload.value;
+          expect(request.runtimeRenewal).toBe(true);
+          expect(request.jobId).toBe(jobId);
+          expect(request.dispatchEpoch).toBe(9n);
+          renewals++;
+          await deliverServerMessage(
+            stream,
+            create(ServerMessageSchema, {
+              payload: {
+                case: "federationExecutionResponse",
+                value: create(FederationExecutionResponseSchema, {
+                  requestId: request.requestId,
+                  jobId: request.jobId,
+                  dispatchEpoch: request.dispatchEpoch,
+                  operationId: request.operationId,
+                  runtimeRenewal: request.runtimeRenewal,
+                  decision:
+                    renewals === 1
+                      ? FederationExecutionDecision.GRANTED
+                      : FederationExecutionDecision.DENIED,
+                  expiresAtUnixMs: BigInt(Date.now() + 300),
+                }),
+              },
+            }),
+          );
+        },
+      }),
+      adapter: {
+        ...makeAdapter({
+          submit: async () => {
+            throw new Error("Recovered runtime must not resubmit");
+          },
+          cancel: async (id) => {
+            expect(id).toBe("original-scheduler-job");
+            cancels++;
           },
         }),
-  );
-  expect(cancelled).toBe(0);
-  expect((await intents.list())[0]?.revoked).toBe(false);
-  expect(await active.listActive()).toHaveLength(1);
-  await stream.stop();
-});
-
-test.each([
-  "before-receive",
-  "queued",
-  "renewal",
-  "running",
-  "uncertain",
-  "data",
-] as const)("federation installation cancellation waits for its own stopped worker: %s", async (kind) => {
-  const db = createSqliteDb(":memory:");
-  const directory = await mkdtemp(join(tmpdir(), "kq-install-cancel-"));
-  const store = new SpackInstallStore(join(directory, "store"));
-  await store.initialize();
-  const tombstones = new JobRevocationTombstones(db);
-  const outbound = new OutboundQueue(db);
-  const spackManager = await SpackManager.bootstrap({
-    requireServerMaterials: true,
-    spawner: { run: async () => ({ exitCode: 0, stdout: "1.0.0", stderr: "" }) },
-  });
-  const request = create(SoftwareOperationRequestSchema, {
-    operationId: crypto.randomUUID(),
-    federationJobId: crypto.randomUUID(),
-    action: SoftwareOperationAction.INSTALL,
-    spec: "hello@1",
-    requestedBy: "owner",
-    spackMaterialTicket: "initial",
-    spackManifestDigest: `sha256:${"a".repeat(64)}`,
-    durableReplay: true,
-  });
-  const begun = Promise.withResolvers<void>();
-  const aborted = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  let installs = 0;
-  spackManager.runSoftwareOperation = async (_action, spec, _materials, signal) => {
-    if (spec === "blocker") {
-      begun.resolve();
-      await release.promise;
-      return { outcome: "succeeded", stdout: "", installed: [] };
-    }
-    installs++;
-    if (!signal) throw new Error("Missing cancellation signal");
-    return store.withLock(async () => {
-      const worker = installWorkerExecution.getStore();
-      if (!worker) throw new Error("Missing worker binding");
-      await worker.start(crypto.randomUUID());
-      begun.resolve();
-      signal.addEventListener("abort", () => aborted.resolve(), { once: true });
-      if (signal.aborted) aborted.resolve();
-      await aborted.promise;
-      await release.promise;
-      if (kind !== "uncertain") await worker.finish();
-      return { outcome: "failed", exitCode: 1, stderr: "cancelled" };
-    });
-  };
-  let grants = 0;
-  const acknowledgements: string[] = [];
-  const installationStopProofs: boolean[] = [];
-  const stream = new AgentStream({
-    client: makePendingRegisteredClient(false, false, {
-      supported: true,
-      installationSupported: true,
-      onMessage: async (message) => {
-        if (
-          message.payload.case === "cancelJobAck" ||
-          message.payload.case === "dataDeliveryRevokeAck"
-        )
-          acknowledgements.push(message.payload.case);
-        if (message.payload.case === "cancelJobAck")
-          installationStopProofs.push(message.payload.value.installationsStopped);
-        if (message.payload.case !== "federationExecutionRequest") return;
-        grants++;
-        if (kind === "renewal") return;
-        const renewal = message.payload.value;
-        await deliverServerMessage(
-          stream,
-          create(ServerMessageSchema, {
-            payload: {
-              case: "federationExecutionResponse",
-              value: {
-                requestId: renewal.requestId,
-                jobId: renewal.jobId,
-                operationId: renewal.operationId,
-                decision: FederationExecutionDecision.GRANTED,
-                expiresAtUnixMs: BigInt(Date.now() + 10_000),
-                installation: { ...request, spackMaterialTicket: "renewed" },
-              },
-            },
-          }),
-        );
+        status: async () => ({ status: "running" }),
       },
-    }),
-    adapter: makeAdapter(),
-    agentId: "install-agent",
-    siteName: "test",
-    logger: silent,
-    heartbeatIntervalMs: 20,
-    spackManager,
-    inboundAcks: new InboundAcks(db),
-    assertFederationRuntimeWatchdog: async () => {},
-    activeRemoteJobs: new ActiveRemoteJobs(db),
-    cleanupIntents: new JobCleanupIntents(db),
-    revocationTombstones: tombstones,
-    outboundQueue: outbound,
-  });
-  activeStreams.push(stream);
-  const running = stream.start();
-  try {
-    await settle(20);
-    if (kind === "before-receive") {
-      await deliverServerMessage(stream, cancelJobMessage(request.federationJobId, 1));
+      agentId: "agent",
+      siteName: "site",
+      logger: silent,
+      heartbeatIntervalMs: 20,
+      jobPollIntervalMs: 10,
+      inboundAcks: restoredInbox,
+      assertFederationRuntimeWatchdog: async () => {},
+      activeRemoteJobs: new ActiveRemoteJobs(db),
+      cleanupIntents: new JobCleanupIntents(db),
+      revocationTombstones: new JobRevocationTombstones(db),
+    });
+    stream.enqueueStatusUpdate = async (report) => {
+      reports.push(report);
+    };
+    activeStreams.push(stream);
+    const running = stream.start();
+    try {
+      await waitForCondition(() => reports.some((report) => report.status === "cancelled"));
+      if (outcome === "watchdog-stopped") expect(cancels).toBe(0);
+      else expect(cancels).toBeGreaterThan(0);
+      expect(renewals).toBe(outcome === "active" ? 2 : 0);
+      expect((await restoredInbox.get(dispatchId))?.payload.federationRuntime).toMatchObject({
+        state: "finished",
+      });
+    } finally {
+      await stream.stop();
+      await running;
+      await settle();
+      reopened.close();
+      await rm(root, { recursive: true, force: true });
     }
-    if (kind === "queued") {
+  },
+);
+
+test.each([false, true])(
+  "Kubernetes cancellation preserves receipt-only UID after active-row loss (conflict=%s)",
+  async (conflict) => {
+    const db = createSqliteDb(":memory:");
+    const inbox = new InboundAcks(db);
+    const active = new ActiveRemoteJobs(db);
+    const jobId = crypto.randomUUID();
+    const dispatchId = `${jobId}:5`;
+    const schedulerUid = crypto.randomUUID();
+    const spec = {
+      jobId,
+      name: "test",
+      command: "sleep 60",
+      cpus: 1,
+      memoryMb: 32,
+      gpus: 0,
+      wallTimeSec: 60,
+      workingDir: "/tmp",
+      envVars: {},
+      queueName: "original-ns",
+      schedulerName: "kf5",
+      federationDispatchEpoch: 5,
+    };
+    await inbox.persistInbound({ dispatchId, jobId, payload: { federationExecution: true } });
+    await inbox.markSubmissionStarted(
+      dispatchId,
+      { spec, expectedOutputs: [] },
+      { owner: "old", expiresAt: Date.now() + 1000, state: "stopping" },
+    );
+    await inbox.bindRuntimeSchedulerIdentity(dispatchId, {
+      schedulerUid,
+      schedulerJobId: "original",
+      namespace: "original-ns",
+    });
+    if (conflict)
+      await active.recordSubmitted({
+        dispatchId,
+        spec,
+        schedulerJobId: "original",
+        schedulerUid: crypto.randomUUID(),
+        expectedOutputs: [],
+      });
+    let cancelled = false;
+    const stream = new AgentStream({
+      client: makeMockClient([]).client,
+      agentId: "agent",
+      siteName: "site",
+      heartbeatIntervalMs: 60000,
+      logger: silent,
+      inboundAcks: inbox,
+      activeRemoteJobs: active,
+      adapter: {
+        type: "kubernetes",
+        version: "test",
+        submit: async () => {
+          throw new Error("No resubmission");
+        },
+        status: async () => ({ status: "running" }),
+        confirmStopped: async () => true,
+        cancel: async (id, lookup) => {
+          expect(id).toBe("original");
+          expect(lookup).toMatchObject({
+            schedulerUid,
+            namespace: "original-ns",
+            federationDispatchEpoch: 5,
+          });
+          cancelled = true;
+        },
+      },
+    });
+    activeStreams.push(stream);
+    const harness = stream as unknown as { performJobCancellation: (id: string) => Promise<void> };
+    if (conflict)
+      await expect(harness.performJobCancellation(jobId)).rejects.toThrow("identities disagree");
+    else await harness.performJobCancellation(jobId);
+    expect(cancelled).toBe(!conflict);
+  },
+);
+
+test.each([false, true])(
+  "federated Sandbox preparation uses a renewed envelope and rejects changed content (%s)",
+  async (changed) => {
+    const db = createSqliteDb(":memory:");
+    const original = create(DispatchJobSchema, {
+      jobId: crypto.randomUUID(),
+      dispatchEpoch: 1n,
+      federationExecution: true,
+      cpus: 1,
+      memoryMb: 128n,
+      sandboxExecution: {
+        networkDisabled: true,
+        envelope: { nonce: "original", manifestSha256: "fixed", expiresAtUnixMs: 1n },
+      },
+    });
+    const renewed = clone(DispatchJobSchema, original);
+    if (!renewed.sandboxExecution?.envelope) throw new Error("Missing fixture");
+    renewed.sandboxExecution.networkDisabled = !changed;
+    renewed.sandboxExecution.envelope.nonce = "renewed";
+    renewed.sandboxExecution.envelope.expiresAtUnixMs = BigInt(Date.now() + 60_000);
+    let advertised = false;
+    let preparedNonce: string | undefined;
+    const reports: JobStatusReport[] = [];
+    const stream = new AgentStream({
+      client: makePendingRegisteredClient(false, false, {
+        supported: true,
+        onMessage: async (message) => {
+          if (message.payload.case === "register")
+            advertised = message.payload.value.federationSandboxSignatureRenewalV1;
+          if (message.payload.case !== "federationExecutionRequest") return;
+          const request = message.payload.value;
+          await deliverServerMessage(
+            stream,
+            create(ServerMessageSchema, {
+              payload: {
+                case: "federationExecutionResponse",
+                value: {
+                  requestId: request.requestId,
+                  jobId: request.jobId,
+                  dispatchEpoch: request.dispatchEpoch,
+                  decision: FederationExecutionDecision.GRANTED,
+                  expiresAtUnixMs: BigInt(Date.now() + 10_000),
+                  dispatch: renewed,
+                },
+              },
+            }),
+          );
+        },
+      }),
+      adapter: makeAdapter({
+        submit: async () => {
+          throw new Error("This test stops after preparation");
+        },
+      }),
+      agentId: "agent",
+      siteName: "site",
+      logger: silent,
+      heartbeatIntervalMs: 60_000,
+      inboundAcks: new InboundAcks(db),
+      activeRemoteJobs: new ActiveRemoteJobs(db),
+      cleanupIntents: new JobCleanupIntents(db),
+      revocationTombstones: new JobRevocationTombstones(db),
+      assertFederationRuntimeWatchdog: async () => {},
+      sandboxProcessor: {
+        cleanup: async () => {},
+        prepare: async (_jobId, execution) => {
+          preparedNonce = execution?.envelope?.nonce;
+          throw new Error("Verified routing; stop before staging");
+        },
+      },
+    });
+    stream.enqueueStatusUpdate = async (report) => {
+      reports.push(report);
+    };
+    activeStreams.push(stream);
+    const running = stream.start();
+    try {
+      await settle(20);
       await deliverServerMessage(
         stream,
-        create(ServerMessageSchema, {
-          payload: {
-            case: "softwareOperationRequest",
-            value: {
-              ...request,
-              operationId: crypto.randomUUID(),
-              federationJobId: "",
-              spec: "blocker",
-            },
-          },
-        }),
+        create(ServerMessageSchema, { payload: { case: "dispatchJob", value: original } }),
       );
-      await begun.promise;
-    }
-    await deliverServerMessage(
-      stream,
-      create(ServerMessageSchema, {
-        payload: { case: "softwareOperationRequest", value: request },
-      }),
-    );
-    if (kind === "renewal") await waitForCondition(() => grants === 1);
-    if (["running", "uncertain", "data"].includes(kind)) await begun.promise;
-    const cancellation = deliverServerMessage(
-      stream,
-      kind === "data"
-        ? create(ServerMessageSchema, {
-            payload: {
-              case: "dataDeliveryRevoke",
-              value: {
-                jobId: request.federationJobId,
-                reasonCode: "DATA_GRANT_REVOKED",
-                revokedEpoch: 1n,
-              },
-            },
-          })
-        : cancelJobMessage(request.federationJobId, 1),
-    );
-    if (["running", "uncertain", "data"].includes(kind)) {
-      await aborted.promise;
-      await settle(20);
-      expect(acknowledgements).toEqual([]);
-      release.resolve();
-    }
-    await cancellation;
-    if (kind === "uncertain") {
-      await settle(60);
-      expect(acknowledgements).toEqual([]);
-      expect(await outbound.softwareOperations.revokedJobs()).toHaveLength(1);
-    } else {
-      await waitForCondition(() => acknowledgements.length > 0);
-      expect(acknowledgements).toContain(
-        kind === "data" ? "dataDeliveryRevokeAck" : "cancelJobAck",
+      await waitForCondition(() => reports.some((report) => report.status === "failed"));
+      expect(advertised).toBe(true);
+      expect(reports.find((report) => report.status === "failed")?.message).toContain(
+        changed ? "grant is invalid" : "stop before staging",
       );
-      await outbound.softwareOperations.assertJobStopped(request.federationJobId);
-      if (kind !== "data") expect(installationStopProofs).toContain(true);
+      expect(preparedNonce).toBe(changed ? undefined : "renewed");
+      expect(original.sandboxExecution?.envelope?.nonce).toBe("original");
+    } finally {
+      await stream.stop();
+      await running;
     }
-    expect(installs).toBe(["running", "uncertain", "data"].includes(kind) ? 1 : 0);
-    if (kind === "queued" || kind === "before-receive") expect(grants).toBe(0);
-  } finally {
-    release.resolve();
-    aborted.resolve();
-    await stream.stop();
-    await running;
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test.each([
-  "resume",
-  "cancel",
-  "deny",
-] as const)("federation installation authorization wait through AgentStream: %s", async (kind) => {
-  const db = createSqliteDb(":memory:");
-  const outbound = new OutboundQueue(db);
-  const spackManager = await SpackManager.bootstrap({
-    requireServerMaterials: true,
-    spawner: { run: async () => ({ exitCode: 0, stdout: "1.0.0", stderr: "" }) },
-  });
-  const request = create(SoftwareOperationRequestSchema, {
-    operationId: crypto.randomUUID(),
-    federationJobId: crypto.randomUUID(),
-    action: SoftwareOperationAction.INSTALL,
-    spec: "hello@1",
-    requestedBy: "owner",
-    spackMaterialTicket: "initial",
-    spackManifestDigest: `sha256:${"a".repeat(64)}`,
-    durableReplay: true,
-  });
-  let installs = 0;
-  let unrelated = 0;
-  let deny = false;
-  let cancelAck = false;
-  let terminalDelivered = false;
-  const release = Promise.withResolvers<void>();
-  spackManager.runSoftwareOperation = async (_action, spec, context) => {
-    if (spec === "unrelated") {
-      unrelated++;
-      return { outcome: "succeeded", stdout: "", installed: [] };
-    }
-    installs++;
-    const grant = await context?.authorizeMaterialTransfer?.(new AbortController().signal);
-    expect(grant?.ticket).toBe("fresh");
-    expect(grant?.expiresAt).toBeGreaterThan(Date.now());
-    if (installs === 1) throw new SpackInstallationPending();
-    await release.promise;
-    return { outcome: "succeeded", stdout: "", installed: [] };
-  };
-  const stream = new AgentStream({
-    client: makePendingRegisteredClient(false, false, {
-      supported: true,
-      installationSupported: true,
-      onMessage: async (message) => {
-        if (
-          message.payload.case === "softwareOperationResult" &&
-          message.payload.value.operationId === request.operationId &&
-          message.payload.value.status !== SoftwareOperationStatus.RUNNING
-        )
-          terminalDelivered = true;
-        if (message.payload.case === "cancelJobAck")
-          cancelAck = message.payload.value.installationsStopped;
-        if (message.payload.case !== "federationExecutionRequest") return;
-        const renewal = message.payload.value;
-        await deliverServerMessage(
-          stream,
-          create(ServerMessageSchema, {
-            payload: {
-              case: "federationExecutionResponse",
-              value: {
-                requestId: renewal.requestId,
-                jobId: renewal.jobId,
-                operationId: renewal.operationId,
-                decision: deny
-                  ? FederationExecutionDecision.DENIED
-                  : FederationExecutionDecision.GRANTED,
-                expiresAtUnixMs: BigInt(Date.now() + 10_000),
-                installation: { ...request, spackMaterialTicket: "fresh" },
-              },
-            },
-          }),
-        );
-      },
-    }),
-    adapter: makeAdapter(),
-    agentId: "install-agent",
-    siteName: "test",
-    logger: silent,
-    heartbeatIntervalMs: 20,
-    spackManager,
-    inboundAcks: new InboundAcks(db),
-    assertFederationRuntimeWatchdog: async () => {},
-    activeRemoteJobs: new ActiveRemoteJobs(db),
-    cleanupIntents: new JobCleanupIntents(db),
-    revocationTombstones: new JobRevocationTombstones(db),
-    outboundQueue: outbound,
-  });
-  activeStreams.push(stream);
-  const running = stream.start();
-  const deliver = (value = request) =>
-    deliverServerMessage(
-      stream,
-      create(ServerMessageSchema, { payload: { case: "softwareOperationRequest", value } }),
-    );
-  try {
-    await settle(20);
-    await deliver();
-    await waitForCondition(
-      async () =>
-        (await db.select().from(schema.softwareExecutions))[0]?.authorizationWaiting === true,
-    );
-    expect((await db.select().from(schema.softwareExecutions))[0]?.result).toBeNull();
-    await deliver({
-      ...request,
-      operationId: crypto.randomUUID(),
-      federationJobId: "",
-      spec: "unrelated",
-    });
-    await waitForCondition(() => unrelated === 1);
-    if (kind === "cancel") {
-      await deliverServerMessage(stream, cancelJobMessage(request.federationJobId, 1));
-      await waitForCondition(() => cancelAck);
-      await deliver();
-    } else {
-      deny = kind === "deny";
-      await deliver();
-      if (!deny) {
-        await waitForCondition(() => installs === 2);
-        await deliver(); // An active replay must not create another worker.
-        release.resolve();
-      }
-    }
-    await waitForCondition(async () =>
-      (await db.select().from(schema.softwareExecutions)).some(
-        (r) => r.operationId === request.operationId && r.result !== null,
-      ),
-    );
-    const saved = (await db.select().from(schema.softwareExecutions)).find(
-      (r) => r.operationId === request.operationId,
-    );
-    expect(saved?.result).toMatchObject({
-      status:
-        kind === "resume" ? SoftwareOperationStatus.SUCCEEDED : SoftwareOperationStatus.FAILED,
-    });
-    expect(saved?.authorizationWaiting).toBe(false);
-    expect(installs).toBe(kind === "resume" ? 2 : 1);
-    await waitForCondition(() => terminalDelivered);
-    if (kind === "deny") {
-      await deliverServerMessage(stream, cancelJobMessage(request.federationJobId, 1));
-      await waitForCondition(() => cancelAck);
-    }
-  } finally {
-    release.resolve();
-    await stream.stop();
-    await running;
-  }
-});
-
-test.each([
-  "denied",
-  "timeout",
-  "stop-retry",
-  "takeover",
-] as const)("running federation job renews without redispatch and stops on %s", async (outcome) => {
-  const db = createSqliteDb(":memory:");
-  const inbox = new InboundAcks(db);
-  const active = new ActiveRemoteJobs(db);
-  const cleanup = new JobCleanupIntents(db);
-  const reports: JobStatusReport[] = [];
-  let runtimeRequests = 0;
-  let submissions = 0;
-  let cancels = 0;
-  let stopped = outcome !== "stop-retry";
-  const dispatch = create(DispatchJobSchema, {
-    jobId: crypto.randomUUID(),
-    dispatchEpoch: 7n,
-    federationExecution: true,
-    command: "sleep 1",
-    cpus: 1,
-    memoryMb: 128n,
-  });
-  const stream = new AgentStream({
-    client: makePendingRegisteredClient(false, false, {
-      supported: true,
-      onMessage: async (message) => {
-        if (message.payload.case !== "federationExecutionRequest") return;
-        const request = message.payload.value;
-        if (request.runtimeRenewal) runtimeRequests++;
-        if (runtimeRequests >= 3 && outcome === "timeout") return;
-        await deliverServerMessage(
-          stream,
-          create(ServerMessageSchema, {
-            payload: {
-              case: "federationExecutionResponse",
-              value: create(FederationExecutionResponseSchema, {
-                requestId: request.requestId,
-                jobId: request.jobId,
-                dispatchEpoch: request.dispatchEpoch,
-                operationId: request.operationId,
-                runtimeRenewal: request.runtimeRenewal,
-                decision:
-                  runtimeRequests >= 3 && outcome !== "takeover"
-                    ? FederationExecutionDecision.DENIED
-                    : FederationExecutionDecision.GRANTED,
-                expiresAtUnixMs: BigInt(Date.now() + 250),
-                ...(request.runtimeRenewal ? {} : { dispatch }),
-              }),
-            },
-          }),
-        );
-      },
-    }),
-    adapter: {
-      ...makeAdapter({
-        submit: async () => {
-          submissions++;
-          return { schedulerJobId: "runtime-job" };
-        },
-        cancel: async () => {
-          cancels++;
-        },
-        confirmStopped: async () => stopped,
-      }),
-      status: async () => ({ status: "running" }),
-    },
-    agentId: "agent",
-    siteName: "site",
-    logger: silent,
-    heartbeatIntervalMs: outcome === "stop-retry" ? 60_000 : 20,
-    jobPollIntervalMs: 10,
-    inboundAcks: inbox,
-    assertFederationRuntimeWatchdog: async () => {},
-    activeRemoteJobs: active,
-    cleanupIntents: cleanup,
-    revocationTombstones: new JobRevocationTombstones(db),
-  });
-  stream.enqueueStatusUpdate = async (report) => {
-    reports.push(report);
-  };
-  activeStreams.push(stream);
-  const running = stream.start();
-  try {
-    await settle(20);
-    await deliverServerMessage(
-      stream,
-      create(ServerMessageSchema, { payload: { case: "dispatchJob", value: dispatch } }),
-    );
-    await waitForCondition(() => runtimeRequests >= 2);
-    expect(cancels).toBe(0);
-    expect((await inbox.get(`${dispatch.jobId}:7`))?.payload.federationRuntime).toMatchObject({
-      state: "active",
-    });
-    if (outcome === "takeover") {
-      const next = await inbox.claimRuntime(`${dispatch.jobId}:7`);
-      await waitForCondition(() => runtimeRequests === 3);
-      await Bun.sleep(150);
-      expect(cancels).toBe(0);
-      expect(submissions).toBe(1);
-      expect(await active.listActive()).toHaveLength(1);
-      expect(
-        reports.some((report) => ["cancelled", "failed", "completed"].includes(report.status)),
-      ).toBe(false);
-      expect((await inbox.get(`${dispatch.jobId}:7`))?.payload.federationRuntime).toMatchObject({
-        owner: next.owner,
-        state: "active",
-      });
-      return;
-    }
-    await waitForCondition(() => cancels > 0);
-    if (!stopped) {
-      expect((await inbox.get(`${dispatch.jobId}:7`))?.payload.federationRuntime).toMatchObject({
-        state: "stopping",
-      });
-      expect(await active.listActive()).toHaveLength(1);
-      expect(await cleanup.list()).toHaveLength(1);
-      expect(reports.some((report) => report.status === "cancelled")).toBe(false);
-      stopped = true;
-    }
-    await waitForCondition(() => reports.some((report) => report.status === "cancelled"), 2500);
-    expect(submissions).toBe(1);
-    expect(runtimeRequests).toBe(3);
-    expect(await active.listActive()).toHaveLength(0);
-    expect((await inbox.get(`${dispatch.jobId}:7`))?.payload.federationRuntime).toMatchObject({
-      state: "finished",
-    });
-  } finally {
-    await stream.stop();
-    await running;
-  }
-});
-
-test.each([
-  "active",
-  "expired",
-  "stopping",
-  "legacy",
-  "watchdog-stopped",
-] as const)("acknowledged federation runtime survives SQLite reopen: %s", async (outcome) => {
-  const root = await mkdtemp(join(tmpdir(), "kq-runtime-restart-"));
-  const path = join(root, "agent.sqlite");
-  const sqlite = new Database(path);
-  runSqliteMigrations(sqlite);
-  const firstDb = drizzle(sqlite, { schema });
-  const inbox = new InboundAcks(firstDb);
-  const jobId = crypto.randomUUID();
-  const dispatchId = `${jobId}:9`;
-  const dispatch = create(DispatchJobSchema, {
-    jobId,
-    dispatchEpoch: 9n,
-    federationExecution: true,
-  });
-  const spec: JobSpec = {
-    jobId,
-    name: "original",
-    command: "sleep 1",
-    cpus: 1,
-    memoryMb: 128,
-    gpus: 0,
-    wallTimeSec: 60,
-    envVars: {},
-    workingDir: "/tmp",
-  };
-  await inbox.persistInbound({
-    dispatchId,
-    jobId,
-    payload: {
-      federationExecution: true,
-      federationReceipt: federationDispatchReceipt(dispatch),
-    },
-  });
-  await inbox.markSubmissionStarted(
-    dispatchId,
-    { spec, expectedOutputs: [] },
-    outcome === "legacy"
-      ? undefined
-      : { owner: "previous-process", expiresAt: Date.now() + 400, state: "active" },
-  );
-  if (outcome === "stopping")
-    await inbox.setRuntimeState(dispatchId, "previous-process", "stopping");
-  if (outcome === "watchdog-stopped") {
-    await inbox.setRuntimeState(dispatchId, "previous-process", "stopping");
-    await inbox.recordRuntimeStop(dispatchId, "original-scheduler-job");
-    await new JobRevocationTombstones(firstDb).record(jobId, 9);
-  }
-  await inbox.markAcked(dispatchId);
-  await new ActiveRemoteJobs(firstDb).recordSubmitted({
-    spec,
-    schedulerJobId: "original-scheduler-job",
-    expectedOutputs: [],
-    dispatchId,
-  });
-  await new JobCleanupIntents(firstDb).recordSchedulerSubmitted(jobId, "original-scheduler-job");
-  sqlite.close();
-  if (outcome === "expired") await Bun.sleep(450);
-  const reopened = new Database(path);
-  const db = drizzle(reopened, { schema });
-  const restoredInbox = new InboundAcks(db);
-  const reports: JobStatusReport[] = [];
-  let renewals = 0;
-  let cancels = 0;
-  const stream = new AgentStream({
-    client: makePendingRegisteredClient(false, false, {
-      supported: true,
-      onMessage: async (message) => {
-        if (message.payload.case !== "federationExecutionRequest") return;
-        const request = message.payload.value;
-        expect(request.runtimeRenewal).toBe(true);
-        expect(request.jobId).toBe(jobId);
-        expect(request.dispatchEpoch).toBe(9n);
-        renewals++;
-        await deliverServerMessage(
-          stream,
-          create(ServerMessageSchema, {
-            payload: {
-              case: "federationExecutionResponse",
-              value: create(FederationExecutionResponseSchema, {
-                requestId: request.requestId,
-                jobId: request.jobId,
-                dispatchEpoch: request.dispatchEpoch,
-                operationId: request.operationId,
-                runtimeRenewal: request.runtimeRenewal,
-                decision:
-                  renewals === 1
-                    ? FederationExecutionDecision.GRANTED
-                    : FederationExecutionDecision.DENIED,
-                expiresAtUnixMs: BigInt(Date.now() + 300),
-              }),
-            },
-          }),
-        );
-      },
-    }),
-    adapter: {
-      ...makeAdapter({
-        submit: async () => {
-          throw new Error("Recovered runtime must not resubmit");
-        },
-        cancel: async (id) => {
-          expect(id).toBe("original-scheduler-job");
-          cancels++;
-        },
-      }),
-      status: async () => ({ status: "running" }),
-    },
-    agentId: "agent",
-    siteName: "site",
-    logger: silent,
-    heartbeatIntervalMs: 20,
-    jobPollIntervalMs: 10,
-    inboundAcks: restoredInbox,
-    assertFederationRuntimeWatchdog: async () => {},
-    activeRemoteJobs: new ActiveRemoteJobs(db),
-    cleanupIntents: new JobCleanupIntents(db),
-    revocationTombstones: new JobRevocationTombstones(db),
-  });
-  stream.enqueueStatusUpdate = async (report) => {
-    reports.push(report);
-  };
-  activeStreams.push(stream);
-  const running = stream.start();
-  try {
-    await waitForCondition(() => reports.some((report) => report.status === "cancelled"));
-    if (outcome === "watchdog-stopped") expect(cancels).toBe(0);
-    else expect(cancels).toBeGreaterThan(0);
-    expect(renewals).toBe(outcome === "active" ? 2 : 0);
-    expect((await restoredInbox.get(dispatchId))?.payload.federationRuntime).toMatchObject({
-      state: "finished",
-    });
-  } finally {
-    await stream.stop();
-    await running;
-    await settle();
-    reopened.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test.each([
-  false,
-  true,
-])("Kubernetes cancellation preserves receipt-only UID after active-row loss (conflict=%s)", async (conflict) => {
-  const db = createSqliteDb(":memory:");
-  const inbox = new InboundAcks(db);
-  const active = new ActiveRemoteJobs(db);
-  const jobId = crypto.randomUUID();
-  const dispatchId = `${jobId}:5`;
-  const schedulerUid = crypto.randomUUID();
-  const spec = {
-    jobId,
-    name: "test",
-    command: "sleep 60",
-    cpus: 1,
-    memoryMb: 32,
-    gpus: 0,
-    wallTimeSec: 60,
-    workingDir: "/tmp",
-    envVars: {},
-    queueName: "original-ns",
-    schedulerName: "kf5",
-    federationDispatchEpoch: 5,
-  };
-  await inbox.persistInbound({ dispatchId, jobId, payload: { federationExecution: true } });
-  await inbox.markSubmissionStarted(
-    dispatchId,
-    { spec, expectedOutputs: [] },
-    { owner: "old", expiresAt: Date.now() + 1000, state: "stopping" },
-  );
-  await inbox.bindRuntimeSchedulerIdentity(dispatchId, {
-    schedulerUid,
-    schedulerJobId: "original",
-    namespace: "original-ns",
-  });
-  if (conflict)
-    await active.recordSubmitted({
-      dispatchId,
-      spec,
-      schedulerJobId: "original",
-      schedulerUid: crypto.randomUUID(),
-      expectedOutputs: [],
-    });
-  let cancelled = false;
-  const stream = new AgentStream({
-    client: makeMockClient([]).client,
-    agentId: "agent",
-    siteName: "site",
-    heartbeatIntervalMs: 60000,
-    logger: silent,
-    inboundAcks: inbox,
-    activeRemoteJobs: active,
-    adapter: {
-      type: "kubernetes",
-      version: "test",
-      submit: async () => {
-        throw new Error("No resubmission");
-      },
-      status: async () => ({ status: "running" }),
-      confirmStopped: async () => true,
-      cancel: async (id, lookup) => {
-        expect(id).toBe("original");
-        expect(lookup).toMatchObject({
-          schedulerUid,
-          namespace: "original-ns",
-          federationDispatchEpoch: 5,
-        });
-        cancelled = true;
-      },
-    },
-  });
-  activeStreams.push(stream);
-  const harness = stream as unknown as { performJobCancellation: (id: string) => Promise<void> };
-  if (conflict)
-    await expect(harness.performJobCancellation(jobId)).rejects.toThrow("identities disagree");
-  else await harness.performJobCancellation(jobId);
-  expect(cancelled).toBe(!conflict);
-});
-
-test.each([
-  false,
-  true,
-])("federated Sandbox preparation uses a renewed envelope and rejects changed content (%s)", async (changed) => {
-  const db = createSqliteDb(":memory:");
-  const original = create(DispatchJobSchema, {
-    jobId: crypto.randomUUID(),
-    dispatchEpoch: 1n,
-    federationExecution: true,
-    cpus: 1,
-    memoryMb: 128n,
-    sandboxExecution: {
-      networkDisabled: true,
-      envelope: { nonce: "original", manifestSha256: "fixed", expiresAtUnixMs: 1n },
-    },
-  });
-  const renewed = clone(DispatchJobSchema, original);
-  if (!renewed.sandboxExecution?.envelope) throw new Error("Missing fixture");
-  renewed.sandboxExecution.networkDisabled = !changed;
-  renewed.sandboxExecution.envelope.nonce = "renewed";
-  renewed.sandboxExecution.envelope.expiresAtUnixMs = BigInt(Date.now() + 60_000);
-  let advertised = false;
-  let preparedNonce: string | undefined;
-  const reports: JobStatusReport[] = [];
-  const stream = new AgentStream({
-    client: makePendingRegisteredClient(false, false, {
-      supported: true,
-      onMessage: async (message) => {
-        if (message.payload.case === "register")
-          advertised = message.payload.value.federationSandboxSignatureRenewalV1;
-        if (message.payload.case !== "federationExecutionRequest") return;
-        const request = message.payload.value;
-        await deliverServerMessage(
-          stream,
-          create(ServerMessageSchema, {
-            payload: {
-              case: "federationExecutionResponse",
-              value: {
-                requestId: request.requestId,
-                jobId: request.jobId,
-                dispatchEpoch: request.dispatchEpoch,
-                decision: FederationExecutionDecision.GRANTED,
-                expiresAtUnixMs: BigInt(Date.now() + 10_000),
-                dispatch: renewed,
-              },
-            },
-          }),
-        );
-      },
-    }),
-    adapter: makeAdapter({
-      submit: async () => {
-        throw new Error("This test stops after preparation");
-      },
-    }),
-    agentId: "agent",
-    siteName: "site",
-    logger: silent,
-    heartbeatIntervalMs: 60_000,
-    inboundAcks: new InboundAcks(db),
-    activeRemoteJobs: new ActiveRemoteJobs(db),
-    cleanupIntents: new JobCleanupIntents(db),
-    revocationTombstones: new JobRevocationTombstones(db),
-    assertFederationRuntimeWatchdog: async () => {},
-    sandboxProcessor: {
-      cleanup: async () => {},
-      prepare: async (_jobId, execution) => {
-        preparedNonce = execution?.envelope?.nonce;
-        throw new Error("Verified routing; stop before staging");
-      },
-    },
-  });
-  stream.enqueueStatusUpdate = async (report) => {
-    reports.push(report);
-  };
-  activeStreams.push(stream);
-  const running = stream.start();
-  try {
-    await settle(20);
-    await deliverServerMessage(
-      stream,
-      create(ServerMessageSchema, { payload: { case: "dispatchJob", value: original } }),
-    );
-    await waitForCondition(() => reports.some((report) => report.status === "failed"));
-    expect(advertised).toBe(true);
-    expect(reports.find((report) => report.status === "failed")?.message).toContain(
-      changed ? "grant is invalid" : "stop before staging",
-    );
-    expect(preparedNonce).toBe(changed ? undefined : "renewed");
-    expect(original.sandboxExecution?.envelope?.nonce).toBe("original");
-  } finally {
-    await stream.stop();
-    await running;
-  }
-});
+  },
+);
 
 for (const kind of ["Sandbox", "Data Market", "NetDrive"] as const)
   test.each(
@@ -10136,134 +10118,133 @@ test("jobStatusReportToProto preserves partial accounting and large integer stri
   expect(msg.payload.value.eventId).toBe("original-event");
 });
 
-test.each([
-  "forward",
-  "non-federated",
-  "mixed-source",
-] as const)("Sandbox local input wire routing: %s", async (mode) => {
-  const db = createSqliteDb(":memory:");
-  const original = create(DispatchJobSchema, {
-    jobId: crypto.randomUUID(),
-    dispatchEpoch: 1n,
-    federationExecution: mode !== "non-federated",
-    restrictedNoEgress: true,
-    cpus: 1,
-    memoryMb: 128n,
-    sandboxExecution: {
-      networkDisabled: true,
-      envelope: { nonce: "original", manifestSha256: "fixed", expiresAtUnixMs: 1n },
-    },
-    inputStaging: [
-      {
-        stagePath: "inputs/data/input.dat",
-        sourceUrl: mode === "mixed-source" ? "https://unexpected.test/data" : "",
-        deliveryLeaseId: crypto.randomUUID(),
-        deliveryLeaseExpiresAtUnixMs: BigInt(Date.now() + 10_000),
-        localDataSource: {
-          locationId: "location",
-          managedRootId: "root",
-          relativePath: ".federation-media/package/files/input.dat",
+test.each(["forward", "non-federated", "mixed-source"] as const)(
+  "Sandbox local input wire routing: %s",
+  async (mode) => {
+    const db = createSqliteDb(":memory:");
+    const original = create(DispatchJobSchema, {
+      jobId: crypto.randomUUID(),
+      dispatchEpoch: 1n,
+      federationExecution: mode !== "non-federated",
+      restrictedNoEgress: true,
+      cpus: 1,
+      memoryMb: 128n,
+      sandboxExecution: {
+        networkDisabled: true,
+        envelope: { nonce: "original", manifestSha256: "fixed", expiresAtUnixMs: 1n },
+      },
+      inputStaging: [
+        {
+          stagePath: "inputs/data/input.dat",
+          sourceUrl: mode === "mixed-source" ? "https://unexpected.test/data" : "",
+          deliveryLeaseId: crypto.randomUUID(),
+          deliveryLeaseExpiresAtUnixMs: BigInt(Date.now() + 10_000),
+          localDataSource: {
+            locationId: "location",
+            managedRootId: "root",
+            relativePath: ".federation-media/package/files/input.dat",
+          },
+        },
+      ],
+    });
+    const renewed = clone(DispatchJobSchema, original);
+    if (!renewed.sandboxExecution?.envelope) throw new Error("Missing envelope");
+    renewed.sandboxExecution.envelope.nonce = "renewed";
+    renewed.sandboxExecution.envelope.expiresAtUnixMs = BigInt(Date.now() + 30_000);
+    let advertised = false,
+      prepared = false;
+    const reports: JobStatusReport[] = [];
+    const stream = new AgentStream({
+      client: makePendingRegisteredClient(false, false, {
+        supported: true,
+        onMessage: async (message) => {
+          if (message.payload.case === "register")
+            advertised = message.payload.value.federationSandboxLocalInputV1;
+          if (message.payload.case !== "federationExecutionRequest") return;
+          const request = message.payload.value;
+          await deliverServerMessage(
+            stream,
+            create(ServerMessageSchema, {
+              payload: {
+                case: "federationExecutionResponse",
+                value: {
+                  requestId: request.requestId,
+                  jobId: request.jobId,
+                  dispatchEpoch: request.dispatchEpoch,
+                  decision: FederationExecutionDecision.GRANTED,
+                  expiresAtUnixMs: BigInt(Date.now() + 10_000),
+                  dispatch: renewed,
+                },
+              },
+            }),
+          );
+        },
+      }),
+      adapter: makeAdapter({
+        submit: async () => {
+          throw new Error("No submission in routing test");
+        },
+      }),
+      agentId: "agent",
+      siteName: "site",
+      logger: silent,
+      heartbeatIntervalMs: 60_000,
+      inboundAcks: new InboundAcks(db),
+      activeRemoteJobs: new ActiveRemoteJobs(db),
+      cleanupIntents: new JobCleanupIntents(db),
+      revocationTombstones: new JobRevocationTombstones(db),
+      assertFederationRuntimeWatchdog: async () => {},
+      managedDatasetRootIds: ["root"],
+      restrictedExecutionProfile: {
+        enabled: true,
+        ready: true,
+        runtimeDigest: `sha256:${"1".repeat(64)}`,
+        runtimePath: "/trusted/runtime.sif",
+        apptainerPath: "apptainer",
+        trustedWrapperPath: "/trusted/wrapper",
+        missingRequirements: [],
+      },
+      sandboxProcessor: {
+        cleanup: async () => {},
+        prepare: async (_jobId, _execution, _resources, sources, options) => {
+          prepared = true;
+          expect(sources?.[0]?.localDataSource).toMatchObject({
+            locationId: "location",
+            managedRootId: "root",
+            relativePath: ".federation-media/package/files/input.dat",
+          });
+          const input = sources?.[0];
+          if (!input) throw new Error("Missing input");
+          expect((await options?.renewInput?.(input))?.localDataSource).toEqual(
+            input.localDataSource,
+          );
+          throw new Error("Verified local routing; stop before staging");
         },
       },
-    ],
-  });
-  const renewed = clone(DispatchJobSchema, original);
-  if (!renewed.sandboxExecution?.envelope) throw new Error("Missing envelope");
-  renewed.sandboxExecution.envelope.nonce = "renewed";
-  renewed.sandboxExecution.envelope.expiresAtUnixMs = BigInt(Date.now() + 30_000);
-  let advertised = false,
-    prepared = false;
-  const reports: JobStatusReport[] = [];
-  const stream = new AgentStream({
-    client: makePendingRegisteredClient(false, false, {
-      supported: true,
-      onMessage: async (message) => {
-        if (message.payload.case === "register")
-          advertised = message.payload.value.federationSandboxLocalInputV1;
-        if (message.payload.case !== "federationExecutionRequest") return;
-        const request = message.payload.value;
-        await deliverServerMessage(
-          stream,
-          create(ServerMessageSchema, {
-            payload: {
-              case: "federationExecutionResponse",
-              value: {
-                requestId: request.requestId,
-                jobId: request.jobId,
-                dispatchEpoch: request.dispatchEpoch,
-                decision: FederationExecutionDecision.GRANTED,
-                expiresAtUnixMs: BigInt(Date.now() + 10_000),
-                dispatch: renewed,
-              },
-            },
-          }),
-        );
-      },
-    }),
-    adapter: makeAdapter({
-      submit: async () => {
-        throw new Error("No submission in routing test");
-      },
-    }),
-    agentId: "agent",
-    siteName: "site",
-    logger: silent,
-    heartbeatIntervalMs: 60_000,
-    inboundAcks: new InboundAcks(db),
-    activeRemoteJobs: new ActiveRemoteJobs(db),
-    cleanupIntents: new JobCleanupIntents(db),
-    revocationTombstones: new JobRevocationTombstones(db),
-    assertFederationRuntimeWatchdog: async () => {},
-    managedDatasetRootIds: ["root"],
-    restrictedExecutionProfile: {
-      enabled: true,
-      ready: true,
-      runtimeDigest: `sha256:${"1".repeat(64)}`,
-      runtimePath: "/trusted/runtime.sif",
-      apptainerPath: "apptainer",
-      trustedWrapperPath: "/trusted/wrapper",
-      missingRequirements: [],
-    },
-    sandboxProcessor: {
-      cleanup: async () => {},
-      prepare: async (_jobId, _execution, _resources, sources, options) => {
-        prepared = true;
-        expect(sources?.[0]?.localDataSource).toMatchObject({
-          locationId: "location",
-          managedRootId: "root",
-          relativePath: ".federation-media/package/files/input.dat",
-        });
-        const input = sources?.[0];
-        if (!input) throw new Error("Missing input");
-        expect((await options?.renewInput?.(input))?.localDataSource).toEqual(
-          input.localDataSource,
-        );
-        throw new Error("Verified local routing; stop before staging");
-      },
-    },
-  });
-  stream.enqueueStatusUpdate = async (report) => {
-    reports.push(report);
-  };
-  activeStreams.push(stream);
-  const running = stream.start();
-  try {
-    await settle(20);
-    await deliverServerMessage(
-      stream,
-      create(ServerMessageSchema, { payload: { case: "dispatchJob", value: original } }),
-    );
-    await waitForCondition(() => reports.some((report) => report.status === "failed"));
-    expect(advertised).toBe(true);
-    expect(prepared).toBe(mode === "forward");
-    expect(reports.find((report) => report.status === "failed")?.message).toContain(
-      mode === "forward" ? "Verified local routing" : "Local inputs require",
-    );
-  } finally {
-    await stream.stop();
-    await running;
-  }
-});
+    });
+    stream.enqueueStatusUpdate = async (report) => {
+      reports.push(report);
+    };
+    activeStreams.push(stream);
+    const running = stream.start();
+    try {
+      await settle(20);
+      await deliverServerMessage(
+        stream,
+        create(ServerMessageSchema, { payload: { case: "dispatchJob", value: original } }),
+      );
+      await waitForCondition(() => reports.some((report) => report.status === "failed"));
+      expect(advertised).toBe(true);
+      expect(prepared).toBe(mode === "forward");
+      expect(reports.find((report) => report.status === "failed")?.message).toContain(
+        mode === "forward" ? "Verified local routing" : "Local inputs require",
+      );
+    } finally {
+      await stream.stop();
+      await running;
+    }
+  },
+);
 
 for (const kind of ["task-input", "task-result"] as const) {
   test.each([
@@ -10271,106 +10252,108 @@ for (const kind of ["task-input", "task-result"] as const) {
     { supported: true, targetOnly: false },
     { supported: false, targetOnly: true },
     { supported: true, targetOnly: true },
-  ])(`media upload stream ${kind} negotiates source and target separately %j`, async ({
-    supported,
-    targetOnly,
-  }) => {
-    const task = mediaUploadClientTask(kind);
-    const command = create(ServerMessageSchema, {
-      payload: {
-        case: "federationMediaUpload",
-        value: create(FederationMediaUploadSchema, {
-          taskJson: JSON.stringify(task),
-          leaseExpiresAtUnixMs: BigInt(Date.now() + 30_000),
-        }),
-      },
-    });
-    const accepted = create(ServerMessageSchema, {
-      payload: {
-        case: "registerResponse",
-        value: create(RegisterResponseSchema, {
-          accepted: true,
-          federationMediaImportV1Supported: true,
-          federationMediaUploadV1Supported: supported,
-          federationInputCopyV1Supported: kind === "task-input" && !targetOnly,
-          federationInputVerifyV1Supported: kind === "task-input" && targetOnly && supported,
-          federationResultCopyV1Supported: kind === "task-result" && !targetOnly,
-          federationResultVerifyV1Supported: kind === "task-result" && targetOnly && supported,
-        }),
-      },
-    });
-    const { client, sent } = makeMockClient([accepted, command], 1000);
-    const transfer = {
-      stagingRoot: "/unused/transfer",
-      maxStagingBytes: 1024,
-      allowedSourceOrigins: targetOnly ? [] : ["https://source.test.invalid"],
-      allowedDestinationOrigins: ["https://target.test.invalid"],
-    };
-    const stream = new AgentStream({
-      client,
-      adapter: makeAdapter(),
-      agentId: task.media.agentId,
-      siteName: "test",
-      heartbeatIntervalMs: 60_000,
-      logger: silent,
-      reconnectBackoffMs: 1000,
-      fileTransferMaxRetries: 3,
-      fileTransferRetryBackoffSec: 0,
-      federationMediaImport: {
-        agentId: task.media.agentId,
-        mediaDirectory: "/unused/media",
-        ageDirectory: "/unused/age",
-        roots: new AgentDataRoots({
-          datasetRoot: "/unused/data",
-          jobWorkRoot: "/unused/jobs",
-          managedRoots: {},
-        }),
-      },
-      ...(kind === "task-input"
-        ? { federationInputCopy: transfer }
-        : { federationResultCopy: transfer }),
-    });
-    activeStreams.push(stream);
-    const running = stream.start();
-    const reports = () =>
-      (sent as AgentMessage[]).filter(
-        (message) =>
-          message.payload.case === "federationInputCopyReport" ||
-          message.payload.case === "federationResultCopyReport",
-      );
-    try {
-      await waitForCondition(() => sent.length > 0);
-      await settle(20);
-      expect(sent[0]).toMatchObject({
+  ])(
+    `media upload stream ${kind} negotiates source and target separately %j`,
+    async ({ supported, targetOnly }) => {
+      const task = mediaUploadClientTask(kind);
+      const command = create(ServerMessageSchema, {
         payload: {
-          case: "register",
-          value: {
-            federationMediaUploadV1: true,
-            federationTargetTransferV1: true,
-            federationInputCopyV1: kind === "task-input" && !targetOnly,
-            federationInputVerifyV1: kind === "task-input",
-            federationResultCopyV1: kind === "task-result" && !targetOnly,
-            federationResultVerifyV1: kind === "task-result",
-          },
+          case: "federationMediaUpload",
+          value: create(FederationMediaUploadSchema, {
+            taskJson: JSON.stringify(task),
+            leaseExpiresAtUnixMs: BigInt(Date.now() + 30_000),
+          }),
         },
       });
-      if (supported) {
-        await waitForCondition(() => reports().length > 0, 2000);
-        expect(reports()).toMatchObject([
-          {
-            payload: {
-              case:
-                kind === "task-input" ? "federationInputCopyReport" : "federationResultCopyReport",
-              value: { generation: task.target.binding.generation, failed: true },
+      const accepted = create(ServerMessageSchema, {
+        payload: {
+          case: "registerResponse",
+          value: create(RegisterResponseSchema, {
+            accepted: true,
+            federationMediaImportV1Supported: true,
+            federationMediaUploadV1Supported: supported,
+            federationInputCopyV1Supported: kind === "task-input" && !targetOnly,
+            federationInputVerifyV1Supported: kind === "task-input" && targetOnly && supported,
+            federationResultCopyV1Supported: kind === "task-result" && !targetOnly,
+            federationResultVerifyV1Supported: kind === "task-result" && targetOnly && supported,
+          }),
+        },
+      });
+      const { client, sent } = makeMockClient([accepted, command], 1000);
+      const transfer = {
+        stagingRoot: "/unused/transfer",
+        maxStagingBytes: 1024,
+        allowedSourceOrigins: targetOnly ? [] : ["https://source.test.invalid"],
+        allowedDestinationOrigins: ["https://target.test.invalid"],
+      };
+      const stream = new AgentStream({
+        client,
+        adapter: makeAdapter(),
+        agentId: task.media.agentId,
+        siteName: "test",
+        heartbeatIntervalMs: 60_000,
+        logger: silent,
+        reconnectBackoffMs: 1000,
+        fileTransferMaxRetries: 3,
+        fileTransferRetryBackoffSec: 0,
+        federationMediaImport: {
+          agentId: task.media.agentId,
+          mediaDirectory: "/unused/media",
+          ageDirectory: "/unused/age",
+          roots: new AgentDataRoots({
+            datasetRoot: "/unused/data",
+            jobWorkRoot: "/unused/jobs",
+            managedRoots: {},
+          }),
+        },
+        ...(kind === "task-input"
+          ? { federationInputCopy: transfer }
+          : { federationResultCopy: transfer }),
+      });
+      activeStreams.push(stream);
+      const running = stream.start();
+      const reports = () =>
+        (sent as AgentMessage[]).filter(
+          (message) =>
+            message.payload.case === "federationInputCopyReport" ||
+            message.payload.case === "federationResultCopyReport",
+        );
+      try {
+        await waitForCondition(() => sent.length > 0);
+        await settle(20);
+        expect(sent[0]).toMatchObject({
+          payload: {
+            case: "register",
+            value: {
+              federationMediaUploadV1: true,
+              federationTargetTransferV1: true,
+              federationInputCopyV1: kind === "task-input" && !targetOnly,
+              federationInputVerifyV1: kind === "task-input",
+              federationResultCopyV1: kind === "task-result" && !targetOnly,
+              federationResultVerifyV1: kind === "task-result",
             },
           },
-        ]);
-      } else expect(reports()).toEqual([]);
-    } finally {
-      await stream.stop();
-      await running;
-    }
-  });
+        });
+        if (supported) {
+          await waitForCondition(() => reports().length > 0, 2000);
+          expect(reports()).toMatchObject([
+            {
+              payload: {
+                case:
+                  kind === "task-input"
+                    ? "federationInputCopyReport"
+                    : "federationResultCopyReport",
+                value: { generation: task.target.binding.generation, failed: true },
+              },
+            },
+          ]);
+        } else expect(reports()).toEqual([]);
+      } finally {
+        await stream.stop();
+        await running;
+      }
+    },
+  );
 }
 
 test("restart between sbatch and result persistence recovers the same scheduler job without submitting again", async () => {
@@ -11442,93 +11425,93 @@ test("container multipart rebuilds spool after Agent restart but reuses verified
   }
 });
 
-test.each([
-  "timeout",
-  "abort",
-])("part URL %s cleans only its own request; late replies cannot consume redispatched upload", async (expiry) => {
-  const { client } = makeMockClient([]);
-  const stream = new AgentStream({
-    client,
-    adapter: makeAdapter(),
-    agentId: "agent",
-    siteName: "site",
-    heartbeatIntervalMs: 60_000,
-    logger: silent,
-  });
-  activeStreams.push(stream);
-  const harness = stream as unknown as {
-    requestPartUrls(
-      requestId: string,
-      parts: number[],
-      signal: AbortSignal,
-      uploadId: string,
-      timeoutMs: number,
-    ): Promise<{ partNumber: number; url: string }[]>;
-    handleServerMessage(message: ServerMessage): Promise<void>;
-    outboundQueue: { kind: string; requestId: string; correlationId: string; uploadId: string }[];
-    pendingPartUrlRequests: Map<string, unknown>;
-  };
-  const old = new AbortController();
-  const remove = spyOn(old.signal, "removeEventListener");
-  try {
-    const previousUploadId = expiry === "timeout" ? "new-upload" : "old-upload";
-    const previous = harness
-      .requestPartUrls(
+test.each(["timeout", "abort"])(
+  "part URL %s cleans only its own request; late replies cannot consume redispatched upload",
+  async (expiry) => {
+    const { client } = makeMockClient([]);
+    const stream = new AgentStream({
+      client,
+      adapter: makeAdapter(),
+      agentId: "agent",
+      siteName: "site",
+      heartbeatIntervalMs: 60_000,
+      logger: silent,
+    });
+    activeStreams.push(stream);
+    const harness = stream as unknown as {
+      requestPartUrls(
+        requestId: string,
+        parts: number[],
+        signal: AbortSignal,
+        uploadId: string,
+        timeoutMs: number,
+      ): Promise<{ partNumber: number; url: string }[]>;
+      handleServerMessage(message: ServerMessage): Promise<void>;
+      outboundQueue: { kind: string; requestId: string; correlationId: string; uploadId: string }[];
+      pendingPartUrlRequests: Map<string, unknown>;
+    };
+    const old = new AbortController();
+    const remove = spyOn(old.signal, "removeEventListener");
+    try {
+      const previousUploadId = expiry === "timeout" ? "new-upload" : "old-upload";
+      const previous = harness
+        .requestPartUrls(
+          "transfer",
+          [1],
+          old.signal,
+          previousUploadId,
+          expiry === "timeout" ? 10 : 1000,
+        )
+        .catch((error: unknown) => error);
+      const current = harness.requestPartUrls(
         "transfer",
         [1],
-        old.signal,
-        previousUploadId,
-        expiry === "timeout" ? 10 : 1000,
-      )
-      .catch((error: unknown) => error);
-    const current = harness.requestPartUrls(
-      "transfer",
-      [1],
-      new AbortController().signal,
-      "new-upload",
-      1000,
-    );
-    const requests = harness.outboundQueue.filter((item) => item.kind === "partUrlsRequest");
-    const first = requests[0];
-    const second = requests[1];
-    expect(first?.correlationId).toBeTruthy();
-    expect(first?.correlationId).not.toBe(second?.correlationId);
-    expect(second?.uploadId).toBe("new-upload");
-    if (expiry === "abort") old.abort();
-    expect(await previous).toBeInstanceOf(Error);
-    expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
-    expect(harness.pendingPartUrlRequests.size).toBe(1);
-    old.abort();
-    const reply = (correlationId: string, uploadId: string) =>
-      harness.handleServerMessage(
-        create(ServerMessageSchema, {
-          payload: {
-            case: "partUrlsResponse",
-            value: {
-              requestId: "transfer",
-              correlationId,
-              uploadId,
-              urls: [{ partNumber: 1, url: "https://object/part" }],
-            },
-          },
-        }),
+        new AbortController().signal,
+        "new-upload",
+        1000,
       );
-    let settled = false;
-    void current.then(() => {
-      settled = true;
-    });
-    await reply(first?.correlationId ?? "", previousUploadId);
-    await reply(second?.correlationId ?? "", "old-upload");
-    await reply("", "");
-    expect(settled).toBe(false);
-    expect(harness.pendingPartUrlRequests.size).toBe(1);
-    await reply(second?.correlationId ?? "", "new-upload");
-    expect(await current).toEqual([{ partNumber: 1, url: "https://object/part" }]);
-    expect(harness.pendingPartUrlRequests.size).toBe(0);
-  } finally {
-    remove.mockRestore();
-  }
-});
+      const requests = harness.outboundQueue.filter((item) => item.kind === "partUrlsRequest");
+      const first = requests[0];
+      const second = requests[1];
+      expect(first?.correlationId).toBeTruthy();
+      expect(first?.correlationId).not.toBe(second?.correlationId);
+      expect(second?.uploadId).toBe("new-upload");
+      if (expiry === "abort") old.abort();
+      expect(await previous).toBeInstanceOf(Error);
+      expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+      expect(harness.pendingPartUrlRequests.size).toBe(1);
+      old.abort();
+      const reply = (correlationId: string, uploadId: string) =>
+        harness.handleServerMessage(
+          create(ServerMessageSchema, {
+            payload: {
+              case: "partUrlsResponse",
+              value: {
+                requestId: "transfer",
+                correlationId,
+                uploadId,
+                urls: [{ partNumber: 1, url: "https://object/part" }],
+              },
+            },
+          }),
+        );
+      let settled = false;
+      void current.then(() => {
+        settled = true;
+      });
+      await reply(first?.correlationId ?? "", previousUploadId);
+      await reply(second?.correlationId ?? "", "old-upload");
+      await reply("", "");
+      expect(settled).toBe(false);
+      expect(harness.pendingPartUrlRequests.size).toBe(1);
+      await reply(second?.correlationId ?? "", "new-upload");
+      expect(await current).toEqual([{ partNumber: 1, url: "https://object/part" }]);
+      expect(harness.pendingPartUrlRequests.size).toBe(0);
+    } finally {
+      remove.mockRestore();
+    }
+  },
+);
 
 test("maintenance fences in-flight incoming handlers and active transfers without aborting them", async () => {
   const stream = new AgentStream({
@@ -11732,193 +11715,193 @@ test("only a pending heartbeat ACK can confirm an updated Agent", async () => {
   await running;
 });
 
-test.each([
-  "cancel",
-  "expiry",
-] as const)("leased licensed Sandbox resolves site bytes and stops the mapped job on %s", async (mode) => {
-  const { LicensedMaterialResolver } = await import("./licensed-material-resolver");
-  const { chmod } = await import("node:fs/promises");
-  const { createHash } = await import("node:crypto");
-  const root = await mkdtemp(join(tmpdir(), "kq-stream-material-"));
-  const file = join(root, "material");
-  await writeFile(file, "fixture");
-  await chmod(file, 0o444);
-  const digest = createHash("sha256").update("fixture").digest("hex");
-  const jobId = crypto.randomUUID(),
-    db = createSqliteDb(":memory:");
-  const profile = {
-    profileId: crypto.randomUUID(),
-    apptainerCanonicalPath: "/site/apptainer",
-    apptainerSha256: "a".repeat(64),
-    sifCanonicalPath: "/site/approved.sif",
-    sifSha256: "b".repeat(64),
-    trustedWrapperCanonicalPath: "/site/wrapper",
-    trustedWrapperSha256: "c".repeat(64),
-  };
-  const dispatch = create(DispatchJobSchema, {
-    jobId,
-    dispatchEpoch: 1n,
-    federationExecution: true,
-    restrictedNoEgress: true,
-    cpus: 1,
-    memoryMb: 128n,
-    wallTimeSec: 300n,
-    sandboxExecution: {
-      networkDisabled: true,
-      envelope: { manifestSha256: "fixed", nonce: "initial", expiresAtUnixMs: 1n },
-    },
-    licensedMaterialMounts: [
-      {
-        selector: "site",
-        targetPath: "inputs/material",
-        requiredElements: ["Si"],
-        expectedFingerprint: digest,
+test.each(["cancel", "expiry"] as const)(
+  "leased licensed Sandbox resolves site bytes and stops the mapped job on %s",
+  async (mode) => {
+    const { LicensedMaterialResolver } = await import("./licensed-material-resolver");
+    const { chmod } = await import("node:fs/promises");
+    const { createHash } = await import("node:crypto");
+    const root = await mkdtemp(join(tmpdir(), "kq-stream-material-"));
+    const file = join(root, "material");
+    await writeFile(file, "fixture");
+    await chmod(file, 0o444);
+    const digest = createHash("sha256").update("fixture").digest("hex");
+    const jobId = crypto.randomUUID(),
+      db = createSqliteDb(":memory:");
+    const profile = {
+      profileId: crypto.randomUUID(),
+      apptainerCanonicalPath: "/site/apptainer",
+      apptainerSha256: "a".repeat(64),
+      sifCanonicalPath: "/site/approved.sif",
+      sifSha256: "b".repeat(64),
+      trustedWrapperCanonicalPath: "/site/wrapper",
+      trustedWrapperSha256: "c".repeat(64),
+    };
+    const dispatch = create(DispatchJobSchema, {
+      jobId,
+      dispatchEpoch: 1n,
+      federationExecution: true,
+      restrictedNoEgress: true,
+      cpus: 1,
+      memoryMb: 128n,
+      wallTimeSec: 300n,
+      sandboxExecution: {
+        networkDisabled: true,
+        envelope: { manifestSha256: "fixed", nonce: "initial", expiresAtUnixMs: 1n },
       },
-    ],
-  });
-  const submitted: JobSpec[] = [],
-    reports: JobStatusReport[] = [];
-  let grants = 0,
-    stopped = false;
-  const stream = new AgentStream({
-    agentId: "agent",
-    siteName: "site",
-    logger: silent,
-    heartbeatIntervalMs: 60000,
-    inboundAcks: new InboundAcks(db),
-    activeRemoteJobs: new ActiveRemoteJobs(db),
-    cleanupIntents: new JobCleanupIntents(db),
-    revocationTombstones: new JobRevocationTombstones(db),
-    assertFederationRuntimeWatchdog: async () => {},
-    assertRestrictedExecutionProfileIdentity: async () => {},
-    assertSandboxRuntimeAttestation: async () => {},
-    ensureWorkingDir: async () => {},
-    removeRestrictedWorkRoot: async () => {},
-    licensedMaterialResolver: new LicensedMaterialResolver({
-      restrictedRoot: root,
-      registry: { site: { localRelativePath: "material" } },
-    }),
-    restrictedExecutionProfile: {
-      enabled: true,
-      ready: true,
-      runtimeDigest: "sha256:" + profile.sifSha256,
-      runtimePath: profile.sifCanonicalPath,
-      apptainerPath: profile.apptainerCanonicalPath,
-      trustedWrapperPath: profile.trustedWrapperCanonicalPath,
-      missingRequirements: [],
-      executionProfile: profile,
-    },
-    client: makePendingRegisteredClient(false, false, {
-      supported: true,
-      onMessage: async (message) => {
-        if (
-          message.payload.case !== "federationExecutionRequest" ||
-          (mode === "expiry" && submitted.length)
-        )
-          return;
-        const request = message.payload.value;
-        const renewed = clone(DispatchJobSchema, dispatch);
-        if (!renewed.sandboxExecution?.envelope) throw new Error("Missing fixture");
-        renewed.sandboxExecution.envelope.nonce = "renewed" + ++grants;
-        renewed.sandboxExecution.envelope.expiresAtUnixMs = BigInt(Date.now() + 30000);
+      licensedMaterialMounts: [
+        {
+          selector: "site",
+          targetPath: "inputs/material",
+          requiredElements: ["Si"],
+          expectedFingerprint: digest,
+        },
+      ],
+    });
+    const submitted: JobSpec[] = [],
+      reports: JobStatusReport[] = [];
+    let grants = 0,
+      stopped = false;
+    const stream = new AgentStream({
+      agentId: "agent",
+      siteName: "site",
+      logger: silent,
+      heartbeatIntervalMs: 60000,
+      inboundAcks: new InboundAcks(db),
+      activeRemoteJobs: new ActiveRemoteJobs(db),
+      cleanupIntents: new JobCleanupIntents(db),
+      revocationTombstones: new JobRevocationTombstones(db),
+      assertFederationRuntimeWatchdog: async () => {},
+      assertRestrictedExecutionProfileIdentity: async () => {},
+      assertSandboxRuntimeAttestation: async () => {},
+      ensureWorkingDir: async () => {},
+      removeRestrictedWorkRoot: async () => {},
+      licensedMaterialResolver: new LicensedMaterialResolver({
+        restrictedRoot: root,
+        registry: { site: { localRelativePath: "material" } },
+      }),
+      restrictedExecutionProfile: {
+        enabled: true,
+        ready: true,
+        runtimeDigest: "sha256:" + profile.sifSha256,
+        runtimePath: profile.sifCanonicalPath,
+        apptainerPath: profile.apptainerCanonicalPath,
+        trustedWrapperPath: profile.trustedWrapperCanonicalPath,
+        missingRequirements: [],
+        executionProfile: profile,
+      },
+      client: makePendingRegisteredClient(false, false, {
+        supported: true,
+        onMessage: async (message) => {
+          if (
+            message.payload.case !== "federationExecutionRequest" ||
+            (mode === "expiry" && submitted.length)
+          )
+            return;
+          const request = message.payload.value;
+          const renewed = clone(DispatchJobSchema, dispatch);
+          if (!renewed.sandboxExecution?.envelope) throw new Error("Missing fixture");
+          renewed.sandboxExecution.envelope.nonce = "renewed" + ++grants;
+          renewed.sandboxExecution.envelope.expiresAtUnixMs = BigInt(Date.now() + 30000);
+          await deliverServerMessage(
+            stream,
+            create(ServerMessageSchema, {
+              payload: {
+                case: "federationExecutionResponse",
+                value: {
+                  requestId: request.requestId,
+                  jobId,
+                  dispatchEpoch: 1n,
+                  decision: FederationExecutionDecision.GRANTED,
+                  expiresAtUnixMs: BigInt(Date.now() + 600),
+                  dispatch: renewed,
+                },
+              },
+            }),
+          );
+        },
+      }),
+      sandboxProcessor: {
+        cleanup: async () => {},
+        prepare: async (_job, execution) => {
+          expect(execution?.envelope?.nonce).toMatch(/^renewed/);
+          return {
+            workingDir: root,
+            runtimeDigest: "sha256:" + profile.sifSha256,
+            sandbox: {
+              language: "python",
+              entrypoint: "main.py",
+              scriptContent: "pass",
+              scriptHostPath: join(root, "main.py"),
+              contextHostPath: join(root, "context.json"),
+              runtimeKind: "SIF",
+              runtimePath: profile.sifCanonicalPath,
+              executionMode: "RootImpersonation",
+              executionProfile: profile,
+              identity: {
+                mode: "MappedAccount",
+                backend: "Unix",
+                accountId: crypto.randomUUID(),
+                username: "fixture",
+                uid: 1001,
+                gid: 1001,
+                allowedQueues: [],
+              },
+              mounts: [],
+              resources: { cpus: 1, memoryMb: 128 },
+              limits: { pids: 32, outputBytes: 1000, logBytes: 1000 },
+            },
+          };
+        },
+      },
+      adapter: {
+        ...makeAdapter(),
+        submit: async (spec) => {
+          submitted.push(spec);
+          return { schedulerJobId: "fixture-1" };
+        },
+        status: async () => ({ status: stopped ? "failed" : "running" }),
+        cancel: async () => {
+          stopped = true;
+        },
+      },
+      jobPollIntervalMs: 25,
+    });
+    stream.enqueueStatusUpdate = async (r) => {
+      reports.push(r);
+    };
+    activeStreams.push(stream);
+    const run = stream.start();
+    try {
+      await settle(20);
+      await deliverServerMessage(
+        stream,
+        create(ServerMessageSchema, { payload: { case: "dispatchJob", value: dispatch } }),
+      );
+      await waitForCondition(
+        () => submitted.length > 0 || reports.some((r) => r.status === "failed"),
+      );
+      expect(reports.filter((r) => r.status === "failed")).toEqual([]);
+      expect(submitted[0]?.sandbox?.licensedInputs).toEqual([
+        { hostPath: file, containerPath: "/kq/inputs/material", sha256: digest },
+      ]);
+      expect(grants).toBeGreaterThanOrEqual(3);
+      if (mode === "cancel")
         await deliverServerMessage(
           stream,
           create(ServerMessageSchema, {
-            payload: {
-              case: "federationExecutionResponse",
-              value: {
-                requestId: request.requestId,
-                jobId,
-                dispatchEpoch: 1n,
-                decision: FederationExecutionDecision.GRANTED,
-                expiresAtUnixMs: BigInt(Date.now() + 600),
-                dispatch: renewed,
-              },
-            },
+            payload: { case: "cancelJob", value: { jobId, revokedEpoch: 1n } },
           }),
         );
-      },
-    }),
-    sandboxProcessor: {
-      cleanup: async () => {},
-      prepare: async (_job, execution) => {
-        expect(execution?.envelope?.nonce).toMatch(/^renewed/);
-        return {
-          workingDir: root,
-          runtimeDigest: "sha256:" + profile.sifSha256,
-          sandbox: {
-            language: "python",
-            entrypoint: "main.py",
-            scriptContent: "pass",
-            scriptHostPath: join(root, "main.py"),
-            contextHostPath: join(root, "context.json"),
-            runtimeKind: "SIF",
-            runtimePath: profile.sifCanonicalPath,
-            executionMode: "RootImpersonation",
-            executionProfile: profile,
-            identity: {
-              mode: "MappedAccount",
-              backend: "Unix",
-              accountId: crypto.randomUUID(),
-              username: "fixture",
-              uid: 1001,
-              gid: 1001,
-              allowedQueues: [],
-            },
-            mounts: [],
-            resources: { cpus: 1, memoryMb: 128 },
-            limits: { pids: 32, outputBytes: 1000, logBytes: 1000 },
-          },
-        };
-      },
-    },
-    adapter: {
-      ...makeAdapter(),
-      submit: async (spec) => {
-        submitted.push(spec);
-        return { schedulerJobId: "fixture-1" };
-      },
-      status: async () => ({ status: stopped ? "failed" : "running" }),
-      cancel: async () => {
-        stopped = true;
-      },
-    },
-    jobPollIntervalMs: 25,
-  });
-  stream.enqueueStatusUpdate = async (r) => {
-    reports.push(r);
-  };
-  activeStreams.push(stream);
-  const run = stream.start();
-  try {
-    await settle(20);
-    await deliverServerMessage(
-      stream,
-      create(ServerMessageSchema, { payload: { case: "dispatchJob", value: dispatch } }),
-    );
-    await waitForCondition(
-      () => submitted.length > 0 || reports.some((r) => r.status === "failed"),
-    );
-    expect(reports.filter((r) => r.status === "failed")).toEqual([]);
-    expect(submitted[0]?.sandbox?.licensedInputs).toEqual([
-      { hostPath: file, containerPath: "/kq/inputs/material", sha256: digest },
-    ]);
-    expect(grants).toBeGreaterThanOrEqual(3);
-    if (mode === "cancel")
-      await deliverServerMessage(
-        stream,
-        create(ServerMessageSchema, {
-          payload: { case: "cancelJob", value: { jobId, revokedEpoch: 1n } },
-        }),
-      );
-    await waitForCondition(() => stopped, 4000);
-    expect(await Bun.file(file).text()).toBe("fixture");
-  } finally {
-    await stream.stop();
-    await run;
-    await rm(root, { recursive: true, force: true });
-  }
-});
+      await waitForCondition(() => stopped, 4000);
+      expect(await Bun.file(file).text()).toBe("fixture");
+    } finally {
+      await stream.stop();
+      await run;
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
 
 test("a live heartbeat releases a checkpoint only on its matching acknowledgement", async () => {
   const dir = await mkdtemp(join(tmpdir(), "kq-acked-checkpoint-"));

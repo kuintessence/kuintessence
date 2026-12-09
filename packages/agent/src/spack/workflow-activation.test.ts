@@ -118,23 +118,26 @@ describe("workflow Spack activation", () => {
     { outcome: "succeeded", stdout: " \n", installed: [] },
     { outcome: "succeeded", stdout: "export PATH=\0", installed: [] },
     { outcome: "succeeded", stdout: "x".repeat(256 * 1024 + 1), installed: [] },
-  ])("fails generically before shell validation for unusable manager results %#", async (result) => {
-    let checked = false;
-    await expect(
-      activateWorkflowSpack(
-        input({
-          manager: { available: true, runSoftwareOperation: async () => result },
-          spawner: {
-            run: async () => {
-              checked = true;
-              return { exitCode: 0, stdout: "", stderr: "" };
+  ])(
+    "fails generically before shell validation for unusable manager results %#",
+    async (result) => {
+      let checked = false;
+      await expect(
+        activateWorkflowSpack(
+          input({
+            manager: { available: true, runSoftwareOperation: async () => result },
+            spawner: {
+              run: async () => {
+                checked = true;
+                return { exitCode: 0, stdout: "", stderr: "" };
+              },
             },
-          },
-        }),
-      ),
-    ).rejects.toThrow(SPACK_ACTIVATION_FAILURE);
-    expect(checked).toBe(false);
-  });
+          }),
+        ),
+      ).rejects.toThrow(SPACK_ACTIVATION_FAILURE);
+      expect(checked).toBe(false);
+    },
+  );
 
   test("rejects bad shell and conceals the parser diagnostic", async () => {
     await expect(

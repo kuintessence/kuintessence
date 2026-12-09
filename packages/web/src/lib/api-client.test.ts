@@ -134,29 +134,29 @@ describe("api.get", () => {
     }
   });
 
-  test.each([
-    false,
-    true,
-  ])("preserves cache identity when renewing the same cookie session (rotate: %s)", async (rotate) => {
-    setAuth({ token: null, email: "user@test.com", role: "user", expiresIn: 60 });
-    const before = getAuthState();
-    const spy = vi.fn();
-    if (rotate) spy.mockResolvedValueOnce(new Response(JSON.stringify({ authenticated: false })));
-    spy.mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          authenticated: true,
-          expiresIn: 900,
-          user: { email: "user@test.com", role: "user" },
-        }),
-      ),
-    );
-    vi.stubGlobal("fetch", spy);
-    await expect(refreshAuthSession()).resolves.toBe(true);
-    expect(getAuthState().revision).toBe(before.revision);
-    expect(getAuthState().expiresAt).toBeGreaterThan(before.expiresAt ?? 0);
-    expect(spy).toHaveBeenCalledTimes(rotate ? 2 : 1);
-  });
+  test.each([false, true])(
+    "preserves cache identity when renewing the same cookie session (rotate: %s)",
+    async (rotate) => {
+      setAuth({ token: null, email: "user@test.com", role: "user", expiresIn: 60 });
+      const before = getAuthState();
+      const spy = vi.fn();
+      if (rotate) spy.mockResolvedValueOnce(new Response(JSON.stringify({ authenticated: false })));
+      spy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            authenticated: true,
+            expiresIn: 900,
+            user: { email: "user@test.com", role: "user" },
+          }),
+        ),
+      );
+      vi.stubGlobal("fetch", spy);
+      await expect(refreshAuthSession()).resolves.toBe(true);
+      expect(getAuthState().revision).toBe(before.revision);
+      expect(getAuthState().expiresAt).toBeGreaterThan(before.expiresAt ?? 0);
+      expect(spy).toHaveBeenCalledTimes(rotate ? 2 : 1);
+    },
+  );
 
   test.each([
     { email: "other@test.com", role: "user" },
@@ -351,19 +351,19 @@ describe("organization-bound requests", () => {
     return { organizationId, authRevision: getAuthState().revision };
   }
 
-  test.each([
-    "post",
-    "patch",
-  ] as const)("rejects a stale organization before sending a %s write", async (method) => {
-    const bound = scope();
-    const spy = makeFetchSpy("{}", { status: 200 });
-    vi.stubGlobal("fetch", spy);
-    localStorage.setItem("kq_active_organization_id", "another-org");
-    await expect(api[method]("/federation/agreements/approve", {}, bound)).rejects.toMatchObject({
-      code: "ORGANIZATION_CONTEXT_CHANGED",
-    });
-    expect(spy).not.toHaveBeenCalled();
-  });
+  test.each(["post", "patch"] as const)(
+    "rejects a stale organization before sending a %s write",
+    async (method) => {
+      const bound = scope();
+      const spy = makeFetchSpy("{}", { status: 200 });
+      vi.stubGlobal("fetch", spy);
+      localStorage.setItem("kq_active_organization_id", "another-org");
+      await expect(api[method]("/federation/agreements/approve", {}, bound)).rejects.toMatchObject({
+        code: "ORGANIZATION_CONTEXT_CHANGED",
+      });
+      expect(spy).not.toHaveBeenCalled();
+    },
+  );
 
   test("rejects a stale login before sending a read", async () => {
     const bound = scope();
@@ -376,42 +376,41 @@ describe("organization-bound requests", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  test.each([
-    "organization",
-    "login",
-    "unchanged",
-  ])("checks %s scope again after 401 refresh", async (change) => {
-    const bound = scope();
-    const spy = vi
-      .fn()
-      .mockResolvedValueOnce(new Response("{}", { status: 401 }))
-      .mockImplementationOnce(async () => {
-        if (change === "organization")
-          localStorage.setItem("kq_active_organization_id", "other-org");
-        return new Response(
-          JSON.stringify({
-            authenticated: true,
-            expiresIn: 900,
-            user: {
-              email: change === "login" ? "other@example.test" : "signer@example.test",
-              role: "user",
-            },
-          }),
-        );
-      })
-      .mockResolvedValueOnce(new Response('{"success":true}'));
-    vi.stubGlobal("fetch", spy);
-    const result = api.post("/federation/agreements/approve", { terms: "reviewed" }, bound);
-    if (change === "unchanged") {
-      await expect(result).resolves.toEqual({ success: true });
-      expect(spy).toHaveBeenCalledTimes(3);
-      expect(spy.mock.calls[2]?.[1]).toMatchObject({
-        headers: { "X-KQ-Active-Organization": organizationId },
-        body: '{"terms":"reviewed"}',
-      });
-    } else {
-      await expect(result).rejects.toMatchObject({ code: "ORGANIZATION_CONTEXT_CHANGED" });
-      expect(spy).toHaveBeenCalledTimes(2);
-    }
-  });
+  test.each(["organization", "login", "unchanged"])(
+    "checks %s scope again after 401 refresh",
+    async (change) => {
+      const bound = scope();
+      const spy = vi
+        .fn()
+        .mockResolvedValueOnce(new Response("{}", { status: 401 }))
+        .mockImplementationOnce(async () => {
+          if (change === "organization")
+            localStorage.setItem("kq_active_organization_id", "other-org");
+          return new Response(
+            JSON.stringify({
+              authenticated: true,
+              expiresIn: 900,
+              user: {
+                email: change === "login" ? "other@example.test" : "signer@example.test",
+                role: "user",
+              },
+            }),
+          );
+        })
+        .mockResolvedValueOnce(new Response('{"success":true}'));
+      vi.stubGlobal("fetch", spy);
+      const result = api.post("/federation/agreements/approve", { terms: "reviewed" }, bound);
+      if (change === "unchanged") {
+        await expect(result).resolves.toEqual({ success: true });
+        expect(spy).toHaveBeenCalledTimes(3);
+        expect(spy.mock.calls[2]?.[1]).toMatchObject({
+          headers: { "X-KQ-Active-Organization": organizationId },
+          body: '{"terms":"reviewed"}',
+        });
+      } else {
+        await expect(result).rejects.toMatchObject({ code: "ORGANIZATION_CONTEXT_CHANGED" });
+        expect(spy).toHaveBeenCalledTimes(2);
+      }
+    },
+  );
 });

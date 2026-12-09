@@ -93,27 +93,25 @@ describe("platform-managed Spack gate", () => {
     expect(f.calls).toEqual([["spack", "--version"]]);
   });
 
-  test.each([
-    "SHA-256 mismatch",
-    "HTTP 401: ticket expired",
-    "HTTP 404",
-    "transfer timed out",
-  ])("fails closed on material preparation error %s without fallback", async (message) => {
-    let attempts = 0;
-    const f = await manager({
-      async prepare() {
-        attempts++;
-        throw new Error(message);
-      },
-    });
-    expect(await f.manager.runSoftwareOperation("install", "zlib@1.3.1", context)).toEqual({
-      outcome: "failed",
-      exitCode: 1,
-      stderr: `Spack material preparation failed: ${message}`,
-    });
-    expect(attempts).toBe(1);
-    expect(f.calls).toEqual([["spack", "--version"]]);
-  });
+  test.each(["SHA-256 mismatch", "HTTP 401: ticket expired", "HTTP 404", "transfer timed out"])(
+    "fails closed on material preparation error %s without fallback",
+    async (message) => {
+      let attempts = 0;
+      const f = await manager({
+        async prepare() {
+          attempts++;
+          throw new Error(message);
+        },
+      });
+      expect(await f.manager.runSoftwareOperation("install", "zlib@1.3.1", context)).toEqual({
+        outcome: "failed",
+        exitCode: 1,
+        stderr: `Spack material preparation failed: ${message}`,
+      });
+      expect(attempts).toBe(1);
+      expect(f.calls).toEqual([["spack", "--version"]]);
+    },
+  );
 
   test("blocks convenience and public submodule installation/buildcache entrypoints", async () => {
     const f = await manager();

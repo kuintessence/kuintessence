@@ -38,7 +38,7 @@ class SlurmUserSiteTests(unittest.TestCase):
         )
 
     def test_smoke_and_no_overwrite(self):
-        result = self.smoke()
+        result = self.smoke({**self.env, 'KQ_MODULE_INIT': ''})
         self.assertEqual(result.returncode, 0, result.stderr)
         output = self.root / 'result.json'
         original = output.read_bytes()
@@ -49,6 +49,7 @@ class SlurmUserSiteTests(unittest.TestCase):
         self.assertEqual(report['compiler']['status'], 'not-tested')
         self.assertEqual(report['mpi']['status'], 'not-tested')
         self.assertEqual(report['python']['status'], 'passed')
+        self.assertNotIn('module', report['python'])
         self.assertEqual(report['shared']['writeReadDelete'], 'passed')
         self.assertEqual(report['managedCapabilities']['isolation']['status'], 'not-tested')
         self.assertEqual(report['managedCapabilities']['scratch']['status'], 'not-tested')
@@ -132,7 +133,7 @@ class SlurmUserSiteTests(unittest.TestCase):
 
     def test_module_failure_stops_before_output(self):
         self.init.write_text('module() { return 9; }\n')
-        self.assertNotEqual(self.smoke().returncode, 0)
+        self.assertNotEqual(self.smoke({**self.env, 'KQ_PYTHON_MODULE': 'python/3'}).returncode, 0)
         self.assertFalse((self.root / 'result.json').exists())
 
     def test_login_node_and_invalid_delay_rejected(self):

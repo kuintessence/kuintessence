@@ -221,18 +221,18 @@ describe("Spack audit process transport (caller supplies isolation)", () => {
     ).rejects.toThrow(/^Spack audit process aborted$/);
   });
 
-  test.each([
-    true,
-    false,
-  ])("cleans descendants after clean parent exit (pipes=%s)", async (pipes) => {
-    const f = fixture();
-    const start = performance.now();
-    await expect(f.run(descendantSource(pipes, true), { timeoutMs: 700 })).rejects.toThrow(
-      "descendants",
-    );
-    expect(performance.now() - start).toBeLessThan(1_500);
-    await expectStopped(Number(f.output()));
-  });
+  test.each([true, false])(
+    "cleans descendants after clean parent exit (pipes=%s)",
+    async (pipes) => {
+      const f = fixture();
+      const start = performance.now();
+      await expect(f.run(descendantSource(pipes, true), { timeoutMs: 700 })).rejects.toThrow(
+        "descendants",
+      );
+      expect(performance.now() - start).toBeLessThan(1_500);
+      await expectStopped(Number(f.output()));
+    },
+  );
 
   test("kills the whole group on timeout, including inherited descendant pipes", async () => {
     const f = fixture();

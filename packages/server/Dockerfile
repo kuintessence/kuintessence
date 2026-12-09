@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.2-alpine AS deps
+FROM oven/bun:1.4.5-alpine AS deps
 WORKDIR /app
 COPY package.json bun.lock biome.json tsconfig.base.json ./
 COPY packages/shared/package.json ./packages/shared/
@@ -28,7 +28,7 @@ COPY packages/server ./packages/server
 COPY authz ./authz
 RUN cd packages/proto && bun run generate
 
-FROM oven/bun:1.4.2 AS agent-binaries
+FROM oven/bun:1.4.5 AS agent-binaries
 WORKDIR /app
 COPY --from=build /app /app
 COPY packages/agent ./packages/agent
@@ -36,7 +36,7 @@ COPY scripts/build-agent-bundle.cjs ./scripts/build-agent-bundle.cjs
 ARG KQ_BUILD_REVISION=unknown
 RUN bun scripts/build-agent-bundle.cjs /opt/kuintessence/agent "$KQ_BUILD_REVISION"
 
-FROM oven/bun:1.4.2-alpine
+FROM oven/bun:1.4.5-alpine
 RUN apk add --no-cache util-linux
 WORKDIR /app
 COPY --from=build /app /app

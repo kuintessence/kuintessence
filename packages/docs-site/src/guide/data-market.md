@@ -31,11 +31,11 @@ Server 提交校验涵盖 selector、格式、schema、tags、大小、access mo
 
 ## 三种输入来源
 
-| 来源 | 适用场景 | 作业引用 |
-|---|---|---|
-| 本地上传 | 普通文件或需要持久化的私有 Dataset/受限材料 | 普通 File 可上传到 NetDrive 并在当前 Web 输入槽绑定；Dataset/`licensed-material` 上传会建立 user-private DataAssetVersion，可在匹配的软件用例 Dataset 输入中选择。 |
-| NetDrive | 已存在的个人或授权文件 | 当前 Web Job/Workflow 输入槽使用 `fileMetadataId` 与目标路径。 |
-| Data Market | 已审核/授权的版本化数据 | Job 与 Workflow 软件用例按 descriptor 从 Server 的可用候选中选择，并提交 `assetId`、`versionId`、`manifestDigest` 与可选 entries；Workflow 按节点持久化并恢复绑定。 |
+| 来源        | 适用场景                                    | 作业引用                                                                                                                                                            |
+| ----------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 本地上传    | 普通文件或需要持久化的私有 Dataset/受限材料 | 普通 File 可上传到 NetDrive 并在当前 Web 输入槽绑定；Dataset/`licensed-material` 上传会建立 user-private DataAssetVersion，可在匹配的软件用例 Dataset 输入中选择。  |
+| NetDrive    | 已存在的个人或授权文件                      | 当前 Web Job/Workflow 输入槽使用 `fileMetadataId` 与目标路径。                                                                                                      |
+| Data Market | 已审核/授权的版本化数据                     | Job 与 Workflow 软件用例按 descriptor 从 Server 的可用候选中选择，并提交 `assetId`、`versionId`、`manifestDigest` 与可选 entries；Workflow 按节点持久化并恢复绑定。 |
 
 数据市场绑定必须指定版本，不能使用文件名、目录路径或“latest”代替。没有 immutable manifest 的版本会被拒绝。
 

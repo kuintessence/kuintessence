@@ -441,7 +441,7 @@ test("binding a freshly imported material uses its real publication receipt and 
     const result = await f.service.run(plan, actor.sub);
     expect(result.status).toBe("completed");
     expect(bound).toEqual([
-      (result.items[1]?.receipt as { binding: SpackMaterialBinding }).binding,
+      (result.items[1]?.receipt as { binding: SpackMaterialBinding })?.binding,
     ]);
   } finally {
     f.stage.mockRestore();

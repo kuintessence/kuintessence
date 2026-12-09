@@ -3,7 +3,11 @@ import { Download, FileJson, Loader2, Square } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SoftwareError } from "../../lib/software-client";
-import { importSpackUpstream, readSpackUpstreamManifest } from "../../lib/spack-upstream-client";
+import {
+  getSpackUpstreamStatus,
+  importSpackUpstream,
+  readSpackUpstreamManifest,
+} from "../../lib/spack-upstream-client";
 import { Button } from "../ui/button";
 
 type Status =
@@ -44,6 +48,21 @@ export function SpackOnlineImport({
       active.current = null;
     };
   }, []);
+  const [availability, setAvailability] = useState<"loading" | "enabled" | "disabled" | "unknown">(
+    "loading",
+  );
+  useEffect(() => {
+    const controller = new AbortController();
+    void getSpackUpstreamStatus(controller.signal).then(
+      (value) => {
+        if (!controller.signal.aborted) setAvailability(value.enabled ? "enabled" : "disabled");
+      },
+      () => {
+        if (!controller.signal.aborted) setAvailability("unknown");
+      },
+    );
+    return () => controller.abort();
+  }, []);
   const current = () => mounted.current && isCurrent();
   const destination = (value: SpackUpstreamImport) =>
     value.kind === "recipe" ? value.repository : value.release.repository;
@@ -53,7 +72,7 @@ export function SpackOnlineImport({
     current() && active.current === controller && !controller.signal.aborted;
   const busy = status === "reading" || status === "importing";
   const denied = !!manifest && !permitted(manifest);
-  const ready = status === "ready" && !!manifest && !denied;
+  const ready = availability !== "disabled" && status === "ready" && !!manifest && !denied;
 
   async function select(file: File | undefined) {
     if (!current() || active.current) return;
@@ -127,6 +146,8 @@ export function SpackOnlineImport({
       <h3 id={`${id}-title`} className="text-xs font-medium">
         {t(`spackOnline.${kind}Title`)}
       </h3>
+      {availability === "disabled" && <p role="status">{t("spackOnline.disabled")}</p>}
+      {availability === "unknown" && <p role="status">{t("spackOnline.unconfirmed")}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <input
           ref={input}
@@ -134,7 +155,7 @@ export function SpackOnlineImport({
           type="file"
           accept=".json,application/json"
           aria-label={t(`spackOnline.${kind}Manifest`)}
-          disabled={busy}
+          disabled={busy || availability === "disabled"}
           onChange={(event) => {
             void select(event.target.files?.[0]);
             event.target.value = "";
@@ -146,7 +167,7 @@ export function SpackOnlineImport({
           variant="outline"
           title={t("spackOnline.chooseManifest")}
           aria-label={t("spackOnline.chooseManifest")}
-          disabled={busy}
+          disabled={busy || availability === "disabled"}
           onClick={() => input.current?.click()}
         >
           <FileJson />

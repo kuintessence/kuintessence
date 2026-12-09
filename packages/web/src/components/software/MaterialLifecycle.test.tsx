@@ -100,28 +100,23 @@ test.each([
   expect(client.changeSpackMaterialLifecycle).not.toHaveBeenCalled();
 });
 
-test.each([
-  "",
-  " ",
-  " leading",
-  "trailing ",
-  "line\nbreak",
-  "tab\tbreak",
-  "x".repeat(1001),
-])("requires a valid audit reason even with confirmation: %j", async (reason) => {
-  mount();
-  inspectLifecycle();
-  await screen.findByTestId("material-lifecycle-detail");
-  confirmLifecycle(reason);
-  expect(
-    nativeControl(lifecycleUi().getByLabelText(labels.lifecycleReason, { exact: true })),
-  ).toHaveProperty("value", reason);
-  expect(
-    lifecycleUi().getByRole("button", { name: labels.lifecycleAction.withdraw }),
-  ).toHaveProperty("disabled", true);
-  submitLifecycle();
-  expect(client.changeSpackMaterialLifecycle).not.toHaveBeenCalled();
-});
+test.each(["", " ", " leading", "trailing ", "line\nbreak", "tab\tbreak", "x".repeat(1001)])(
+  "requires a valid audit reason even with confirmation: %j",
+  async (reason) => {
+    mount();
+    inspectLifecycle();
+    await screen.findByTestId("material-lifecycle-detail");
+    confirmLifecycle(reason);
+    expect(
+      nativeControl(lifecycleUi().getByLabelText(labels.lifecycleReason, { exact: true })),
+    ).toHaveProperty("value", reason);
+    expect(
+      lifecycleUi().getByRole("button", { name: labels.lifecycleAction.withdraw }),
+    ).toHaveProperty("disabled", true);
+    submitLifecycle();
+    expect(client.changeSpackMaterialLifecycle).not.toHaveBeenCalled();
+  },
+);
 
 test("withdraws and restores with exact revisions and fresh confirmation", async () => {
   const f = lifecycleFixture();
@@ -212,52 +207,52 @@ test("StrictMode and two synchronous form submissions produce only one POST", as
 test.each([
   { code: "MATERIAL_LIFECYCLE_CONFLICT", notice: labels.lifecycleNotice.conflict },
   { code: "MATERIAL_RELEASE_REFERENCED", notice: labels.lifecycleNotice.referenced },
-])("$code clears the view and requires a completed GET and fresh confirmation", async ({
-  code,
-  notice,
-}) => {
-  const f = lifecycleFixture();
-  const recheck = deferred<SpackMaterialLifecycleView>();
-  vi.mocked(client.changeSpackMaterialLifecycle).mockRejectedValueOnce(
-    new SoftwareError(409, code, "Private backend diagnostic"),
-  );
-  const { onInvalidate } = mount();
-  inspectLifecycle();
-  await screen.findByTestId("material-lifecycle-detail");
-  confirmLifecycle();
-  submitLifecycle();
-  expect((await screen.findByRole("alert")).textContent).toBe(notice);
-  expect(screen.queryByText("Private backend diagnostic")).toBeNull();
-  expectNoView();
-  expect(onInvalidate).not.toHaveBeenCalled();
-  expect(client.getSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
-  expect(client.changeSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
+])(
+  "$code clears the view and requires a completed GET and fresh confirmation",
+  async ({ code, notice }) => {
+    const f = lifecycleFixture();
+    const recheck = deferred<SpackMaterialLifecycleView>();
+    vi.mocked(client.changeSpackMaterialLifecycle).mockRejectedValueOnce(
+      new SoftwareError(409, code, "Private backend diagnostic"),
+    );
+    const { onInvalidate } = mount();
+    inspectLifecycle();
+    await screen.findByTestId("material-lifecycle-detail");
+    confirmLifecycle();
+    submitLifecycle();
+    expect((await screen.findByRole("alert")).textContent).toBe(notice);
+    expect(screen.queryByText("Private backend diagnostic")).toBeNull();
+    expectNoView();
+    expect(onInvalidate).not.toHaveBeenCalled();
+    expect(client.getSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
+    expect(client.changeSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
 
-  vi.mocked(client.getSpackMaterialLifecycle).mockReturnValueOnce(recheck.promise);
-  inspectLifecycle();
-  expectNoView();
-  expect(client.changeSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
-  await act(async () => recheck.resolve(f.atRevision(2)));
-  expect(nativeControl(lifecycleUi().getByLabelText(labels.lifecycleReason))).toHaveProperty(
-    "value",
-    "",
-  );
-  expect(lifecycleUi().getByRole("checkbox")).toHaveProperty("checked", false);
-  submitLifecycle();
-  expect(client.changeSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
-  vi.mocked(client.changeSpackMaterialLifecycle).mockResolvedValueOnce(
-    f.atRevision(3, WITHDRAW_REASON),
-  );
-  confirmLifecycle();
-  submitLifecycle();
-  await screen.findByText(labels.lifecycleNotice.changed);
-  expect(client.changeSpackMaterialLifecycle).toHaveBeenLastCalledWith(
-    f.binding,
-    { action: "withdraw", expectedRevision: 2, reason: WITHDRAW_REASON },
-    expect.any(AbortSignal),
-  );
-  expect(client.changeSpackMaterialLifecycle).toHaveBeenCalledTimes(2);
-});
+    vi.mocked(client.getSpackMaterialLifecycle).mockReturnValueOnce(recheck.promise);
+    inspectLifecycle();
+    expectNoView();
+    expect(client.changeSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
+    await act(async () => recheck.resolve(f.atRevision(2)));
+    expect(nativeControl(lifecycleUi().getByLabelText(labels.lifecycleReason))).toHaveProperty(
+      "value",
+      "",
+    );
+    expect(lifecycleUi().getByRole("checkbox")).toHaveProperty("checked", false);
+    submitLifecycle();
+    expect(client.changeSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
+    vi.mocked(client.changeSpackMaterialLifecycle).mockResolvedValueOnce(
+      f.atRevision(3, WITHDRAW_REASON),
+    );
+    confirmLifecycle();
+    submitLifecycle();
+    await screen.findByText(labels.lifecycleNotice.changed);
+    expect(client.changeSpackMaterialLifecycle).toHaveBeenLastCalledWith(
+      f.binding,
+      { action: "withdraw", expectedRevision: 2, reason: WITHDRAW_REASON },
+      expect.any(AbortSignal),
+    );
+    expect(client.changeSpackMaterialLifecycle).toHaveBeenCalledTimes(2);
+  },
+);
 
 test.each([
   new SoftwareError(503, "MATERIAL_LIFECYCLE_UNAVAILABLE", "Unavailable"),
@@ -399,26 +394,26 @@ test.each([
   { status: 401, code: "INVALID_TOKEN" },
   { status: 403, code: "FORBIDDEN" },
   { status: 403, code: "MATERIAL_LIFECYCLE_FORBIDDEN" },
-])("POST $code is a definitive auth rejection without retry or uncertainty", async ({
-  status,
-  code,
-}) => {
-  vi.mocked(client.changeSpackMaterialLifecycle).mockRejectedValueOnce(
-    new SoftwareError(status, code, "Private auth diagnostic"),
-  );
-  const { onInvalidate } = mount();
-  inspectLifecycle();
-  await screen.findByTestId("material-lifecycle-detail");
-  confirmLifecycle();
-  submitLifecycle();
-  expect((await screen.findByRole("alert")).textContent).toBe(labels.lifecycleNotice.forbidden);
-  expect(screen.queryByText(labels.lifecycleNotice.uncertain)).toBeNull();
-  expect(screen.queryByText("Private auth diagnostic")).toBeNull();
-  expectNoView();
-  expect(onInvalidate).not.toHaveBeenCalled();
-  expect(client.getSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
-  expect(client.changeSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
-});
+])(
+  "POST $code is a definitive auth rejection without retry or uncertainty",
+  async ({ status, code }) => {
+    vi.mocked(client.changeSpackMaterialLifecycle).mockRejectedValueOnce(
+      new SoftwareError(status, code, "Private auth diagnostic"),
+    );
+    const { onInvalidate } = mount();
+    inspectLifecycle();
+    await screen.findByTestId("material-lifecycle-detail");
+    confirmLifecycle();
+    submitLifecycle();
+    expect((await screen.findByRole("alert")).textContent).toBe(labels.lifecycleNotice.forbidden);
+    expect(screen.queryByText(labels.lifecycleNotice.uncertain)).toBeNull();
+    expect(screen.queryByText("Private auth diagnostic")).toBeNull();
+    expectNoView();
+    expect(onInvalidate).not.toHaveBeenCalled();
+    expect(client.getSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
+    expect(client.changeSpackMaterialLifecycle).toHaveBeenCalledTimes(1);
+  },
+);
 
 test("read-only access shows history but cannot submit a confirmed reason", async () => {
   const f = lifecycleFixture();

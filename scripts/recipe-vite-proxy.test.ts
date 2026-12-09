@@ -66,16 +66,16 @@ describe("recipe Vite proxy authentication (in memory, no listener)", () => {
     expect(request.url).toBe(path.replace(/^\/software/, ""));
   });
 
-  test.each([
-    "Bearer explicit-token",
-    "Basic explicit-auth",
-  ])("preserves explicit Authorization %s", (authorization) => {
-    const { upstream } = forward(IMPORT, {
-      authorization,
-      cookie: `kq_access_token=${TOKEN}`,
-    });
-    expect(upstream.getHeader("Authorization")).toBe(authorization);
-  });
+  test.each(["Bearer explicit-token", "Basic explicit-auth"])(
+    "preserves explicit Authorization %s",
+    (authorization) => {
+      const { upstream } = forward(IMPORT, {
+        authorization,
+        cookie: `kq_access_token=${TOKEN}`,
+      });
+      expect(upstream.getHeader("Authorization")).toBe(authorization);
+    },
+  );
 
   test("allows cookie auth without Origin for same-origin navigation and non-browser clients", () => {
     expect(
@@ -92,9 +92,12 @@ describe("recipe Vite proxy authentication (in memory, no listener)", () => {
     "kq_access_token=bad%0d%0aInjected:yes",
     'kq_access_token="quoted-value"',
     `kq_access_token=${TOKEN}; kq_access_token=${TOKEN}`,
-  ])("does not manufacture credentials from absent, invalid, or ambiguous cookies: %s", (cookie) => {
-    expect(forward(IMPORT, { cookie }).upstream.getHeader("Authorization")).toBeUndefined();
-  });
+  ])(
+    "does not manufacture credentials from absent, invalid, or ambiguous cookies: %s",
+    (cookie) => {
+      expect(forward(IMPORT, { cookie }).upstream.getHeader("Authorization")).toBeUndefined();
+    },
+  );
 
   test.each([
     { origin: "https://attacker.invalid" },
@@ -103,13 +106,16 @@ describe("recipe Vite proxy authentication (in memory, no listener)", () => {
     { origin: "not a URL" },
     { origin: `http://${HOST}`, "sec-fetch-site": "cross-site" },
     { origin: "https://attacker.invalid", "x-forwarded-host": "attacker.invalid" },
-  ])("refuses cookie credential synthesis for a foreign or invalid browser origin: %j", (headers) => {
-    expect(
-      forward(IMPORT, { ...headers, cookie: `kq_access_token=${TOKEN}` }).upstream.getHeader(
-        "Authorization",
-      ),
-    ).toBeUndefined();
-  });
+  ])(
+    "refuses cookie credential synthesis for a foreign or invalid browser origin: %j",
+    (headers) => {
+      expect(
+        forward(IMPORT, { ...headers, cookie: `kq_access_token=${TOKEN}` }).upstream.getHeader(
+          "Authorization",
+        ),
+      ).toBeUndefined();
+    },
+  );
 
   test.each([
     "/api/spack/recipe-repositories",
@@ -162,18 +168,18 @@ describe("recipe Vite proxy authentication (in memory, no listener)", () => {
 });
 
 describe("upstream import Vite proxy (in memory, no listener)", () => {
-  test.each([
-    UPSTREAM_IMPORT,
-    `${UPSTREAM_IMPORT}?request=example`,
-  ])("extends only the exact endpoint timeout: %s", (path) => {
-    const options = proxyOptions(path);
-    expect(options.timeout).toBe(1_800_000);
-    expect(options.proxyTimeout).toBe(1_800_000);
-    expect(options.followRedirects).toBe(false);
-    expect(options.target).toBe(proxyOptions("/software/api/spack/catalog").target);
-    expect(options.configure).toBe(proxyOptions("/software/api/spack/catalog").configure);
-    expect(options.rewrite?.(path)).toBe(path.replace(/^\/software/, ""));
-  });
+  test.each([UPSTREAM_IMPORT, `${UPSTREAM_IMPORT}?request=example`])(
+    "extends only the exact endpoint timeout: %s",
+    (path) => {
+      const options = proxyOptions(path);
+      expect(options.timeout).toBe(1_800_000);
+      expect(options.proxyTimeout).toBe(1_800_000);
+      expect(options.followRedirects).toBe(false);
+      expect(options.target).toBe(proxyOptions("/software/api/spack/catalog").target);
+      expect(options.configure).toBe(proxyOptions("/software/api/spack/catalog").configure);
+      expect(options.rewrite?.(path)).toBe(path.replace(/^\/software/, ""));
+    },
+  );
 
   test.each([
     `${UPSTREAM_IMPORT}-other`,

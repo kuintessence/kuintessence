@@ -239,15 +239,18 @@ test.each([
   { agreementDigest: `sha256:${"b".repeat(64)}` },
   { approvedAmount: "1e3" },
   { approvedRecords: 11 },
-])("invalid or foreign policy data is rejected without showing mutation controls: %j", async (change) => {
-  rows = [{ ...policy, ...change }];
-  mount();
-  await screen.findByRole("alert");
-  expect(screen.queryByRole("button", { name: "Revoke authority" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Authorize bills" }).hasAttribute("disabled")).toBe(
-    true,
-  );
-});
+])(
+  "invalid or foreign policy data is rejected without showing mutation controls: %j",
+  async (change) => {
+    rows = [{ ...policy, ...change }];
+    mount();
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("button", { name: "Revoke authority" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Authorize bills" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+  },
+);
 
 test("institution and login changes discard private drafts and pending reviews", async () => {
   const mounted = mount();

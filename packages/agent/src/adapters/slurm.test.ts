@@ -358,51 +358,51 @@ describe("SlurmAdapter.getJobLogs (with mock spawner)", () => {
       ["tail", "-n", "50", `/tmp/kq/kq-${jobId}.out`],
     ]);
   });
-  test.each([
-    "/scratch/kuintessence-workflows/job",
-    "",
-  ])("reads the submitted log path after adapter restart and record purge with cwd %j", async (workingDir) => {
-    const jobId = "19a20bcd-9761-4659-be4a-5ba445befc0a";
-    const logDir = "/shared/jobs/.scheduler-logs";
-    const submission = mockSpawner([{ exitCode: 0, stdout: "76\n" }]);
-    const adapter = new SlurmAdapter("23.02.7", {
-      spawner: submission.spawner,
-      logDir,
-    });
-    const { schedulerJobId } = await adapter.submit({
-      jobId,
-      name: "retained-log",
-      command: "printf 'value=43\\n'",
-      cpus: 1,
-      memoryMb: 128,
-      gpus: 0,
-      wallTimeSec: 60,
-      workingDir,
-      envVars: {},
-    });
-    const script = submission.stdin[0] ?? "";
-    const outputPath = /^#SBATCH --output=(.+)$/m.exec(script)?.[1];
-    if (!outputPath) throw new Error("Submitted Slurm log path is missing");
-    expect(outputPath).toBe(`${logDir}/kq-${jobId}.out`);
-    expect(script).toContain(`#SBATCH --error=${outputPath}`);
-    expect(script).toContain(`#SBATCH --chdir=${workingDir || logDir}`);
+  test.each(["/scratch/kuintessence-workflows/job", ""])(
+    "reads the submitted log path after adapter restart and record purge with cwd %j",
+    async (workingDir) => {
+      const jobId = "19a20bcd-9761-4659-be4a-5ba445befc0a";
+      const logDir = "/shared/jobs/.scheduler-logs";
+      const submission = mockSpawner([{ exitCode: 0, stdout: "76\n" }]);
+      const adapter = new SlurmAdapter("23.02.7", {
+        spawner: submission.spawner,
+        logDir,
+      });
+      const { schedulerJobId } = await adapter.submit({
+        jobId,
+        name: "retained-log",
+        command: "printf 'value=43\\n'",
+        cpus: 1,
+        memoryMb: 128,
+        gpus: 0,
+        wallTimeSec: 60,
+        workingDir,
+        envVars: {},
+      });
+      const script = submission.stdin[0] ?? "";
+      const outputPath = /^#SBATCH --output=(.+)$/m.exec(script)?.[1];
+      if (!outputPath) throw new Error("Submitted Slurm log path is missing");
+      expect(outputPath).toBe(`${logDir}/kq-${jobId}.out`);
+      expect(script).toContain(`#SBATCH --error=${outputPath}`);
+      expect(script).toContain(`#SBATCH --chdir=${workingDir || logDir}`);
 
-    const readback = mockSpawner([
-      { exitCode: 1, stdout: "", stderr: "Invalid job id" },
-      { exitCode: 0, stdout: "value=43\n" },
-    ]);
-    const restartedAdapter = new SlurmAdapter("23.02.7", {
-      spawner: readback.spawner,
-      logDir,
-    });
-    await expect(restartedAdapter.getJobLogs(schedulerJobId, 50, jobId)).resolves.toBe(
-      "value=43\n",
-    );
-    expect(readback.calls).toEqual([
-      ["scontrol", "show", "job", schedulerJobId, "-o"],
-      ["tail", "-n", "50", outputPath],
-    ]);
-  });
+      const readback = mockSpawner([
+        { exitCode: 1, stdout: "", stderr: "Invalid job id" },
+        { exitCode: 0, stdout: "value=43\n" },
+      ]);
+      const restartedAdapter = new SlurmAdapter("23.02.7", {
+        spawner: readback.spawner,
+        logDir,
+      });
+      await expect(restartedAdapter.getJobLogs(schedulerJobId, 50, jobId)).resolves.toBe(
+        "value=43\n",
+      );
+      expect(readback.calls).toEqual([
+        ["scontrol", "show", "job", schedulerJobId, "-o"],
+        ["tail", "-n", "50", outputPath],
+      ]);
+    },
+  );
   test("falls back to the retained log when completed-job StdOut has vanished", async () => {
     const jobId = "19a20bcd-9761-4659-be4a-5ba445befc0a";
     const { spawner, calls } = mockSpawner([
@@ -613,31 +613,35 @@ describe("SlurmAdapter.submit (with mock spawner)", () => {
     ).rejects.toMatchObject({ name: "SchedulerSubmissionUnknownError" });
   });
   test.each([
+    "sbatch: error: [Policy Reject] Partition batch: please use --mem-per-cpu\nsbatch: error: Batch job submission failed: Unspecified error",
     "sbatch: error: Batch job submission failed: Invalid partition name specified",
     "sbatch: error: invalid partition specified: kq_missing_partition\nsbatch: error: Batch job submission failed: Invalid partition name specified",
-  ])("reports a confirmed controller rejection as a definite sbatch failure: %s", async (stderr) => {
-    const { spawner } = mockSpawner([
-      {
-        exitCode: 1,
-        stdout: "",
-        stderr,
-      },
-    ]);
-    const adapter = new SlurmAdapter("23.02.7", { spawner });
-    await expect(
-      adapter.submit({
-        jobId: "job-003",
-        name: "t",
-        command: "echo",
-        cpus: 1,
-        memoryMb: 1024,
-        gpus: 0,
-        wallTimeSec: 60,
-        workingDir: "",
-        envVars: {},
-      }),
-    ).rejects.toThrow(/sbatch failed/);
-  });
+  ])(
+    "reports a confirmed controller rejection as a definite sbatch failure: %s",
+    async (stderr) => {
+      const { spawner } = mockSpawner([
+        {
+          exitCode: 1,
+          stdout: "",
+          stderr,
+        },
+      ]);
+      const adapter = new SlurmAdapter("23.02.7", { spawner });
+      await expect(
+        adapter.submit({
+          jobId: "job-003",
+          name: "t",
+          command: "echo",
+          cpus: 1,
+          memoryMb: 1024,
+          gpus: 0,
+          wallTimeSec: 60,
+          workingDir: "",
+          envVars: {},
+        }),
+      ).rejects.toThrow(/sbatch failed/);
+    },
+  );
   test("retains an unknown outcome when the submission response is lost", async () => {
     const spawner: Spawner = {
       async run() {
@@ -1116,33 +1120,31 @@ test("failed scheduler-side identity lookup cannot broaden Slurm recovery to oth
   expect(calls).toEqual([["id", "-u"]]);
 });
 
-test.each([
-  "original",
-  "other-user",
-  "other-uuid",
-  "other-epoch",
-])("Slurm without accounting recovers retained stop identity: %s", async (variant) => {
-  const { spawner, calls } = mockSpawner([
-    { exitCode: 0, stdout: "1000\n" },
-    { exitCode: 0, stdout: "" },
-    { exitCode: 1, stdout: "", stderr: "accounting disabled" },
-    {
-      exitCode: 0,
-      stdout: `JobId=42 JobName=${variant === "other-epoch" ? "kf6" : "kf5"} UserId=worker(${variant === "other-user" ? "1001" : "1000"}) Account=default JobState=CANCELLED Comment=KQ_JOB_ID=${variant === "other-uuid" ? "other" : "original"}\n`,
-    },
-  ]);
-  const result = await new SlurmAdapter("19", { spawner }).findByKuintessenceJobId({
-    jobId: "original",
-    schedulerName: "kf5",
-    submittedAfterUnixMs: Date.now(),
-  });
-  expect(result).toEqual(
-    variant === "original"
-      ? { status: "found", schedulerJobId: "42" }
-      : { status: "indeterminate", reason: "Slurm controller history cannot confirm submission" },
-  );
-  expect(calls[3]).toEqual(["scontrol", "show", "job", "-o"]);
-});
+test.each(["original", "other-user", "other-uuid", "other-epoch"])(
+  "Slurm without accounting recovers retained stop identity: %s",
+  async (variant) => {
+    const { spawner, calls } = mockSpawner([
+      { exitCode: 0, stdout: "1000\n" },
+      { exitCode: 0, stdout: "" },
+      { exitCode: 1, stdout: "", stderr: "accounting disabled" },
+      {
+        exitCode: 0,
+        stdout: `JobId=42 JobName=${variant === "other-epoch" ? "kf6" : "kf5"} UserId=worker(${variant === "other-user" ? "1001" : "1000"}) Account=default JobState=CANCELLED Comment=KQ_JOB_ID=${variant === "other-uuid" ? "other" : "original"}\n`,
+      },
+    ]);
+    const result = await new SlurmAdapter("19", { spawner }).findByKuintessenceJobId({
+      jobId: "original",
+      schedulerName: "kf5",
+      submittedAfterUnixMs: Date.now(),
+    });
+    expect(result).toEqual(
+      variant === "original"
+        ? { status: "found", schedulerJobId: "42" }
+        : { status: "indeterminate", reason: "Slurm controller history cannot confirm submission" },
+    );
+    expect(calls[3]).toEqual(["scontrol", "show", "job", "-o"]);
+  },
+);
 
 test("Slurm accounting selects exactly the job allocation row without summing steps or filtering their utilization", async () => {
   const { spawner, calls } = mockSpawner([
@@ -1191,56 +1193,59 @@ test.each([
   ["CPU time", "COMPLETED|0:0|42|2|1|00:00:00", "COMPLETED|0:0|42.batch|2|1|00:02.018"],
   ["running step", "COMPLETED|0:0|42|2|1|00:02.018", "RUNNING|0:0|42.batch|2|1|00:02.018"],
   ["unknown step", "COMPLETED|0:0|42|2|1|00:02.018", "FUTURE_STATE|0:0|42.batch|2|1|00:02.018"],
-])("Slurm terminal allocation waits for consistent %s before exposing accounting", async (_label, allocation, step) => {
-  const { spawner } = mockSpawner([
-    { exitCode: 0, stdout: "" },
-    { exitCode: 0, stdout: `${allocation}\n${step}\n` },
-    { exitCode: 0, stdout: "" },
-    {
-      exitCode: 0,
-      stdout: "COMPLETED|0:0|42|2|1|00:02.018\nCOMPLETED|0:0|42.batch|2|1|00:02.018\n",
-    },
-  ]);
-  const adapter = new SlurmAdapter("19.05.5", { spawner });
-  const pending = await adapter.status("42");
-  expect(pending.status).toBe("completed");
-  expect(pending.accounting).toBeUndefined();
-  expect((await adapter.status("42")).accounting).toMatchObject({
-    cpuTimeMilliseconds: "2018",
-    elapsedMilliseconds: "2000",
-    allocatedCpus: "1",
-  });
-});
+])(
+  "Slurm terminal allocation waits for consistent %s before exposing accounting",
+  async (_label, allocation, step) => {
+    const { spawner } = mockSpawner([
+      { exitCode: 0, stdout: "" },
+      { exitCode: 0, stdout: `${allocation}\n${step}\n` },
+      { exitCode: 0, stdout: "" },
+      {
+        exitCode: 0,
+        stdout: "COMPLETED|0:0|42|2|1|00:02.018\nCOMPLETED|0:0|42.batch|2|1|00:02.018\n",
+      },
+    ]);
+    const adapter = new SlurmAdapter("19.05.5", { spawner });
+    const pending = await adapter.status("42");
+    expect(pending.status).toBe("completed");
+    expect(pending.accounting).toBeUndefined();
+    expect((await adapter.status("42")).accounting).toMatchObject({
+      cpuTimeMilliseconds: "2018",
+      elapsedMilliseconds: "2000",
+      allocatedCpus: "1",
+    });
+  },
+);
 
-test.each([
-  false,
-  true,
-])("mapped Slurm recovery uses the execution UID with account=%s", async (account) => {
-  const { spawner, calls } = mockSpawner([
-    { exitCode: 0, stdout: "" },
-    { exitCode: 1, stdout: "", stderr: "accounting disabled" },
-    {
-      exitCode: 0,
-      stdout: [
-        "JobId=41 JobName=kf5 UserId=root(0) Account=science Comment=KQ_JOB_ID=original",
-        "JobId=42 JobName=kf5 UserId=scientist(24001) Account=science Comment=KQ_JOB_ID=original",
-        "JobId=43 JobName=kf6 UserId=scientist(24001) Account=science Comment=KQ_JOB_ID=original",
-      ].join("\n"),
-    },
-  ]);
-  expect(
-    await new SlurmAdapter("19", { spawner }).findByKuintessenceJobId({
-      jobId: "original",
-      schedulerName: "kf5",
-      submittedAfterUnixMs: Date.now(),
-      executionUser: { uid: 24001, username: "scientist" },
-      ...(account ? { schedulerAccount: "science" } : {}),
-    }),
-  ).toEqual({ status: "found", schedulerJobId: "42" });
-  expect(calls[0]).toContain("24001");
-  expect(calls[1]).toContain("24001");
-  expect(calls.some((argv) => argv[0] === "id")).toBe(false);
-});
+test.each([false, true])(
+  "mapped Slurm recovery uses the execution UID with account=%s",
+  async (account) => {
+    const { spawner, calls } = mockSpawner([
+      { exitCode: 0, stdout: "" },
+      { exitCode: 1, stdout: "", stderr: "accounting disabled" },
+      {
+        exitCode: 0,
+        stdout: [
+          "JobId=41 JobName=kf5 UserId=root(0) Account=science Comment=KQ_JOB_ID=original",
+          "JobId=42 JobName=kf5 UserId=scientist(24001) Account=science Comment=KQ_JOB_ID=original",
+          "JobId=43 JobName=kf6 UserId=scientist(24001) Account=science Comment=KQ_JOB_ID=original",
+        ].join("\n"),
+      },
+    ]);
+    expect(
+      await new SlurmAdapter("19", { spawner }).findByKuintessenceJobId({
+        jobId: "original",
+        schedulerName: "kf5",
+        submittedAfterUnixMs: Date.now(),
+        executionUser: { uid: 24001, username: "scientist" },
+        ...(account ? { schedulerAccount: "science" } : {}),
+      }),
+    ).toEqual({ status: "found", schedulerJobId: "42" });
+    expect(calls[0]).toContain("24001");
+    expect(calls[1]).toContain("24001");
+    expect(calls.some((argv) => argv[0] === "id")).toBe(false);
+  },
+);
 
 test("completed submission is recovered by exact UUID from bounded Slurm accounting", async () => {
   const { spawner, calls } = mockSpawner([
@@ -1289,32 +1294,32 @@ describe("SlurmAdapter status uncertainty and cancellation confirmation", () => 
     expect((await new SlurmAdapter("23", { spawner }).status("123")).status).toBe("running");
   });
 
-  test.each([
-    "",
-    "UNKNOWN",
-    "FUTURE_STATE",
-  ])("unknown state %s is retried rather than terminal", async (state) => {
-    const { spawner } = mockSpawner([
-      { exitCode: 0, stdout: JSON.stringify({ jobs: [{ job_id: 123, job_state: state }] }) },
-    ]);
-    await expect(new SlurmAdapter("23", { spawner }).status("123")).rejects.toThrow("Unknown");
-  });
+  test.each(["", "UNKNOWN", "FUTURE_STATE"])(
+    "unknown state %s is retried rather than terminal",
+    async (state) => {
+      const { spawner } = mockSpawner([
+        { exitCode: 0, stdout: JSON.stringify({ jobs: [{ job_id: 123, job_state: state }] }) },
+      ]);
+      await expect(new SlurmAdapter("23", { spawner }).status("123")).rejects.toThrow("Unknown");
+    },
+  );
 
-  test.each([
-    0, 7,
-  ])("completed squeue without exit code uses controller exit code %i", async (code) => {
-    const { spawner, calls } = mockSpawner([
-      { exitCode: 0, stdout: JSON.stringify({ jobs: [{ job_id: 42, job_state: "COMPLETED" }] }) },
-      { exitCode: 0, stdout: SCONTROL_COMPLETED.replace("ExitCode=0:0", `ExitCode=${code}:0`) },
-    ]);
-    const result = await new SlurmAdapter("21.08.5", {
-      spawner,
-      terminalStatusBackend: "scontrol",
-    }).status("42");
-    expect(result.status).toBe(code === 0 ? "completed" : "failed");
-    expect(result.exitCode).toBe(code);
-    expect(calls.map((command) => command[0])).toEqual(["squeue", "scontrol"]);
-  });
+  test.each([0, 7])(
+    "completed squeue without exit code uses controller exit code %i",
+    async (code) => {
+      const { spawner, calls } = mockSpawner([
+        { exitCode: 0, stdout: JSON.stringify({ jobs: [{ job_id: 42, job_state: "COMPLETED" }] }) },
+        { exitCode: 0, stdout: SCONTROL_COMPLETED.replace("ExitCode=0:0", `ExitCode=${code}:0`) },
+      ]);
+      const result = await new SlurmAdapter("21.08.5", {
+        spawner,
+        terminalStatusBackend: "scontrol",
+      }).status("42");
+      expect(result.status).toBe(code === 0 ? "completed" : "failed");
+      expect(result.exitCode).toBe(code);
+      expect(calls.map((command) => command[0])).toEqual(["squeue", "scontrol"]);
+    },
+  );
 
   test("completed squeue without exit code uses the exact accounting allocation", async () => {
     const { spawner, calls } = mockSpawner([
@@ -1537,48 +1542,51 @@ test.each([
     stderr: "sbatch: error: Batch job submission failed: Invalid partition name specified",
     stdout: "123\n",
   },
-])("nonzero submission is uncertain unless its sole controller rejection is unambiguous: %j", async (response) => {
-  const { spawner } = mockSpawner([{ exitCode: 1, ...response }]);
-  await expect(
-    new SlurmAdapter("23", { spawner }).submit({
-      jobId: "uncertain-exit",
-      name: "fixture",
-      command: "true",
-      cpus: 1,
-      memoryMb: 64,
-      gpus: 0,
-      wallTimeSec: 60,
-      workingDir: "/shared/fixture",
-      envVars: {},
-    }),
-  ).rejects.toMatchObject({ name: "SchedulerSubmissionUnknownError" });
-});
+])(
+  "nonzero submission is uncertain unless its sole controller rejection is unambiguous: %j",
+  async (response) => {
+    const { spawner } = mockSpawner([{ exitCode: 1, ...response }]);
+    await expect(
+      new SlurmAdapter("23", { spawner }).submit({
+        jobId: "uncertain-exit",
+        name: "fixture",
+        command: "true",
+        cpus: 1,
+        memoryMb: 64,
+        gpus: 0,
+        wallTimeSec: 60,
+        workingDir: "/shared/fixture",
+        envVars: {},
+      }),
+    ).rejects.toMatchObject({ name: "SchedulerSubmissionUnknownError" });
+  },
+);
 
-test.each([
-  false,
-  true,
-])("Slurm log control and tail reads are bounded (includeStderr=%s)", async (includeStderr) => {
-  const commands: string[][] = [];
-  const adapter = new SlurmAdapter("23", {
-    spawner: {
-      run: async (argv, options) => {
-        commands.push(argv);
-        expect(options?.timeoutMs).toBe(10_000);
-        return {
-          exitCode: 0,
-          stdout:
-            argv[0] === "scontrol"
-              ? "JobId=123 StdOut=/shared/log.out StdErr=/shared/log.err"
-              : "logs",
-          stderr: "",
-        };
+test.each([false, true])(
+  "Slurm log control and tail reads are bounded (includeStderr=%s)",
+  async (includeStderr) => {
+    const commands: string[][] = [];
+    const adapter = new SlurmAdapter("23", {
+      spawner: {
+        run: async (argv, options) => {
+          commands.push(argv);
+          expect(options?.timeoutMs).toBe(10_000);
+          return {
+            exitCode: 0,
+            stdout:
+              argv[0] === "scontrol"
+                ? "JobId=123 StdOut=/shared/log.out StdErr=/shared/log.err"
+                : "logs",
+            stderr: "",
+          };
+        },
       },
-    },
-  });
-  expect(await adapter.getJobLogs("123", 10, "fixture", includeStderr)).toContain("logs");
-  expect(commands[0]?.[0]).toBe("scontrol");
-  expect(commands[1]?.[0]).toBe("tail");
-});
+    });
+    expect(await adapter.getJobLogs("123", 10, "fixture", includeStderr)).toContain("logs");
+    expect(commands[0]?.[0]).toBe("scontrol");
+    expect(commands[1]?.[0]).toBe("tail");
+  },
+);
 
 describe("Slurm controller submission reconciliation without accounting", () => {
   const lookup = {
@@ -1590,33 +1598,33 @@ describe("Slurm controller submission reconciliation without accounting", () => 
   const row = (id = "123", uid = process.getuid?.() ?? 0, account = "account") =>
     `JobId=${id} JobName=stable Comment=KQ_JOB_ID=job-123 Account=${account} UserId=fixture(${uid}) JobState=COMPLETED`;
 
-  test.each([
-    "",
-    "123|stable|KQ_JOB_ID=job-123|account\n",
-  ])("recovers retained completed allocations and merges the same live allocation: %s", async (queue) => {
-    const { spawner, calls } = mockSpawner([
-      { exitCode: 0, stdout: queue },
-      { exitCode: 0, stdout: row() },
-    ]);
-    expect(
-      await new SlurmAdapter("23", {
-        spawner,
-        terminalStatusBackend: "scontrol",
-      }).findByKuintessenceJobId(lookup),
-    ).toEqual({ status: "found", schedulerJobId: "123" });
-    expect(calls).toEqual([
-      [
-        "squeue",
-        "--noheader",
-        "--name",
-        "stable",
-        "--user",
-        String(process.getuid?.() ?? 0),
-        "--format=%i|%j|%k|%a",
-      ],
-      ["scontrol", "show", "job", "-o"],
-    ]);
-  });
+  test.each(["", "123|stable|KQ_JOB_ID=job-123|account\n"])(
+    "recovers retained completed allocations and merges the same live allocation: %s",
+    async (queue) => {
+      const { spawner, calls } = mockSpawner([
+        { exitCode: 0, stdout: queue },
+        { exitCode: 0, stdout: row() },
+      ]);
+      expect(
+        await new SlurmAdapter("23", {
+          spawner,
+          terminalStatusBackend: "scontrol",
+        }).findByKuintessenceJobId(lookup),
+      ).toEqual({ status: "found", schedulerJobId: "123" });
+      expect(calls).toEqual([
+        [
+          "squeue",
+          "--noheader",
+          "--name",
+          "stable",
+          "--user",
+          String(process.getuid?.() ?? 0),
+          "--format=%i|%j|%k|%a",
+        ],
+        ["scontrol", "show", "job", "-o"],
+      ]);
+    },
+  );
 
   test("preserves mapped account scope rather than guessing its uid", async () => {
     const { spawner } = mockSpawner([
@@ -1648,35 +1656,41 @@ describe("Slurm controller submission reconciliation without accounting", () => 
     row().replace("KQ_JOB_ID=job-123", "KQ_JOB_ID=job-123-extra"),
     `${row()}\n${row("456")}`,
     `${row()}\n${row()}`,
-  ])("retained history cannot confirm ambiguous or unauthorized identities: %s", async (history) => {
-    const { spawner } = mockSpawner([
-      { exitCode: 0, stdout: "" },
-      { exitCode: 0, stdout: history },
-    ]);
-    expect(
-      await new SlurmAdapter("23", {
-        spawner,
-        terminalStatusBackend: "scontrol",
-      }).findByKuintessenceJobId(lookup),
-    ).toMatchObject({ status: "indeterminate" });
-  });
+  ])(
+    "retained history cannot confirm ambiguous or unauthorized identities: %s",
+    async (history) => {
+      const { spawner } = mockSpawner([
+        { exitCode: 0, stdout: "" },
+        { exitCode: 0, stdout: history },
+      ]);
+      expect(
+        await new SlurmAdapter("23", {
+          spawner,
+          terminalStatusBackend: "scontrol",
+        }).findByKuintessenceJobId(lookup),
+      ).toMatchObject({ status: "indeterminate" });
+    },
+  );
 
   test.each([
     { exitCode: 1, stdout: "", stderr: "controller unavailable" },
     { exitCode: 0, stdout: row("456") },
     { exitCode: 0, stdout: row("123", (process.getuid?.() ?? 0) + 1) },
-  ])("a queue hit does not bypass failed or conflicting controller confirmation: %j", async (history) => {
-    const { spawner } = mockSpawner([
-      { exitCode: 0, stdout: "123|stable|KQ_JOB_ID=job-123|account\n" },
-      history,
-    ]);
-    expect(
-      await new SlurmAdapter("23", {
-        spawner,
-        terminalStatusBackend: "scontrol",
-      }).findByKuintessenceJobId(lookup),
-    ).toMatchObject({ status: "indeterminate" });
-  });
+  ])(
+    "a queue hit does not bypass failed or conflicting controller confirmation: %j",
+    async (history) => {
+      const { spawner } = mockSpawner([
+        { exitCode: 0, stdout: "123|stable|KQ_JOB_ID=job-123|account\n" },
+        history,
+      ]);
+      expect(
+        await new SlurmAdapter("23", {
+          spawner,
+          terminalStatusBackend: "scontrol",
+        }).findByKuintessenceJobId(lookup),
+      ).toMatchObject({ status: "indeterminate" });
+    },
+  );
 });
 
 test.each([
@@ -1692,28 +1706,28 @@ test.each([
   },
   { history: "", expected: "indeterminate" },
   { history: null, expected: "indeterminate" },
-])("default accounting lookup safely falls back to controller: %j", async ({
-  history,
-  expected,
-}) => {
-  const { spawner, calls } = mockSpawner([
-    { exitCode: 0, stdout: "123|stable|KQ_JOB_ID=job-123|account\n" },
-    { exitCode: 1, stdout: "", stderr: "accounting disabled" },
-    {
-      exitCode: history === null ? 1 : 0,
-      stdout: (history ?? "").replace("UID", String(process.getuid?.() ?? 0)),
-    },
-  ]);
-  const result = await new SlurmAdapter("23", { spawner }).findByKuintessenceJobId({
-    jobId: "job-123",
-    schedulerName: "stable",
-    includeCompleted: true,
-    submittedAfter: "2026-11-10",
-  });
-  expect(result.status).toBe(expected);
-  if (expected === "found") expect(result).toEqual({ status: "found", schedulerJobId: "123" });
-  expect(calls.map((argv) => argv[0])).toEqual(["squeue", "sacct", "scontrol"]);
-});
+])(
+  "default accounting lookup safely falls back to controller: %j",
+  async ({ history, expected }) => {
+    const { spawner, calls } = mockSpawner([
+      { exitCode: 0, stdout: "123|stable|KQ_JOB_ID=job-123|account\n" },
+      { exitCode: 1, stdout: "", stderr: "accounting disabled" },
+      {
+        exitCode: history === null ? 1 : 0,
+        stdout: (history ?? "").replace("UID", String(process.getuid?.() ?? 0)),
+      },
+    ]);
+    const result = await new SlurmAdapter("23", { spawner }).findByKuintessenceJobId({
+      jobId: "job-123",
+      schedulerName: "stable",
+      includeCompleted: true,
+      submittedAfter: "2026-11-10",
+    });
+    expect(result.status).toBe(expected);
+    if (expected === "found") expect(result).toEqual({ status: "found", schedulerJobId: "123" });
+    expect(calls.map((argv) => argv[0])).toEqual(["squeue", "sacct", "scontrol"]);
+  },
+);
 
 describe("ready ForEach array members", () => {
   const group = "a".repeat(64);
@@ -1946,4 +1960,27 @@ describe("ready ForEach array members", () => {
       if (result.status === "found") expect(result.schedulerJobId).toBe("100_1");
     }
   });
+});
+
+test("memory auto-detection respects the partition, CPU rounding and missing client options", async () => {
+  const { spawner, calls } = mockSpawner([
+    { exitCode: 0, stdout: "  --mem=MB\n  --mem-per-cpu=MB" },
+    {
+      exitCode: 0,
+      stdout:
+        "PartitionName=batch Default=YES State=UP DefMemPerCPU=4096\nPartitionName=big Default=NO State=UP DefMemPerNode=32768",
+    },
+    { exitCode: 0, stdout: "  --time=TIME" },
+  ]);
+  const adapter = new SlurmAdapter("23", { spawner });
+  await adapter.configureMemory("auto");
+  expect(adapter.memoryOption(undefined, 2049, 2, 1)).toBe("--mem-per-cpu=1025M");
+  expect(adapter.memoryOption("big", 4096, 4, 2)).toBe("--mem=2048M");
+  await adapter.configureMemory("auto");
+  expect(adapter.memoryOption("batch", 4096, 2, 1)).toBeUndefined();
+  expect(calls).toEqual([
+    ["sbatch", "--help"],
+    ["scontrol", "show", "partition", "-o"],
+    ["sbatch", "--help"],
+  ]);
 });

@@ -242,7 +242,6 @@ async function gate({ github, context, core }, options = {}) {
   core.setOutput("run", String(runId));
   core.setOutput("test_attempt", String(positiveInteger(run.run_attempt ?? 1, "test attempt")));
   core.setOutput("tested", String(!buildOnly));
-  core.setOutput("url", `https://pr-${prNumber}.preview.dev.kuintessence.com`);
 }
 
 async function cleanupGate({ github, context, core }, options = {}) {

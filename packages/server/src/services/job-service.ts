@@ -10,6 +10,7 @@ import {
   ecosystemReleases,
   jobDataBindings,
   jobs,
+  type NativeProfile,
   netdriveFiles,
   netdriveTransferLog,
   type PgDb,
@@ -65,6 +66,12 @@ import type { DataRequirement } from "./data-prerequisite";
 import { PgDataPrerequisiteRepository } from "./data-prerequisite-repository-drizzle";
 import { persistJobCancellations } from "./job-cancellation";
 import type { JobUsageRecord } from "./metering";
+import {
+  loadQueueProfile,
+  requireCurrentProfileModules,
+  requireProfileQueue,
+} from "./native-profiles";
+import { readTrialReceipt } from "./native-trial";
 import { enqueueNotification } from "./notifications";
 import { verifyReleaseSignature } from "./release-signature";
 import { assertRestrictedNoEgressSubmission } from "./restricted-no-egress";
@@ -132,7 +139,33 @@ export interface JobMutationFence {
   transaction<T>(operation: (tx: PgTransaction) => Promise<T>): Promise<T>;
 }
 
+export interface NativeRequest {
+  id: string;
+  digest: string;
+}
+
+export async function replayNativeRequest(
+  db: Pick<PgDb, "select">,
+  actor: string,
+  request: NativeRequest,
+) {
+  const [job] = await db
+    .select()
+    .from(jobs)
+    .where(and(eq(jobs.submittedBy, actor), eq(jobs.nativeRequestId, request.id)));
+  if (job && job.nativeRequestDigest !== request.digest)
+    throw new AppError(
+      ErrorCode.VALIDATION_ERROR,
+      "Request ID already used for different native inputs",
+      409,
+    );
+  return job;
+}
+
 export interface JobSubmitOptions {
+  nativeRequest?: NativeRequest;
+  trial?: { orgId: string; agentId: string };
+  nativeProfile?: NativeProfile;
   /** Internal Workflow bridge only; never copied from a client JobSubmit payload. */
   workflowOutputPublication?: true;
   orgId?: string | null;
@@ -634,6 +667,26 @@ export class JobService {
     return this.db.transaction((tx) => this.submitInTransaction(tx, data, submittedBy, options));
   }
 
+  async submitNativeOnce(
+    data: JobSubmit,
+    actor: string,
+    options: JobSubmitOptions,
+    request: NativeRequest,
+  ) {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`${actor}:${request.id}`}, 0))`,
+      );
+      const existing = await replayNativeRequest(tx, actor, request);
+      if (existing) return { job: existing, replay: true };
+      const job = await this.submitInTransaction(tx, data, actor, {
+        ...options,
+        nativeRequest: request,
+      });
+      return { job, replay: false };
+    });
+  }
+
   /** Internal transaction seam: callers must bind their invocation in this same transaction. */
   async submitInTransaction(
     tx: PgTransaction,
@@ -672,6 +725,24 @@ export class JobService {
       expectedOutputCount: data.expectedOutputs?.length ?? 0,
       fileOutputDescriptorCount: data.fileOutputDescriptors?.length ?? 0,
     });
+    if (options.nativeProfile) {
+      await requireProfileQueue(tx, options.nativeProfile);
+      await requireCurrentProfileModules(tx, options.nativeProfile);
+    }
+    if (data.nativeProfileJobId && (restrictedNoEgress || data.licensedMaterials?.length))
+      throw new AppError(
+        ErrorCode.FORBIDDEN,
+        "Restricted jobs require their signed execution environment",
+        403,
+      );
+    const activation = data.nativeProfileJobId
+      ? await loadQueueProfile(
+          tx,
+          data.schedulingStrategy?.queueId,
+          data.nativeProfileJobId,
+          options.trial,
+        )
+      : undefined;
     const jobId = randomUUID();
     if (options.workflow) {
       const [linked] = await tx
@@ -696,8 +767,14 @@ export class JobService {
       .insert(jobs)
       .values({
         id: jobId,
+        nativeRequestId: options.nativeRequest?.id,
+        nativeRequestDigest: options.nativeRequest?.digest,
+        nativeProfile: options.nativeProfile,
+        trialProfileJobId: options.trial ? data.nativeProfileJobId : undefined,
         name: data.name,
-        command: data.command,
+        agentId: activation?.agentId ?? options.nativeProfile?.agentId,
+        providerOrgId: activation?.orgId ?? options.nativeProfile?.orgId,
+        command: activation ? `${activation.command}\n${data.command}` : data.command,
         cpus: data.resources.cpus,
         memoryMb: data.resources.memoryMb,
         gpus: data.resources.gpus ?? 0,
@@ -906,6 +983,25 @@ export class JobService {
           .returning();
         if (!bound) throw new AppError(ErrorCode.NOT_FOUND, `Job ${jobId} not found`, 404);
         current = bound;
+      }
+
+      if (current.trialProfileJobId && status === JobStatus.COMPLETED) {
+        const receipt = readTrialReceipt(
+          collectedOutputs?.sample ?? null,
+          schedulerJobId ?? current.schedulerJobId,
+        );
+        const requested = JSON.parse(current.envVars?.KQ_TRIAL_SAMPLE ?? "null");
+        if (
+          !receipt ||
+          receipt.sample !== requested?.label ||
+          receipt.expected !== requested?.expected
+        ) {
+          status = JobStatus.FAILED;
+          errorMessage = "Missing or inconsistent trial receipt";
+        } else if (!receipt.passed) {
+          status = JobStatus.FAILED;
+          errorMessage = "Trial sample failed the expected result check";
+        }
       }
 
       if (agentEventId && expectedAgentId) {
@@ -1309,6 +1405,7 @@ export class JobService {
             eq(jobs.id, jobId),
             eq(jobs.status, JobStatus.PENDING),
             providerMatch,
+            or(isNull(jobs.agentId), eq(jobs.agentId, agentId)),
             queueSnapshot?.queueId
               ? or(isNull(jobs.queueId), eq(jobs.queueId, queueSnapshot.queueId))
               : undefined,
