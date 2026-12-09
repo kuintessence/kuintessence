@@ -78,8 +78,8 @@
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 108 | Input · {`${id}-release`} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 120 | textarea · {`${id}-message`} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 111 | Input · {`${id}-release`} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 123 | textarea · {`${id}-message`} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
 
 ## packages/web/src/components/agents/AgentsPage.tsx
 
@@ -87,18 +87,25 @@
 
 已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
 
+## packages/web/src/components/agents/MaintenanceEvidence.tsx
+
+容器：继承父容器 / 无独立容器。
+
+已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
+
 ## packages/web/src/components/cp/AgentRegistrationPage.tsx
 
-容器：Card:210、Card:400、Card:441。
+容器：Card:269、Card:482、Card:534。
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 224 | ResourceSelectField · "agent-registration-provider" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 258 | Input · "agent-registration-ttl" | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
-| 284 | Input · "agent-registration-agent-id" | 保留 | 登记新 Agent 的标识或名称，属于创建内容，不限制为已有资源。 |
-| 301 | Input · "agent-registration-site-name" | 保留 | 登记新 Agent 的标识或名称，属于创建内容，不限制为已有资源。 |
-| 334 | NativeSelect · "agent-registration-scheduler" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 472 | Input · {`agent-registration-token-value-${token.id}`} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 283 | ResourceSelectField · "agent-registration-provider" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 315 | NativeSelect · {clusterId} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 340 | Input · "agent-registration-ttl" | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
+| 366 | Input · "agent-registration-agent-id" | 保留 | 登记新 Agent 的标识或名称，属于创建内容，不限制为已有资源。 |
+| 383 | Input · "agent-registration-site-name" | 保留 | 登记新 Agent 的标识或名称，属于创建内容，不限制为已有资源。 |
+| 416 | NativeSelect · "agent-registration-scheduler" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 565 | Input · {`agent-registration-token-value-${token.id}`} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
 
 ## packages/web/src/components/cp/AuditSearchPanel.tsx
 
@@ -112,13 +119,13 @@
 
 ## packages/web/src/components/cp/CpAccountsPage.tsx
 
-容器：DialogContent:278。
+容器：DialogContent:276。
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 224 | Input · {t("cp.accounts.search")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 232 | NativeSelect · {t("cp.accounts.backend")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 242 | NativeSelect · {t("operations.users.status")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 222 | Input · {t("cp.accounts.search")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 230 | NativeSelect · {t("cp.accounts.backend")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 240 | NativeSelect · {t("operations.users.status")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
 
 ## packages/web/src/components/cp/CpAgentsTable.tsx
 
@@ -220,15 +227,6 @@
 | --- | --- | --- | --- |
 | 62 | Input · {id} | 保留 | 只读、受权限或状态约束的字段，保留原数据展示与禁用规则。 |
 
-## packages/web/src/components/cp/EditPolicyDialog.tsx
-
-容器：继承父容器 / 无独立容器。
-
-| 行 | 控件 / 字段 | 状态 | 原因 |
-| --- | --- | --- | --- |
-| 89 | NativeSelect · "edit-policy-list" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 104 | Textarea · "edit-policy-specs" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-
 ## packages/web/src/components/cp/KpiTile.tsx
 
 容器：Card:33。
@@ -265,6 +263,39 @@
 | 213 | input · "webhook-event-monthly" | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
 | 224 | input · "webhook-enabled" | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
 
+## packages/web/src/components/cp/ModuleInventoryPanel.tsx
+
+容器：继承父容器 / 无独立容器。
+
+| 行 | 控件 / 字段 | 状态 | 原因 |
+| --- | --- | --- | --- |
+| 159 | Textarea · {t("cp.modules.title")} | 保留 | 只读、受权限或状态约束的字段，保留原数据展示与禁用规则。 |
+| 176 | Input · Input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 430 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 437 | select · {queue} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 451 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 661 | select · {t("cp.modules.verifyExternal")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 681 | Input · {c.probe} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+
+## packages/web/src/components/cp/ModuleScanPanel.tsx
+
+容器：继承父容器 / 无独立容器。
+
+| 行 | 控件 / 字段 | 状态 | 原因 |
+| --- | --- | --- | --- |
+| 168 | Input · {hours} | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
+| 179 | Textarea · {text} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+
+## packages/web/src/components/cp/NativeAccessForm.tsx
+
+容器：继承父容器 / 无独立容器。
+
+| 行 | 控件 / 字段 | 状态 | 原因 |
+| --- | --- | --- | --- |
+| 73 | select · {kind} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 84 | Textarea · {binding} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 94 | Input · {target} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+
 ## packages/web/src/components/cp/ProviderOrganizationSelector.tsx
 
 容器：继承父容器 / 无独立容器。
@@ -290,6 +321,17 @@
 
 已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
 
+## packages/web/src/components/cp/ScannedExternal.tsx
+
+容器：继承父容器 / 无独立容器。
+
+| 行 | 控件 / 字段 | 状态 | 原因 |
+| --- | --- | --- | --- |
+| 37 | select · {name} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 131 | Input · {spec} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 135 | Input · {selected} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 356 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+
 ## packages/web/src/components/cp/SoftwareInstalledSpecList.tsx
 
 容器：继承父容器 / 无独立容器。
@@ -306,16 +348,16 @@
 
 ## packages/web/src/components/cp/SoftwarePolicyAgentDetailSheet.tsx
 
-容器：SheetContent:495。
+容器：SheetContent:498。
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 550 | NativeSelect · "cp-software-operation-action" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 563 | Input · "cp-software-operation-spec" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 624 | NativeSelect · "cp-software-batch-action" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 637 | Textarea · "cp-software-batch-specs" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1010 | Input · {cores} | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
-| 1021 | Input · {minutes} | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
+| 553 | NativeSelect · "cp-software-operation-action" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 566 | Input · "cp-software-operation-spec" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 627 | NativeSelect · "cp-software-batch-action" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 640 | Textarea · "cp-software-batch-specs" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 1016 | Input · {cores} | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
+| 1027 | Input · {minutes} | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
 
 ## packages/web/src/components/cp/SoftwarePolicySummary.tsx
 
@@ -325,19 +367,19 @@
 
 ## packages/web/src/components/cp/SoftwarePolicyTable.tsx
 
-容器：PageShell:220、Card:369、Card:641、SheetContent:807。
+容器：PageShell:222、Card:374、Card:646、SheetContent:812。
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 657 | Input · "cp-software-preview-spec" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 669 | Input · "cp-software-preview-usecase" | 保留 | 策略预览接受用例或版本标识/匹配模式；当前目录不能完整枚举策略对象，保留原查询契约。 |
-| 681 | Input · "cp-software-preview-usecase-version" | 保留 | 策略预览接受用例或版本标识/匹配模式；当前目录不能完整枚举策略对象，保留原查询契约。 |
-| 823 | ResourceSelectField · {draft.providerOrgId} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 839 | NativeSelect · {draft.installMode} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 854 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
-| 862 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
-| 904 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
-| 990 | Textarea · {id} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 662 | Input · "cp-software-preview-spec" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 674 | Input · "cp-software-preview-usecase" | 保留 | 策略预览接受用例或版本标识/匹配模式；当前目录不能完整枚举策略对象，保留原查询契约。 |
+| 686 | Input · "cp-software-preview-usecase-version" | 保留 | 策略预览接受用例或版本标识/匹配模式；当前目录不能完整枚举策略对象，保留原查询契约。 |
+| 828 | ResourceSelectField · {draft.providerOrgId} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 844 | NativeSelect · {draft.installMode} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 859 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 867 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 909 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 995 | Textarea · {id} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
 
 ## packages/web/src/components/cp/SpackCatalogPickerDialog.tsx
 
@@ -741,7 +783,7 @@
 
 ## packages/web/src/components/federation/FederationMarketPanel.tsx
 
-容器：DialogContent:843。
+容器：DialogContent:842。
 
 已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
 
@@ -782,7 +824,7 @@
 
 ## packages/web/src/components/federation/FederationTasksPanel.tsx
 
-容器：DialogContent:297。
+容器：DialogContent:296。
 
 已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
 
@@ -902,9 +944,9 @@
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 180 | input · "files-cloud-upload-input" | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
-| 223 | Input · "files-cloud-search" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 231 | NativeSelect · "files-cloud-sort" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 176 | input · "files-cloud-upload-input" | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 241 | Input · "files-cloud-search" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 249 | NativeSelect · "files-cloud-sort" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
 
 ## packages/web/src/components/files/ClusterPane.tsx
 
@@ -912,10 +954,10 @@
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 132 | ResourceSelectField · "files-cluster-agent-select" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 170 | ResourceSelectField · "files-cluster-root-select" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 197 | Input · "files-cluster-search" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 205 | NativeSelect · "files-cluster-sort" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 129 | ResourceSelectField · "files-cluster-agent-select" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 167 | ResourceSelectField · "files-cluster-root-select" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 194 | Input · "files-cluster-search" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 202 | NativeSelect · "files-cluster-sort" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
 
 ## packages/web/src/components/files/DeleteCloudFileDialog.tsx
 
@@ -1004,7 +1046,7 @@
 | 43 | NativeSelect · {draft.appearance.flow ? "flow" : "static"} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
 | 53 | NativeSelect · {draft.appearance.color} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
 | 69 | input · {draft.appearance.lineWidth} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 84 | input · {draft.appearance.duration} | 保留 | 只读、受权限或状态约束的字段，保留原数据展示与禁用规则。 |
+| 85 | input · {draft.appearance.duration} | 保留 | 只读、受权限或状态约束的字段，保留原数据展示与禁用规则。 |
 
 ## packages/web/src/components/function-maps/icons.tsx
 
@@ -1014,15 +1056,16 @@
 
 ## packages/web/src/components/interconnect/InterconnectDashboard.tsx
 
-容器：DialogContent:1186。
+容器：DialogContent:1260。
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 730 | Input · {t("interconnect.searchResources")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 742 | ResourceSelectField · {t("interconnect.organization")} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 760 | NativeSelect · {t("interconnect.statusLabel")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 775 | NativeSelect · {t("interconnect.connectionType")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 792 | ResourceSelectField · {t("interconnect.filterCenter")} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 73 | NativeSelect · {`${t("cp.modules.binding")} ${a.id}`} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 788 | Input · {t("interconnect.searchResources")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 800 | ResourceSelectField · {t("interconnect.organization")} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 818 | NativeSelect · {t("interconnect.statusLabel")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 833 | NativeSelect · {t("interconnect.connectionType")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 850 | ResourceSelectField · {t("interconnect.filterCenter")} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
 
 ## packages/web/src/components/interconnect/InterconnectMap.tsx
 
@@ -1073,6 +1116,20 @@
 | 429 | input · "command-workdir-upload" | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
 | 510 | Input · {`command-workdir-rename-dir-${safeTestId(row.fullPath)}`} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
 | 555 | Input · {`command-workdir-stage-${row.entry.fileMetadataId}`} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+
+## packages/web/src/components/jobs/CommandWorkdirPreviewTree.tsx
+
+容器：继承父容器 / 无独立容器。
+
+已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
+
+## packages/web/src/components/jobs/DatasetInputPicker.tsx
+
+容器：继承父容器 / 无独立容器。
+
+| 行 | 控件 / 字段 | 状态 | 原因 |
+| --- | --- | --- | --- |
+| 131 | ResourceSelectField · {`submit-usecase-dataset-select-${descriptor}`} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
 
 ## packages/web/src/components/jobs/ImportJobJsonDialog.tsx
 
@@ -1140,36 +1197,43 @@
 
 ## packages/web/src/components/jobs/SubmitJobDialog.tsx
 
-容器：SheetContent:1179、DialogContent:1947。
+容器：SheetContent:582。
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 441 | ResourceSelectField · {`submit-usecase-dataset-select-${descriptor}`} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 1335 | NativeSelect · {fieldId} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 1357 | Textarea · {fieldId} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1370 | Input · {fieldId} | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
-| 1530 | Textarea · "submit-job-command-input" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1593 | Input · "submit-job-name-input" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1610 | Input · "submit-job-cpus-input" | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
-| 1626 | Input · "submit-job-memory-input" | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
-| 1642 | input · "submit-job-placement-auto" | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
-| 1656 | input · "submit-job-placement-default" | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
-| 1670 | input · "submit-job-placement-named" | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
-| 1742 | ResourceSelectField · "submit-job-queue-select" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 1970 | NativeSelect · "submit-usecase-runtime-filter" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 1984 | NativeSelect · "submit-usecase-input-filter" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 1996 | Input · "submit-usecase-software-filter" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 738 | NativeSelect · {fieldId} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 760 | Textarea · {fieldId} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 773 | Input · {fieldId} | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
+| 933 | Textarea · "submit-job-command-input" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 999 | Input · "submit-job-name-input" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 1016 | Input · "submit-job-cpus-input" | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
+| 1032 | Input · "submit-job-memory-input" | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
+| 1048 | input · "submit-job-placement-auto" | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 1062 | input · "submit-job-placement-default" | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 1076 | input · "submit-job-placement-named" | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 1148 | ResourceSelectField · "submit-job-queue-select" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 1197 | NativeSelect · {nativeJobId ?? ""} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+
+## packages/web/src/components/jobs/UsecasePickerDialog.tsx
+
+容器：DialogContent:140。
+
+| 行 | 控件 / 字段 | 状态 | 原因 |
+| --- | --- | --- | --- |
+| 163 | NativeSelect · "submit-usecase-runtime-filter" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 177 | NativeSelect · "submit-usecase-input-filter" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 189 | Input · "submit-usecase-software-filter" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
 
 ## packages/web/src/components/providers/ComputeProvidersPage.tsx
 
-容器：PageShell:116、DialogContent:295、DialogContent:384。
+容器：PageShell:114、DialogContent:293、DialogContent:382。
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 129 | Input · "search" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 435 | Input · {`${id}-name`} | 保留 | 只读、受权限或状态约束的字段，保留原数据展示与禁用规则。 |
-| 448 | Textarea · {`${id}-${key}`} | 保留 | 只读、受权限或状态约束的字段，保留原数据展示与禁用规则。 |
-| 458 | Input · {`${id}-${key}`} | 保留 | 只读、受权限或状态约束的字段，保留原数据展示与禁用规则。 |
+| 127 | Input · "search" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 433 | Input · {`${id}-name`} | 保留 | 只读、受权限或状态约束的字段，保留原数据展示与禁用规则。 |
+| 446 | Textarea · {`${id}-${key}`} | 保留 | 只读、受权限或状态约束的字段，保留原数据展示与禁用规则。 |
+| 456 | Input · {`${id}-${key}`} | 保留 | 只读、受权限或状态约束的字段，保留原数据展示与禁用规则。 |
 
 ## packages/web/src/components/scheduler/PlacementPipelineView.tsx
 
@@ -1303,20 +1367,20 @@
 
 ## packages/web/src/components/settings/FederationClustersPanel.tsx
 
-容器：Card:87、Card:239。
+容器：Card:88、Card:241。
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 270 | Input · {draft.clusterName} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 281 | NativeSelect · {draft.agreementRevisionId} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 298 | NativeSelect · {JSON.stringify(draft.executionTarget)} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 319 | Input · {draft.queueName} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 327 | NativeSelect · {draft.schedulerType} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 370 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
-| 377 | Input · {t("federation.clusters.searchMembers")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 386 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
-| 413 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
-| 423 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 272 | Input · {draft.clusterName} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 283 | NativeSelect · {draft.agreementRevisionId} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 300 | NativeSelect · {JSON.stringify(draft.executionTarget)} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 321 | Input · {draft.queueName} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 329 | NativeSelect · {draft.schedulerType} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 372 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 379 | Input · {t("federation.clusters.searchMembers")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 388 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 415 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 425 | input · input | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
 
 ## packages/web/src/components/settings/FederationPermissionsPanel.tsx
 
@@ -1403,16 +1467,16 @@
 
 ## packages/web/src/components/settings/OrganizationMembershipPanel.tsx
 
-容器：Card:125、DialogContent:257、DialogContent:443。
+容器：Card:123、DialogContent:255、DialogContent:441。
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 149 | Input · {t("adminAccess.search")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 280 | Input · {t("adminAccess.findUser")} | 保留 | 只读、受权限或状态约束的字段，保留原数据展示与禁用规则。 |
-| 290 | ResourceSelectField · "membership-user" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 323 | Input · {t("adminAccess.findOrganization")} | 保留 | 只读、受权限或状态约束的字段，保留原数据展示与禁用规则。 |
-| 333 | ResourceSelectField · "membership-org" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 376 | NativeSelect · "membership-role" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 147 | Input · {t("adminAccess.search")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 278 | Input · {t("adminAccess.findUser")} | 保留 | 只读、受权限或状态约束的字段，保留原数据展示与禁用规则。 |
+| 288 | ResourceSelectField · "membership-user" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 321 | Input · {t("adminAccess.findOrganization")} | 保留 | 只读、受权限或状态约束的字段，保留原数据展示与禁用规则。 |
+| 331 | ResourceSelectField · "membership-org" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 374 | NativeSelect · "membership-role" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
 
 ## packages/web/src/components/settings/PlatformBrandingForm.tsx
 
@@ -1426,16 +1490,16 @@
 
 ## packages/web/src/components/settings/PlatformUsersTable.tsx
 
-容器：DialogContent:312。
+容器：DialogContent:313。
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 230 | Input · {t("cp.users.searchLabel")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 241 | NativeSelect · {t("cp.users.col.role")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 258 | NativeSelect · {t("operations.users.status")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 345 | Input · {email} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 357 | Input · {displayName} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 367 | Textarea · "platform-user-status-reason" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 231 | Input · {t("cp.users.searchLabel")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 242 | NativeSelect · {t("cp.users.col.role")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 259 | NativeSelect · {t("operations.users.status")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 346 | Input · {email} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 358 | Input · {displayName} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 368 | Textarea · "platform-user-status-reason" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
 
 ## packages/web/src/components/settings/SSOConfigForm.tsx
 
@@ -1522,19 +1586,19 @@
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 122 | Input · {t("software.license.subject")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 128 | NativeSelect · {t("software.license.entitlement")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 141 | Input · {t("software.license.providerOrg")} | 保留 | 授权声明可引用当前成员目录之外的组织或声明主体；没有完整且获授权的只读候选目录，保留原标识及服务端校验。 |
-| 147 | Input · {t("software.license.claimant")} | 保留 | 授权声明可引用当前成员目录之外的组织或声明主体；没有完整且获授权的只读候选目录，保留原标识及服务端校验。 |
-| 153 | Input · {t("software.license.evidenceReference")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 159 | Textarea · {t("software.license.evidenceSummary")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 411 | ResourceSelectField · {t("cp.accounts.registration.agent")} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 476 | ResourceSelectField · {t("software.license.runtimeProfile")} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 538 | ResourceSelectField · {t("software.license.materialSoftware")} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 591 | Input · {t("software.license.materialSelector")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 597 | Input · {t("software.license.materialVersion")} | 保留 | 材料的外部版本标识，与平台软件版本目录语义不同，没有权威候选来源。 |
-| 603 | Input · {t("software.license.elements")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 609 | Input · {t("software.license.fingerprint")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 121 | Input · {t("software.license.subject")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 127 | NativeSelect · {t("software.license.entitlement")} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 140 | Input · {t("software.license.providerOrg")} | 保留 | 授权声明可引用当前成员目录之外的组织或声明主体；没有完整且获授权的只读候选目录，保留原标识及服务端校验。 |
+| 146 | Input · {t("software.license.claimant")} | 保留 | 授权声明可引用当前成员目录之外的组织或声明主体；没有完整且获授权的只读候选目录，保留原标识及服务端校验。 |
+| 152 | Input · {t("software.license.evidenceReference")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 158 | Textarea · {t("software.license.evidenceSummary")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 408 | ResourceSelectField · {t("cp.accounts.registration.agent")} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 473 | ResourceSelectField · {t("software.license.runtimeProfile")} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 535 | ResourceSelectField · {t("software.license.materialSoftware")} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 588 | Input · {t("software.license.materialSelector")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 594 | Input · {t("software.license.materialVersion")} | 保留 | 材料的外部版本标识，与平台软件版本目录语义不同，没有权威候选来源。 |
+| 600 | Input · {t("software.license.elements")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 606 | Input · {t("software.license.fingerprint")} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
 
 ## packages/web/src/components/software/MaterialCatalog.tsx
 
@@ -1723,6 +1787,12 @@
 
 已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
 
+## packages/web/src/components/software/SoftwareCatalogControls.tsx
+
+容器：继承父容器 / 无独立容器。
+
+已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
+
 ## packages/web/src/components/software/SoftwareCreatePages.tsx
 
 容器：PageShell:41。
@@ -1737,25 +1807,9 @@
 
 ## packages/web/src/components/software/SoftwarePage.tsx
 
-容器：PageShell:570、SheetContent:1460、SheetContent:1703、SheetContent:2088、DialogContent:2116。
+容器：PageShell:483。
 
-| 行 | 控件 / 字段 | 状态 | 原因 |
-| --- | --- | --- | --- |
-| 1555 | Input · {name} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1559 | Input · {version} | 保留 | 发布或登记新版本的版本号，属于创建内容；已有版本引用在独立资源选择控件中处理。 |
-| 1565 | Input · {description} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1569 | Input · {tags} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1573 | Textarea · {yamlContent} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 2210 | Input · {name} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 2214 | Input · {`${id}-source`} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 2219 | Input · {description} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 2223 | Input · {tags} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 2408 | Input · {name} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 2412 | Input · {version} | 保留 | 发布或登记新版本的版本号，属于创建内容；已有版本引用在独立资源选择控件中处理。 |
-| 2418 | Input · {description} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 2423 | Input · {commandFile} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 2467 | Input · {inputDescriptor} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 2476 | Input · {argumentFormat} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
 
 ## packages/web/src/components/software/SoftwarePublisherRoute.tsx
 
@@ -1818,7 +1872,18 @@
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 131 | input · {t(`spackOnline.${kind}Manifest`)} | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+| 152 | input · {t(`spackOnline.${kind}Manifest`)} | 保留 | 勾选、单选、文件上传或隐藏表单值，保留原生语义。 |
+
+## packages/web/src/components/software/SpackSoftwarePanel.tsx
+
+容器：SheetContent:415、DialogContent:443。
+
+| 行 | 控件 / 字段 | 状态 | 原因 |
+| --- | --- | --- | --- |
+| 537 | Input · {name} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 541 | Input · {`${id}-source`} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 546 | Input · {description} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 550 | Input · {tags} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
 
 ## packages/web/src/components/software/SpackSourceEditor.tsx
 
@@ -1854,6 +1919,19 @@
 | 184 | Input · {inputDescriptor} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
 | 193 | Input · {argumentFormat} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
 
+## packages/web/src/components/software/UsecasePackagesPanel.tsx
+
+容器：SheetContent:135。
+
+| 行 | 控件 / 字段 | 状态 | 原因 |
+| --- | --- | --- | --- |
+| 319 | Input · {name} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 323 | Input · {version} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 329 | Input · {description} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 334 | Input · {commandFile} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 378 | Input · {inputDescriptor} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 387 | Input · {argumentFormat} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+
 ## packages/web/src/components/software/WorkflowTemplateForm.tsx
 
 容器：继承父容器 / 无独立容器。
@@ -1865,6 +1943,18 @@
 | 52 | Input · {description} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
 | 56 | Input · {tags} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
 | 60 | Textarea · {yamlContent} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+
+## packages/web/src/components/software/WorkflowTemplatesPanel.tsx
+
+容器：SheetContent:138。
+
+| 行 | 控件 / 字段 | 状态 | 原因 |
+| --- | --- | --- | --- |
+| 233 | Input · {name} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 237 | Input · {version} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 243 | Input · {description} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 247 | Input · {tags} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 251 | Textarea · {yamlContent} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
 
 ## packages/web/src/components/ssh/SshTerminal.tsx
 
@@ -1944,46 +2034,55 @@
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 316 | Input · {when} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 407 | Input · "rf-prop-id" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 410 | Input · "rf-prop-type" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 420 | Input · "rf-prop-name" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 433 | Input · "rf-prop-when" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 566 | ResourceSelect · "rf-prop-usecase-version-select" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 596 | Input · "rf-prop-usecase-version-id" | 保留 | 嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。 |
-| 612 | Input · "rf-prop-software-version-id" | 保留 | 嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。 |
-| 631 | Input · {`rf-prop-req-${field}`} | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
-| 765 | ResourceSelect · "rf-prop-script-runtime-select" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 780 | Input · "rf-prop-script-runtime" | 保留 | 嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。 |
-| 800 | Input · "rf-prop-script-identity" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 812 | Input · "rf-prop-script-language" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 822 | Textarea · "rf-prop-script-content" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 881 | Input · "rf-prop-milestone-url" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 894 | Textarea · "rf-prop-milestone-message" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1000 | Input · {`rf-prop-switch-case-when-${index}`} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1010 | ResourceSelect · {`rf-prop-switch-case-to-select-${index}`} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 1030 | Input · {`rf-prop-switch-case-to-${index}`} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1072 | ResourceSelect · {defaultTo} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 1086 | Input · "rf-prop-switch-default" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1186 | NativeSelect · "rf-prop-loop-mode" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 1204 | Input · "rf-prop-loop-max-iterations" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1214 | Input · "rf-prop-loop-over" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1226 | Input · "rf-prop-loop-until" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1238 | NativeSelect · "rf-prop-loop-on-exhausted" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 1252 | Input · "rf-prop-loop-max-parallel" | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
-| 1327 | ResourceSelect · {fromLoop} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 1340 | Input · "rf-prop-reduce-from-loop" | 保留 | 嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。 |
-| 1353 | ResourceSelect · {fromOutput} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 1371 | Input · "rf-prop-reduce-from-output" | 保留 | 嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。 |
-| 1383 | NativeSelect · "rf-prop-reduce-ordering" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 1397 | NativeSelect · "rf-prop-reduce-output-kind" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 1413 | Input · "rf-prop-reduce-output-descriptor" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1490 | NativeSelect · "rf-prop-subworkflow-ref-kind" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 1508 | Input · "rf-prop-subworkflow-version-id" | 保留 | 嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。 |
-| 1533 | Input · "rf-prop-subworkflow-max-depth" | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
-| 1546 | NativeSelect · "rf-prop-subworkflow-on-depth-exceeded" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 1594 | Input · "rf-prop-generate-output-descriptor" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
-| 1605 | NativeSelect · "rf-prop-generate-output-as" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 317 | Input · {when} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 408 | Input · "rf-prop-id" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 411 | Input · "rf-prop-type" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 421 | Input · "rf-prop-name" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 434 | Input · "rf-prop-when" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 567 | ResourceSelect · "rf-prop-usecase-version-select" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 598 | Input · "rf-prop-usecase-version-id" | 保留 | 嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。 |
+| 614 | Input · "rf-prop-software-version-id" | 保留 | 嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。 |
+| 643 | Input · {`rf-prop-req-${field}`} | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
+| 777 | ResourceSelect · "rf-prop-script-runtime-select" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 792 | Input · "rf-prop-script-runtime" | 保留 | 嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。 |
+| 812 | Input · "rf-prop-script-identity" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 824 | Input · "rf-prop-script-language" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 834 | Textarea · "rf-prop-script-content" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 893 | Input · "rf-prop-milestone-url" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 906 | Textarea · "rf-prop-milestone-message" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 1012 | Input · {`rf-prop-switch-case-when-${index}`} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 1022 | ResourceSelect · {`rf-prop-switch-case-to-select-${index}`} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 1042 | Input · {`rf-prop-switch-case-to-${index}`} | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 1084 | ResourceSelect · {defaultTo} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 1098 | Input · "rf-prop-switch-default" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 1198 | NativeSelect · "rf-prop-loop-mode" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 1216 | Input · "rf-prop-loop-max-iterations" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 1226 | Input · "rf-prop-loop-over" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 1238 | Input · "rf-prop-loop-until" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 1250 | NativeSelect · "rf-prop-loop-on-exhausted" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 1264 | Input · "rf-prop-loop-max-parallel" | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
+| 1339 | ResourceSelect · {fromLoop} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 1352 | Input · "rf-prop-reduce-from-loop" | 保留 | 嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。 |
+| 1365 | ResourceSelect · {fromOutput} | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 1383 | Input · "rf-prop-reduce-from-output" | 保留 | 嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。 |
+| 1395 | NativeSelect · "rf-prop-reduce-ordering" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 1409 | NativeSelect · "rf-prop-reduce-output-kind" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 1425 | Input · "rf-prop-reduce-output-descriptor" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 1502 | NativeSelect · "rf-prop-subworkflow-ref-kind" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 1520 | Input · "rf-prop-subworkflow-version-id" | 保留 | 嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。 |
+| 1545 | Input · "rf-prop-subworkflow-max-depth" | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
+| 1558 | NativeSelect · "rf-prop-subworkflow-on-depth-exceeded" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 1606 | Input · "rf-prop-generate-output-descriptor" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
+| 1617 | NativeSelect · "rf-prop-generate-output-as" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+
+## packages/web/src/components/workflow/QueueEnvironmentFields.tsx
+
+容器：继承父容器 / 无独立容器。
+
+| 行 | 控件 / 字段 | 状态 | 原因 |
+| --- | --- | --- | --- |
+| 49 | NativeSelect · {queue} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 80 | NativeSelect · {raw.nativeProfileJobId ?? ""} | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
 
 ## packages/web/src/components/workflow/ReactFlowEditor.tsx
 
@@ -2024,18 +2123,6 @@
 | --- | --- | --- | --- |
 | 694 | Input · "workflow-name" | 保留 | 自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。 |
 
-## packages/web/src/components/workflows/ParsedStepsPreview.tsx
-
-容器：继承父容器 / 无独立容器。
-
-已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
-
-## packages/web/src/components/workflows/TemplateGallery.tsx
-
-容器：继承父容器 / 无独立容器。
-
-已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
-
 ## packages/web/src/components/workflows/WorkflowCreationLayout.tsx
 
 容器：继承父容器 / 无独立容器。
@@ -2056,7 +2143,7 @@
 
 ## packages/web/src/components/workflows/WorkflowInputsStep.tsx
 
-容器：DialogContent:1380。
+容器：DialogContent:1381。
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
@@ -2085,11 +2172,11 @@
 
 | 行 | 控件 / 字段 | 状态 | 原因 |
 | --- | --- | --- | --- |
-| 168 | NativeSelect · "workflow-resource-planner-mode" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 201 | Input · "workflow-placement-budget" | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
-| 267 | NativeSelect · "workflow-resource-node-strategy" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
-| 291 | ResourceSelectField · "workflow-resource-target-queue" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
-| 314 | NativeSelect · "workflow-resource-data-movement" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 181 | NativeSelect · "workflow-resource-planner-mode" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 214 | Input · "workflow-placement-budget" | 保留 | 数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。 |
+| 280 | NativeSelect · "workflow-resource-node-strategy" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
+| 304 | ResourceSelectField · "workflow-resource-target-queue" | 已替换 | 共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。 |
+| 327 | NativeSelect · "workflow-resource-data-movement" | 保留 | 少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。 |
 
 ## packages/web/src/components/workflows/WorkflowReviewGraph.tsx
 
@@ -2147,7 +2234,7 @@
 
 已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
 
-## packages/web/src/routes/agents.$agentId.ssh.tsx
+## packages/web/src/routes/agents.$agentId.ssh.lazy.tsx
 
 容器：PageShell:30、PageShell:46。
 
@@ -2207,7 +2294,7 @@
 
 已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
 
-## packages/web/src/routes/cp.metering.tsx
+## packages/web/src/routes/cp.metering.lazy.tsx
 
 容器：PageShell:21。
 
@@ -2220,6 +2307,12 @@
 已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
 
 ## packages/web/src/routes/cp.queues.tsx
+
+容器：继承父容器 / 无独立容器。
+
+已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
+
+## packages/web/src/routes/cp.software.lazy.tsx
 
 容器：继承父容器 / 无独立容器。
 
@@ -2279,7 +2372,7 @@
 
 已检查：无独立填写字段。复用共用组件或保留业务列表/展示、画布、权限及错误边界。
 
-## packages/web/src/routes/jobs_.$jobId.tsx
+## packages/web/src/routes/jobs_.$jobId.lazy.tsx
 
 容器：PageShell:68、PageShell:83、PageShell:176。
 

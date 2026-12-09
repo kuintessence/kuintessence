@@ -43,13 +43,9 @@ export function FunctionMapRegion({
   const presentation = dashboard !== undefined ? "dual" : "single";
   // Saved preferences apply on entry. The recommended view can arrive with
   // the page data, but must never override a tab the user already selected.
-  const [initialOptions] = useState(() => ({
-    prefs,
-    page,
-    presentation,
-    nodeTarget,
-    url: urlDisplay,
-  }));
+  const [initialOptions] = useState(
+    () => ({ prefs, page, presentation, nodeTarget, url: urlDisplay }) as const,
+  );
   const [selection, setSelection] = useState<MapDisplay>();
   const current = selection ?? initialMapDisplay({ ...initialOptions, recommended });
   const [settingsOpen, setSettingsOpen] = useState(false);

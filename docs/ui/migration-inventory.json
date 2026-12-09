@@ -87,14 +87,14 @@
     "file": "packages/web/src/components/agents/AgentUpdates.tsx",
     "fields": [
       {
-        "line": 108,
+        "line": 111,
         "component": "Input",
         "field": "{`${id}-release`}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 120,
+        "line": 123,
         "component": "textarea",
         "field": "{`${id}-message`}",
         "status": "保留",
@@ -116,45 +116,58 @@
     "violations": []
   },
   {
+    "file": "packages/web/src/components/agents/MaintenanceEvidence.tsx",
+    "fields": [],
+    "sections": [],
+    "violations": []
+  },
+  {
     "file": "packages/web/src/components/cp/AgentRegistrationPage.tsx",
     "fields": [
       {
-        "line": 224,
+        "line": 283,
         "component": "ResourceSelectField",
         "field": "\"agent-registration-provider\"",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 258,
+        "line": 315,
+        "component": "NativeSelect",
+        "field": "{clusterId}",
+        "status": "保留",
+        "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
+      },
+      {
+        "line": 340,
         "component": "Input",
         "field": "\"agent-registration-ttl\"",
         "status": "保留",
         "reason": "数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。"
       },
       {
-        "line": 284,
+        "line": 366,
         "component": "Input",
         "field": "\"agent-registration-agent-id\"",
         "status": "保留",
         "reason": "登记新 Agent 的标识或名称，属于创建内容，不限制为已有资源。"
       },
       {
-        "line": 301,
+        "line": 383,
         "component": "Input",
         "field": "\"agent-registration-site-name\"",
         "status": "保留",
         "reason": "登记新 Agent 的标识或名称，属于创建内容，不限制为已有资源。"
       },
       {
-        "line": 334,
+        "line": 416,
         "component": "NativeSelect",
         "field": "\"agent-registration-scheduler\"",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 472,
+        "line": 565,
         "component": "Input",
         "field": "{`agent-registration-token-value-${token.id}`}",
         "status": "保留",
@@ -163,15 +176,15 @@
     ],
     "sections": [
       {
-        "line": 210,
+        "line": 269,
         "component": "Card"
       },
       {
-        "line": 400,
+        "line": 482,
         "component": "Card"
       },
       {
-        "line": 441,
+        "line": 534,
         "component": "Card"
       }
     ],
@@ -209,21 +222,21 @@
     "file": "packages/web/src/components/cp/CpAccountsPage.tsx",
     "fields": [
       {
-        "line": 224,
+        "line": 222,
         "component": "Input",
         "field": "{t(\"cp.accounts.search\")}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 232,
+        "line": 230,
         "component": "NativeSelect",
         "field": "{t(\"cp.accounts.backend\")}",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 242,
+        "line": 240,
         "component": "NativeSelect",
         "field": "{t(\"operations.users.status\")}",
         "status": "保留",
@@ -232,7 +245,7 @@
     ],
     "sections": [
       {
-        "line": 278,
+        "line": 276,
         "component": "DialogContent"
       }
     ],
@@ -547,27 +560,6 @@
     "violations": []
   },
   {
-    "file": "packages/web/src/components/cp/EditPolicyDialog.tsx",
-    "fields": [
-      {
-        "line": 89,
-        "component": "NativeSelect",
-        "field": "\"edit-policy-list\"",
-        "status": "保留",
-        "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
-      },
-      {
-        "line": 104,
-        "component": "Textarea",
-        "field": "\"edit-policy-specs\"",
-        "status": "保留",
-        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
-      }
-    ],
-    "sections": [],
-    "violations": []
-  },
-  {
     "file": "packages/web/src/components/cp/KpiTile.tsx",
     "fields": [],
     "sections": [
@@ -679,6 +671,111 @@
     "violations": []
   },
   {
+    "file": "packages/web/src/components/cp/ModuleInventoryPanel.tsx",
+    "fields": [
+      {
+        "line": 159,
+        "component": "Textarea",
+        "field": "{t(\"cp.modules.title\")}",
+        "status": "保留",
+        "reason": "只读、受权限或状态约束的字段，保留原数据展示与禁用规则。"
+      },
+      {
+        "line": 176,
+        "component": "Input",
+        "field": "Input",
+        "status": "保留",
+        "reason": "勾选、单选、文件上传或隐藏表单值，保留原生语义。"
+      },
+      {
+        "line": 430,
+        "component": "input",
+        "field": "input",
+        "status": "保留",
+        "reason": "勾选、单选、文件上传或隐藏表单值，保留原生语义。"
+      },
+      {
+        "line": 437,
+        "component": "select",
+        "field": "{queue}",
+        "status": "保留",
+        "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
+      },
+      {
+        "line": 451,
+        "component": "input",
+        "field": "input",
+        "status": "保留",
+        "reason": "勾选、单选、文件上传或隐藏表单值，保留原生语义。"
+      },
+      {
+        "line": 661,
+        "component": "select",
+        "field": "{t(\"cp.modules.verifyExternal\")}",
+        "status": "保留",
+        "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
+      },
+      {
+        "line": 681,
+        "component": "Input",
+        "field": "{c.probe}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      }
+    ],
+    "sections": [],
+    "violations": []
+  },
+  {
+    "file": "packages/web/src/components/cp/ModuleScanPanel.tsx",
+    "fields": [
+      {
+        "line": 168,
+        "component": "Input",
+        "field": "{hours}",
+        "status": "保留",
+        "reason": "数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。"
+      },
+      {
+        "line": 179,
+        "component": "Textarea",
+        "field": "{text}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      }
+    ],
+    "sections": [],
+    "violations": []
+  },
+  {
+    "file": "packages/web/src/components/cp/NativeAccessForm.tsx",
+    "fields": [
+      {
+        "line": 73,
+        "component": "select",
+        "field": "{kind}",
+        "status": "保留",
+        "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
+      },
+      {
+        "line": 84,
+        "component": "Textarea",
+        "field": "{binding}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 94,
+        "component": "Input",
+        "field": "{target}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      }
+    ],
+    "sections": [],
+    "violations": []
+  },
+  {
     "file": "packages/web/src/components/cp/ProviderOrganizationSelector.tsx",
     "fields": [
       {
@@ -739,6 +836,41 @@
     "violations": []
   },
   {
+    "file": "packages/web/src/components/cp/ScannedExternal.tsx",
+    "fields": [
+      {
+        "line": 37,
+        "component": "select",
+        "field": "{name}",
+        "status": "保留",
+        "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
+      },
+      {
+        "line": 131,
+        "component": "Input",
+        "field": "{spec}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 135,
+        "component": "Input",
+        "field": "{selected}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 356,
+        "component": "input",
+        "field": "input",
+        "status": "保留",
+        "reason": "勾选、单选、文件上传或隐藏表单值，保留原生语义。"
+      }
+    ],
+    "sections": [],
+    "violations": []
+  },
+  {
     "file": "packages/web/src/components/cp/SoftwareInstalledSpecList.tsx",
     "fields": [],
     "sections": [],
@@ -762,42 +894,42 @@
     "file": "packages/web/src/components/cp/SoftwarePolicyAgentDetailSheet.tsx",
     "fields": [
       {
-        "line": 550,
+        "line": 553,
         "component": "NativeSelect",
         "field": "\"cp-software-operation-action\"",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 563,
+        "line": 566,
         "component": "Input",
         "field": "\"cp-software-operation-spec\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 624,
+        "line": 627,
         "component": "NativeSelect",
         "field": "\"cp-software-batch-action\"",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 637,
+        "line": 640,
         "component": "Textarea",
         "field": "\"cp-software-batch-specs\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 1010,
+        "line": 1016,
         "component": "Input",
         "field": "{cores}",
         "status": "保留",
         "reason": "数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。"
       },
       {
-        "line": 1021,
+        "line": 1027,
         "component": "Input",
         "field": "{minutes}",
         "status": "保留",
@@ -806,7 +938,7 @@
     ],
     "sections": [
       {
-        "line": 495,
+        "line": 498,
         "component": "SheetContent"
       }
     ],
@@ -822,63 +954,63 @@
     "file": "packages/web/src/components/cp/SoftwarePolicyTable.tsx",
     "fields": [
       {
-        "line": 657,
+        "line": 662,
         "component": "Input",
         "field": "\"cp-software-preview-spec\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 669,
+        "line": 674,
         "component": "Input",
         "field": "\"cp-software-preview-usecase\"",
         "status": "保留",
         "reason": "策略预览接受用例或版本标识/匹配模式；当前目录不能完整枚举策略对象，保留原查询契约。"
       },
       {
-        "line": 681,
+        "line": 686,
         "component": "Input",
         "field": "\"cp-software-preview-usecase-version\"",
         "status": "保留",
         "reason": "策略预览接受用例或版本标识/匹配模式；当前目录不能完整枚举策略对象，保留原查询契约。"
       },
       {
-        "line": 823,
+        "line": 828,
         "component": "ResourceSelectField",
         "field": "{draft.providerOrgId}",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 839,
+        "line": 844,
         "component": "NativeSelect",
         "field": "{draft.installMode}",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 854,
+        "line": 859,
         "component": "input",
         "field": "input",
         "status": "保留",
         "reason": "勾选、单选、文件上传或隐藏表单值，保留原生语义。"
       },
       {
-        "line": 862,
+        "line": 867,
         "component": "input",
         "field": "input",
         "status": "保留",
         "reason": "勾选、单选、文件上传或隐藏表单值，保留原生语义。"
       },
       {
-        "line": 904,
+        "line": 909,
         "component": "input",
         "field": "input",
         "status": "保留",
         "reason": "勾选、单选、文件上传或隐藏表单值，保留原生语义。"
       },
       {
-        "line": 990,
+        "line": 995,
         "component": "Textarea",
         "field": "{id}",
         "status": "保留",
@@ -887,19 +1019,19 @@
     ],
     "sections": [
       {
-        "line": 220,
+        "line": 222,
         "component": "PageShell"
       },
       {
-        "line": 369,
+        "line": 374,
         "component": "Card"
       },
       {
-        "line": 641,
+        "line": 646,
         "component": "Card"
       },
       {
-        "line": 807,
+        "line": 812,
         "component": "SheetContent"
       }
     ],
@@ -2006,7 +2138,7 @@
     "fields": [],
     "sections": [
       {
-        "line": 843,
+        "line": 842,
         "component": "DialogContent"
       }
     ],
@@ -2116,7 +2248,7 @@
     "fields": [],
     "sections": [
       {
-        "line": 297,
+        "line": 296,
         "component": "DialogContent"
       }
     ],
@@ -2422,21 +2554,21 @@
     "file": "packages/web/src/components/files/CloudPane.tsx",
     "fields": [
       {
-        "line": 180,
+        "line": 176,
         "component": "input",
         "field": "\"files-cloud-upload-input\"",
         "status": "保留",
         "reason": "勾选、单选、文件上传或隐藏表单值，保留原生语义。"
       },
       {
-        "line": 223,
+        "line": 241,
         "component": "Input",
         "field": "\"files-cloud-search\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 231,
+        "line": 249,
         "component": "NativeSelect",
         "field": "\"files-cloud-sort\"",
         "status": "保留",
@@ -2450,28 +2582,28 @@
     "file": "packages/web/src/components/files/ClusterPane.tsx",
     "fields": [
       {
-        "line": 132,
+        "line": 129,
         "component": "ResourceSelectField",
         "field": "\"files-cluster-agent-select\"",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 170,
+        "line": 167,
         "component": "ResourceSelectField",
         "field": "\"files-cluster-root-select\"",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 197,
+        "line": 194,
         "component": "Input",
         "field": "\"files-cluster-search\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 205,
+        "line": 202,
         "component": "NativeSelect",
         "field": "\"files-cluster-sort\"",
         "status": "保留",
@@ -2662,7 +2794,7 @@
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 84,
+        "line": 85,
         "component": "input",
         "field": "{draft.appearance.duration}",
         "status": "保留",
@@ -2682,35 +2814,42 @@
     "file": "packages/web/src/components/interconnect/InterconnectDashboard.tsx",
     "fields": [
       {
-        "line": 730,
+        "line": 73,
+        "component": "NativeSelect",
+        "field": "{`${t(\"cp.modules.binding\")} ${a.id}`}",
+        "status": "保留",
+        "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
+      },
+      {
+        "line": 788,
         "component": "Input",
         "field": "{t(\"interconnect.searchResources\")}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 742,
+        "line": 800,
         "component": "ResourceSelectField",
         "field": "{t(\"interconnect.organization\")}",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 760,
+        "line": 818,
         "component": "NativeSelect",
         "field": "{t(\"interconnect.statusLabel\")}",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 775,
+        "line": 833,
         "component": "NativeSelect",
         "field": "{t(\"interconnect.connectionType\")}",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 792,
+        "line": 850,
         "component": "ResourceSelectField",
         "field": "{t(\"interconnect.filterCenter\")}",
         "status": "已替换",
@@ -2719,7 +2858,7 @@
     ],
     "sections": [
       {
-        "line": 1186,
+        "line": 1260,
         "component": "DialogContent"
       }
     ],
@@ -2960,6 +3099,26 @@
     "violations": []
   },
   {
+    "file": "packages/web/src/components/jobs/CommandWorkdirPreviewTree.tsx",
+    "fields": [],
+    "sections": [],
+    "violations": []
+  },
+  {
+    "file": "packages/web/src/components/jobs/DatasetInputPicker.tsx",
+    "fields": [
+      {
+        "line": 131,
+        "component": "ResourceSelectField",
+        "field": "{`submit-usecase-dataset-select-${descriptor}`}",
+        "status": "已替换",
+        "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
+      }
+    ],
+    "sections": [],
+    "violations": []
+  },
+  {
     "file": "packages/web/src/components/jobs/ImportJobJsonDialog.tsx",
     "fields": [
       {
@@ -3054,105 +3213,117 @@
     "file": "packages/web/src/components/jobs/SubmitJobDialog.tsx",
     "fields": [
       {
-        "line": 441,
-        "component": "ResourceSelectField",
-        "field": "{`submit-usecase-dataset-select-${descriptor}`}",
-        "status": "已替换",
-        "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
-      },
-      {
-        "line": 1335,
+        "line": 738,
         "component": "NativeSelect",
         "field": "{fieldId}",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 1357,
+        "line": 760,
         "component": "Textarea",
         "field": "{fieldId}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 1370,
+        "line": 773,
         "component": "Input",
         "field": "{fieldId}",
         "status": "保留",
         "reason": "数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。"
       },
       {
-        "line": 1530,
+        "line": 933,
         "component": "Textarea",
         "field": "\"submit-job-command-input\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 1593,
+        "line": 999,
         "component": "Input",
         "field": "\"submit-job-name-input\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 1610,
+        "line": 1016,
         "component": "Input",
         "field": "\"submit-job-cpus-input\"",
         "status": "保留",
         "reason": "数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。"
       },
       {
-        "line": 1626,
+        "line": 1032,
         "component": "Input",
         "field": "\"submit-job-memory-input\"",
         "status": "保留",
         "reason": "数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。"
       },
       {
-        "line": 1642,
+        "line": 1048,
         "component": "input",
         "field": "\"submit-job-placement-auto\"",
         "status": "保留",
         "reason": "勾选、单选、文件上传或隐藏表单值，保留原生语义。"
       },
       {
-        "line": 1656,
+        "line": 1062,
         "component": "input",
         "field": "\"submit-job-placement-default\"",
         "status": "保留",
         "reason": "勾选、单选、文件上传或隐藏表单值，保留原生语义。"
       },
       {
-        "line": 1670,
+        "line": 1076,
         "component": "input",
         "field": "\"submit-job-placement-named\"",
         "status": "保留",
         "reason": "勾选、单选、文件上传或隐藏表单值，保留原生语义。"
       },
       {
-        "line": 1742,
+        "line": 1148,
         "component": "ResourceSelectField",
         "field": "\"submit-job-queue-select\"",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 1970,
+        "line": 1197,
+        "component": "NativeSelect",
+        "field": "{nativeJobId ?? \"\"}",
+        "status": "保留",
+        "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
+      }
+    ],
+    "sections": [
+      {
+        "line": 582,
+        "component": "SheetContent"
+      }
+    ],
+    "violations": []
+  },
+  {
+    "file": "packages/web/src/components/jobs/UsecasePickerDialog.tsx",
+    "fields": [
+      {
+        "line": 163,
         "component": "NativeSelect",
         "field": "\"submit-usecase-runtime-filter\"",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 1984,
+        "line": 177,
         "component": "NativeSelect",
         "field": "\"submit-usecase-input-filter\"",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 1996,
+        "line": 189,
         "component": "Input",
         "field": "\"submit-usecase-software-filter\"",
         "status": "保留",
@@ -3161,11 +3332,7 @@
     ],
     "sections": [
       {
-        "line": 1179,
-        "component": "SheetContent"
-      },
-      {
-        "line": 1947,
+        "line": 140,
         "component": "DialogContent"
       }
     ],
@@ -3175,28 +3342,28 @@
     "file": "packages/web/src/components/providers/ComputeProvidersPage.tsx",
     "fields": [
       {
-        "line": 129,
+        "line": 127,
         "component": "Input",
         "field": "\"search\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 435,
+        "line": 433,
         "component": "Input",
         "field": "{`${id}-name`}",
         "status": "保留",
         "reason": "只读、受权限或状态约束的字段，保留原数据展示与禁用规则。"
       },
       {
-        "line": 448,
+        "line": 446,
         "component": "Textarea",
         "field": "{`${id}-${key}`}",
         "status": "保留",
         "reason": "只读、受权限或状态约束的字段，保留原数据展示与禁用规则。"
       },
       {
-        "line": 458,
+        "line": 456,
         "component": "Input",
         "field": "{`${id}-${key}`}",
         "status": "保留",
@@ -3205,15 +3372,15 @@
     ],
     "sections": [
       {
-        "line": 116,
+        "line": 114,
         "component": "PageShell"
       },
       {
-        "line": 295,
+        "line": 293,
         "component": "DialogContent"
       },
       {
-        "line": 384,
+        "line": 382,
         "component": "DialogContent"
       }
     ],
@@ -3697,70 +3864,70 @@
     "file": "packages/web/src/components/settings/FederationClustersPanel.tsx",
     "fields": [
       {
-        "line": 270,
+        "line": 272,
         "component": "Input",
         "field": "{draft.clusterName}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 281,
+        "line": 283,
         "component": "NativeSelect",
         "field": "{draft.agreementRevisionId}",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 298,
+        "line": 300,
         "component": "NativeSelect",
         "field": "{JSON.stringify(draft.executionTarget)}",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 319,
+        "line": 321,
         "component": "Input",
         "field": "{draft.queueName}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 327,
+        "line": 329,
         "component": "NativeSelect",
         "field": "{draft.schedulerType}",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 370,
+        "line": 372,
         "component": "input",
         "field": "input",
         "status": "保留",
         "reason": "勾选、单选、文件上传或隐藏表单值，保留原生语义。"
       },
       {
-        "line": 377,
+        "line": 379,
         "component": "Input",
         "field": "{t(\"federation.clusters.searchMembers\")}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 386,
+        "line": 388,
         "component": "input",
         "field": "input",
         "status": "保留",
         "reason": "勾选、单选、文件上传或隐藏表单值，保留原生语义。"
       },
       {
-        "line": 413,
+        "line": 415,
         "component": "input",
         "field": "input",
         "status": "保留",
         "reason": "勾选、单选、文件上传或隐藏表单值，保留原生语义。"
       },
       {
-        "line": 423,
+        "line": 425,
         "component": "input",
         "field": "input",
         "status": "保留",
@@ -3769,11 +3936,11 @@
     ],
     "sections": [
       {
-        "line": 87,
+        "line": 88,
         "component": "Card"
       },
       {
-        "line": 239,
+        "line": 241,
         "component": "Card"
       }
     ],
@@ -4067,42 +4234,42 @@
     "file": "packages/web/src/components/settings/OrganizationMembershipPanel.tsx",
     "fields": [
       {
-        "line": 149,
+        "line": 147,
         "component": "Input",
         "field": "{t(\"adminAccess.search\")}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 280,
+        "line": 278,
         "component": "Input",
         "field": "{t(\"adminAccess.findUser\")}",
         "status": "保留",
         "reason": "只读、受权限或状态约束的字段，保留原数据展示与禁用规则。"
       },
       {
-        "line": 290,
+        "line": 288,
         "component": "ResourceSelectField",
         "field": "\"membership-user\"",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 323,
+        "line": 321,
         "component": "Input",
         "field": "{t(\"adminAccess.findOrganization\")}",
         "status": "保留",
         "reason": "只读、受权限或状态约束的字段，保留原数据展示与禁用规则。"
       },
       {
-        "line": 333,
+        "line": 331,
         "component": "ResourceSelectField",
         "field": "\"membership-org\"",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 376,
+        "line": 374,
         "component": "NativeSelect",
         "field": "\"membership-role\"",
         "status": "保留",
@@ -4111,15 +4278,15 @@
     ],
     "sections": [
       {
-        "line": 125,
+        "line": 123,
         "component": "Card"
       },
       {
-        "line": 257,
+        "line": 255,
         "component": "DialogContent"
       },
       {
-        "line": 443,
+        "line": 441,
         "component": "DialogContent"
       }
     ],
@@ -4170,42 +4337,42 @@
     "file": "packages/web/src/components/settings/PlatformUsersTable.tsx",
     "fields": [
       {
-        "line": 230,
+        "line": 231,
         "component": "Input",
         "field": "{t(\"cp.users.searchLabel\")}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 241,
+        "line": 242,
         "component": "NativeSelect",
         "field": "{t(\"cp.users.col.role\")}",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 258,
+        "line": 259,
         "component": "NativeSelect",
         "field": "{t(\"operations.users.status\")}",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 345,
+        "line": 346,
         "component": "Input",
         "field": "{email}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 357,
+        "line": 358,
         "component": "Input",
         "field": "{displayName}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 367,
+        "line": 368,
         "component": "Textarea",
         "field": "\"platform-user-status-reason\"",
         "status": "保留",
@@ -4214,7 +4381,7 @@
     ],
     "sections": [
       {
-        "line": 312,
+        "line": 313,
         "component": "DialogContent"
       }
     ],
@@ -4506,91 +4673,91 @@
     "file": "packages/web/src/components/software/EcosystemGovernancePanels.tsx",
     "fields": [
       {
-        "line": 122,
+        "line": 121,
         "component": "Input",
         "field": "{t(\"software.license.subject\")}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 128,
+        "line": 127,
         "component": "NativeSelect",
         "field": "{t(\"software.license.entitlement\")}",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 141,
+        "line": 140,
         "component": "Input",
         "field": "{t(\"software.license.providerOrg\")}",
         "status": "保留",
         "reason": "授权声明可引用当前成员目录之外的组织或声明主体；没有完整且获授权的只读候选目录，保留原标识及服务端校验。"
       },
       {
-        "line": 147,
+        "line": 146,
         "component": "Input",
         "field": "{t(\"software.license.claimant\")}",
         "status": "保留",
         "reason": "授权声明可引用当前成员目录之外的组织或声明主体；没有完整且获授权的只读候选目录，保留原标识及服务端校验。"
       },
       {
-        "line": 153,
+        "line": 152,
         "component": "Input",
         "field": "{t(\"software.license.evidenceReference\")}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 159,
+        "line": 158,
         "component": "Textarea",
         "field": "{t(\"software.license.evidenceSummary\")}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 411,
+        "line": 408,
         "component": "ResourceSelectField",
         "field": "{t(\"cp.accounts.registration.agent\")}",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 476,
+        "line": 473,
         "component": "ResourceSelectField",
         "field": "{t(\"software.license.runtimeProfile\")}",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 538,
+        "line": 535,
         "component": "ResourceSelectField",
         "field": "{t(\"software.license.materialSoftware\")}",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 591,
+        "line": 588,
         "component": "Input",
         "field": "{t(\"software.license.materialSelector\")}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 597,
+        "line": 594,
         "component": "Input",
         "field": "{t(\"software.license.materialVersion\")}",
         "status": "保留",
         "reason": "材料的外部版本标识，与平台软件版本目录语义不同，没有权威候选来源。"
       },
       {
-        "line": 603,
+        "line": 600,
         "component": "Input",
         "field": "{t(\"software.license.elements\")}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 609,
+        "line": 606,
         "component": "Input",
         "field": "{t(\"software.license.fingerprint\")}",
         "status": "保留",
@@ -5069,6 +5236,12 @@
     "violations": []
   },
   {
+    "file": "packages/web/src/components/software/SoftwareCatalogControls.tsx",
+    "fields": [],
+    "sections": [],
+    "violations": []
+  },
+  {
     "file": "packages/web/src/components/software/SoftwareCreatePages.tsx",
     "fields": [],
     "sections": [
@@ -5092,133 +5265,11 @@
   },
   {
     "file": "packages/web/src/components/software/SoftwarePage.tsx",
-    "fields": [
-      {
-        "line": 1555,
-        "component": "Input",
-        "field": "{name}",
-        "status": "保留",
-        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
-      },
-      {
-        "line": 1559,
-        "component": "Input",
-        "field": "{version}",
-        "status": "保留",
-        "reason": "发布或登记新版本的版本号，属于创建内容；已有版本引用在独立资源选择控件中处理。"
-      },
-      {
-        "line": 1565,
-        "component": "Input",
-        "field": "{description}",
-        "status": "保留",
-        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
-      },
-      {
-        "line": 1569,
-        "component": "Input",
-        "field": "{tags}",
-        "status": "保留",
-        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
-      },
-      {
-        "line": 1573,
-        "component": "Textarea",
-        "field": "{yamlContent}",
-        "status": "保留",
-        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
-      },
-      {
-        "line": 2210,
-        "component": "Input",
-        "field": "{name}",
-        "status": "保留",
-        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
-      },
-      {
-        "line": 2214,
-        "component": "Input",
-        "field": "{`${id}-source`}",
-        "status": "保留",
-        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
-      },
-      {
-        "line": 2219,
-        "component": "Input",
-        "field": "{description}",
-        "status": "保留",
-        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
-      },
-      {
-        "line": 2223,
-        "component": "Input",
-        "field": "{tags}",
-        "status": "保留",
-        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
-      },
-      {
-        "line": 2408,
-        "component": "Input",
-        "field": "{name}",
-        "status": "保留",
-        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
-      },
-      {
-        "line": 2412,
-        "component": "Input",
-        "field": "{version}",
-        "status": "保留",
-        "reason": "发布或登记新版本的版本号，属于创建内容；已有版本引用在独立资源选择控件中处理。"
-      },
-      {
-        "line": 2418,
-        "component": "Input",
-        "field": "{description}",
-        "status": "保留",
-        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
-      },
-      {
-        "line": 2423,
-        "component": "Input",
-        "field": "{commandFile}",
-        "status": "保留",
-        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
-      },
-      {
-        "line": 2467,
-        "component": "Input",
-        "field": "{inputDescriptor}",
-        "status": "保留",
-        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
-      },
-      {
-        "line": 2476,
-        "component": "Input",
-        "field": "{argumentFormat}",
-        "status": "保留",
-        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
-      }
-    ],
+    "fields": [],
     "sections": [
       {
-        "line": 570,
+        "line": 483,
         "component": "PageShell"
-      },
-      {
-        "line": 1460,
-        "component": "SheetContent"
-      },
-      {
-        "line": 1703,
-        "component": "SheetContent"
-      },
-      {
-        "line": 2088,
-        "component": "SheetContent"
-      },
-      {
-        "line": 2116,
-        "component": "DialogContent"
       }
     ],
     "violations": []
@@ -5356,7 +5407,7 @@
     "file": "packages/web/src/components/software/SpackOnlineImport.tsx",
     "fields": [
       {
-        "line": 131,
+        "line": 152,
         "component": "input",
         "field": "{t(`spackOnline.${kind}Manifest`)}",
         "status": "保留",
@@ -5364,6 +5415,50 @@
       }
     ],
     "sections": [],
+    "violations": []
+  },
+  {
+    "file": "packages/web/src/components/software/SpackSoftwarePanel.tsx",
+    "fields": [
+      {
+        "line": 537,
+        "component": "Input",
+        "field": "{name}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 541,
+        "component": "Input",
+        "field": "{`${id}-source`}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 546,
+        "component": "Input",
+        "field": "{description}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 550,
+        "component": "Input",
+        "field": "{tags}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      }
+    ],
+    "sections": [
+      {
+        "line": 415,
+        "component": "SheetContent"
+      },
+      {
+        "line": 443,
+        "component": "DialogContent"
+      }
+    ],
     "violations": []
   },
   {
@@ -5484,6 +5579,60 @@
     "violations": []
   },
   {
+    "file": "packages/web/src/components/software/UsecasePackagesPanel.tsx",
+    "fields": [
+      {
+        "line": 319,
+        "component": "Input",
+        "field": "{name}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 323,
+        "component": "Input",
+        "field": "{version}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 329,
+        "component": "Input",
+        "field": "{description}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 334,
+        "component": "Input",
+        "field": "{commandFile}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 378,
+        "component": "Input",
+        "field": "{inputDescriptor}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 387,
+        "component": "Input",
+        "field": "{argumentFormat}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      }
+    ],
+    "sections": [
+      {
+        "line": 135,
+        "component": "SheetContent"
+      }
+    ],
+    "violations": []
+  },
+  {
     "file": "packages/web/src/components/software/WorkflowTemplateForm.tsx",
     "fields": [
       {
@@ -5523,6 +5672,53 @@
       }
     ],
     "sections": [],
+    "violations": []
+  },
+  {
+    "file": "packages/web/src/components/software/WorkflowTemplatesPanel.tsx",
+    "fields": [
+      {
+        "line": 233,
+        "component": "Input",
+        "field": "{name}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 237,
+        "component": "Input",
+        "field": "{version}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 243,
+        "component": "Input",
+        "field": "{description}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 247,
+        "component": "Input",
+        "field": "{tags}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      },
+      {
+        "line": 251,
+        "component": "Textarea",
+        "field": "{yamlContent}",
+        "status": "保留",
+        "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
+      }
+    ],
+    "sections": [
+      {
+        "line": 138,
+        "component": "SheetContent"
+      }
+    ],
     "violations": []
   },
   {
@@ -5670,282 +5866,303 @@
     "file": "packages/web/src/components/workflow/PropertiesPanel.tsx",
     "fields": [
       {
-        "line": 316,
+        "line": 317,
         "component": "Input",
         "field": "{when}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 407,
+        "line": 408,
         "component": "Input",
         "field": "\"rf-prop-id\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 410,
+        "line": 411,
         "component": "Input",
         "field": "\"rf-prop-type\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 420,
+        "line": 421,
         "component": "Input",
         "field": "\"rf-prop-name\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 433,
+        "line": 434,
         "component": "Input",
         "field": "\"rf-prop-when\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 566,
+        "line": 567,
         "component": "ResourceSelect",
         "field": "\"rf-prop-usecase-version-select\"",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 596,
+        "line": 598,
         "component": "Input",
         "field": "\"rf-prop-usecase-version-id\"",
         "status": "保留",
         "reason": "嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。"
       },
       {
-        "line": 612,
+        "line": 614,
         "component": "Input",
         "field": "\"rf-prop-software-version-id\"",
         "status": "保留",
         "reason": "嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。"
       },
       {
-        "line": 631,
+        "line": 643,
         "component": "Input",
         "field": "{`rf-prop-req-${field}`}",
         "status": "保留",
         "reason": "数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。"
       },
       {
-        "line": 765,
+        "line": 777,
         "component": "ResourceSelect",
         "field": "\"rf-prop-script-runtime-select\"",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 780,
+        "line": 792,
         "component": "Input",
         "field": "\"rf-prop-script-runtime\"",
         "status": "保留",
         "reason": "嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。"
       },
       {
-        "line": 800,
+        "line": 812,
         "component": "Input",
         "field": "\"rf-prop-script-identity\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 812,
+        "line": 824,
         "component": "Input",
         "field": "\"rf-prop-script-language\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 822,
+        "line": 834,
         "component": "Textarea",
         "field": "\"rf-prop-script-content\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 881,
+        "line": 893,
         "component": "Input",
         "field": "\"rf-prop-milestone-url\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 894,
+        "line": 906,
         "component": "Textarea",
         "field": "\"rf-prop-milestone-message\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 1000,
+        "line": 1012,
         "component": "Input",
         "field": "{`rf-prop-switch-case-when-${index}`}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 1010,
+        "line": 1022,
         "component": "ResourceSelect",
         "field": "{`rf-prop-switch-case-to-select-${index}`}",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 1030,
+        "line": 1042,
         "component": "Input",
         "field": "{`rf-prop-switch-case-to-${index}`}",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 1072,
+        "line": 1084,
         "component": "ResourceSelect",
         "field": "{defaultTo}",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 1086,
+        "line": 1098,
         "component": "Input",
         "field": "\"rf-prop-switch-default\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 1186,
+        "line": 1198,
         "component": "NativeSelect",
         "field": "\"rf-prop-loop-mode\"",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 1204,
+        "line": 1216,
         "component": "Input",
         "field": "\"rf-prop-loop-max-iterations\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 1214,
+        "line": 1226,
         "component": "Input",
         "field": "\"rf-prop-loop-over\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 1226,
+        "line": 1238,
         "component": "Input",
         "field": "\"rf-prop-loop-until\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 1238,
+        "line": 1250,
         "component": "NativeSelect",
         "field": "\"rf-prop-loop-on-exhausted\"",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 1252,
+        "line": 1264,
         "component": "Input",
         "field": "\"rf-prop-loop-max-parallel\"",
         "status": "保留",
         "reason": "数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。"
       },
       {
-        "line": 1327,
+        "line": 1339,
         "component": "ResourceSelect",
         "field": "{fromLoop}",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 1340,
+        "line": 1352,
         "component": "Input",
         "field": "\"rf-prop-reduce-from-loop\"",
         "status": "保留",
         "reason": "嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。"
       },
       {
-        "line": 1353,
+        "line": 1365,
         "component": "ResourceSelect",
         "field": "{fromOutput}",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 1371,
+        "line": 1383,
         "component": "Input",
         "field": "\"rf-prop-reduce-from-output\"",
         "status": "保留",
         "reason": "嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。"
       },
       {
-        "line": 1383,
+        "line": 1395,
         "component": "NativeSelect",
         "field": "\"rf-prop-reduce-ordering\"",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 1397,
+        "line": 1409,
         "component": "NativeSelect",
         "field": "\"rf-prop-reduce-output-kind\"",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 1413,
+        "line": 1425,
         "component": "Input",
         "field": "\"rf-prop-reduce-output-descriptor\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 1490,
+        "line": 1502,
         "component": "NativeSelect",
         "field": "\"rf-prop-subworkflow-ref-kind\"",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 1508,
+        "line": 1520,
         "component": "Input",
         "field": "\"rf-prop-subworkflow-version-id\"",
         "status": "保留",
         "reason": "嵌入编辑器未提供候选目录时的兼容分支；平台 Shell 已提供资源目录及当前图候选，运行时使用 ResourceSelect。SubWorkflow ByVersion 没有可验证的 workflowVersionId 目录，保留原 ID 输入。"
       },
       {
-        "line": 1533,
+        "line": 1545,
         "component": "Input",
         "field": "\"rf-prop-subworkflow-max-depth\"",
         "status": "保留",
         "reason": "数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。"
       },
       {
-        "line": 1546,
+        "line": 1558,
         "component": "NativeSelect",
         "field": "\"rf-prop-subworkflow-on-depth-exceeded\"",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 1594,
+        "line": 1606,
         "component": "Input",
         "field": "\"rf-prop-generate-output-descriptor\"",
         "status": "保留",
         "reason": "自由内容（名称、路径、命令、表达式、凭据或搜索查询），保持原提交与校验。"
       },
       {
-        "line": 1605,
+        "line": 1617,
         "component": "NativeSelect",
         "field": "\"rf-prop-generate-output-as\"",
+        "status": "保留",
+        "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
+      }
+    ],
+    "sections": [],
+    "violations": []
+  },
+  {
+    "file": "packages/web/src/components/workflow/QueueEnvironmentFields.tsx",
+    "fields": [
+      {
+        "line": 49,
+        "component": "NativeSelect",
+        "field": "{queue}",
+        "status": "保留",
+        "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
+      },
+      {
+        "line": 80,
+        "component": "NativeSelect",
+        "field": "{raw.nativeProfileJobId ?? \"\"}",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       }
@@ -6045,18 +6262,6 @@
         "component": "DialogContent"
       }
     ],
-    "violations": []
-  },
-  {
-    "file": "packages/web/src/components/workflows/ParsedStepsPreview.tsx",
-    "fields": [],
-    "sections": [],
-    "violations": []
-  },
-  {
-    "file": "packages/web/src/components/workflows/TemplateGallery.tsx",
-    "fields": [],
-    "sections": [],
     "violations": []
   },
   {
@@ -6176,7 +6381,7 @@
     ],
     "sections": [
       {
-        "line": 1380,
+        "line": 1381,
         "component": "DialogContent"
       }
     ],
@@ -6223,35 +6428,35 @@
     "file": "packages/web/src/components/workflows/WorkflowResourcesStep.tsx",
     "fields": [
       {
-        "line": 168,
+        "line": 181,
         "component": "NativeSelect",
         "field": "\"workflow-resource-planner-mode\"",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 201,
+        "line": 214,
         "component": "Input",
         "field": "\"workflow-placement-budget\"",
         "status": "保留",
         "reason": "数值输入；共用 Input 提供合法范围内的原生预设，并保留自定义数值与 min/max/step。"
       },
       {
-        "line": 267,
+        "line": 280,
         "component": "NativeSelect",
         "field": "\"workflow-resource-node-strategy\"",
         "status": "保留",
         "reason": "少量固定枚举、分页大小、布尔策略或共用资源选择器的原生表单桥接，保留统一简单选择。"
       },
       {
-        "line": 291,
+        "line": 304,
         "component": "ResourceSelectField",
         "field": "\"workflow-resource-target-queue\"",
         "status": "已替换",
         "reason": "共用 Radix Popover + cmdk / Dialog 资源选择器，沿用业务候选与 stable ID。"
       },
       {
-        "line": 314,
+        "line": 327,
         "component": "NativeSelect",
         "field": "\"workflow-resource-data-movement\"",
         "status": "保留",
@@ -6329,7 +6534,7 @@
     "violations": []
   },
   {
-    "file": "packages/web/src/routes/agents.$agentId.ssh.tsx",
+    "file": "packages/web/src/routes/agents.$agentId.ssh.lazy.tsx",
     "fields": [],
     "sections": [
       {
@@ -6398,7 +6603,7 @@
     "violations": []
   },
   {
-    "file": "packages/web/src/routes/cp.metering.tsx",
+    "file": "packages/web/src/routes/cp.metering.lazy.tsx",
     "fields": [],
     "sections": [
       {
@@ -6416,6 +6621,12 @@
   },
   {
     "file": "packages/web/src/routes/cp.queues.tsx",
+    "fields": [],
+    "sections": [],
+    "violations": []
+  },
+  {
+    "file": "packages/web/src/routes/cp.software.lazy.tsx",
     "fields": [],
     "sections": [],
     "violations": []
@@ -6475,7 +6686,7 @@
     "violations": []
   },
   {
-    "file": "packages/web/src/routes/jobs_.$jobId.tsx",
+    "file": "packages/web/src/routes/jobs_.$jobId.lazy.tsx",
     "fields": [],
     "sections": [
       {
