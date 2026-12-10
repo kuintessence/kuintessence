@@ -360,7 +360,7 @@ describe("main deployment wiring", () => {
     expect(network.run).toContain("net.ipv4.tcp_congestion_control=bbr");
     expect(network.run).toContain("net.ipv4.tcp_mtu_probing=2");
     expect(network.run).toContain("net.ipv4.tcp_base_mss=1200");
-    const login = job.steps.find((entry) => entry.uses === "docker/login-action@v3");
+    const login = job.steps.find((entry) => entry.uses === "docker/login-action@v4");
     expect(job.steps.indexOf(network)).toBeLessThan(job.steps.indexOf(login));
     expect(login.with.registry).toBe("ghcr.io");
     expect(login.with.password).toBe(`\${{ github.token }}`);

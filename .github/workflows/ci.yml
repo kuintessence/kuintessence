@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -70,7 +70,7 @@ jobs:
         run: bun run db:generate
 
       - name: Upload database migrations for review
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pg-migrations-${{ github.sha }}
           path: packages/db/migrations/
@@ -85,7 +85,7 @@ jobs:
       github.event.pull_request.draft
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 2
@@ -160,7 +160,7 @@ jobs:
         run: bun run build
       - name: Share the identical Web build with lifecycle browser checks
         if: inputs.run_runtime_checks || inputs.source_sha
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-dist-${{ github.run_id }}
           path: packages/web/dist/
@@ -172,7 +172,7 @@ jobs:
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
       - name: Restore screenshot test packages
         id: apt-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/ui-apt/*.deb
           key: ui-apt-24.04-${{ runner.arch }}-${{ steps.apt-key.outputs.week }}-${{ hashFiles('bun.lock') }}
@@ -187,7 +187,7 @@ jobs:
           sudo apt-get install -y fonts-noto-cjk fonts-liberation
       - name: Save screenshot test packages for subsequent runs
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.apt-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/ui-apt/*.deb
           key: ${{ steps.apt-cache.outputs.cache-primary-key }}
@@ -210,11 +210,11 @@ jobs:
           echo "ref=$REFERENCE" >> "$GITHUB_OUTPUT"
       - name: Cache independent screenshot baseline
         id: screenshot-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: packages/web/e2e/snapshots/ui
           key: ui-baseline-ubuntu24-${{ runner.arch }}-${{ steps.ui-reference.outputs.ref }}
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.screenshot-cache.outputs.cache-hit != 'true'
         with:
           ref: ${{ steps.ui-reference.outputs.ref }}
@@ -239,7 +239,7 @@ jobs:
         run: bunx --no-install patchright test --config=e2e/dev-login.config.ts
       - name: Upload UI browser results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ui-browser-${{ github.run_id }}
           path: packages/web/test-results/ui-components/
@@ -251,7 +251,7 @@ jobs:
     if: inputs.run_runtime_checks || inputs.source_sha
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -268,7 +268,7 @@ jobs:
         run: bun run --filter @kuintessence/proto generate
 
       - name: Setup Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@v5
 
       - name: Render Helm deployment profiles
         run: bun run test:helm
@@ -376,7 +376,7 @@ jobs:
           --health-retries 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -426,7 +426,7 @@ jobs:
           UNIT_RESULT: ${{ needs.unit-tests.result }}
         run: test "$UNIT_RESULT" = success
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -472,7 +472,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -497,7 +497,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -511,7 +511,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -524,7 +524,7 @@ jobs:
       - name: Generate protobuf stubs
         run: bun run --filter @kuintessence/proto generate
       - name: Reuse the checked default Web build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: web-dist-${{ github.run_id }}
           path: packages/web/dist/
@@ -536,7 +536,7 @@ jobs:
         run: bun run e2e --config=e2e/material-lifecycle.config.ts
       - name: Upload lifecycle browser screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: spack-lifecycle-portal-${{ github.sha }}
           path: packages/web/test-results/material-lifecycle/**/*.png
@@ -549,7 +549,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false

@@ -47,13 +47,13 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Install locked dependencies
@@ -108,7 +108,7 @@ jobs:
           KQ_FABRIC_REPORT: ${{ runner.temp }}/fabric-arbitration-result.json
         run: bun scripts/fabric-evidence-network.ts --gate --arbitration-revocation
       - name: Preserve arbitration assertion summary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fabric-arbitration-result
           path: ${{ runner.temp }}/fabric-arbitration-result.json
@@ -120,7 +120,7 @@ jobs:
           KQ_FABRIC_REPORT: ${{ runner.temp }}/fabric-arbitration-resolution-result.json
         run: bun scripts/fabric-evidence-network.ts --gate --arbitration-resolution
       - name: Preserve arbitration resolution assertion summary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fabric-arbitration-resolution-result
           path: ${{ runner.temp }}/fabric-arbitration-resolution-result.json
@@ -132,42 +132,42 @@ jobs:
           KQ_FABRIC_REPORT: ${{ runner.temp }}/fabric-arbitration-financial-result.json
         run: bun scripts/fabric-evidence-network.ts --gate --arbitration-financial
       - name: Preserve arbitration financial assertion summary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fabric-arbitration-financial-result
           path: ${{ runner.temp }}/fabric-arbitration-financial-result.json
           if-no-files-found: error
           retention-days: 14
       - name: Preserve execution gate assertion summary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fabric-gate-result
           path: ${{ runner.temp }}/fabric-gate-result.json
           if-no-files-found: error
           retention-days: 14
       - name: Preserve market assertion summary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fabric-market-result
           path: ${{ runner.temp }}/fabric-market-result.json
           if-no-files-found: error
           retention-days: 14
       - name: Preserve commercial assertion summary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fabric-commercial-result
           path: ${{ runner.temp }}/fabric-commercial-result.json
           if-no-files-found: error
           retention-days: 14
       - name: Preserve case assertion summary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fabric-case-result
           path: ${{ runner.temp }}/fabric-case-result.json
           if-no-files-found: error
           retention-days: 14
       - name: Preserve assertion summary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fabric-evidence-result
           path: ${{ runner.temp }}/fabric-evidence-result.json
