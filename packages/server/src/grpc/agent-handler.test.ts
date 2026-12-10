@@ -1,5 +1,6 @@
 // Test isolation: uses agent IDs prefixed "grpc-test-agent" and a per-run email
 // to avoid collision with other test suites running in parallel.
+
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
 import type { ConnectRouter } from "@connectrpc/connect";
@@ -13,6 +14,7 @@ import {
   type PgDb,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import {
   AgentMessageSchema,
   ComputeHealthSchema,
@@ -75,7 +77,7 @@ import {
 } from "./agent-handler";
 import { AgentDispatcher } from "./dispatcher";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const TEST_USER_EMAIL = `grpc-test-${crypto.randomUUID()}@kuintessence.test`;
 const testLogger = pino({ level: "silent" });
 

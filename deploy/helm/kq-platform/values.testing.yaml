@@ -20,7 +20,7 @@ postgres:
   password: "testing-only-do-not-use-in-prod"
 
 redis:
-  enabled: true
+  enabled: null
   storage: 100Mi
 
 rustfs:

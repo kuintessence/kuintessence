@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse } from "@babel/parser";
 import * as ast from "@babel/types";
@@ -184,14 +184,16 @@ if (import.meta.main) {
     .map((file) => ({ file, ...checkSource(readFileSync(resolve(root, file), "utf8"), file) }));
   const violations = inventory.flatMap((entry) => entry.violations);
   if (process.argv.includes("--write")) {
+    const reportDir = resolve(root, "artifacts/ui");
+    mkdirSync(reportDir, { recursive: true });
     writeFileSync(
-      resolve(root, "docs/ui/migration-inventory.json"),
+      resolve(reportDir, "migration-inventory.json"),
       `${JSON.stringify(inventory, null, 2)}\n`,
     );
     const lines = [
       "# 全平台组件迁移清单",
       "",
-      "此清单按当前源码生成，包含所有路由与业务组件（排除测试、生成文件与 UI 基础组件）。每个表单控件单独列出；页签、弹窗、抽屉及编辑器通过所属组件覆盖。静态遍历不等于逐页浏览器验收，实际渲染范围见 verification.md。",
+      "此清单按当前源码生成，包含所有路由与业务组件（排除测试、生成文件与 UI 基础组件）。每个表单控件单独列出；页签、弹窗、抽屉及编辑器通过所属组件覆盖。静态遍历不等于逐页浏览器验收，浏览器覆盖范围见 docs/ui-components.md。",
       "",
       "运行 `bun scripts/check-ui-surfaces.ts --write` 更新；不带参数执行静态回归。",
       "",
@@ -217,10 +219,7 @@ if (import.meta.main) {
         lines.push("");
       }
     }
-    writeFileSync(
-      resolve(root, "docs/ui/migration-inventory.md"),
-      `${lines.join("\n").trimEnd()}\n`,
-    );
+    writeFileSync(resolve(reportDir, "migration-inventory.md"), `${lines.join("\n").trimEnd()}\n`);
   }
   console.log(
     `遍历 ${inventory.length} 个业务组件/路由，${inventory.reduce((count, entry) => count + entry.fields.length, 0)} 个控件；${violations.length} 个容器违规。`,

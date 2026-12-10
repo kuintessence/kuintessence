@@ -12,6 +12,7 @@ import {
   type PgDb,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import { FakeMinioBackend } from "../storage/minio-client.test";
 import { PgDataImportCoordinator } from "./data-import-coordinator-drizzle";
@@ -24,7 +25,7 @@ import {
 import { DataScanCoordinator } from "./data-scan-coordinator";
 import { NetDriveService } from "./netdrive";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const ASSET_IDS = [
   "00000000-0000-4000-8000-00000000da01",
   "00000000-0000-4000-8000-00000000da02",

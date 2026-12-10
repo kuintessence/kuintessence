@@ -121,12 +121,6 @@ for (const width of [320, 768, 1280]) {
             .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
             .toBe(true);
           await page.evaluate(() => document.fonts.ready);
-          const artifacts = resolve(webRoot, "../../artifacts/ui-unification-implemented");
-          mkdirSync(artifacts, { recursive: true });
-          await page.screenshot({
-            path: resolve(artifacts, `${route}-${width}-${theme}-${lang}.png`),
-            fullPage: true,
-          });
           await expect(page).toHaveScreenshot(
             `${route}-${width}-${theme}${lang === "en" ? "-en" : ""}.png`,
             { fullPage: true },

@@ -1,9 +1,12 @@
-import { EMPTY_PLATFORM_BRANDING, type PlatformBranding } from "@kuintessence/shared/browser";
+import {
+  EMPTY_PLATFORM_BRANDING,
+  PLATFORM_BRANDING_ASSET_PATHS,
+  type PlatformBranding,
+} from "@kuintessence/shared/browser";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import defaultLogoUrl from "../assets/logo.svg";
 import { resolveBrandingForLanguage, resolveImageSource } from "../lib/platform-branding";
 import type { CapabilityLoadState } from "../lib/platform-capabilities";
 import { Button } from "./ui/button";
@@ -24,7 +27,10 @@ export function CapabilityLoadingOverlay({
   const { i18n, t } = useTranslation();
   const brandingLanguage = i18n?.resolvedLanguage ?? i18n?.language ?? "zh";
   const localizedBranding = resolveBrandingForLanguage(branding, brandingLanguage);
-  const overlayLogo = resolveImageSource(localizedBranding.logoUrl, defaultLogoUrl);
+  const overlayLogo = resolveImageSource(
+    localizedBranding.logoUrl,
+    PLATFORM_BRANDING_ASSET_PATHS.logo,
+  );
   const blocking = state.status === "loading" || state.status === "error";
   const [mounted, setMounted] = useState(blocking);
   const [visible, setVisible] = useState(blocking);

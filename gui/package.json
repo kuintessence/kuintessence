@@ -3,7 +3,8 @@
   "license": "AGPL-3.0-only",
   "private": true,
   "scripts": {
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "icons": "bun prepare-icons.ts && tauri icon src-tauri/icon-source.svg"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0"

@@ -8,6 +8,7 @@ import {
   users,
   workflowRuns,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -19,7 +20,7 @@ import { signToken } from "../services/auth";
 import { JobService } from "../services/job-service";
 import { createWsRoutes, type WsAuthDependencies } from "./ws";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const JWT_SECRET = "test-ws-secret-do-not-use-in-prod";
 const testLogger = pino({ level: "silent" });
 

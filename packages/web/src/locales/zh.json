@@ -47,7 +47,8 @@
     "saving": "正在保存…",
     "select": "请选择",
     "back": "返回",
-    "download": "下载"
+    "download": "下载",
+    "loadFailed": "无法加载数据，请稍后重试。"
   },
   "globalError": {
     "title": "页面暂时无法加载",
@@ -561,7 +562,10 @@
       "stagePathRequired": "Stage path 不能为空。",
       "stagePathNoParent": "Stage path 不能包含 '..'。",
       "stagePathNoControl": "Stage path 不能包含控制字符。",
-      "stagePathUnique": "Stage path 必须唯一。"
+      "stagePathUnique": "Stage path 必须唯一。",
+      "cloudLoadFailed": "无法加载 NetDrive 文件，请稍后重试。",
+      "folderNameInvalid": "文件夹路径不能包含控制字符，也不能使用「.」或「..」作为路径段。",
+      "cloudStateUnverified": "请等待 NetDrive 文件加载完成，再应用暂存文件。"
     },
     "noMatches": "没有符合筛选条件的作业。",
     "loading": "正在加载作业…",
@@ -674,7 +678,8 @@
       "awaitingApproval": "当前运行正在等待调度方案的预算审批。审批完成后会自动更新状态；也可以取消后调整预算并重新提交。",
       "cancelTitle": "停止“{{name}}”？",
       "cancelDescription": "将请求取消尚未完成的计算步骤，已完成的结果会保留。",
-      "keepRunning": "继续运行"
+      "keepRunning": "继续运行",
+      "cancelFailed": "无法取消工作流，请稍后重试。"
     },
     "templates": {
       "title": "模板",
@@ -904,7 +909,15 @@
         "submitConfirmTitle": "确认提交工作流",
         "governanceBlocked": "License、Runtime 或受限材料前置条件阻断了上一次提交",
         "submitConfirmDescription": "将提交包含 {{nodes}} 个节点、{{edges}} 条依赖关系的工作流。",
-        "submitConfirmHint": "提交后平台会按当前输入、调度策略和预算约束创建运行实例。"
+        "submitConfirmHint": "提交后平台会按当前输入、调度策略和预算约束创建运行实例。",
+        "governanceBlockedHint": "当前工作流依赖的资源或权限尚未满足，请按建议处理后重试。",
+        "governanceRemediation": "请按资源管理员给出的权限或资源要求处理后重试。",
+        "softwareAccessRequired": "工作流使用的软件尚未获得当前组织的使用许可。",
+        "datasetAccessRequired": "工作流所需数据集尚未对当前组织开放。",
+        "queueAccessRequired": "工作流指定的队列当前不可用或未向当前组织开放。",
+        "softwareAccessRemediation": "请联系组织管理员确认软件许可，或选择已开放的软件版本。",
+        "datasetAccessRemediation": "请申请数据集访问权限，或改用当前组织可用的数据集版本。",
+        "queueAccessRemediation": "请切换到可见队列，或联系计算资源管理员开放目标队列。"
       },
       "nameRequired": "请填写工作流名称。"
     },
@@ -915,7 +928,8 @@
     "submitWorkflow": "提交",
     "started_one": "已启动 {{name}}（{{count}} 个节点）",
     "started_other": "已启动 {{name}}（{{count}} 个节点）",
-    "submitFailed": "提交失败"
+    "submitFailed": "提交失败",
+    "loadFailed": "无法加载工作流列表，请稍后重试。"
   },
   "agents": {
     "title": "集群",
@@ -2027,7 +2041,8 @@
         "active": "有效",
         "expired": "过期",
         "revoked": "已撤销"
-      }
+      },
+      "revokeFailed": "撤销 Agent 证书失败，请稍后重试。"
     },
     "sshSess": {
       "closed": "已断开会话",
@@ -2414,7 +2429,8 @@
         "title": "选址预览",
         "subtitle": "用当前草稿跑一次支持队列约束的选址流水线。",
         "button": "检查可用资源",
-        "empty": "点击「刷新预览」即可查看作业的预期选址结果。"
+        "empty": "点击「刷新预览」即可查看作业的预期选址结果。",
+        "loadFailed": "暂时无法生成调度预览，请稍后重试。"
       },
       "stages": {
         "compute-health": "算力健康",
@@ -2437,7 +2453,8 @@
       },
       "rejected": {
         "label": "剔除",
-        "heading": "剔除"
+        "heading": "剔除",
+        "generic": "该集群未通过此阶段筛选，请调整资源或队列约束后重试。"
       },
       "stage": {
         "skipped": "没有候选进入此阶段。"

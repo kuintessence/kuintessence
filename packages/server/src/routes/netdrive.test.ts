@@ -1,8 +1,10 @@
 // Test isolation: token email "netdrive-routes@test", canonical owner UUID,
 // all rows cleaned up at the end. The audit_log assertions filter on action
 // prefixes so other suites' rows are ignored.
+
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { auditLog, createPgDb, netdriveFiles, orgs, type PgDb, users } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { AppError, ErrorCode } from "@kuintessence/shared";
 import { eq, like } from "drizzle-orm";
 import { Hono } from "hono";
@@ -18,7 +20,7 @@ import { NetDriveService } from "../services/netdrive";
 import { FakeMinioBackend } from "../storage/minio-client.test";
 import { createNetDriveRoutes } from "./netdrive";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const COMMIT_SECRET = "netdrive-routes-test-commit-secret-please-rotate-in-prod";
 const OWNER_ID = "00000000-0000-0000-0000-00000000c3b0";
 const ADMIN_ID = "00000000-0000-0000-0000-00000000c3b1";

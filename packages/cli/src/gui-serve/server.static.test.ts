@@ -118,6 +118,13 @@ describe("createGuiServer static SPA serving", () => {
     expect(html.indexOf("__KQ_LOCAL__")).toBeLessThan(html.indexOf("</head>"));
   });
 
+  it("initializes the local session on direct index.html visits", async () => {
+    const server = createGuiServer(new FakeBackend(), { token: "local-token", webDir });
+    const response = await server.fetch(req("GET", "/index.html"));
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).toContain("window.__KQ_LOCAL__");
+  });
+
   it("GET / with no configured token → injects the local session token", async () => {
     const s = createGuiServer(new FakeBackend(), { webDir });
     const r = await s.fetch(req("GET", "/"));

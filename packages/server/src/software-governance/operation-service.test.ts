@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
 import { agents, auditLog, createPgDb, type PgDb, softwareOperations } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import {
   SoftwareOperationAction as ProtoSoftwareOperationAction,
   SoftwareOperationStatus as ProtoSoftwareOperationStatus,
@@ -27,7 +28,7 @@ import {
   softwareOperationFailureMessage,
 } from "./operation-service";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const IDEMPOTENCY_AGENT_IDS = ["software-idempotency-agent-a", "software-idempotency-agent-b"];
 
 async function resetIdempotencyFixtures(db: PgDb): Promise<void> {

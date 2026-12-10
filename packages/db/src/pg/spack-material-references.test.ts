@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomBytes, randomUUID } from "node:crypto";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { createPgDb, type PgDb } from "./index";
 import { agents, softwareOperations } from "./schema";
@@ -11,10 +12,7 @@ import {
   withSpackMaterialLifecycleTransaction,
 } from "./spack-material-references";
 
-const PG_URL =
-  process.env.KQ_PG_URL ??
-  process.env.DATABASE_URL ??
-  "postgres://kq:kq@localhost:5432/kuintessence";
+const PG_URL = testDatabaseUrl();
 const AGENT_ID = `spack-reference-test-${randomUUID()}`;
 const REQUESTER = `spack-reference-user-${randomUUID()}`;
 const REFERENCE_ERROR = {

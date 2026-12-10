@@ -311,7 +311,7 @@ run 状态包括 `submitted/queued/awaiting_approval/running/cancelling/complete
 
 本地权限模式下非管理员仅访问自己的 run；enforce 模式按 `workflow#view/cancel` 授权。
 replan 和 approve 使用 cancel 权限；叶子 Job 仍接受 queue、软件、数据及组织治理检查。
-Server 通过数据库租约恢复运行中的工作流，并复用执行日志中已完成的节点和作业。当前 Helm 部署使用单实例，Agent 会话与调度任务的跨实例接管仍待验收。
+Server 通过数据库租约恢复运行中的工作流，并复用执行日志中已完成的节点和作业。Helm 默认使用单副本。多副本的 Agent 会话租约与逐实例 WSS 入口见[部署说明](../deployment.md)。
 
 ### 资源与环境
 

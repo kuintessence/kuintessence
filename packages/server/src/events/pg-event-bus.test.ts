@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { createPgDb } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { createPgEventBus } from "./pg-event-bus";
 
 test("two PostgreSQL clients receive a job event once without echoing it", async () => {
-  const url = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+  const url = testDatabaseUrl();
   const a = createPgDb(url),
     b = createPgDb(url);
   const first = await createPgEventBus(a.$client),

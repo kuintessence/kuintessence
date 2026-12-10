@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { createPgDb, jobs, users } from "@kuintessence/db";
-import { eq, like } from "drizzle-orm";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
+import { eq } from "drizzle-orm";
 
 /**
  * E2E Smoke Test — exercises the Server HTTP API end-to-end.
@@ -10,8 +11,8 @@ import { eq, like } from "drizzle-orm";
  *
  * The Agent is NOT required — jobs stay in "pending" state (no dispatcher running).
  *
- * Automatically skipped when no Server is reachable (so `bun run test:e2e` stays
- * green in environments where only the fixture-based tests are intended to run).
+ * When SERVER_URL is omitted, a missing local Server skips this optional suite.
+ * An explicit target must pass its health check.
  *
  * Run with:
  *   bun run test:e2e
@@ -20,15 +21,19 @@ import { eq, like } from "drizzle-orm";
  */
 
 const SERVER_URL = process.env.SERVER_URL ?? "http://localhost:3000";
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
-const TEST_EMAIL = "smoke-e2e@kuintessence.test";
+const runId = crypto.randomUUID();
+const TEST_EMAIL = `smoke-e2e-${runId}@kuintessence.test`;
+const jobName = `smoke-e2e-${runId}`;
 
 /** true when Server is NOT reachable — used to skip the suite gracefully */
 let serverUnreachable = false;
 try {
   const res = await fetch(`${SERVER_URL}/api/health`, { signal: AbortSignal.timeout(3000) });
-  if (!res.ok) serverUnreachable = true;
-} catch {
+  if (!res.ok) throw new Error(`Health check returned HTTP ${res.status}`);
+} catch (error) {
+  if (process.env.SERVER_URL) {
+    throw new Error("Configured SERVER_URL failed the health check", { cause: error });
+  }
   serverUnreachable = true;
 }
 
@@ -37,15 +42,17 @@ const testIf = serverUnreachable ? test.skip : test;
 describe("E2E Smoke Test (requires Server running on SERVER_URL)", () => {
   let token: string;
   let jobId: string;
-  const db = createPgDb(TEST_DB_URL);
+  const db = serverUnreachable ? undefined : createPgDb(testDatabaseUrl(process.env.DATABASE_URL));
 
   afterAll(async () => {
-    if (serverUnreachable) return;
-    if (jobId) {
-      await db.delete(jobs).where(eq(jobs.id, jobId));
+    if (!db) return;
+    try {
+      // Match this run even if the submit response was lost before jobId was set.
+      await db.delete(jobs).where(eq(jobs.name, jobName));
+      await db.delete(users).where(eq(users.email, TEST_EMAIL));
+    } finally {
+      await db.$client.end();
     }
-    await db.delete(jobs).where(like(jobs.name, "smoke-e2e-%"));
-    await db.delete(users).where(eq(users.email, TEST_EMAIL));
   });
 
   testIf("step 1: health check returns 200", async () => {
@@ -64,7 +71,8 @@ describe("E2E Smoke Test (requires Server running on SERVER_URL)", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { token: string; expiresIn: number };
     expect(body.token).toBeDefined();
-    expect(body.expiresIn).toBe(900);
+    expect(Number.isInteger(body.expiresIn)).toBe(true);
+    expect(body.expiresIn).toBeGreaterThan(0);
     token = body.token;
   });
 
@@ -81,7 +89,7 @@ describe("E2E Smoke Test (requires Server running on SERVER_URL)", () => {
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
-        name: "smoke-e2e-job",
+        name: jobName,
         command: "echo hello world",
         resources: { cpus: 1, memoryMb: 1024 },
       }),
@@ -90,7 +98,7 @@ describe("E2E Smoke Test (requires Server running on SERVER_URL)", () => {
     const body = (await res.json()) as { id: string; name: string; status: string };
     expect(body.id).toBeDefined();
     expect(body.status).toBe("pending");
-    expect(body.name).toBe("smoke-e2e-job");
+    expect(body.name).toBe(jobName);
     jobId = body.id;
   });
 
@@ -127,7 +135,7 @@ describe("E2E Smoke Test (requires Server running on SERVER_URL)", () => {
       };
     });
     expect(body.id).toBe(jobId);
-    expect(body.name).toBe("smoke-e2e-job");
+    expect(body.name).toBe(jobName);
   });
 
   testIf("step 6: list jobs includes the new job", async () => {

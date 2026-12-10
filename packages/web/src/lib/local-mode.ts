@@ -50,12 +50,15 @@ let capabilitiesPromise: Promise<LocalCapabilities | null> | undefined;
 /**
  * Fetch (and process-cache) the local server's capabilities. Only meaningful in
  * local mode; resolves `null` outside it or on any fetch error so callers can
- * fall back to a safe default. Idempotent: the underlying request fires once.
+ * fall back to a safe default. Share pending requests and cache successful results.
  */
 export function fetchLocalCapabilities(): Promise<LocalCapabilities | null> {
   if (!isLocalMode()) return Promise.resolve(null);
   if (!capabilitiesPromise) {
-    capabilitiesPromise = api.get<LocalCapabilities>("/capabilities").catch(() => null);
+    capabilitiesPromise = api.get<LocalCapabilities>("/capabilities").catch(() => {
+      capabilitiesPromise = undefined;
+      return null;
+    });
   }
   return capabilitiesPromise;
 }

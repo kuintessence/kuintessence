@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { desensitizeConfig as cfgTable, createPgDb, type PgDb } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq } from "drizzle-orm";
 import { loadDesensitizeConfig } from "./config-loader";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 
 describe("loadDesensitizeConfig", () => {
   let db: PgDb;

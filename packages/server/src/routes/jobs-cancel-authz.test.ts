@@ -6,8 +6,10 @@
  * Test isolation: emails "cancelauthz-*@kuintessence.test", org
  * "cancelauthz-org", job names prefixed "test-cancelauthz-".
  */
+
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createPgDb, jobs, orgs, type PgDb, users } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -17,7 +19,7 @@ import { JobService } from "../services/job-service";
 import type { PlacementOrchestrator } from "../services/placement-orchestrator";
 import { createJobRoutes } from "./jobs";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const OWNER_EMAIL = "cancelauthz-owner@kuintessence.test";
 const OTHER_EMAIL = "cancelauthz-other@kuintessence.test";
 const UNBOUND_EMAIL = "cancelauthz-unbound@kuintessence.test";

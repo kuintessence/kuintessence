@@ -9,13 +9,11 @@ import {
   users,
   workflowRuns,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { inArray } from "drizzle-orm";
 import { MeteringWorkflowAttributionService } from "../metering-workflow-attribution";
 
-const PG_URL =
-  process.env.KQ_PG_URL ??
-  process.env.DATABASE_URL ??
-  "postgres://kq:kq@localhost:5432/kuintessence";
+const PG_URL = process.env.KQ_PG_URL ?? process.env.DATABASE_URL;
 const describeIfPg = PG_URL ? describe : describe.skip;
 
 const ORG_A = "00000000-0000-0000-0000-0000000ea1a0";
@@ -32,7 +30,7 @@ describeIfPg("MeteringWorkflowAttributionService", () => {
   let svc: MeteringWorkflowAttributionService;
 
   beforeAll(() => {
-    db = createPgDb(PG_URL);
+    db = createPgDb(testDatabaseUrl(PG_URL));
     svc = new MeteringWorkflowAttributionService(db);
   });
 

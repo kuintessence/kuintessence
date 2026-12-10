@@ -7,6 +7,7 @@ import {
   softwareAssets,
   usecasePackages,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -36,7 +37,7 @@ const ORG_MEMBER = {
   }),
 };
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const testLogger = pino({ level: "silent" });
 
 const spec = {

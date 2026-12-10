@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { migratePostgresDatabase } from "@kuintessence/db";
 import type { Subprocess } from "bun";
 import { GenericContainer, Wait } from "testcontainers";
 import {
@@ -75,35 +76,10 @@ export async function startStack(options: StartStackOptions = {}): Promise<Stack
 
     const pgUrl = `postgres://kq:kq@${pg.getHost()}:${pg.getMappedPort(5432)}/kq`;
 
-    // -----------------------------------------------------------------------
-    // 2. Redis — intentionally NOT started.
-    // Server validates REDIS_URL but uses an in-process event bus, so no Redis
-    // container is needed. If Redis becomes a runtime dependency, add a
-    // container with connection-based readiness rather than a log-message wait.
-    const redisUrl = "redis://localhost:6379";
+    await migratePostgresDatabase(pgUrl);
 
     // -----------------------------------------------------------------------
-    // 3. Migrate DB
-    // -----------------------------------------------------------------------
-    const migrate = Bun.spawn(["bunx", "drizzle-kit", "migrate"], {
-      cwd: join(REPO_ROOT, "packages/db"),
-      env: { ...process.env, DATABASE_URL: pgUrl },
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const [migrateExit, migrateStdout, migrateStderr] = await Promise.all([
-      migrate.exited,
-      new Response(migrate.stdout).text(),
-      new Response(migrate.stderr).text(),
-    ]);
-    if (migrateExit !== 0) {
-      throw new Error(
-        `drizzle-kit migrate failed with exit code ${migrateExit}\nstdout: ${migrateStdout}\nstderr: ${migrateStderr}`,
-      );
-    }
-
-    // -----------------------------------------------------------------------
-    // 4. Optional RustFS / NetDrive backend
+    // 2. Optional RustFS / NetDrive backend
     // -----------------------------------------------------------------------
     let netdrive:
       | {
@@ -121,14 +97,13 @@ export async function startStack(options: StartStackOptions = {}): Promise<Stack
     }
 
     // -----------------------------------------------------------------------
-    // 5. Server
+    // 3. Server
     // -----------------------------------------------------------------------
     const serverPort = await freePort();
     const serverGrpcPort = await freePort();
     const serverEnv: NodeJS.ProcessEnv = {
       ...process.env,
       DATABASE_URL: pgUrl,
-      REDIS_URL: redisUrl,
       JWT_SECRET: "e2e-secret-must-be-at-least-32-characters-long!!",
       SERVER_PORT: String(serverPort),
       SERVER_GRPC_PORT: String(serverGrpcPort),
@@ -170,14 +145,14 @@ export async function startStack(options: StartStackOptions = {}): Promise<Stack
     await waitForTcp("127.0.0.1", serverGrpcPort, 10_000);
 
     // -----------------------------------------------------------------------
-    // 6. Slurm cluster
+    // 4. Slurm cluster
     // -----------------------------------------------------------------------
     const slurm = await startSlurmCluster();
     cleanup.push(() => slurm.stop());
     await installE2eSpackShim(slurm.containerId);
 
     // -----------------------------------------------------------------------
-    // 7. Admin token (login upserts the user row for FK resolution)
+    // 5. Admin token (login upserts the user row for FK resolution)
     // -----------------------------------------------------------------------
     const loginRes = await fetch(`http://127.0.0.1:${serverPort}/api/auth/login`, {
       method: "POST",
@@ -190,7 +165,7 @@ export async function startStack(options: StartStackOptions = {}): Promise<Stack
     const { token } = (await loginRes.json()) as { token: string };
 
     // -----------------------------------------------------------------------
-    // 8. Agent process
+    // 6. Agent process
     // -----------------------------------------------------------------------
     const agentDbDir = mkdtempSync(join(tmpdir(), "kq-agent-e2e-"));
     cleanup.push(async () => {
@@ -268,7 +243,7 @@ export async function startStack(options: StartStackOptions = {}): Promise<Stack
         // Kill processes first so they release sockets / DB connections.
         // Guard each kill in case the process already exited (some Bun versions throw).
         await Promise.allSettled([terminateProcess(agentProc), terminateProcess(serverProc)]);
-        // Stop containers and clean temp (no Redis container — see above)
+        // Stop containers before removing the Agent database directory.
         await Promise.allSettled([slurm.stop(), pg.stop(), stopNetdrive?.()]);
         rmSync(agentDbDir, { recursive: true, force: true });
       },

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { appTemplates, createPgDb, orgs, type PgDb, softwareAssets } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -23,7 +24,7 @@ const OTHER_VENDOR_HEADERS = {
 };
 const USER_HEADERS = { "Content-Type": "application/json", "X-Test-Principal": USER };
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const testLogger = pino({ level: "silent" });
 
 describe("Spack catalog routes", () => {

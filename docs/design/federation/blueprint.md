@@ -373,11 +373,7 @@ CLI 支持协议检查、回执查询/导出、待存证核对/重试、包导�
 
 ## 19. 本版图纸与官方依据
 
-以下为可缩放的 SVG 架构图：
-
-1. [三种协作模式与共用架构](assets/kq-federation-v2-architecture.svg)
-2. [无人值守执行与异步存证](assets/kq-federation-v2-unattended.svg)
-3. [账本增长、归档与 Peer 替换](assets/kq-federation-v2-storage.svg)
+三种模式、无人值守执行、历史归档与 Peer 替换的摘要见[联邦协同设计](README.md)。
 
 Fabric 官方依据：
 

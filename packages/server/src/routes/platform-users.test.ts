@@ -8,6 +8,7 @@ import {
   users,
   workflowDrafts,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -36,7 +37,7 @@ test("user status management cannot lock out self, peers, administrators, or unk
 });
 
 describe("platform user operations", () => {
-  const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
+  const db = createPgDb(testDatabaseUrl());
   function app(role = "operator", id = actorId) {
     const r = new Hono();
     r.onError(createErrorHandler(pino({ level: "silent" })));

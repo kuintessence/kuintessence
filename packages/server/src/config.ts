@@ -93,7 +93,7 @@ const ServerConfigSchema = z.object({
   FEDERATION_ATTESTATION_SOCKET_PATH: z.string().startsWith("/").optional(),
   DB_MAX_CONNECTIONS: positiveInt(10),
   DB_IDLE_TIMEOUT_SEC: nonNegativeInt(0),
-  REDIS_URL: z.string(),
+  REDIS_URL: z.string().optional(),
   JWT_SECRET: z.string().min(32),
   REGISTRY_PUBLISHER_ROLES: registryPublisherRolesConfigSchema,
   SOFTWARE_MIRROR_DIR: z.string().min(1).optional(),

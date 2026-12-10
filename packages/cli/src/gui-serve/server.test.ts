@@ -211,6 +211,36 @@ describe("createGuiServer auth stub", () => {
   });
 });
 
+it("packaged desktop preflight and bearer apply to the API including login", async () => {
+  const origin = "tauri://localhost";
+  const server = createGuiServer(new FakeBackend(), {
+    token: "desktop-test",
+    desktopOrigin: origin,
+  });
+  const url = "http://127.0.0.1/api/auth/login";
+  const preflight = await server.fetch(
+    new Request(url, {
+      method: "OPTIONS",
+      headers: { origin, "Access-Control-Request-Method": "POST" },
+    }),
+  );
+  expect(preflight.status).toBe(204);
+  expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe(origin);
+  expect(preflight.headers.get("Access-Control-Allow-Headers")).toContain("Authorization");
+  const denied = await server.fetch(new Request(url, { method: "POST", headers: { origin } }));
+  expect(denied.status).toBe(401);
+  const login = await server.fetch(
+    new Request(url, { method: "POST", headers: { origin, authorization: "Bearer desktop-test" } }),
+  );
+  expect(login.status).toBe(200);
+  expect(login.headers.get("Access-Control-Allow-Origin")).toBe(origin);
+  const foreign = await server.fetch(
+    new Request(url, { method: "OPTIONS", headers: { origin: "https://example.org" } }),
+  );
+  expect(foreign.status).toBe(403);
+  expect(foreign.headers.has("Access-Control-Allow-Origin")).toBe(false);
+});
+
 describe("createGuiServer jobs", () => {
   it("GET /api/jobs → { jobs: JobRow[] } (Server shape)", async () => {
     const s = createGuiServer(new FakeBackend(), {});

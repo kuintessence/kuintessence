@@ -12,6 +12,7 @@ import {
   createPgDb,
   orgs,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { hpcSchedulers } from "@kuintessence/shared";
 import { eq } from "drizzle-orm";
 import { layerCommand, ModuleScanService, moduleScanCommand, scannedNames } from "./module-scan";
@@ -66,7 +67,7 @@ test("layer inspection reports Tcl and Lua child paths, leaf modules and failed 
 test.each(hpcSchedulers)("%s scans coalesce and preserve module mappings", testScan);
 
 async function testScan(schedulerType: (typeof hpcSchedulers)[number]) {
-  const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
+  const db = createPgDb(testDatabaseUrl());
   const org = crypto.randomUUID(),
     id = crypto.randomUUID(),
     center = crypto.randomUUID(),

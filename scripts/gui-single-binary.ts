@@ -1,34 +1,31 @@
-/**
- * Build the single-binary GUI: compile `kq` with the SPA embedded.
- *
- * Steps: build the SPA → codegen `embedded-spa.ts` from `packages/web/dist` →
- * `bun build --compile` (captures the populated module). The embed module is
- * committed EMPTY, so it is ALWAYS restored afterwards (try/finally) — even on
- * a mid-build failure — to keep the working tree clean. The real build exit
- * code is propagated, so a failed web/CLI build fails this script (the `git
- * checkout` restore must not mask it).
- */
-const EMBED_MODULE = "packages/cli/src/gui-serve/embedded-spa.ts";
+import { join } from "node:path";
+import { generateEmbeddedSpaModule } from "./gui-embed-spa";
 
-const STEPS: string[][] = [
-  ["bun", "run", "--filter", "@kuintessence/web", "build"],
-  ["bun", "run", "scripts/gui-embed-spa.ts"],
-  ["bun", "run", "--filter", "@kuintessence/cli", "build"],
-];
+const root = join(import.meta.dir, "..");
+const cli = join(root, "packages/cli");
+const dist = join(root, "packages/web/dist");
 
-async function run(cmd: string[]): Promise<number> {
-  const proc = Bun.spawn(cmd, { stdout: "inherit", stderr: "inherit", stdin: "inherit" });
-  return await proc.exited;
-}
+const webBuild = Bun.spawn(["bun", "run", "--filter", "@kuintessence/web", "build"], {
+  cwd: root,
+  stdout: "inherit",
+  stderr: "inherit",
+});
+const exitCode = await webBuild.exited;
+if (exitCode !== 0) process.exit(exitCode);
 
-let code = 0;
-try {
-  for (const step of STEPS) {
-    code = await run(step);
-    if (code !== 0) break;
-  }
-} finally {
-  await run(["git", "checkout", "--", EMBED_MODULE]);
-}
-
-process.exit(code);
+await Bun.build({
+  entrypoints: [join(cli, "src/index.ts")],
+  tsconfig: join(cli, "tsconfig.json"),
+  compile: { outfile: join(cli, "dist/kq") },
+  plugins: [
+    {
+      name: "embed-gui-assets",
+      setup(build) {
+        build.onLoad({ filter: /[\\/]gui-serve[\\/]embedded-spa\.ts$/ }, async () => ({
+          contents: await generateEmbeddedSpaModule(dist),
+          loader: "ts",
+        }));
+      },
+    },
+  ],
+});

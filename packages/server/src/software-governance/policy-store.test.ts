@@ -1,12 +1,14 @@
 // Test isolation: test agent ID prefix `sg-policy-test-agent`.
 // Each suite touching software_policies / agents must use a distinct prefix
 // so parallel runs don't collide.
+
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { agents, createPgDb, type PgDb, softwarePolicies } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq } from "drizzle-orm";
 import { PolicyStore } from "./policy-store";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const AGENT_A = "sg-policy-test-agent-a";
 const AGENT_B = "sg-policy-test-agent-b";
 

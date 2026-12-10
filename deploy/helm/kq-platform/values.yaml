@@ -215,7 +215,7 @@ postgres:
   user: kq
 
 redis:
-  enabled: true
+  enabled: null
   image: redis:7-alpine
   storage: 1Gi
   storageClass: ""
@@ -258,8 +258,7 @@ netdrive:
 # Required secrets — at minimum JWT_SECRET.
 # Either set values here OR provide via an existing Kubernetes Secret
 # (existingSecret must contain keys: JWT_SECRET, POSTGRES_PASSWORD, DATABASE_URL,
-# RUSTFS_SECRET_KEY,
-# DATABASE_URL/REDIS_URL when the corresponding external URL is empty, and NETDRIVE_ACCESS_KEY/
+# RUSTFS_SECRET_KEY and NETDRIVE_ACCESS_KEY/
 # NETDRIVE_SECRET_KEY when netdrive.enabled=true; preview additionally needs
 # PREVIEW_HTPASSWD and PREVIEW_COOKIE. Never put preview secrets in values).
 secrets:
@@ -273,7 +272,7 @@ external:
   databaseUrl: ""
   databaseUrlSecretKey: DATABASE_URL
   redisUrl: ""
-  redisUrlSecretKey: REDIS_URL
+  redisUrlSecretKey: REDIS_URL  # Optional compatibility setting.
   s3Endpoint: ""
   s3AccessKey: ""
   s3SecretKey: ""

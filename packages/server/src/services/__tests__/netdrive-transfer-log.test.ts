@@ -1,8 +1,8 @@
 // Integration tests for the `netdrive_transfer_log` ledger.
 //
 // Mirrors the `describe.if(KQ_PG_URL)` pattern used by every other PG-backed
-// integration test in this package: the suite is skipped unless a Postgres
-// instance is reachable and the migration set (≥ 0014) has been applied.
+// integration test in this package: the unit runner supplies a migrated
+// database, and the standalone suite skips when no URL is configured.
 //
 // Coverage:
 //   1. NetDriveService appends an `upload` row on every successful commit.
@@ -23,6 +23,7 @@ import {
   userOrgMemberships,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import { PolicyStore } from "../../software-governance/policy-store";
 import { FakeMinioBackend } from "../../storage/minio-client.test";
@@ -30,13 +31,7 @@ import { AgentManager } from "../agent-manager";
 import { buildCpBindings } from "../cp-bindings";
 import { NetDriveService } from "../netdrive";
 
-// Default to the local dev PG when no env is set — matches the suite-wide
-// convention so these DB tests RUN in the default `test:unit` flow instead of
-// silently skipping.
-const PG_URL =
-  process.env.KQ_PG_URL ??
-  process.env.DATABASE_URL ??
-  "postgres://kq:kq@localhost:5432/kuintessence";
+const PG_URL = process.env.KQ_PG_URL ?? process.env.DATABASE_URL;
 const describeIfPg = PG_URL ? describe : describe.skip;
 
 const COMMIT_SECRET = "netdrive-transfer-log-test-secret-please-rotate-in-prod";
@@ -62,7 +57,7 @@ describeIfPg("netdrive_transfer_log", () => {
 
   beforeAll(async () => {
     if (!PG_URL) throw new Error("Postgres URL is required for netdrive_transfer_log tests");
-    db = createPgDb(PG_URL);
+    db = createPgDb(testDatabaseUrl(PG_URL));
     fake = new FakeMinioBackend();
     svc = new NetDriveService(db, fake, { commitSecret: COMMIT_SECRET });
     const agentManager = new AgentManager(db);

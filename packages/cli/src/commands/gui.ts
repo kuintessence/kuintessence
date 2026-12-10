@@ -87,6 +87,10 @@ export function registerGuiCommand(program: Command): void {
         const port = opts.port ? parseGuiPort(opts.port) : DEFAULT_GUI_PORT;
         const host = opts.host ?? DEFAULT_GUI_HOST;
         const token = opts.token ?? process.env.KQ_GUI_TOKEN;
+        const desktop = process.env.KQ_GUI_DESKTOP === "1";
+        if (desktop && (host !== "127.0.0.1" || !token)) {
+          throw new Error("Desktop GUI requires a loopback listener and a sidecar token");
+        }
         const noDb = opts.db === false;
         const scheduler = opts.scheduler ? parseScheduler(opts.scheduler) : undefined;
         const dbPath = opts.dataDir
@@ -109,7 +113,10 @@ export function registerGuiCommand(program: Command): void {
 
         const webDir = opts.webDir ? expandTilde(opts.webDir, homedir()) : undefined;
         const hasEmbedded = !webDir && Object.keys(EMBEDDED_SPA).length > 0;
+        const webviewOrigin =
+          process.platform === "win32" ? "http://tauri.localhost" : "tauri://localhost";
         const server = createGuiServer(backend, {
+          desktopOrigin: desktop ? webviewOrigin : undefined,
           ...(token ? { token } : {}),
           ...(webDir ? { webDir } : { embeddedSpa: EMBEDDED_SPA }),
         });

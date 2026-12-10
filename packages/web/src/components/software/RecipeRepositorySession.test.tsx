@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AUTH_STATE_CHANGED_EVENT, clearAuth, setAuth } from "../../lib/auth";
 import i18n from "../../lib/i18n";
 import * as client from "../../lib/recipe-repositories-client";
+import * as upstream from "../../lib/spack-upstream-client";
 import { RecipeRepositoriesPanel } from "./RecipeRepositoriesPanel";
 
 vi.mock("react-i18next", () => ({
@@ -85,6 +86,7 @@ async function inspectPrivateRepository() {
 
 beforeEach(async () => {
   vi.resetAllMocks();
+  vi.spyOn(upstream, "getSpackUpstreamStatus").mockResolvedValue({ enabled: false });
   localStorage.clear();
   setAuth({ email: "alice@example.test", role: "platform_admin" });
   localStorage.setItem("kq.lang", "en");

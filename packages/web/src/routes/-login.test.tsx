@@ -32,7 +32,6 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
 }));
 
-vi.mock("../assets/logo.svg", () => ({ default: "logo.svg" }));
 vi.mock("../lib/auth", () => ({
   getAuthState: () => ({ isAuthenticated: false, email: null, role: null, expiresAt: null }),
   setAuth: vi.fn(),

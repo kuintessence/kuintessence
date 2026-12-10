@@ -62,7 +62,6 @@ services:
     environment:
       DATABASE_URL: postgres://kq:${KQ_PR_DB_PASSWORD:?required}@postgres:5432/kuintessence
       JWT_SECRET: ${KQ_PR_JWT_SECRET:?required}
-      REDIS_URL: redis://unused:6379
       NODE_ENV: development
       LOG_LEVEL: warn
       SERVER_PORT: "3000"

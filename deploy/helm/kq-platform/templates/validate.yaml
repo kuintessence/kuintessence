@@ -33,8 +33,8 @@
 {{- if and .Values.preview.credentialsRevision (not (regexMatch "^[a-f0-9]{64}$" .Values.preview.credentialsRevision)) }}
 {{- fail "preview.credentialsRevision must be an empty value or a non-secret SHA-256 hex digest" }}
 {{- end }}
-{{- if not (and .Values.web.enabled .Values.registry.enabled .Values.postgres.enabled .Values.redis.enabled .Values.rustfs.enabled .Values.netdrive.enabled .Values.seed.enabled .Values.scheduler.enabled) }}
-{{- fail "preview requires Web, Registry, PostgreSQL, Redis, RustFS, NetDrive, seed and scheduler" }}
+{{- if not (and .Values.web.enabled .Values.registry.enabled .Values.postgres.enabled .Values.rustfs.enabled .Values.netdrive.enabled .Values.seed.enabled .Values.scheduler.enabled) }}
+{{- fail "preview requires Web, Registry, PostgreSQL, RustFS, NetDrive, seed and scheduler" }}
 {{- end }}
 {{- if not .Values.secrets.existingSecret }}
 {{- fail "preview requires secrets.existingSecret; credentials must not be passed in values" }}

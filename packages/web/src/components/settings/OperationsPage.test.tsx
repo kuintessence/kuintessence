@@ -64,6 +64,10 @@ vi.mock("./SandboxSecurityPanel", () => ({
   SandboxSecurityPanel: () => <div data-testid="sandbox-security-panel" />,
 }));
 
+vi.mock("./PlatformBrandingForm", () => ({
+  PlatformBrandingForm: () => <div data-testid="platform-branding-form" />,
+}));
+
 vi.mock("./SSOConfigForm", () => ({
   SSOConfigForm: () => <div data-testid="sso-config-form" />,
 }));

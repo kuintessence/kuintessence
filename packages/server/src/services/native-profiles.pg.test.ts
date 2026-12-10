@@ -18,6 +18,7 @@ import {
   schedulerQueues,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { hpcSchedulers } from "@kuintessence/shared";
 import { eq } from "drizzle-orm";
 import { JobService } from "./job-service";
@@ -37,7 +38,7 @@ test.each(hpcSchedulers)(
 
 async function testProfile(schedulerType: (typeof hpcSchedulers)[number]) {
   const allocation = schedulerType === "slurm" ? "23" : "23.pbs";
-  const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
+  const db = createPgDb(testDatabaseUrl());
   const org = crypto.randomUUID(),
     actor = crypto.randomUUID(),
     id = crypto.randomUUID(),

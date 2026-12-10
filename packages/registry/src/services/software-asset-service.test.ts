@@ -6,10 +6,11 @@ import {
   softwareAssetRevisions,
   softwareAssets,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { asc, eq, inArray, like } from "drizzle-orm";
 import { SoftwareAssetService, type UpsertSoftwareAssetInput } from "./software-asset-service";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 
 describe("SoftwareAssetService", () => {
   let db: PgDb;

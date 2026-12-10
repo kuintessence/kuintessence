@@ -10,6 +10,7 @@ import {
   softwareAssetRevisions,
   softwareAssets,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { and, eq, inArray, like } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -18,7 +19,7 @@ import { SoftwareAssetService } from "../services/software-asset-service";
 import { SpackCatalogService } from "../services/spack-catalog-service";
 import { createSpackCatalogRoutes } from "./spack-catalog";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const NAME_PREFIX = "snapshotroute-test-";
 const PLATFORM_HEADERS = principalHeaders("platform_admin");
 const SUPER_HEADERS = principalHeaders("super_admin");

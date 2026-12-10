@@ -427,8 +427,8 @@ describe("loadMinioConfigFromEnv", () => {
     expect(cfg.region).toBe("cn-east-1");
   });
 
-  test("defaults port=9000 and useSSL=false when omitted", () => {
-    const cfg = loadMinioConfigFromEnv({
+  test("defaults and validates the storage port and TLS setting", () => {
+    const base = {
       NETDRIVE_ENDPOINT: "h",
       NETDRIVE_ACCESS_KEY: "ak",
       NETDRIVE_SECRET_KEY: "sk",
@@ -436,7 +436,16 @@ describe("loadMinioConfigFromEnv", () => {
       DATA_MARKET_STAGING_BUCKET: "staging",
       DATA_MARKET_IMMUTABLE_BUCKET: "immutable",
       DATA_MARKET_COMMITTER_ACCESS_KEY: "ak",
-    });
+    };
+    const cfg = loadMinioConfigFromEnv(base);
+    for (const value of ["0", "65536", "9000x", "2.5", "1e3"]) {
+      expect(() => loadMinioConfigFromEnv({ ...base, NETDRIVE_PORT: value })).toThrow(
+        "NETDRIVE_PORT",
+      );
+    }
+    expect(() => loadMinioConfigFromEnv({ ...base, NETDRIVE_USE_SSL: "yes" })).toThrow(
+      "NETDRIVE_USE_SSL",
+    );
     expect(cfg.port).toBe(9000);
     expect(cfg.useSSL).toBe(false);
   });
@@ -586,6 +595,18 @@ describe("MinIO immutable copy version IDs", () => {
 });
 
 describe("Data Market staging bucket controls", () => {
+  test("keeps the mutable NetDrive bucket separate from both Data Market buckets", () => {
+    for (const netdriveBucket of ["staging", "immutable"]) {
+      expect(() =>
+        assertDataMarketStagingBucketSeparation({
+          netdriveBucket,
+          stagingBucket: "staging",
+          immutableBucket: "immutable",
+        }),
+      ).toThrow("NETDRIVE_BUCKET must differ");
+    }
+  });
+
   test("requires staging and immutable buckets to be distinct", () => {
     expect(() =>
       assertDataMarketStagingBucketSeparation({

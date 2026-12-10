@@ -2,6 +2,7 @@
  * integration tests for the OIDC routes (login + callback +
  * config-public). Uses the OidcClientImpl seam so no real IdP is needed.
  */
+
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   authzOutbox,
@@ -12,6 +13,7 @@ import {
   userOrgMemberships,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -29,7 +31,7 @@ import { createErrorHandler } from "../middleware/error-handler";
 import { verifyToken } from "../services/auth";
 import { createAuthRoutes, oidcExternalIdentityKey } from "./auth";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const JWT_SECRET = "auth-oidc-test-jwt-secret-32-chars-min!!";
 const SSO_WRAP = "auth-oidc-sso-wrapping-key-32-chars-min!";
 const TEST_USER_EMAIL = "oidc-cb@authtest.example";

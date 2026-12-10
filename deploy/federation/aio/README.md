@@ -219,7 +219,7 @@ privileged 测试容器不能抵御宿主管理员或容器 root 越权，不能
 - `grpc/server.crt`、`grpc/server.key`：Server direct mTLS 的服务端证书和私钥，只读挂载；SAN 覆盖 Agent 实际连接名，由 Agent 信任的 CA 签发。客户端验证仍使用本站持久 Server CA。即使不启用调度器，Server 启动也需要这两个文件；私钥只供 Server 读取，不把 CA 私钥挂给 Agent。
 - `agent-enrollment/token`：经本站正式 API 签发的单次注册令牌，归容器执行账号所有、0600；Slurm 为 root，PBS 默认为 kq。
 
-登录品牌配置须同时写入现有 SSO 数据库与私有初始化数据：应用 `logo` 使用本站 HTTPS origin 加 `/branding/logo.svg`，机构 `favicon` 使用该 origin 加 `/branding/favicon.svg`。空 Logo 在不同 Casdoor 版本会显示破图或回退至缺失的静态文件；只改 `init_data.json` 不会更新已有数据库。将交付包的 `casdoor-logo.png` 及 `casdoor-logo.LICENSE` 复制到私有部署中的 `edge/` 目录。该目录仅存放公开代理配置与品牌素材，权限设为 `0755`、PNG 为 `0644`，供 Nginx worker 读取；私钥和凭据仍放在独立的受限目录。HTTPS 示例会在 `/sso/img/casdoor-logo_1185x256.png` 提供本地 Casdoor 署名图片，不依赖 CDN。检查应包含浏览器 `naturalWidth > 0` 及图片内容类型，不能只看 HTTP 200，SPA 回退也可能返回 200 HTML。
+登录品牌配置须同时写入现有 SSO 数据库与私有初始化数据：应用 `logo` 使用本站 HTTPS origin 加 `/branding/logo.svg`，机构 `favicon` 使用该 origin 加 `/branding/favicon.svg`。空 Logo 在不同 Casdoor 版本会显示破图或回退至缺失的静态文件；只改 `init_data.json` 不会更新已有数据库。导出时优先读取导出主机的 `deploy/federation/aio/casdoor-logo.png`；缺失时从官方 CDN 获取，并按固定 SHA-256 校验。离线目标只使用交付包。将交付包的 `casdoor-logo.png` 及 `casdoor-logo.LICENSE` 复制到私有部署中的 `edge/` 目录。该目录仅存放公开代理配置与品牌素材，权限设为 `0755`、PNG 为 `0644`，供 Nginx worker 读取；私钥和凭据仍放在独立的受限目录。HTTPS 示例会在 `/sso/img/casdoor-logo_1185x256.png` 提供本地 Casdoor 署名图片，不依赖 CDN。检查应包含浏览器 `naturalWidth > 0` 及图片内容类型，不能只看 HTTP 200，SPA 回退也可能返回 200 HTML。
 
 机构 mTLS、Fabric 及治理材料沿[部署契约](../deployment.md)配置，端点必须是可达 VPC 地址。调度器预置 Agent 和注册工具，没有源码挂载、Bun 在线安装或开发登录。注册成功持久化；未知结果留下 `registration.attempt`，管理员核对原 Agent/证书后才可再次登记，不能反复生成身份绕过。
 
@@ -243,7 +243,7 @@ C 使用 `--scheduler pbs`。普通模式只有 PBS 测试容器获得 privilege
 
 只运行平台与联盟链时，为机构的 `config` 命令增加 `--no-scheduler`。平台、登录、权限、存储、Registry、Peer、Orderer 及四组 Adapter／链码保持启用；生成配置不包含 Slurm/PBS、Agent、记账数据库或调度器专用卷，也不需要 Agent ID、注册令牌、签名 SIF、site profile 或 native lock。该选项不能与 `--managed` 或非机构角色同时使用，`--scheduler` 在此模式不启用任何调度服务。无链模式同样可用。
 
-此模式的默认预算为 direct 2848 MiB、fabric 4640 MiB，均含 512 MiB 系统余量，未计同机其他容器及可选 observer。完整 fabric 平台仍超过当前 4 GiB 主机预算；不自动降低限额或裁剪链能力。无 Agent 时不运行任务执行、科研软件安装、实际计算用量或跨机构计算 Workflow。切换已有项目的调度器参与状态须先维护、处理原任务并保留状态卷；启动工具拒绝直接覆盖，不自动停止或删除旧容器／卷。
+此模式的默认预算为 direct 2784 MiB、fabric 4576 MiB，均含 512 MiB 系统余量，未计同机其他容器及可选 observer。原有 Redis 调用方可在生成配置时添加 `config --redis`，增加 64 MiB 常驻预算。完整 fabric 平台仍超过当前 4 GiB 主机预算；不自动降低限额或裁剪链能力。无 Agent 时不运行任务执行、科研软件安装、实际计算用量或跨机构计算 Workflow。切换已有项目的调度器参与状态须先维护、处理原任务并保留状态卷；启动工具拒绝直接覆盖，不自动停止或删除旧容器／卷。
 
 该选项只改变 Compose 渲染，无需重建平台或链镜像。已导出的旧交付包及其摘要保持不变，可用包外另行取得并信任的新版 `offline.py` 读取原包；单独记录工具版本，旧包内的脚本不会自动新增此选项。
 

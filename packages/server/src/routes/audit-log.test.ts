@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { auditLog, createPgDb, type PgDb } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { Hono } from "hono";
 import pino from "pino";
 import type { AuthzCheck, AuthzService } from "../authz/service";
 import { createErrorHandler } from "../middleware/error-handler";
 import { auditLogViewerRole, createAuditLogRoutes } from "./audit-log";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 
 describe("Audit log routes", () => {
   let db: PgDb;

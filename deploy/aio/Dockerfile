@@ -81,7 +81,6 @@ RUN chmod +x /entrypoint.sh /usr/local/bin/bootstrap-object-lock && \
 
 ENV PATH="/usr/local/bin:${PATH}" \
     DATABASE_URL=postgres://kq:kq@127.0.0.1:5432/kuintessence \
-    REDIS_URL=redis://127.0.0.1:6379 \
     JWT_SECRET=demo-aio-secret-change-me-at-least-32-chars-long \
     SERVER_PORT=3000 \
     SERVER_GRPC_PORT=3001 \

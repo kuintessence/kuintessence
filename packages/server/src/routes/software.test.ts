@@ -1,4 +1,5 @@
 // Test isolation: agent ID prefix `sw-routes-test-agent`, token sub "sw-routes@test".
+
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import {
   agentInstalledSoftware,
@@ -16,6 +17,7 @@ import {
   userCapabilities,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -28,7 +30,7 @@ import { PolicyPusher } from "../software-governance/policy-pusher";
 import { PolicyStore } from "../software-governance/policy-store";
 import { createSoftwareRoutes, localSoftwareRole } from "./software";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const AGENT_ID = "sw-routes-test-agent";
 const OFFLINE_AGENT_ID = "sw-routes-offline-agent";
 const OWNED_AGENT_ID = "sw-routes-owned-agent";

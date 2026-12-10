@@ -11,6 +11,7 @@ import { expect, vi } from "vitest";
 import { setAuth } from "../../lib/auth";
 import i18n from "../../lib/i18n";
 import * as client from "../../lib/spack-materials-client";
+import * as upstream from "../../lib/spack-upstream-client";
 
 // Keep t stable like the real hook, including effects that depend on it.
 export const translation = { t: i18n.t.bind(i18n) };
@@ -91,6 +92,7 @@ export function deferred<T>() {
 
 export async function resetMaterials() {
   vi.resetAllMocks();
+  vi.spyOn(upstream, "getSpackUpstreamStatus").mockResolvedValue({ enabled: false });
   localStorage.clear();
   sessionStorage.clear();
   delete window.__KQ_LOCAL__;

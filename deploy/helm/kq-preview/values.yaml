@@ -61,7 +61,7 @@ kq-platform:
     enabled: true
     storage: 5Gi
   redis:
-    enabled: true
+    enabled: null
     storage: 1Gi
   rustfs:
     enabled: true

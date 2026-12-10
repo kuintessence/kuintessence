@@ -7,15 +7,17 @@
  * synthetic '__enabled__' flag row plus a unique field path so it does not
  * collide with the parallel config-loader suite.
  */
+
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { auditLog, desensitizeConfig as cfgTable, createPgDb, type PgDb } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
 import { createErrorHandler } from "../middleware/error-handler";
 import { createAuditLogRoutes } from "./audit-log";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const ACTOR_PREFIX = "test-b5-audit-";
 
 describe("Audit log routes — desensitize integration", () => {

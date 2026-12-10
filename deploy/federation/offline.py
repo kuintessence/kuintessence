@@ -13,6 +13,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from urllib.request import urlopen
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -60,6 +61,22 @@ def digest(path):
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             result.update(chunk)
     return result.hexdigest()
+
+
+def casdoor_logo():
+    """Read the pinned logo on the export host, before writing a delivery bundle."""
+    source = ROOT / BRANDING_FILES[0]
+    if source.is_symlink() or (source.exists() and not source.is_file()):
+        raise ValueError("Casdoor logo must be a regular file")
+    logo_size = 72204
+    stream = (source.open("rb") if source.is_file() else
+              urlopen("https://cdn.casbin.org/img/casdoor-logo_1185x256.png", timeout=30))
+    with stream:
+        data = stream.read(logo_size + 1)
+    expected_digest = "cad005da477becf0b404368be7523b78aeaaf4ec595ce9bdee5c396948d3800d"
+    if len(data) != logo_size or hashlib.sha256(data).hexdigest() != expected_digest:
+        raise ValueError("Casdoor logo checksum mismatch")
+    return data
 
 
 def image_name(component, revision):
@@ -202,6 +219,7 @@ def export(args):
     needed = sum(record["size"] for record in records) * 2 + 2 * 1024 ** 3
     if shutil.disk_usage(output.parent).free < needed:
         raise ValueError(f"Export requires a conservative {needed // 1024 ** 2} MiB free")
+    logo = casdoor_logo()
     output.mkdir(mode=0o700)
     archive = output / "images.tar.gz"
     with archive.open("xb") as stream:
@@ -225,10 +243,13 @@ def export(args):
     delivery_files = (*PUBLIC_FILES, *BRANDING_FILES)
     for name in delivery_files:
         source = ROOT / name
-        if source.is_symlink() or not source.is_file():
-            raise ValueError("Delivery payload must contain regular tracked files")
         target = output / name
         target.parent.mkdir(parents=True, exist_ok=True)
+        if name == BRANDING_FILES[0]:
+            target.write_bytes(logo)
+            continue
+        if source.is_symlink() or not source.is_file():
+            raise ValueError("Delivery payload must contain regular tracked files")
         shutil.copyfile(source, target)
     files = {name: {"sha256": digest(output / name), "bytes": (output / name).stat().st_size}
              for name in ("images.tar.gz", *delivery_files)}
@@ -413,6 +434,9 @@ def render_config(bundle, manifest, args):
     no_scheduler = getattr(args, "no_scheduler", False)
     if no_scheduler and (args.role != "institution" or getattr(args, "managed", False)):
         raise ValueError("--no-scheduler requires an institution without --managed")
+    redis_enabled = getattr(args, "redis", False)
+    if redis_enabled and args.role == "orderer":
+        raise ValueError("Standalone Orderer has no Redis service")
     storage_guard = getattr(args, "storage_guard", False)
     public_ca = getattr(args, "public_ca_file", None)
     if args.role == "orderer" and (storage_guard or public_ca is not None):
@@ -449,7 +473,12 @@ def render_config(bundle, manifest, args):
         command += ["-f", bundle / path]
     if args.mode == "fabric" and args.role != "orderer":
         command += ["--profile", "fabric-admin"]
+    if redis_enabled:
+        command += ["--profile", "redis"]
     config = json.loads(run([*command, "config", "--format", "json"], env=env, capture_output=True, text=True).stdout)
+    if redis_enabled:
+        # The saved configuration runs without Compose profiles on the target.
+        config["services"]["redis"].pop("profiles", None)
     if no_scheduler:
         scheduler = config["services"].pop("scheduler")
         used_volumes = {v["source"] for s in config["services"].values()
@@ -690,6 +719,7 @@ def main():
             command.add_argument("--destination", required=True)
         if action == "config":
             command.add_argument("--managed", action="store_true", help="Enable the isolated AIO managed compute runtime")
+            command.add_argument("--redis", action="store_true", help="Include Redis for existing local consumers")
             command.add_argument("--no-scheduler", action="store_true", help="Institution platform only; omit the test scheduler and Agent")
             command.add_argument("--storage-guard", action="store_true", help="Enable the provisioned storage admission guard")
             command.add_argument("--public-ca-file", type=Path, help="Existing approved public CA bundle for AIO HTTPS clients")

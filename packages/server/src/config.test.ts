@@ -3,7 +3,6 @@ import { loadServerConfig } from "./config";
 
 const VALID_BASE = {
   DATABASE_URL: "postgres://kq:kq@localhost:5432/kuintessence",
-  REDIS_URL: "redis://localhost:6379",
   JWT_SECRET: "x".repeat(32),
 };
 

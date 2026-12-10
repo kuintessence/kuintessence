@@ -7,14 +7,9 @@
 //   - bigint and numeric column round-trips
 //   - timestamptz semantics
 //
-// They are gated behind the `KQ_PG_URL` env var (or `DATABASE_URL` as a
-// fallback so a local dev box with a Postgres already running picks it
-// up). When neither is set the suite skips so CI without a DB and
-// local laptops without Docker still pass `bun test`.
-//
-// To run them locally:
-//   KQ_PG_URL=postgres://kq:kq@localhost:5432/kuintessence \
-//     bun test packages/server/src/services/__tests__/metering-repository-drizzle.test.ts
+// Run against a disposable, migrated database. The retention tests delete
+// usage before a cutoff across all tenants. The unit runner creates an
+// isolated database and passes its URL to this suite.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
@@ -26,6 +21,7 @@ import {
   meteringWebhook,
   type PgDb,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq } from "drizzle-orm";
 import { parquetReadObjects } from "hyparquet";
 import { DrizzleWebhookRepository } from "../../routes/metering";
@@ -34,16 +30,8 @@ import { MeteringAggregator } from "../metering-aggregator";
 import { exportChunks } from "../metering-export";
 import { DrizzleMeteringRepository } from "../metering-repository-drizzle";
 
-// Default to the local dev PG when no env is set — matches the suite-wide
-// convention so these DB tests RUN in the default `test:unit` flow instead of
-// silently skipping.
-const PG_URL =
-  process.env.KQ_PG_URL ??
-  process.env.DATABASE_URL ??
-  "postgres://kq:kq@localhost:5432/kuintessence";
-
-// `describe.if` keeps the test suite fully present when PG is reachable
-// and silently skips otherwise — no flaky red CI when there is no DB.
+const PG_URL = process.env.KQ_PG_URL;
+if (PG_URL) testDatabaseUrl(PG_URL);
 const describeIfPg = PG_URL ? describe : describe.skip;
 
 const TEST_ORG_A = "00000000-0000-0000-0000-0000000000a1";
@@ -90,10 +78,6 @@ describeIfPg("DrizzleMeteringRepository", () => {
   let db: PgDb;
   let repo: DrizzleMeteringRepository;
 
-  // Track every job/webhook id we touch so the cleanup in afterAll is
-  // surgical — never wipes rows the suite did not create.
-  const insertedJobIds: string[] = [];
-  const insertedWebhookIds: string[] = [];
   const SUITE_ORGS = [TEST_ORG_A, TEST_ORG_B];
 
   beforeAll(async () => {
@@ -119,9 +103,7 @@ describeIfPg("DrizzleMeteringRepository", () => {
       await db.delete(meteringUsageMonthly).where(eq(meteringUsageMonthly.orgId, orgId));
       await db.delete(meteringWebhook).where(eq(meteringWebhook.orgId, orgId));
     }
-    // Suppress unused-tracking-list lint by inspecting at teardown.
-    void insertedJobIds.length;
-    void insertedWebhookIds.length;
+    await db.$client.end();
   });
 
   test("streams a tenant snapshot across cursor batches and preserves totals beyond the last page", async () => {
@@ -160,7 +142,6 @@ describeIfPg("DrizzleMeteringRepository", () => {
 
   test("insertRaw persists a row and returns the assigned id", async () => {
     const record = makeJobUsage({ jobId: crypto.randomUUID() });
-    insertedJobIds.push(record.jobId);
     const recordedAt = new Date("2026-04-15T10:31:00Z");
 
     const row = await repo.insertRaw(record, recordedAt);
@@ -177,7 +158,6 @@ describeIfPg("DrizzleMeteringRepository", () => {
 
   test("insertRaw is idempotent on jobId — second call returns null, one row persists", async () => {
     const record = makeJobUsage({ jobId: crypto.randomUUID() });
-    insertedJobIds.push(record.jobId);
     const first = await repo.insertRaw(record, new Date());
     const second = await repo.insertRaw(record, new Date());
     expect(first).not.toBeNull();
@@ -195,7 +175,6 @@ describeIfPg("DrizzleMeteringRepository", () => {
     const orgScopedJobId = crypto.randomUUID();
     const otherOrgJobId = crypto.randomUUID();
     const oldJobId = crypto.randomUUID();
-    insertedJobIds.push(orgScopedJobId, otherOrgJobId, oldJobId);
 
     // In scope and inside window
     await repo.insertRaw(
@@ -264,7 +243,6 @@ describeIfPg("DrizzleMeteringRepository", () => {
     // started_at, which Postgres timestamptz rejects ("time zone displacement
     // out of range"). Seed an old, fully-finished raw row and roll it up.
     const jobId = crypto.randomUUID();
-    insertedJobIds.push(jobId);
     await repo.insertRaw(
       makeJobUsage({
         jobId,
@@ -320,6 +298,26 @@ describeIfPg("DrizzleMeteringRepository", () => {
       .where(eq(meteringUsageHourly.clusterName, "rollup-regression"));
     expect(row).toHaveLength(1);
     expect(row[0]).toMatchObject({ jobCount: 2, cpuCoreSeconds: 200 });
+
+    now = new Date("2028-06-01T00:00:00Z");
+    await expect(
+      repo.withRollupTransaction(async (transaction) => {
+        await new MeteringAggregator({ repo: transaction, now: () => now }).runDailyRollup();
+        throw new Error("roll back daily rollup");
+      }),
+    ).rejects.toThrow("roll back daily rollup");
+    const daily = await aggregator.runDailyRollup();
+    expect(daily.sourceRowsDeleted).toBeGreaterThan(0);
+    await aggregator.runMonthlyRollup();
+    const [month] = await db
+      .select()
+      .from(meteringUsageMonthly)
+      .where(eq(meteringUsageMonthly.clusterName, "rollup-regression"));
+    expect(month).toMatchObject({
+      bucketStart: new Date("2026-05-01T00:00:00Z"),
+      jobCount: 2,
+      cpuCoreSeconds: 200,
+    });
   });
 
   test("upsertBuckets inserts new rows and updates on conflict (composite PK)", async () => {
@@ -374,6 +372,28 @@ describeIfPg("DrizzleMeteringRepository", () => {
     expect(updated.gpuSeconds).toBe(42);
   });
 
+  test("writes large rollups atomically across the driver parameter limit", async () => {
+    const orgId = crypto.randomUUID();
+    const bucketStart = new Date("2026-01-01T00:00:00Z");
+    const rows = Array.from({ length: 6600 }, (_, index) =>
+      bucket({ orgId, bucketStart, clusterName: `cluster-${index}` }),
+    );
+    const filter = {
+      scope: { kind: "orgs" as const, orgIds: [orgId] },
+      from: bucketStart,
+      to: bucketStart,
+    };
+    try {
+      const invalid = bucket({ orgId, bucketStart, userId: "invalid-uuid" });
+      await expect(repo.upsertBuckets("hourly", [...rows, invalid], true)).rejects.toThrow();
+      expect(await repo.selectBuckets("hourly", filter)).toHaveLength(0);
+      await repo.upsertBuckets("hourly", rows, true);
+      expect(await repo.selectBuckets("hourly", filter)).toHaveLength(rows.length);
+    } finally {
+      await db.delete(meteringUsageHourly).where(eq(meteringUsageHourly.orgId, orgId));
+    }
+  }, 30_000);
+
   test("selectBuckets respects period selection and time window", async () => {
     const dailyStart = new Date("2026-04-21T00:00:00Z");
     await repo.upsertBuckets("daily", [
@@ -408,7 +428,6 @@ describeIfPg("DrizzleMeteringRepository", () => {
     // Seed two raw rows on a dedicated cluster so we can wipe them safely.
     const youngJob = crypto.randomUUID();
     const oldJob = crypto.randomUUID();
-    insertedJobIds.push(youngJob, oldJob);
     await repo.insertRaw(
       makeJobUsage({
         jobId: youngJob,
@@ -491,6 +510,7 @@ describeIfPg("DrizzleWebhookRepository emitter methods (PG)", () => {
     for (const orgId of [TEST_ORG_A, TEST_ORG_B]) {
       await db.delete(meteringWebhook).where(eq(meteringWebhook.orgId, orgId));
     }
+    await db.$client.end();
   });
 
   test("listEnabledForEvent uses ANY(events) and returns the secret", async () => {

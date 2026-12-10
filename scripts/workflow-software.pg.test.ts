@@ -15,6 +15,7 @@ import {
   users,
   workflowTemplates,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { createUsecaseExecutor, runWorkflow, workflowDsl } from "@kuintessence/shared";
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
@@ -45,7 +46,7 @@ import { createPackageResolver } from "../packages/server/src/workflow/package-r
 const jobIds: string[] = [];
 const userIds: string[] = [];
 const releaseIds: string[] = [];
-const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
+const db = createPgDb(testDatabaseUrl());
 const assetIds: string[] = [];
 const packageIds: string[] = [];
 const templateIds: string[] = [];

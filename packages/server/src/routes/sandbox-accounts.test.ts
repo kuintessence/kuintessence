@@ -10,13 +10,14 @@ import {
   userClusterAccountMappings,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
 import { createErrorHandler } from "../middleware/error-handler";
 import { createSandboxAccountRoutes } from "./sandbox-accounts";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const PROVIDER_ORG_ID = "d402ba30-d962-4aa1-b725-39a46d9dd101";
 const OTHER_ORG_ID = "d402ba30-d962-4aa1-b725-39a46d9dd102";
 const ADMIN_ID = "d402ba30-d962-4aa1-b725-39a46d9dd103";

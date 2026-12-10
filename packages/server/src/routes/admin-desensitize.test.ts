@@ -10,6 +10,7 @@
  *      NOT the regular Server JWT secret.
  *   5. An audit-log row is written with who/when/which aliases.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   auditLog,
@@ -18,6 +19,7 @@ import {
   desensitizeConfig,
   type PgDb,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { AppError, ErrorCode } from "@kuintessence/shared";
 import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
@@ -27,7 +29,7 @@ import type { AuthzCheck, AuthzService } from "../authz/service";
 import { createErrorHandler } from "../middleware/error-handler";
 import { createAdminDesensitizeRoutes } from "./admin-desensitize";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const EXPORT_KEY = "test-export-key-32-chars-min-len-required-for-jose";
 const ALIAS_A = "b5alias-export-aaa1";
 const ALIAS_B = "b5alias-export-bbb2";

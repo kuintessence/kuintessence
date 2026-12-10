@@ -3,13 +3,15 @@
 // parallel runs without collision. Currently in use:
 //   - test-agent-am, test-agent-am-2, test-agent-am-offline  (this file)
 //   - route-test-agent                                         (routes/agents.test.ts)
+
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { agentMetrics, agents, auditLog, createPgDb, orgs, type PgDb } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { and, eq } from "drizzle-orm";
 import type { AuthzService, AuthzTuple } from "../authz/service";
 import { AgentManager } from "./agent-manager";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const PROVIDER_A = "00000000-0000-4000-8000-00000000a001";
 const PROVIDER_B = "00000000-0000-4000-8000-00000000a002";
 

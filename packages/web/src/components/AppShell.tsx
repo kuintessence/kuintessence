@@ -1,3 +1,4 @@
+import { PLATFORM_BRANDING_ASSET_PATHS } from "@kuintessence/shared/browser";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -17,7 +18,6 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Toaster } from "sonner";
-import defaultLogoUrl from "../assets/logo.svg";
 import { refreshAuthSession } from "../lib/api-client";
 import {
   clearAuth,
@@ -167,7 +167,7 @@ export function AppShell() {
   }, [desktopExpanded]);
 
   useEffect(() => {
-    applyPlatformBrandingDocument(branding, brandingLanguage, defaultLogoUrl);
+    applyPlatformBrandingDocument(branding, brandingLanguage, PLATFORM_BRANDING_ASSET_PATHS.logo);
   }, [branding, brandingLanguage]);
 
   useEffect(() => {

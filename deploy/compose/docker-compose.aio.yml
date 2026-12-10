@@ -9,7 +9,7 @@
 #   RustFS console       http://localhost:9001  (rustfsadmin / rustfsadmin)
 #   App login           admin@example.com, role super_admin, no password
 #
-# Inside the container Postgres + Redis + RustFS + Server + Registry + Web/nginx
+# Inside the container Postgres + optional Redis + RustFS + Server + Registry + Web/nginx
 # all run together, supervised by deploy/aio/entrypoint.sh. Persistent data lives
 # in the kq-aio-data volume (drop with `docker compose --project-directory . -f deploy/compose/docker-compose.aio.yml down -v`).
 #
@@ -31,6 +31,7 @@ services:
     volumes:
       - kq-aio-data:/data
     environment:
+      KQ_AIO_REDIS_ENABLED: "${KQ_AIO_REDIS_ENABLED:-false}"
       NODE_ENV: development
       AUTHZ_MODE: "off"
       SSO_BOOTSTRAP_ENABLED: "false"

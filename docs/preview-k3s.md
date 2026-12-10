@@ -37,7 +37,7 @@ PR 必须同时满足：同仓库、目标为默认分支、打开、非草稿�
 堆叠 PR 可先运行全部测试；应先完成依赖合并并将 base 调整为默认分支，再进入部署。
 部署和自动清理采用相同的 base 限制，避免从非默认 base 执行带集群凭据的控制器。
 
-完整数据库测试按四个耗时均衡的分片运行，各片拥有独立 PostgreSQL、Redis 和临时数据库；
+完整数据库测试按四个耗时均衡的分片运行，各片拥有独立 PostgreSQL 和临时数据库；
 分片内部每个文件仍使用独立进程。任一分片失败都不能通过汇总门禁。
 前端源码保留完整 Web 单元测试与软件门户浏览器检查；冷安装由材料、安装、执行相关源码
 或真实安装 E2E 的改动触发。文档、导航和文案不触发冷安装。详见[CI 编排](ci.md)。
@@ -90,7 +90,7 @@ namespace，也不要求创建或修改 ClusterRole/ClusterRoleBinding，或取�
 - 用户版：[kq-platform](../deploy/helm/kq-platform/README.md)，默认生产运行模式，
   seed 可选且默认为 minimal，不创建演示管理员或开放开发登录。
 - CI 版：[kq-preview](../deploy/helm/kq-preview/README.md)，依赖同一 platform Chart，
-  启用 demo seed、Web、Server、Registry、PostgreSQL、Redis、RustFS/NetDrive，
+  启用 demo seed、Web、Server、Registry、PostgreSQL、RustFS/NetDrive，
   以及测试用单容器 Slurm + Agent。
 - 所有 PR 共用预建的 `preview` namespace，每个 PR 使用独立 `kq-pr-<编号>` release，
   应用 Secret 为 `kq-pr-<编号>-secrets`，owner marker 为

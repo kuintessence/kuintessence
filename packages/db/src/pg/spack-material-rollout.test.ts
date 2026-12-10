@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, sql } from "drizzle-orm";
 import { createPgDb, type PgDb } from "./index";
 import { agents, softwareOperations, users } from "./schema";
@@ -16,10 +17,7 @@ import {
 } from "./spack-material-references";
 import { SpackMaterialRollout } from "./spack-material-rollout";
 
-const PG_URL =
-  process.env.KQ_PG_URL ??
-  process.env.DATABASE_URL ??
-  "postgres://kq:kq@localhost:5432/kuintessence";
+const PG_URL = testDatabaseUrl();
 const SCHEMA = `spack_rollout_test_${randomUUID().replaceAll("-", "")}`;
 const TABLES = [
   "users",

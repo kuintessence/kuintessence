@@ -92,6 +92,7 @@ class DeliveryTests(unittest.TestCase):
         output = self.root / "export"
         exporter = Mock()
         exporter.wait.return_value = 0
+        logo = b"test logo payload"
         def compress(command, **kwargs):
             self.assertEqual(command, ["gzip", "-1"])
             kwargs["stdout"].write(b"fixture image archive")
@@ -99,6 +100,7 @@ class DeliveryTests(unittest.TestCase):
              patch.object(offline, "inspect_image", side_effect=lambda name: {"name": name, "revision": REVISION, "size": 1, "spackVersion": "1.0.0", "id": "sha256:" + "b" * 64}), \
              patch.object(offline.shutil, "disk_usage", return_value=SimpleNamespace(free=10 * 1024 ** 3)), \
              patch.object(offline.subprocess, "Popen", return_value=exporter), \
+             patch.object(offline, "casdoor_logo", return_value=logo), \
              patch.object(offline, "run", side_effect=compress):
             offline.export(SimpleNamespace(revision=REVISION, casdoor_image=CASDOOR_IMAGE, output=output))
         saved = offline.verify_bundle(output, offline.digest(output / "manifest.json"))
@@ -110,7 +112,8 @@ class DeliveryTests(unittest.TestCase):
                      "deploy/main/env.example", "deploy/federation/env.example", "deploy/federation/deployment.md",
                      *offline.BRANDING_FILES):
             self.assertIn(name, saved["files"])
-            self.assertEqual((output / name).read_bytes(), (ROOT / name).read_bytes())
+            expected = logo if name == offline.BRANDING_FILES[0] else (ROOT / name).read_bytes()
+            self.assertEqual((output / name).read_bytes(), expected)
         self.assertFalse(any(Path(name).name == ".env" for name in saved["files"]))
         (output / "deploy/federation/aio/env.example").write_text("changed template")
         with self.assertRaisesRegex(ValueError, "checksum"):
@@ -124,7 +127,7 @@ class DeliveryTests(unittest.TestCase):
         for name in offline.BRANDING_FILES:
             path = self.bundle / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes((ROOT / name).read_bytes())
+            path.write_bytes(b"test branding payload")
             self.manifest["files"][name] = {"sha256": offline.digest(path), "bytes": path.stat().st_size}
         offline.verify_bundle(self.bundle, self.write_manifest())
         self.manifest["brandingVersion"] = 2
@@ -1091,6 +1094,12 @@ class ConfigurationTests(unittest.TestCase):
             for service in config["services"].values():
                 self.assertNotIn("build", service)
                 self.assertEqual(service["pull_policy"], "never")
+            self.assertNotIn("redis", config["services"])
+            args.redis = True
+            compatible = offline.render_config(ROOT, manifest, args)
+            self.assertNotIn("profiles", compatible["services"]["redis"])
+            self.assertEqual(offline.capacity(compatible)["requiredMiB"], offline.capacity(config)["requiredMiB"] + 64)
+            args.redis = False
             original_env = env_file.read_text()
             env_file.write_text("\n".join(line for line in original_env.splitlines()
                                           if not line.startswith(("KQ_AIO_AGENT_ID=", "KQ_AIO_CLUSTER_NAME="))))
@@ -1107,7 +1116,7 @@ class ConfigurationTests(unittest.TestCase):
                     self.assertNotIn("agent-enrollment", json.dumps(config))
                     self.assertNotIn("unused-without-scheduler", json.dumps(config))
                     self.assertIn("registry", config["services"])
-                    self.assertEqual(offline.capacity(config)["requiredMiB"], 2848 if mode == "direct" else 4640)
+                    self.assertEqual(offline.capacity(config)["requiredMiB"], 2784 if mode == "direct" else 4576)
                     if mode == "fabric":
                         for kind in offline.KINDS:
                             self.assertIn(f"fabric-{kind}-adapter", config["services"])
@@ -1124,7 +1133,7 @@ class ConfigurationTests(unittest.TestCase):
             self.assertEqual(config["services"]["scheduler"]["cgroup"], "private")
             self.assertEqual(config["services"]["scheduler"]["environment"]["KQ_AIO_MANAGED_RUNTIME"], "1")
             self.assertGreaterEqual(int(config["services"]["scheduler"]["mem_limit"]), 2560 * 1024 ** 2)
-            self.assertEqual(offline.capacity(config)["requiredMiB"], 5792)
+            self.assertEqual(offline.capacity(config)["requiredMiB"], 5728)
             self.assertEqual(config["services"]["scheduler"]["environment"]["AGENT_SLURM_TERMINAL_STATUS_BACKEND"], "sacct")
             database = config["services"]["scheduler-accounting"]
             self.assertFalse(database.get("ports"))
@@ -1138,7 +1147,7 @@ class ConfigurationTests(unittest.TestCase):
             self.assertTrue(all(not s.get("privileged") for name, s in config["services"].items() if name != "scheduler"))
             args.mode = "fabric"
             config = offline.render_config(ROOT, manifest, args)
-            self.assertEqual(offline.capacity(config)["requiredMiB"], 7584)
+            self.assertEqual(offline.capacity(config)["requiredMiB"], 7520)
             args.scheduler = "pbs"
             config = offline.render_config(ROOT, manifest, args)
             self.assertNotIn("scheduler-accounting", config["services"])
@@ -1148,7 +1157,7 @@ class ConfigurationTests(unittest.TestCase):
             self.assertNotIn("/var/spool/slurmctld", scheduler_volumes)
             self.assertEqual(scheduler_volumes["/managed-disk"], "managed-disk")
             self.assertGreater(offline.capacity(config)["requiredMiB"], 4096)
-            self.assertEqual(offline.capacity(config)["requiredMiB"], 7200)
+            self.assertEqual(offline.capacity(config)["requiredMiB"], 7136)
             self.assertIn("fabric-orderer", config["services"])
             self.assertEqual(config["services"]["fabric-orderer"]["environment"]["ORDERER_GENERAL_CLUSTER_REPLICATIONPOLICY"], "simple")
             self.assertIn("fabric-admin", config["services"])

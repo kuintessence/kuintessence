@@ -7,11 +7,12 @@ import {
   usecasePackages,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { ErrorCode } from "@kuintessence/shared";
 import { eq } from "drizzle-orm";
 import { assertUsecasePackageExecutionAccess } from "./usecase-execution-authorizer";
 
-const DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const DB_URL = testDatabaseUrl();
 
 describe("Usecase execution authorization", () => {
   let db: PgDb;

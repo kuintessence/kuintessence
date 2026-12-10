@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createPgDb, users } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -7,7 +8,7 @@ import type { AuthzService } from "../authz/service";
 import { createErrorHandler } from "../middleware/error-handler";
 import { createAdminAuthzRoutes } from "./admin-authz";
 
-const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
+const db = createPgDb(testDatabaseUrl());
 const prefix = `audit-search-${crypto.randomUUID()}`;
 const ids = Array.from({ length: 502 }, () => crypto.randomUUID());
 const app = new Hono();

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { appTemplates, createPgDb, type PgDb } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { like } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -19,7 +20,7 @@ const ORG_ADMIN_PRINCIPAL = JSON.stringify({
 const USER_PRINCIPAL = JSON.stringify({ sub: "user@test", role: "user", orgIds: [] });
 const W = { "Content-Type": "application/json", "X-Test-Principal": PRINCIPAL };
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const testLogger = pino({ level: "silent" });
 
 describe("App template routes", () => {

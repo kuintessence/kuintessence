@@ -26,6 +26,7 @@ services:
       retries: 10
 
   redis:
+    profiles: ["redis"]
     image: redis:7-alpine
     ports:
       - "${KQ_SCHEDULER_REDIS_PORT:-6379}:6379"
@@ -214,7 +215,6 @@ services:
       DATABASE_URL: postgres://kq:kq@postgres:5432/kuintessence
       DB_MAX_CONNECTIONS: "6"
       DB_IDLE_TIMEOUT_SEC: "30"
-      REDIS_URL: redis://redis:6379
       JWT_SECRET: dev-secret-change-me-at-least-32-chars-long
       SERVER_PORT: "3000"
       SERVER_GRPC_PORT: "3001"
@@ -256,8 +256,6 @@ services:
     depends_on:
       db-migrate:
         condition: service_completed_successfully
-      redis:
-        condition: service_healthy
       rustfs-init:
         condition: service_completed_successfully
       spicedb:

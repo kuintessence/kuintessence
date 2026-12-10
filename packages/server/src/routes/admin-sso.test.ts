@@ -7,8 +7,10 @@
  *     keep-existing-secret on omitted clientSecret + redacted placeholder
  *   - POST /admin/sso/test: RBAC, validation, success/error envelope
  */
+
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { auditLog, createPgDb, type PgDb, ssoConfig } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { SSO_SECRET_REDACTED } from "@kuintessence/shared";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -24,7 +26,7 @@ import type { AuthzCheck, AuthzService } from "../authz/service";
 import { createErrorHandler } from "../middleware/error-handler";
 import { createAdminSsoRoutes } from "./admin-sso";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const SECRET_KEY = "test-sso-wrapping-key-32-chars-long-or-more!!";
 
 const db: PgDb = createPgDb(TEST_DB_URL);

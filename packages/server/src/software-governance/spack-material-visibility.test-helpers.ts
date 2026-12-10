@@ -11,6 +11,7 @@ import {
   userOrgMemberships,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { AppError, type SpackMaterialManifest } from "@kuintessence/shared";
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -88,11 +89,7 @@ export function visibilityDatabase() {
   let admin: PgDb | undefined;
   let created = false;
   function connect(searchPath: string) {
-    const url = new URL(
-      process.env.KQ_PG_URL ??
-        process.env.DATABASE_URL ??
-        "postgres://kq:kq@localhost:5432/kuintessence",
-    );
+    const url = new URL(testDatabaseUrl());
     url.searchParams.set("search_path", searchPath);
     url.searchParams.set("statement_timeout", "10000");
     const db = createPgDb(url.toString(), { max: 1, idle_timeout: 0 });

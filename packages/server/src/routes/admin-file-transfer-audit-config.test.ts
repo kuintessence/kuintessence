@@ -1,12 +1,13 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { auditLog, createPgDb, fileTransferAuditConfig, type PgDb } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
 import { createErrorHandler } from "../middleware/error-handler";
 import { createAdminFileTransferAuditConfigRoutes } from "./admin-file-transfer-audit-config";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const ACTOR_USER_ID = "10000000-0000-4000-8000-000000000034";
 const db: PgDb = createPgDb(TEST_DB_URL);
 

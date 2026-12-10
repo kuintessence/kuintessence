@@ -124,6 +124,10 @@ export interface RollupBucket {
 }
 
 export interface MeteringRepository {
+  rollupExpired?(
+    period: Exclude<Period, "raw">,
+    cutoff: Date,
+  ): Promise<{ bucketsWritten: number; sourceRowsDeleted: number }>;
   withRollupTransaction?<T>(work: (repo: MeteringRepository) => Promise<T>): Promise<T>;
   streamGroups?(scope: TenantScope, req: ExportRequest): AsyncIterable<QueryResult>;
   /** Insert a raw usage row. Returns null when a row for the same jobId already exists (idempotent skip). */

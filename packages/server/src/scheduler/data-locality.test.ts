@@ -8,13 +8,11 @@ import {
   type PgDb,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import { deriveDataSites } from "./data-locality";
 
-const PG_URL =
-  process.env.KQ_PG_URL ??
-  process.env.DATABASE_URL ??
-  "postgres://kq:kq@localhost:5432/kuintessence";
+const PG_URL = testDatabaseUrl();
 
 const ORG_ID = "00000000-0000-0000-0000-0000000dc1a0";
 const USER_ID = "00000000-0000-0000-0000-0000000dc2a0";

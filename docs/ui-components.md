@@ -30,7 +30,7 @@ shadcn/ui 通过源码分发，公共组件由项目维护，沿用已有接口�
 | 客户端表格 | TanStack `DataTable` | 库负责排序、过滤和分页；排序按钮显示方向；多页时可调整每页条数；服务端列表仍由页面的服务端分页管理 |
 | 工作流、图表、编辑器、终端 | React Flow、ECharts、Monaco、xterm | 继续使用现有专用库，不另造通用 UI 替代品 |
 
-公共控件覆盖登录、作业、工作流、文件、软件、算网、算力中心控制台和设置。当前资源选择、固定枚举及自由输入的逐项状态见[迁移清单](ui/migration-inventory.md)。复选框、单选框、文件上传及画布内特殊输入保留既有语义；没有把所有原生 HTML 都包装一层。
+公共控件覆盖登录、作业、工作流、文件、软件、算网、算力中心控制台和设置。运行 `bun scripts/check-ui-surfaces.ts --write` 可在本地 `artifacts/ui/` 查看资源选择、固定枚举及自由输入的逐项清单。复选框、单选框、文件上传及画布内特殊输入保留既有语义；没有把所有原生 HTML 都包装一层。
 
 `NativeSelect` 用于少量固定枚举。资源候选使用 `ResourceSelect` 或 `ResourcePickerDialog`；不要在业务页重新编写搜索浮层或焦点管理。`ResourceSelectField` 为已有 select 表单保留原生提交、事件与校验契约。
 
@@ -44,7 +44,7 @@ Biome 的 `noLabelWithoutControl` 将 `Input`、`Textarea`、`NativeSelect`、`R
 
 ## 单层容器
 
-普通业务功能区使用平面布局；Dialog/Sheet 自身是外壳，里面使用透明 section、间距、文字层级和 1px 分隔线。不得用普通 div、底色、圆角或阴影拼回内层卡片。Card 的 Surface 上下文防止跨组件组合生成第二层装饰容器；静态检查同时检查普通结构元素。输入框、按钮保留必要边界和焦点；React Flow 节点保留必要外轮廓及选中提示。工作流创建和编辑使用独立 `WorkflowCreationLayout`／`WorkflowPanel`，步骤导航、输入、资源、预览和画布保持任务面板边界，不受通用 Card 扁平化影响。详见 [DESIGN.md](../DESIGN.md) 与[验收记录](ui/verification.md)。
+普通业务功能区使用平面布局；Dialog/Sheet 自身是外壳，里面使用透明 section、间距、文字层级和 1px 分隔线。不得用普通 div、底色、圆角或阴影拼回内层卡片。Card 的 Surface 上下文防止跨组件组合生成第二层装饰容器；静态检查同时检查普通结构元素。输入框、按钮保留必要边界和焦点；React Flow 节点保留必要外轮廓及选中提示。工作流创建和编辑使用独立 `WorkflowCreationLayout`／`WorkflowPanel`，步骤导航、输入、资源、预览和画布保持任务面板边界，不受通用 Card 扁平化影响。详见 [DESIGN.md](../DESIGN.md)。
 
 ## 复用约定
 
@@ -106,14 +106,16 @@ bunx --no-install patchright test --config=e2e/ui-components.config.ts
 
 CI 的 Static checks 在每个 PR 上构建真实 Web 样式并执行 `e2e/ui-components.config.ts`。已有组件交互测试与关键页面截图一起执行；作业、软件、工作流页面覆盖 320 / 768 / 1280px 和明暗主题，算力中心运行环境摘要覆盖手机明暗主题。
 
-页面夹具挂载真实页面组件，查询缓存预填固定演示数据，不连接业务服务。左侧仅模拟导航占用的宽度，导航本身由预览运行检查覆盖。固定时间、时区和测试字体，截图基线保存在 `packages/web/e2e/snapshots/ui/`；字体约束只用于测试。CI 上传截图差异及失败 trace，保留 7 天。没有基线或像素差异超过 1% 时检查失败。
+页面夹具挂载真实页面组件，查询缓存预填固定演示数据，不连接业务服务。左侧仅模拟导航占用的宽度，导航本身由预览运行检查覆盖。固定时间、时区和测试字体，本地截图基线保存在 `packages/web/e2e/snapshots/ui/`；字体约束只用于测试。CI 上传截图差异及失败 trace，保留 7 天。没有基线或像素差异超过 1% 时检查失败。
 
-布局／主题有意修改后，在 Linux、对应版本 Chromium 和 `fonts-noto-cjk` / `fonts-liberation` 环境更新基线，并人工审阅图片：
+CI 在独立检出中读取参考版本的基线；该版本无图片时，使用它的源码、样式和夹具生成。PR 使用目标提交，推送使用推送前提交，其他运行使用父提交。可用仓库变量 `KQ_UI_BASELINE_REF` 指定已审核的 40 位提交 SHA。
+
+首次本地验证时，在独立的参考版本检出中，安装相同 Chromium 和字体，运行以下命令，再将生成的 `e2e/snapshots/ui/` 复制到待测检出的同名目录。截图只保存在本地或 CI artifact。
 
 ```sh
 cd packages/web
 bun run build
-bunx --no-install patchright test --config=e2e/ui-components.config.ts --update-snapshots
+bunx --no-install patchright test --config=e2e/ui-components.config.ts ui-pages.spec.ts --update-snapshots
 ```
 
 普通验证不加 `--update-snapshots`；不要用更新基线掩盖非预期变化。预览站仍需检查登录、真实接口、权限和筛选，这些不由离线截图替代。

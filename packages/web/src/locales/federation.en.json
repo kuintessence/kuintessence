@@ -1756,6 +1756,8 @@
       "outputMappings": "Result mappings",
       "removeProfile": "Remove execution mapping",
       "placementNotice": "The partner confirms execution authorization, allowance and queue availability after submission."
-    }
+    },
+    "selectOrganization": "Select an organization to manage its cluster queues.",
+    "submitFailed": "Could not apply the queue change. Please try again."
   }
 }

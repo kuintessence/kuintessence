@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createPgDb, orgs, type PgDb, users, workflowRuns } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import type { WorkflowRunGraph, WorkflowRunRecordResult } from "@kuintessence/shared";
 import { eq, like } from "drizzle-orm";
 import { WorkflowRunRegistry } from "./run-registry";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 
 describe("WorkflowRunRegistry", () => {
   let db: PgDb;

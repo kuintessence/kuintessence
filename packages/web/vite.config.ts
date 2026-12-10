@@ -5,6 +5,10 @@ import react from "@vitejs/plugin-react";
 import type { ProxyOptions } from "vite";
 import { defineConfig } from "vitest/config";
 
+import { writeBrandAssets } from "../shared/scripts/brand-assets.mjs";
+
+writeBrandAssets(resolve(import.meta.dirname, "public/branding"), "web");
+
 const repoRoot = resolve(import.meta.dirname, "../..");
 const serverProxyTarget = process.env.KQ_WEB_SERVER_PROXY_TARGET ?? "http://localhost:3000";
 const localRegistryPort = new URL(serverProxyTarget).port === "13000" ? "13100" : "3100";
@@ -72,10 +76,11 @@ const reactRefreshPreambleCompat = {
   },
 };
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [
     reactRefreshPreambleCompat,
     TanStackRouterVite({
+      autoCodeSplitting: command === "build",
       routesDirectory: "./src/routes",
       generatedRouteTree: "./src/routeTree.gen.ts",
     }),
@@ -155,4 +160,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

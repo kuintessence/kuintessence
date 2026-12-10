@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createPgDb, type PgDb, users, workflowTemplates } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -13,7 +14,7 @@ process.env.REGISTRY_ALLOW_TEST_PRINCIPAL = "1";
 const PRINCIPAL = JSON.stringify({ sub: "admin@test", role: "platform_admin", orgIds: [] });
 const W = { "Content-Type": "application/json", "X-Test-Principal": PRINCIPAL };
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const testLogger = pino({ level: "silent" });
 
 const SAMPLE_YAML = `name: test-wf

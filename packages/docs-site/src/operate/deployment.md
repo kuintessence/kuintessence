@@ -116,7 +116,7 @@ DOCS_BASE="/kuintessence/" bun run docs:build
 - Postgres、RustFS、Redis 的持久化卷和备份。
 - Helm 每个 revision 的数据库 migration Job 成功，Server/Registry initContainer 未绕过该门禁；升级前已完成数据库快照，且理解 schema 为 forward-only。
 - `REGISTRY_AUTH_MODE=jwt` 及 issuer/audience；OCI blob 使用持久卷，禁止生产回退到 `InMemoryBlobStore`。
-- Server 与 Registry 的 Helm 部署保持单副本。事件总线使用 PostgreSQL 转发，OCI 上传进度由数据库记录，上传接续需共享同一持久卷。计量定时任务共享 PostgreSQL 周期记录；Agent 会话跨实例路由及滚动部署验收仍待完成。
+- Helm 默认使用单副本。扩展 Server 时配置逐实例 WSS 入口，共享 PostgreSQL、JWT 密钥和持久化 Agent CA。扩展 Registry 时关闭 Recipe Git 和上游导入，并挂载支持跨节点文件锁和原子重命名的共享卷。详见 [Helm 多副本配置](https://github.com/kuintessence/kuintessence/blob/main/deploy/helm/kq-platform/README.md#多个-server-副本)。
 - OIDC/SSO 与 cookie/CSRF 策略。
 - Agent-Server mTLS 或 trusted-proxy 边界。
 - NetDrive、SSH recording、Metering webhook 的 feature flags。

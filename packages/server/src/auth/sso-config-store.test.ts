@@ -1,9 +1,10 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { createPgDb, type PgDb, ssoConfig } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq } from "drizzle-orm";
 import { DEFAULT_SSO_CONFIG, loadSsoConfig, saveSsoConfig } from "./sso-config-store";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const db: PgDb = createPgDb(TEST_DB_URL);
 
 async function clearSsoConfig() {

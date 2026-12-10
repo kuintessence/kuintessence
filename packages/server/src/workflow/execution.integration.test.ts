@@ -6,13 +6,14 @@ import {
   softwareAssets,
   usecasePackages,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import type { JobSubmission } from "@kuintessence/shared";
 import { eq } from "drizzle-orm";
 import { createDbPackageStore } from "./db-package-store";
 import { createPackageResolver } from "./package-resolver";
 import { createWorkflowRunner } from "./runner";
 
-const DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const DB_URL = testDatabaseUrl();
 const PKG_ID = "11111111-2222-3333-4444-555555555555";
 const SOFTWARE_ASSET_ID = "11111111-2222-4333-8444-555555555556";
 const SOFTWARE_REVISION_ID = "11111111-2222-4333-8444-555555555557";

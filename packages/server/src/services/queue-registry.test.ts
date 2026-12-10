@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { agents, createPgDb, orgs, type PgDb, schedulerQueues } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import type { AuthzService } from "../authz/service";
 import type { QueueInventoryService } from "./queue-inventory";
 import { QueueRegistryService } from "./queue-registry";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 
 describe("QueueRegistryService", () => {
   let db: PgDb;

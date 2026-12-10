@@ -1,4 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitepress";
+import { writeBrandAssets } from "../../../shared/scripts/brand-assets.mjs";
+
+writeBrandAssets(fileURLToPath(new URL("../public/", import.meta.url)), "docs");
 
 const rawBase = process.env.DOCS_BASE ?? "/";
 const base = rawBase.startsWith("/") && rawBase.endsWith("/") ? rawBase : "/";
