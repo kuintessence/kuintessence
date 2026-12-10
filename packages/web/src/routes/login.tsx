@@ -123,10 +123,7 @@ export function Login({
   const configuredWelcome = branding.locales[language].welcome.trim();
   const platformMessage =
     configuredWelcome || sso?.welcomeMessage?.[language].trim() || localizedBranding.welcome;
-  const loginLogo = resolveImageSource(
-    localizedBranding.logoUrl,
-    PLATFORM_BRANDING_ASSET_PATHS.logo,
-  );
+  const customLogo = resolveImageSource(localizedBranding.logoUrl, "");
 
   useEffect(() => {
     applyPlatformBrandingDocument(branding, language, PLATFORM_BRANDING_ASSET_PATHS.logo);
@@ -140,9 +137,9 @@ export function Login({
       <div className="w-full max-w-sm space-y-6">
         <div className="flex flex-col items-center gap-3">
           <img
-            src={loginLogo}
+            src={customLogo || PLATFORM_BRANDING_ASSET_PATHS.logo}
             alt={localizedBranding.name}
-            className={`h-9 w-9 ${loginLogo === PLATFORM_BRANDING_ASSET_PATHS.logo ? "dark:invert" : ""}`}
+            className={`h-9 w-9 ${!customLogo ? "dark:invert" : ""}`}
           />
           <div className="text-center">
             <h1 className="text-xl font-semibold tracking-tight text-foreground">

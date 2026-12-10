@@ -167,7 +167,7 @@ export function PlatformBrandingForm() {
     }
   }
 
-  const previewLogo = resolveImageSource(state.logoUrl, PLATFORM_BRANDING_ASSET_PATHS.logo);
+  const customLogo = resolveImageSource(state.logoUrl, "");
   const previewFavicon = resolveImageSource(
     state.faviconUrl || state.logoUrl,
     PLATFORM_BRANDING_ASSET_PATHS.logo,
@@ -268,9 +268,9 @@ export function PlatformBrandingForm() {
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <span className="flex h-10 w-10 items-center justify-center ">
                     <img
-                      src={previewLogo}
+                      src={customLogo || PLATFORM_BRANDING_ASSET_PATHS.logo}
                       alt=""
-                      className={`max-h-7 max-w-7 ${previewLogo === PLATFORM_BRANDING_ASSET_PATHS.logo ? "dark:invert" : ""}`}
+                      className={`max-h-7 max-w-7 ${!customLogo ? "dark:invert" : ""}`}
                     />
                   </span>
                   <span>{t("settings.branding.logoPreview")}</span>

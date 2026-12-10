@@ -75,10 +75,7 @@ export function WorkspaceSidebar({
   const { i18n, t } = useTranslation();
   const brandingLanguage = i18n?.resolvedLanguage ?? i18n?.language ?? "zh";
   const localizedBranding = resolveBrandingForLanguage(branding, brandingLanguage);
-  const sidebarLogo = resolveImageSource(
-    localizedBranding.logoUrl,
-    PLATFORM_BRANDING_ASSET_PATHS.logo,
-  );
+  const customLogo = resolveImageSource(localizedBranding.logoUrl, "");
   const availableDomains = WORKSPACE_DOMAINS.filter((domain) =>
     identities.some((item) => item.domain === domain.id),
   );
@@ -113,12 +110,9 @@ export function WorkspaceSidebar({
           )}
         >
           <img
-            src={sidebarLogo}
+            src={customLogo || PLATFORM_BRANDING_ASSET_PATHS.logo}
             alt={localizedBranding.name}
-            className={cn(
-              "h-7 w-7",
-              sidebarLogo === PLATFORM_BRANDING_ASSET_PATHS.logo && "dark:invert",
-            )}
+            className={cn("h-7 w-7", !customLogo && "dark:invert")}
           />
         </div>
         {expanded ? (

@@ -27,10 +27,7 @@ export function CapabilityLoadingOverlay({
   const { i18n, t } = useTranslation();
   const brandingLanguage = i18n?.resolvedLanguage ?? i18n?.language ?? "zh";
   const localizedBranding = resolveBrandingForLanguage(branding, brandingLanguage);
-  const overlayLogo = resolveImageSource(
-    localizedBranding.logoUrl,
-    PLATFORM_BRANDING_ASSET_PATHS.logo,
-  );
+  const customLogo = resolveImageSource(localizedBranding.logoUrl, "");
   const blocking = state.status === "loading" || state.status === "error";
   const [mounted, setMounted] = useState(blocking);
   const [visible, setVisible] = useState(blocking);
@@ -91,7 +88,11 @@ export function CapabilityLoadingOverlay({
             className="flex max-w-sm flex-col items-center text-center"
           >
             <div className="relative mb-5 flex h-16 w-16 items-center justify-center ">
-              <img src={overlayLogo} alt="" className="h-9 w-9" />
+              <img
+                src={customLogo || PLATFORM_BRANDING_ASSET_PATHS.logo}
+                alt=""
+                className={`h-9 w-9 ${!customLogo ? "dark:invert" : ""}`}
+              />
               {!failed ? (
                 <span className="absolute -bottom-2 -right-2 flex h-7 w-7 items-center justify-center text-brand ">
                   <LoaderCircle className="h-4 w-4 animate-spin motion-reduce:animate-none" />

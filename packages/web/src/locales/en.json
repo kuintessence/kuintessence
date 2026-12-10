@@ -200,6 +200,7 @@
     }
   },
   "topbar": {
+    "accountMenu": "Account menu for {{username}}",
     "submit": "Submit",
     "new": "New",
     "job": "Job",
