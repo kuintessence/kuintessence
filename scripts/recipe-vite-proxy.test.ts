@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { IncomingMessage, OutgoingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
-import config from "../packages/web/vite.config";
+import createViteConfig from "../packages/web/vite.config";
+
+const config = createViteConfig({ command: "serve", mode: "development" });
 
 type ProxyOptions = Exclude<
   NonNullable<NonNullable<typeof config.server>["proxy"]>[string],
