@@ -34,21 +34,21 @@ jobs:
       cancel-in-progress: false
     steps:
       # Only base/default-branch orchestration; never checkout the PR head here.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
       - name: Verify the preview should still be removed
         id: check
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await require("./deploy/preview/gate.cjs").cleanupGate({github, context, core});
-      - uses: azure/setup-kubectl@v4
+      - uses: azure/setup-kubectl@v5
         if: steps.check.outputs.allowed == 'true'
         with:
           version: v1.32.3
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         if: steps.check.outputs.allowed == 'true'
         with:
           version: v3.17.3
@@ -65,7 +65,7 @@ jobs:
         run: bash deploy/preview/remote.sh cleanup
       - name: Remove this PR's dev image versions
         if: steps.namespace.outcome == 'success'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           PREVIEW_PR: ${{ steps.check.outputs.pr }}
         with:
@@ -75,7 +75,7 @@ jobs:
             );
       - name: Update the PR and deployments
         if: always() && steps.namespace.outcome == 'success'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           PREVIEW_PR: ${{ steps.check.outputs.pr }}
         with:

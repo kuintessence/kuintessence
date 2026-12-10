@@ -38,7 +38,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -105,7 +105,7 @@ jobs:
               && '[{"case":"hello","flag":"--spack-workflow-hello"},{"case":"samtools","flag":"--spack-workflow-samtools"},{"case":"samtools-file","flag":"--spack-file-workflow-samtools"}]'
               || '[{"case":"hello","flag":"--spack-workflow-hello"}]') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false

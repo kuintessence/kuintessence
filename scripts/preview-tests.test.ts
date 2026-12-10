@@ -406,7 +406,7 @@ describe("preview test orchestration", () => {
       ref: "${{ steps.source.outputs.source_sha }}",
       "persist-credentials": false,
     });
-    expect(resolveSteps[scope]?.uses).toBe("actions/github-script@v7");
+    expect(resolveSteps[scope]?.uses).toBe("actions/github-script@v9");
     expect(resolveSteps[scope]?.env).toEqual({
       TEST_SHA: "${{ steps.source.outputs.source_sha }}",
     });
@@ -702,8 +702,8 @@ describe("preview test orchestration", () => {
     const portal = ci.jobs["spack-lifecycle-portal"];
     expect(portal?.if).toBe("inputs.run_runtime_checks || inputs.source_sha");
     expect(portal?.needs).toBe("static-checks");
-    const download = portal?.steps?.find((step) => step.uses === "actions/download-artifact@v4");
-    const upload = staticSteps.find((step) => step.uses === "actions/upload-artifact@v4");
+    const download = portal?.steps?.find((step) => step.uses === "actions/download-artifact@v8");
+    const upload = staticSteps.find((step) => step.uses === "actions/upload-artifact@v7");
     expect(download?.with).toEqual({
       name: upload?.with?.name,
       path: "packages/web/dist/",

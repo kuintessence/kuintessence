@@ -29,7 +29,7 @@ test("AIO CI builds an opt-in offline artifact without publication or deployment
   }
   expect(commands).not.toMatch(/docker push|remote\.sh|offline\.py (up|admin|load)/);
   expect(
-    bundle.steps.find((step) => step.uses === "actions/upload-artifact@v4").with[
+    bundle.steps.find((step) => step.uses === "actions/upload-artifact@v7").with[
       "if-no-files-found"
     ],
   ).toBe("error");
@@ -93,7 +93,7 @@ describe("production image publication", () => {
       const source = readFileSync(resolve(root, `.github/workflows/${file}.yml`), "utf8");
       const pr = parse(source).jobs[id];
       expect(pr.permissions.packages).toBe("read");
-      const image = pr.steps.find((step) => step.uses === "docker/build-push-action@v6").with;
+      const image = pr.steps.find((step) => step.uses === "docker/build-push-action@v7").with;
       expect(image["cache-from"]).toContain(":production-");
       expect(image["cache-to"]).toBeUndefined();
     }
@@ -110,7 +110,7 @@ describe("production image publication", () => {
         target,
       });
     }
-    const build = job.steps.find((step) => step.uses === "docker/build-push-action@v6").with;
+    const build = job.steps.find((step) => step.uses === "docker/build-push-action@v7").with;
     expect(build.target).toBe(`\${{ matrix.target || '' }}`);
     expect(build.labels).toContain(`org.opencontainers.image.revision=\${{ github.sha }}`);
   });
@@ -159,11 +159,11 @@ describe("production image publication", () => {
       release: { types: ["published"] },
     });
     expect(workflow.concurrency["cancel-in-progress"]).toBe(false);
-    expect(job.steps.find((step) => step.uses === "actions/checkout@v4").with).toEqual({
+    expect(job.steps.find((step) => step.uses === "actions/checkout@v7").with).toEqual({
       ref: `\${{ github.sha }}`,
       "persist-credentials": false,
     });
-    const build = job.steps.find((step) => step.uses === "docker/build-push-action@v6").with;
+    const build = job.steps.find((step) => step.uses === "docker/build-push-action@v7").with;
     expect(build.push).toBe(true);
     expect(build.tags).toBe(`\${{ steps.image.outputs.tags }}`);
     expect(build["build-args"].trim().split("\n")).toEqual([

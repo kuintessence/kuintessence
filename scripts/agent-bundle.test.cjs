@@ -64,7 +64,7 @@ describe("bundled Agent identity", () => {
     expect(workflow.jobs["deploy-main"].needs).toBe("images");
     const pr = parse(readFileSync(join(root, ".github/workflows/server-agent-bundle.yml"), "utf8"));
     expect(
-      pr.jobs.bundle.steps.find((step) => step.uses === "docker/build-push-action@v6").with.push,
+      pr.jobs.bundle.steps.find((step) => step.uses === "docker/build-push-action@v7").with.push,
     ).toBe(false);
     expect(pr.jobs.bundle.steps.at(-1).run).toContain("scripts/verify-agent-bundle.cjs");
   });

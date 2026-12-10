@@ -46,7 +46,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -86,12 +86,12 @@ jobs:
           - component: fabric-tools
             dockerfile: deploy/federation/tools.Dockerfile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/registry-build-cache
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: .
           file: ${{ matrix.dockerfile }}
@@ -114,7 +114,7 @@ jobs:
       SPACK_VERSION: ${{ inputs.spack_version }}
       CASDOOR_IMAGE: casbin/casdoor@sha256:7e8ab89f046b24960a2a6ccab338935d787f21c55690114478dd3cae604631cf
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -141,7 +141,7 @@ jobs:
             echo "Manifest SHA-256: $manifest_sha"
             echo "21 linux/amd64 images; no deployment, institution keys or scientific software materials."
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: federation-aio-${{ github.sha }}-spack-${{ inputs.spack_version }}
           path: ${{ env.BUNDLE }}/

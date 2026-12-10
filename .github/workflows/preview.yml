@@ -44,13 +44,13 @@ jobs:
       run: ${{ steps.check.outputs.run }}
     steps:
       # Never use the PR checkout for privileged deployment orchestration.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
       - name: Verify live PR trust and complete test evidence
         id: check
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await require("./deploy/preview/gate.cjs").gate({github, context, core}, {
@@ -81,19 +81,19 @@ jobs:
       TEST_ATTEMPT: ${{ needs.gate.outputs.test_attempt }}
       TOOLING_SHA: ${{ github.workflow_sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.workflow_sha }}
           path: tooling
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.gate.outputs.sha }}
           path: source
           persist-credentials: false
       - name: Recheck before publishing images
         id: recheck
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await require("./tooling/deploy/preview/gate.cjs").gate({github, context, core}, {
@@ -103,7 +103,7 @@ jobs:
       - name: Find images already built alongside these tests
         id: cached
         if: steps.recheck.outputs.allowed == 'true' && needs.gate.outputs.tested == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await require("./tooling/deploy/preview/publication.cjs").findPublication(
@@ -111,16 +111,16 @@ jobs:
                 testRun: process.env.TEST_RUN_ID, testAttempt: process.env.TEST_ATTEMPT,
               },
             );
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: steps.cached.outputs.reuse_run != ''
         with:
           github-token: ${{ github.token }}
           run-id: ${{ steps.cached.outputs.reuse_run }}
           name: ${{ steps.cached.outputs.reuse_name }}
           path: ${{ runner.temp }}/kq-prior-publication
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
         if: steps.recheck.outputs.allowed == 'true' && steps.cached.outputs.reuse_run == ''
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         if: steps.recheck.outputs.allowed == 'true' && steps.cached.outputs.reuse_run == ''
         with:
           registry: ghcr.io
@@ -163,14 +163,14 @@ jobs:
           node tooling/deploy/preview/publication.cjs "$source" "$RUNNER_TEMP/kq-images.json"
       - name: Save early publication for the completed-test controller
         if: steps.recheck.outputs.allowed == 'true' && needs.gate.outputs.tested == 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kq-preview-publication-test-${{ needs.gate.outputs.run }}-${{ needs.gate.outputs.test_attempt }}
           path: ${{ runner.temp }}/kq-images.json.publication
           overwrite: true
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.recheck.outputs.allowed == 'true'
         with:
           name: kq-preview-images-${{ needs.gate.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -180,7 +180,7 @@ jobs:
       - name: Check whether publication outlived PR eligibility
         id: revoked
         if: always() && steps.recheck.outputs.allowed == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await require("./tooling/deploy/preview/gate.cjs").cleanupGate(
@@ -192,7 +192,7 @@ jobs:
           PREVIEW_RUN: ${{ steps.manifest.outputs.run || github.run_id }}
           PREVIEW_ATTEMPT: ${{ steps.manifest.outputs.attempt || github.run_attempt }}
         if: always() && steps.revoked.outputs.allowed == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const {imageTag} = require("./tooling/deploy/preview/images.cjs");
@@ -230,13 +230,13 @@ jobs:
       PREVIEW_RUN: ${{ needs.images.outputs.run }}
       PREVIEW_ATTEMPT: ${{ needs.images.outputs.attempt }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
       - name: Recheck after image builds and deployment queue
         id: recheck
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await require("./deploy/preview/gate.cjs").gate({github, context, core}, {
@@ -245,17 +245,17 @@ jobs:
       - name: Reconcile PR revocation after waiting for the deployment lock
         id: retired
         if: steps.recheck.outputs.allowed == 'false'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await require("./deploy/preview/gate.cjs").cleanupGate(
               {github, context, core}, {pr: process.env.PREVIEW_PR},
             );
-      - uses: azure/setup-kubectl@v4
+      - uses: azure/setup-kubectl@v5
         if: steps.recheck.outputs.allowed == 'true' || steps.retired.outputs.allowed == 'true'
         with:
           version: v1.32.3
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         if: steps.recheck.outputs.allowed == 'true' || steps.retired.outputs.allowed == 'true'
         with:
           version: v3.17.3
@@ -272,7 +272,7 @@ jobs:
       - name: Reclaim dev images after revocation reconciliation
         id: retired-images
         if: always() && steps.retired-namespace.outcome == 'success'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await require("./deploy/preview/ghcr-cleanup.cjs").cleanupImages(
@@ -281,13 +281,13 @@ jobs:
       - name: Mark the revoked preview as removed
         id: retired-notice
         if: always() && steps.retired-namespace.outcome == 'success'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await require("./deploy/preview/notice.cjs").notice(
               {github, context, core}, "inactive", process.env.PREVIEW_PR,
             );
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: steps.recheck.outputs.allowed == 'true'
         with:
           name: kq-preview-images-${{ needs.gate.outputs.sha }}-${{ github.run_id }}-${{ needs.images.outputs.artifact_attempt }}
@@ -316,7 +316,7 @@ jobs:
           always() && (success() || steps.helm.outputs.inspection == 'true') &&
           steps.helm.outputs.attempted == 'true'
         id: final-check
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await require("./deploy/preview/gate.cjs").gate({github, context, core}, {
@@ -341,7 +341,7 @@ jobs:
       - name: Remove this attempt's images after compensating k3s cleanup
         id: compensated-images
         if: always() && steps.removed.outcome == 'success'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const {imageTag} = require("./deploy/preview/images.cjs");
@@ -355,7 +355,7 @@ jobs:
       - name: Mark the superseded preview as removed
         id: compensated-notice
         if: always() && steps.removed.outcome == 'success'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await require("./deploy/preview/notice.cjs").notice(
@@ -363,7 +363,7 @@ jobs:
             );
       - name: Report preview verification
         if: success() && steps.final-check.outputs.allowed == 'true' && steps.helm.outputs.inspection != 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await require("./deploy/preview/notice.cjs").notice(
@@ -374,7 +374,7 @@ jobs:
           always() && steps.helm.outputs.inspection == 'true' &&
           steps.helm.outputs.attempted == 'true' &&
           steps.final-check.outputs.allowed == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           HELM_APPLIED: ${{ steps.helm.outputs.applied }}
         with:

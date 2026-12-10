@@ -36,7 +36,7 @@ function interpolate(value, context) {
 }
 
 async function runScript(step, modules, env, api = {}) {
-  expect(step.uses).toBe("actions/github-script@v7");
+  expect(step.uses).toBe("actions/github-script@v9");
   expect(typeof step.with.script).toBe("string");
   return runInNewContext(`(async () => {\n${step.with.script}\n})()`, {
     require: (name) => {
@@ -133,7 +133,7 @@ describe("privileged preview orchestration boundaries", () => {
               controllerCheckouts++;
             }
           }
-          if (step.uses === "actions/github-script@v7") {
+          if (step.uses === "actions/github-script@v9") {
             expect(step.with.script).not.toContain("source/");
             expect(step["working-directory"]).toBeUndefined();
           }
@@ -223,7 +223,7 @@ describe("privileged preview orchestration boundaries", () => {
     expect(read("deploy/preview/remote.sh")).not.toContain("GHCR_PULL_");
     expect(images.steps.some((step) => step.run?.includes("images.cjs verify"))).toBe(false);
     const manifest = images.steps.findIndex((step) => step.id === "manifest");
-    const upload = images.steps.findIndex((step) => step.uses === "actions/upload-artifact@v4");
+    const upload = images.steps.findIndex((step) => step.uses === "actions/upload-artifact@v7");
     const revoked = images.steps.findIndex((step) => step.id === "revoked");
     expect(manifest).toBeGreaterThanOrEqual(0);
     expect(upload).toBeGreaterThan(manifest);
@@ -258,7 +258,7 @@ describe("privileged preview orchestration boundaries", () => {
     expect(deploy.env.PREVIEW_ATTEMPT).toBe("${{ needs.images.outputs.attempt }}");
     expect(images.env.PREVIEW_ATTEMPT).toBe("${{ github.run_attempt }}");
     const upload = images.steps.find((step) => step.with?.name?.startsWith("kq-preview-images-"));
-    const download = deploy.steps.find((step) => step.uses === "actions/download-artifact@v4");
+    const download = deploy.steps.find((step) => step.uses === "actions/download-artifact@v8");
     const firstPublish = { ...context, github: { ...context.github, run_attempt: "1" } };
     const originalArtifact = `kq-preview-images-${revision}-99-1`;
     expect(interpolate(upload.with.name, firstPublish)).toBe(originalArtifact);
@@ -367,11 +367,11 @@ describe("privileged preview orchestration boundaries", () => {
     const recheck = deploy.steps.find((step) => step.id === "recheck");
     const retired = deploy.steps.find((step) => step.id === "retired");
     const namespace = deploy.steps.find((step) => step.id === "retired-namespace");
-    const download = deploy.steps.find((step) => step.uses === "actions/download-artifact@v4");
-    const kubectl = deploy.steps.find((step) => step.uses === "azure/setup-kubectl@v4");
+    const download = deploy.steps.find((step) => step.uses === "actions/download-artifact@v8");
+    const kubectl = deploy.steps.find((step) => step.uses === "azure/setup-kubectl@v5");
     const publicPull = deploy.steps.find((step) => step.run?.includes("images.cjs verify"));
     const helm = deploy.steps.find((step) => step.id === "helm");
-    const setupHelm = deploy.steps.find((step) => step.uses === "azure/setup-helm@v4");
+    const setupHelm = deploy.steps.find((step) => step.uses === "azure/setup-helm@v5");
     expect(deploy.steps.indexOf(recheck)).toBeLessThan(deploy.steps.indexOf(retired));
     expect(deploy.steps.indexOf(retired)).toBeLessThan(deploy.steps.indexOf(kubectl));
     expect(deploy.steps.indexOf(kubectl)).toBeLessThan(deploy.steps.indexOf(namespace));
@@ -426,7 +426,7 @@ describe("privileged preview orchestration boundaries", () => {
     const namespace = deploy.steps.find((step) => step.id === "retired-namespace");
     const images = deploy.steps.find((step) => step.id === "retired-images");
     const notice = deploy.steps.find((step) => step.id === "retired-notice");
-    const download = deploy.steps.find((step) => step.uses === "actions/download-artifact@v4");
+    const download = deploy.steps.find((step) => step.uses === "actions/download-artifact@v8");
     expect(deploy.steps.indexOf(images)).toBeGreaterThan(deploy.steps.indexOf(namespace));
     expect(deploy.steps.indexOf(notice)).toBeGreaterThan(deploy.steps.indexOf(images));
     expect(deploy.steps.indexOf(notice)).toBeLessThan(deploy.steps.indexOf(download));
@@ -465,7 +465,7 @@ describe("privileged preview orchestration boundaries", () => {
     const namespace = job.steps.find((step) => step.id === "namespace");
     const images = job.steps.find((step) => step.with?.script?.includes("cleanupImages("));
     const notice = job.steps.find((step) => step.with?.script?.includes(".notice("));
-    const setupHelm = job.steps.find((step) => step.uses === "azure/setup-helm@v4");
+    const setupHelm = job.steps.find((step) => step.uses === "azure/setup-helm@v5");
     expect(setupHelm.if).toBe("steps.check.outputs.allowed == 'true'");
     expect(job.steps.indexOf(setupHelm)).toBeLessThan(job.steps.indexOf(namespace));
     expect(namespace.run).toBe("bash deploy/preview/remote.sh cleanup");

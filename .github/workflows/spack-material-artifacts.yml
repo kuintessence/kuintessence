@@ -86,7 +86,7 @@ jobs:
             echo "Artifact publication must be an explicit boolean" >&2
             exit 2
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
@@ -116,7 +116,7 @@ jobs:
             "$MATERIAL_CASE" "$RECIPE_REPOSITORY" "$MATERIAL_REPOSITORY"
       - name: Upload reviewed material pack
         if: success() && inputs.publish_artifact && inputs.acknowledge_redistribution
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: spack-${{ inputs.case }}-${{ github.sha }}-${{ github.run_id }}
           path: ${{ runner.temp }}/kq-spack-material-artifact/
