@@ -139,7 +139,7 @@ enforce readiness、outbox 与生产鉴权要求见[安全指南](security.md#au
 <a id="aio"></a>
 ## 单容器演示
 
-`aio` 将 Web、Server、Registry、PostgreSQL、Redis 和 RustFS 放在同一个容器中，
+`aio` 将 Web、Server、Registry、PostgreSQL 和 RustFS 放在同一个容器中，
 用于本机测试，不包含站点 Agent 或真实调度器。
 
 ```bash
@@ -363,7 +363,7 @@ gh workflow run retry-main-acceptance.yml --ref main -f revision=<已部署完�
 运行检查失败通过非零退出码传回 CI；重复点击不会绕过发布锁或覆盖证据。
 
 main 专用 Compose 直接引用四个 `kuintessence-*:main` 镜像，
-不依赖源码构建或仓库 bind mount。它内置 PostgreSQL、Redis、RustFS、SpiceDB，
+不依赖源码构建或仓库 bind mount。它内置 PostgreSQL、RustFS、SpiceDB，
 使用外部 SSO；Server/Registry 为单实例，数据库、Registry 内容和 Server CA 使用持久卷。
 应用服务等待数据库迁移完成。Web、Server 和 RustFS 的宿主端口仅绑定回环地址，
 由站点 HTTPS 入口及 Agent mTLS 代理转发；`MTLS_TRUSTED_PROXY_CIDRS` 必须填写
@@ -668,3 +668,5 @@ K3s graceful shutdown 后只清理无进程的特定空 cgroup；不要为释放
 ### 通知投递
 
 Server 在 PostgreSQL 中保存收件箱与投递队列。邮件通道需同时配置 `NOTIFICATION_SMTP_URL` 和 `NOTIFICATION_MAIL_FROM`，SMTP 凭据通过 Secret 注入。用户在个人中心开启邮件后，通知发往其登录邮箱。Webhook 只接受公开 HTTPS 端点，以用户设置的密钥对原始请求体计算 HMAC-SHA256，签名位于 `x-kq-signature`。接收端使用 `payload.id` 去重。每个通道重试最多 12 次，邮件重试复用 Message-ID。
+
+Redis 是可选组件。Compose 使用 `--profile redis`（或 `COMPOSE_PROFILES=redis`）启用；单容器 AIO 使用 `KQ_AIO_REDIS_ENABLED=true`。已有外部调用方的部署可继续启用原实例及数据卷。

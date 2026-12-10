@@ -17,6 +17,7 @@ services:
       retries: 10
 
   redis:
+    profiles: ["redis"]
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
@@ -87,7 +88,6 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
-      REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -138,8 +138,6 @@ services:
     depends_on:
       db-migrate:
         condition: service_completed_successfully
-      redis:
-        condition: service_healthy
       spicedb:
         condition: service_started
     healthcheck:

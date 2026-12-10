@@ -1,9 +1,4 @@
-import {
-  type JobSubmit,
-  JobSubmitSchema,
-  type QueueRegistryView,
-  QueueRegistryViewSchema,
-} from "@kuintessence/shared/browser";
+import { type JobSubmit, JobSubmitSchema } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileJson, Loader2, Upload } from "lucide-react";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
@@ -11,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
-import { queueEligibility } from "../../lib/queue-selection";
+import { parseVisibleQueues, queueEligibility } from "../../lib/queue-selection";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import {
@@ -54,13 +49,6 @@ function queueSummary(job: JobSubmit): string | null {
   if (strategy?.queueId) return strategy.queueId;
   if (strategy?.preferredQueueIds?.length) return strategy.preferredQueueIds.join(", ");
   return null;
-}
-
-function parseVisibleQueues(value: unknown): QueueRegistryView[] {
-  if (typeof value !== "object" || value === null || !("queues" in value)) {
-    throw new Error("Queue list response is invalid");
-  }
-  return QueueRegistryViewSchema.array().parse(value.queues);
 }
 
 function sanitizeImportedJob(job: JobSubmit): Pick<ImportedJob, "job" | "removedSourceUrls"> {

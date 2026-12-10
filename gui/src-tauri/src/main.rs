@@ -29,6 +29,8 @@ fn main() {
             let child = app
                 .shell()
                 .sidecar("kq")?
+                .env("KQ_GUI_DESKTOP", "1")
+                .env("KQ_GUI_TOKEN", &token)
                 .args([
                     "gui",
                     "serve",
@@ -36,8 +38,6 @@ fn main() {
                     "127.0.0.1",
                     "--port",
                     &port.to_string(),
-                    "--token",
-                    &token,
                 ])
                 .spawn()?
                 .1;
@@ -49,6 +49,7 @@ fn main() {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Kuintessence")
                 .inner_size(1280.0, 800.0)
+                .min_inner_size(900.0, 600.0)
                 .initialization_script(&init_script)
                 .build()?;
 

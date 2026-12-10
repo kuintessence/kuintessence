@@ -233,7 +233,7 @@ window.__KQ_LOCAL__ = { baseUrl: "/api", token: "<本地会话 token>" };
 独立托管 SPA 时需自行注入本地 API 的绝对地址，例如 `http://127.0.0.1:8799/api`，
 并确保浏览器能访问该地址。
 
-本地 GUI 不提供多用户安全隔离。配置 token 后，受保护 API 要求 Bearer，
+本地 GUI 适用于单用户。浏览器模式配置 token 后，受保护 API 要求 Bearer，
 但 `/api/auth/login` 会返回本地 token，公开首页也会注入该 token；
 `/api/auth/oidc/config-public` 返回 `enabled:false`。
 
@@ -263,16 +263,14 @@ window.__KQ_LOCAL__ = { baseUrl: "/api", token: "<本地会话 token>" };
 | 内嵌 SPA 单二进制 | `bun run gui:single-binary` | `packages/cli/dist/kq`，可直接 `kq gui serve --open` |
 | Tauri 桌面 App | `bun run gui:bundle` | `gui/src-tauri/target/release/bundle/`；macOS 为 App/DMG |
 
-`gui:single-binary` 构建 SPA，将资源编码到 `packages/cli/src/gui-serve/embedded-spa.ts` 后编译 CLI，
-再恢复该模块。恢复动作会覆盖该模块的工作区修改，执行前必须确认没有需要保留的未提交编辑。
+`gui:single-binary` 构建 SPA，编译 CLI 时通过 Bun 构建插件将资源嵌入可执行文件。
 磁盘和内嵌 SPA 都不存在时，`kq gui serve --open` 仅启动 API 服务，无可用界面。
 
 Tauri 构建需要 Rust/cargo 与 Tauri CLI。`gui:bundle` 准备 `kq-<target-triple>` sidecar、
 构建 SPA，并在 `gui/` 安装依赖后打包。
 
 桌面壳选择空闲端口和随机 token，启动 `kq gui serve` sidecar，在加载 SPA 前注入本地变量，
-退出时结束子进程。图标来源为 `gui/src-tauri/icon-source.svg`，
-可在 `gui/` 用 `bunx @tauri-apps/cli icon src-tauri/icon-source.svg` 重新生成。
+API 仅允许应用 WebView 的来源，并校验桌面 token。退出时结束子进程。打包时会生成各平台图标，也可在 `gui/` 执行 `bun run icons` 单独生成。
 
 常规 workspace 命令不进入 `gui/`，无需 Rust；桌面构建是显式入口，生成目录按仓库 ignore 规则处理。
 

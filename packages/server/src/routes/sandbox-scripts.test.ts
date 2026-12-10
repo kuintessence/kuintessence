@@ -11,6 +11,7 @@ import {
   softwareAssets,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -18,7 +19,7 @@ import type { AuthzService } from "../authz/service";
 import { createErrorHandler } from "../middleware/error-handler";
 import { createSandboxScriptRoutes, type SandboxScriptRoutesDeps } from "./sandbox-scripts";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const USER_ID = "71d6e8e0-4517-4f2f-9a9d-a1eab07a0011";
 const OTHER_USER_ID = "71d6e8e0-4517-4f2f-9a9d-a1eab07a0022";
 const RUNTIME_ID = "71d6e8e0-4517-4f2f-9a9d-a1eab07a0033";

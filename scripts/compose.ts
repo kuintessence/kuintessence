@@ -53,11 +53,10 @@ const PROFILES: Record<ProfileKey, Profile> = {
   infra: {
     key: "infra",
     label: "Infra only",
-    description: "Postgres + Redis + RustFS only; use when app services run on host.",
+    description: "Postgres, RustFS, SpiceDB and Casdoor for apps running on the host.",
     files: ["deploy/compose/docker-compose.dev.yml"],
     urls: [
       "Postgres: localhost:5432",
-      "Redis: localhost:6379",
       "RustFS API: http://localhost:9000",
       "RustFS console: http://localhost:9001",
     ],

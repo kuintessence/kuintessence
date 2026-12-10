@@ -7,13 +7,14 @@ import {
   userOrgMemberships,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
 import { createErrorHandler } from "../middleware/error-handler";
 import { createActiveOrganizationRoutes } from "./active-organization";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const PROVIDER_A = "00000000-0000-4000-8000-00000000c0a1";
 const PROVIDER_B = "00000000-0000-4000-8000-00000000c0b2";
 const PLATFORM_SESSION = "00000000-0000-4000-8000-00000000c101";

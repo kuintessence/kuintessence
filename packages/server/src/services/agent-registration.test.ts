@@ -16,12 +16,13 @@ import {
   type PgDb,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import { ensureCa } from "../auth/ca";
 import type { AuthzService, AuthzTuple } from "../authz/service";
 import { AgentRegistrationService } from "./agent-registration";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const PROVIDER_ID = "00000000-0000-4000-8000-00000000b001";
 const USER_ID = "00000000-0000-4000-8000-00000000b002";
 const AGENT_ID = "agent-registration-test-agent";

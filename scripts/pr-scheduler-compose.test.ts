@@ -145,7 +145,6 @@ describe("PR scheduler isolation contract", () => {
       JWT_SECRET: "fixture-pr-jwt-secret-not-for-production",
     };
     expect(loadServerConfig(env)).toMatchObject({
-      REDIS_URL: "redis://unused:6379",
       AUTHZ_MODE: "off",
       MTLS_MODE: "off",
       NETDRIVE_ENABLED: false,

@@ -22,11 +22,8 @@
 //   - The hourly / daily / monthly tables share the composite PK
 //     `(bucket_start, org_id, user_id, cluster_name)`. That tuple is the
 //     `target` of `onConflictDoUpdate` for the upsert path.
-//   - `metering_usage_raw` has a UNIQUE index on `job_id`. The insert
-//     probes the row first and returns null when present (the service's
-//     "already recorded" idempotency contract), and the insert itself
-//     uses `onConflictDoNothing` so a concurrent insert that wins the
-//     race cannot create a second row — the race-loser also returns null.
+//   - The unique job_id index arbitrates concurrent inserts. RETURNING is
+//     empty for a duplicate, which the service reports as already recorded.
 
 import {
   type MeteringUsageBucketRow as DbBucketRow,
@@ -39,7 +36,7 @@ import {
   type PgDb,
   type PgTransaction,
 } from "@kuintessence/db";
-import { and, eq, getTableName, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, getTableName, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type {
   ExportRequest,
@@ -59,6 +56,9 @@ type BucketTable =
   | typeof meteringUsageDaily
   | typeof meteringUsageMonthly;
 
+// Ten bound columns per bucket. Keep each insert below the driver parameter limit.
+const bucketsPerInsert = 5_000;
+
 export class DrizzleMeteringRepository implements MeteringRepository {
   constructor(
     private readonly connection: PgDb,
@@ -73,22 +73,53 @@ export class DrizzleMeteringRepository implements MeteringRepository {
     );
   }
 
-  async insertRaw(record: JobUsageRecord, recordedAt: Date): Promise<UsageRawRow | null> {
-    // Idempotent on jobId: if a row already exists, return null so the
-    // service surfaces "already recorded" semantics. The probe + insert
-    // is intentionally not transactional because a duplicate insert is
-    // acceptable noise (subsequent reads still see a single logical
-    // record) — but we do return null on the race-loser path by checking
-    // the existing row at the end.
-    const existing = await this.db
-      .select({ id: meteringUsageRaw.id })
-      .from(meteringUsageRaw)
-      .where(eq(meteringUsageRaw.jobId, record.jobId))
-      .limit(1);
-    if (existing.length > 0) {
-      return null;
-    }
+  async rollupExpired(period: Exclude<Period, "raw">, cutoff: Date) {
+    const source = {
+      hourly: meteringUsageRaw,
+      daily: meteringUsageHourly,
+      monthly: meteringUsageDaily,
+    }[period];
+    const target = bucketTableFor(period);
+    const timeColumn = sql.identifier(period === "hourly" ? "finished_at" : "bucket_start");
+    const sourceCount = period === "hourly" ? sql`1` : sql`job_count`;
+    const unit = { hourly: "hour", daily: "day", monthly: "month" }[period];
 
+    // DELETE RETURNING is the exact input to the upsert. Both operations roll back together.
+    const [result] = await this.db.execute<{
+      bucketsWritten: number;
+      sourceRowsDeleted: number;
+    }>(sql`
+      WITH expired AS (
+        DELETE FROM ${source} WHERE ${timeColumn} < ${cutoff.toISOString()}::timestamptz
+        RETURNING ${timeColumn} AS source_time, org_id, user_id, cluster_name,
+          cpu_core_seconds, gpu_seconds, memory_mb_seconds, storage_mb_seconds, network_egress_mb,
+          ${sourceCount} AS jobs
+      ), written AS (
+        INSERT INTO ${target} AS existing (
+          bucket_start, org_id, user_id, cluster_name, cpu_core_seconds, gpu_seconds,
+          memory_mb_seconds, storage_mb_seconds, network_egress_mb, job_count
+        )
+        SELECT date_trunc(${unit}::text, source_time, 'UTC'), org_id, user_id, cluster_name,
+          sum(cpu_core_seconds), sum(gpu_seconds), sum(memory_mb_seconds), sum(storage_mb_seconds),
+          sum(network_egress_mb), sum(jobs)
+        FROM expired GROUP BY 1, 2, 3, 4
+        ON CONFLICT (bucket_start, org_id, user_id, cluster_name) DO UPDATE SET
+          cpu_core_seconds = existing.cpu_core_seconds + excluded.cpu_core_seconds,
+          gpu_seconds = existing.gpu_seconds + excluded.gpu_seconds,
+          memory_mb_seconds = existing.memory_mb_seconds + excluded.memory_mb_seconds,
+          storage_mb_seconds = existing.storage_mb_seconds + excluded.storage_mb_seconds,
+          network_egress_mb = existing.network_egress_mb + excluded.network_egress_mb,
+          job_count = existing.job_count + excluded.job_count
+        RETURNING 1
+      )
+      SELECT (SELECT count(*)::float8 FROM written) AS "bucketsWritten",
+        (SELECT count(*)::float8 FROM expired) AS "sourceRowsDeleted"
+    `);
+    if (!result) throw new Error("Missing metering rollup counts");
+    return result;
+  }
+
+  async insertRaw(record: JobUsageRecord, recordedAt: Date): Promise<UsageRawRow | null> {
     const inserted = await this.db
       .insert(meteringUsageRaw)
       .values({
@@ -195,6 +226,14 @@ export class DrizzleMeteringRepository implements MeteringRepository {
     add = false,
   ): Promise<void> {
     if (rows.length === 0) return;
+    if (rows.length > bucketsPerInsert) {
+      await this.withRollupTransaction(async (repo) => {
+        for (let start = 0; start < rows.length; start += bucketsPerInsert) {
+          await repo.upsertBuckets(period, rows.slice(start, start + bucketsPerInsert), add);
+        }
+      });
+      return;
+    }
     const table = bucketTableFor(period);
     const values: MeteringUsageBucketInsert[] = rows.map((r) => ({
       bucketStart: r.bucketStart,
@@ -235,25 +274,22 @@ export class DrizzleMeteringRepository implements MeteringRepository {
   async deleteRawOlderThan(cutoff: Date): Promise<number> {
     const deleted = await this.db
       .delete(meteringUsageRaw)
-      .where(lt(meteringUsageRaw.finishedAt, cutoff))
-      .returning({ id: meteringUsageRaw.id });
-    return deleted.length;
+      .where(lt(meteringUsageRaw.finishedAt, cutoff));
+    return deleted.count;
   }
 
   async deleteHourlyOlderThan(cutoff: Date): Promise<number> {
     const deleted = await this.db
       .delete(meteringUsageHourly)
-      .where(lt(meteringUsageHourly.bucketStart, cutoff))
-      .returning({ bucketStart: meteringUsageHourly.bucketStart });
-    return deleted.length;
+      .where(lt(meteringUsageHourly.bucketStart, cutoff));
+    return deleted.count;
   }
 
   async deleteDailyOlderThan(cutoff: Date): Promise<number> {
     const deleted = await this.db
       .delete(meteringUsageDaily)
-      .where(lt(meteringUsageDaily.bucketStart, cutoff))
-      .returning({ bucketStart: meteringUsageDaily.bucketStart });
-    return deleted.length;
+      .where(lt(meteringUsageDaily.bucketStart, cutoff));
+    return deleted.count;
   }
 }
 

@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { agentCerts, agents, auditLog, createPgDb, type PgDb } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { and, eq } from "drizzle-orm";
 import { createPgAgentCertLookup, createPgCertStore } from "./pg-cert-store";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 
 describe("PG CertStore", () => {
   let db: PgDb;

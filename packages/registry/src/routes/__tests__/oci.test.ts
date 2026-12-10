@@ -10,6 +10,7 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createPgDb, ociRepository, type PgDb } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { like } from "drizzle-orm";
 import { Hono } from "hono";
 import { PatternRouter } from "hono/router/pattern-router";
@@ -20,7 +21,7 @@ import { InMemoryBlobStore } from "../../services/blob-store";
 import { DrizzleAuditPort, RegistryService } from "../../services/registry-service";
 import { createOciRoutes } from "../oci";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const testLogger = pino({ level: "silent" });
 
 // Stable per-role UUIDs so the schema-level UUID columns (pushed_by,

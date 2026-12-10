@@ -1,9 +1,9 @@
 import type { PlatformBranding } from "@kuintessence/shared/browser";
+import { PLATFORM_BRANDING_ASSET_PATHS } from "@kuintessence/shared/browser";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AlertCircle, ChevronDown, Loader2, LogIn, ShieldCheck } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import defaultLogoUrl from "../assets/logo.svg";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardFooter } from "../components/ui/card";
 import { Input } from "../components/ui/input";
@@ -123,10 +123,10 @@ export function Login({
   const configuredWelcome = branding.locales[language].welcome.trim();
   const platformMessage =
     configuredWelcome || sso?.welcomeMessage?.[language].trim() || localizedBranding.welcome;
-  const loginLogo = resolveImageSource(localizedBranding.logoUrl, defaultLogoUrl);
+  const customLogo = resolveImageSource(localizedBranding.logoUrl, "");
 
   useEffect(() => {
-    applyPlatformBrandingDocument(branding, language, defaultLogoUrl);
+    applyPlatformBrandingDocument(branding, language, PLATFORM_BRANDING_ASSET_PATHS.logo);
   }, [branding, language]);
 
   return (
@@ -137,9 +137,9 @@ export function Login({
       <div className="w-full max-w-sm space-y-6">
         <div className="flex flex-col items-center gap-3">
           <img
-            src={loginLogo}
+            src={customLogo || PLATFORM_BRANDING_ASSET_PATHS.logo}
             alt={localizedBranding.name}
-            className={`h-9 w-9 ${loginLogo === defaultLogoUrl ? "dark:invert" : ""}`}
+            className={`h-9 w-9 ${!customLogo ? "dark:invert" : ""}`}
           />
           <div className="text-center">
             <h1 className="text-xl font-semibold tracking-tight text-foreground">

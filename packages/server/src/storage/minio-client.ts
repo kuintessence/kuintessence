@@ -237,20 +237,8 @@ export async function createRealMinioBackend(cfg: MinioBackendConfig): Promise<M
       return Buffer.concat(chunks);
     },
 
-    async sha256(key, versionId) {
-      try {
-        const stream = await client.getObject(
-          cfg.bucket,
-          key,
-          versionId ? { versionId } : undefined,
-        );
-        const hash = createHash("sha256");
-        for await (const chunk of stream as AsyncIterable<Buffer>) hash.update(chunk);
-        return hash.digest("hex");
-      } catch (err) {
-        if ((err as { code?: string }).code === "NotFound") return null;
-        throw err;
-      }
+    sha256(key, versionId) {
+      return sha256Object(client, cfg.bucket, key, versionId);
     },
 
     async presignStagingUpload(key, expiresInSec, _contentType) {
@@ -335,26 +323,8 @@ export async function createRealMinioBackend(cfg: MinioBackendConfig): Promise<M
       );
     },
 
-    async head(key, versionId) {
-      try {
-        const stat = await client.statObject(
-          cfg.bucket,
-          key,
-          versionId ? { versionId } : undefined,
-        );
-        return {
-          size: stat.size,
-          etag: stripQuotes(stat.etag ?? ""),
-          versionId: stat.versionId,
-          contentType: stat.metaData?.["content-type"] ?? "application/octet-stream",
-          lastModified: stat.lastModified ?? new Date(),
-        };
-      } catch (err) {
-        // The minio sdk throws an Error with `code === 'NotFound'` for
-        // 404. Anything else (auth, network) we surface as-is.
-        if ((err as { code?: string }).code === "NotFound") return null;
-        throw err;
-      }
+    head(key, versionId) {
+      return statObject(client, cfg.bucket, key, versionId);
     },
 
     async delete(key, versionId) {
@@ -434,6 +404,7 @@ export async function createRealMinioBackend(cfg: MinioBackendConfig): Promise<M
 
     async assertDataMarketStagingSafety() {
       assertDataMarketStagingBucketSeparation({
+        netdriveBucket: cfg.bucket,
         stagingBucket: cfg.dataMarketStagingBucket,
         immutableBucket: cfg.dataMarketImmutableBucket,
       });
@@ -477,7 +448,7 @@ async function statObject(
       lastModified: stat.lastModified ?? new Date(),
     };
   } catch (error) {
-    if ((error as { code?: string }).code === "NotFound") return null;
+    if (isMissingObject(error)) return null;
     throw error;
   }
 }
@@ -500,9 +471,14 @@ async function sha256Object(
     for await (const chunk of stream) hash.update(chunk);
     return hash.digest("hex");
   } catch (error) {
-    if ((error as { code?: string }).code === "NotFound") return null;
+    if (isMissingObject(error)) return null;
     throw error;
   }
+}
+
+function isMissingObject(error: unknown): boolean {
+  if (!isRecord(error)) return false;
+  return error.code === "NotFound" || error.code === "NoSuchKey" || error.code === "NoSuchVersion";
 }
 
 function stripQuotes(s: string): string {
@@ -552,19 +528,29 @@ export function loadMinioConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Mi
   if (env.RUSTFS_ACCESS_KEY && accessKey === env.RUSTFS_ACCESS_KEY) {
     throw new Error("NETDRIVE_ACCESS_KEY must not use RUSTFS_ACCESS_KEY");
   }
+  const portSetting = env.NETDRIVE_PORT ?? "9000";
+  const port = Number(portSetting);
+  if (!/^\d+$/.test(portSetting) || port < 1 || port > 65535) {
+    throw new Error("NETDRIVE_PORT must be an integer from 1 to 65535");
+  }
+  const tlsSetting = (env.NETDRIVE_USE_SSL ?? "false").toLowerCase();
+  if (tlsSetting !== "true" && tlsSetting !== "false") {
+    throw new Error("NETDRIVE_USE_SSL must be true or false");
+  }
   const immutableRetentionRaw = env.DATA_MARKET_IMMUTABLE_RETENTION_DAYS ?? "365";
   const immutableRetentionDays = Number(immutableRetentionRaw);
   if (!/^[1-9]\d*$/.test(immutableRetentionRaw) || !Number.isSafeInteger(immutableRetentionDays)) {
     throw new Error("DATA_MARKET_IMMUTABLE_RETENTION_DAYS must be a positive integer");
   }
   assertDataMarketStagingBucketSeparation({
+    netdriveBucket: bucket as string,
     stagingBucket: dataMarketStagingBucket as string,
     immutableBucket: dataMarketImmutableBucket as string,
   });
   return {
     endpoint: endpoint as string,
-    port: Number.parseInt(env.NETDRIVE_PORT ?? "9000", 10),
-    useSSL: (env.NETDRIVE_USE_SSL ?? "false").toLowerCase() === "true",
+    port,
+    useSSL: tlsSetting === "true",
     accessKey: accessKey as string,
     secretKey: secretKey as string,
     region: env.NETDRIVE_REGION,
@@ -605,11 +591,18 @@ export function assertDataMarketImmutableBucketControls(input: ImmutableBucketCo
 }
 
 export function assertDataMarketStagingBucketSeparation(input: {
+  netdriveBucket?: string;
   stagingBucket: string;
   immutableBucket: string;
 }): void {
   if (input.stagingBucket === input.immutableBucket) {
     throw new Error("DATA_MARKET_STAGING_BUCKET must differ from DATA_MARKET_IMMUTABLE_BUCKET");
+  }
+  if (
+    input.netdriveBucket === input.stagingBucket ||
+    input.netdriveBucket === input.immutableBucket
+  ) {
+    throw new Error("NETDRIVE_BUCKET must differ from Data Market buckets");
   }
 }
 

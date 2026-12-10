@@ -7,11 +7,12 @@ import {
   type PgDb,
   storageQuotaPolicies,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import type { AuthzService } from "../authz/service";
 import { ClusterFileRootService } from "./cluster-file-root";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 
 describe("ClusterFileRootService", () => {
   let db: PgDb;

@@ -1,10 +1,12 @@
 // Test isolation: agent ID prefix `sg-metrics-test-agent`.
+
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { agentMetrics, agents, createPgDb, type PgDb } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq } from "drizzle-orm";
 import { PgAgentMetricsRecorder } from "./metrics-recorder";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const AGENT_ID = "sg-metrics-test-agent";
 
 async function reset(db: PgDb): Promise<void> {

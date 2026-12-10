@@ -3,8 +3,8 @@
 // The bindings are thin wrappers over Drizzle queries, so unit-testing
 // with a hand-rolled fake DB would require re-implementing Drizzle's
 // query builder. Instead we follow the same `describe.if(KQ_PG_URL)`
-// pattern as `metering-repository-drizzle.test.ts`: when a real Postgres
-// is reachable we exercise the full queries, otherwise we silently skip.
+// pattern as `metering-repository-drizzle.test.ts`: the unit runner supplies an
+// isolated database, and the standalone suite skips when no URL is configured.
 //
 // Required tables touched:
 //   - users, orgs, jobs, usage_quotas, software_policies, agents,
@@ -32,19 +32,13 @@ import {
   usageQuotas,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, inArray, or } from "drizzle-orm";
 import { PolicyStore } from "../../software-governance/policy-store";
 import { AgentManager } from "../agent-manager";
 import { buildCpBindings } from "../cp-bindings";
 
-// Default to the local dev PG when no env is set — matches the suite-wide
-// convention (job-service/jobs tests etc.) so these DB tests RUN in the default
-// `test:unit` flow instead of silently skipping. (describeIfPg still guards the
-// theoretical no-URL case.)
-const PG_URL =
-  process.env.KQ_PG_URL ??
-  process.env.DATABASE_URL ??
-  "postgres://kq:kq@localhost:5432/kuintessence";
+const PG_URL = process.env.KQ_PG_URL ?? process.env.DATABASE_URL;
 const describeIfPg = PG_URL ? describe : describe.skip;
 
 const ORG_A = "00000000-0000-0000-0000-00000000c0a1";
@@ -63,7 +57,7 @@ describeIfPg("cp-bindings (PG)", () => {
   let bindings: ReturnType<typeof buildCpBindings>;
 
   beforeAll(async () => {
-    db = createPgDb(PG_URL);
+    db = createPgDb(testDatabaseUrl(PG_URL));
     const agentManager = new AgentManager(db);
     const policyStore = new PolicyStore(db);
     bindings = buildCpBindings({

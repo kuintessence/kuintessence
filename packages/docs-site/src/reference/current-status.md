@@ -4,7 +4,7 @@ Kuintessence 包含 Server、Agent、Registry、Web、CLI、TUI 和本地 GUI。
 
 ## 部署前核对
 
-- Server 目前只支持单实例运行，配置 Redis 后也不能跨实例共享运行状态。
+- Server 默认部署一个副本。多副本共享 PostgreSQL、JWT 密钥和持久化 Agent CA，并为每个实例配置 WSS 入口以转发 Agent 交互。
 - 配置正式 SSO、传输层信任、访问控制及备份，不使用 demo 初始化凭据。
 - 为 Agent 配置调度器及其运行权限。
 - 提交前分别检查软件目录、节点安装状态与第三方许可。

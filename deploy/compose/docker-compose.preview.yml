@@ -31,7 +31,6 @@ services:
       dockerfile: packages/server/Dockerfile
     environment:
       DATABASE_URL: postgres://kq:${PREVIEW_DB_PASSWORD:?required}@postgres:5432/kuintessence
-      REDIS_URL: redis://unused:6379
       JWT_SECRET: ${PREVIEW_JWT_SECRET:?required}
       NODE_ENV: development
       LOG_LEVEL: warn

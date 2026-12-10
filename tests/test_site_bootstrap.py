@@ -740,7 +740,11 @@ with socket.socket() as listener:
                     self.assertEqual(conditions, ["ConditionHost=" + hostname])
                     self.assertIn("ConditionHost=" + hostname, content.split("[Service]")[0].split("[Timer]")[0])
                     if analyzer:
-                        result = subprocess.run([analyzer, "condition", conditions[0]], capture_output=True, text=True, timeout=5)
+                        result = subprocess.run(
+                            [analyzer, "--user", "condition", conditions[0]],
+                            env={**os.environ, "XDG_RUNTIME_DIR": directory},
+                            capture_output=True, text=True, timeout=5,
+                        )
                         self.assertEqual(result.returncode == 0, hostname == socket.gethostname(), result.stderr)
 
     def test_services_reject_unsafe_or_ambiguous_hostname_before_writes(self):

@@ -96,7 +96,6 @@ export class SpackManager {
   readonly installer: SpackInstaller | undefined;
   readonly mirrorManager: MirrorManager | undefined;
   readonly buildcache: Buildcache | undefined;
-  private readonly cli: SpackCli | undefined;
   private appliedPolicyVersion: string | undefined;
   private cachedPolicy: SpackPolicy | undefined;
   private readonly materialClient: SpackMaterialProvider | undefined;
@@ -107,7 +106,6 @@ export class SpackManager {
     available: boolean;
     existingOnly?: boolean;
     version?: string;
-    cli?: SpackCli;
     installer?: SpackInstaller;
     mirrorManager?: MirrorManager;
     buildcache?: Buildcache;
@@ -119,7 +117,6 @@ export class SpackManager {
     this.existingOnly = args.existingOnly ?? false;
     this.available = args.available;
     this.version = args.version;
-    this.cli = args.cli;
     this.installer = args.installer;
     this.mirrorManager = args.mirrorManager;
     this.buildcache = args.buildcache;
@@ -172,7 +169,6 @@ export class SpackManager {
     return new SpackManager({
       available: true,
       version,
-      cli,
       installer: new SpackInstaller(cli),
       mirrorManager: new MirrorManager(cli),
       buildcache: new Buildcache(cli),

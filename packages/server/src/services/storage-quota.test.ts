@@ -9,11 +9,12 @@ import {
   storageQuotaRequests,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { ErrorCode } from "@kuintessence/shared";
 import { eq, sql } from "drizzle-orm";
 import { StorageQuotaService } from "./storage-quota";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const USER_ID = "00000000-0000-0000-0000-00000000d401";
 const ADMIN_ID = "00000000-0000-0000-0000-00000000d402";
 const AUTO_SCOPE_ID = "storage-quota-auto-test";

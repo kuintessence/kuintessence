@@ -19,12 +19,13 @@ import {
   ociUploadSession,
   type PgDb,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import { FilesystemBlobStore, InMemoryBlobStore } from "../blob-store";
 import type { ParsedNamespace, RbacPrincipal } from "../namespace";
 import { type AuditPort, NoopAuditPort, RegistryError, RegistryService } from "../registry-service";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 
 const PRINCIPAL: RbacPrincipal = {
   sub: "00000000-0000-0000-0000-000000000099",

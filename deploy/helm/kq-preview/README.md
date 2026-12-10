@@ -34,10 +34,10 @@ CI 使用 `repository@sha256:<64hex>`，并记录
 `pr-<PR>-sha-<fullsha>-run-<run ID>-<attempt>` tag 供版本归属和清理。
 wrapper 故意不提供可运行的默认镜像地址，防止漏传时启动旧镜像。
 
-五类 PVC 的容量/StorageClass 使用：
-`postgres.storage/storageClass`、`redis.storage/storageClass`、
+默认四类 PVC 的容量/StorageClass 使用：
+`postgres.storage/storageClass`、
 `rustfs.storage/storageClass`、`registry.persistence.storage/storageClass`、
-`scheduler.storage/storageClass`。空 StorageClass 使用集群默认值。
+`scheduler.storage/storageClass`。空 StorageClass 使用集群默认值。显式启用 Redis 时另外创建 Redis PVC。
 
 `global.nodeSelector` 已设 `kubernetes.io/os=linux` 和
 `kubernetes.io/arch=amd64`；所有工作负载及 init Job 继承。

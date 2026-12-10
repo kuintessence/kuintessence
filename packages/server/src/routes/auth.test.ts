@@ -8,6 +8,7 @@ import {
   userOrgMemberships,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -23,7 +24,7 @@ import { createAuthRoutes } from "./auth";
 
 const SECRET = "test-secret-at-least-32-chars-long!!";
 const SSO_KEY = "test-sso-wrapping-key-at-least-32-chars!";
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const testLogger = pino({ level: "silent" });
 
 const testDb: PgDb = createPgDb(TEST_DB_URL);

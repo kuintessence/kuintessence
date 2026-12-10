@@ -15,6 +15,7 @@ import {
   userOrgMemberships,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { AgentMessageSchema, type ServerMessage } from "@kuintessence/proto";
 import type { TransferCreate } from "@kuintessence/shared";
 import { eq } from "drizzle-orm";
@@ -31,7 +32,7 @@ import { TransferRegistry } from "./transfer-registry";
 import { TransferRunner } from "./transfer-runner";
 import { PgTransferSessionStore } from "./transfer-session-store";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const COMMIT_SECRET = "transfer-runner-test-commit-secret-please-rotate-in-prod";
 
 const OWNER_ID = "00000000-0000-0000-0000-00000000c401";

@@ -9,11 +9,12 @@ import {
   softwareAssets,
   workflowTemplates,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import { SoftwareAssetService } from "./software-asset-service";
 import { WorkflowTemplateService } from "./workflow-template-service";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 
 function workflowYaml(name: string): string {
   return `name: ${name}

@@ -4,18 +4,12 @@
   "version": "0.0.1",
   "identifier": "org.kuintessence.gui",
   "build": {
+    "beforeBuildCommand": "bun run icons",
+    "beforeDevCommand": "bun run icons",
     "frontendDist": "../../packages/web/dist"
   },
   "app": {
-    "windows": [
-      {
-        "title": "Kuintessence",
-        "width": 1280,
-        "height": 800,
-        "minWidth": 900,
-        "minHeight": 600
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:* ipc: http://ipc.localhost"
     }

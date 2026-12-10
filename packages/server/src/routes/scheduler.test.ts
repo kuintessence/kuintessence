@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createPgDb, orgs, type PgDb, users } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { AppError, ErrorCode, type PlacementTrace } from "@kuintessence/shared";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -9,7 +10,7 @@ import { createErrorHandler } from "../middleware/error-handler";
 import type { PlacementOrchestrator } from "../services/placement-orchestrator";
 import { createSchedulerRoutes } from "./scheduler";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const testLogger = pino({ level: "silent" });
 
 describe("Scheduler routes — POST /api/scheduler/preview-placement", () => {

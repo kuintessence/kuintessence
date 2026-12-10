@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPgDb, type PgDb, spackPackage } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -12,7 +13,7 @@ import { FilesystemBlobStore } from "../../services/blob-store";
 import { DrizzleAuditPort, RegistryService } from "../../services/registry-service";
 import { createBuildcacheRoutes } from "../buildcache";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const testLogger = pino({ level: "silent" });
 
 const ROLE_UUID: Record<string, string> = {

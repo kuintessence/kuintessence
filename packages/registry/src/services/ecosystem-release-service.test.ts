@@ -13,6 +13,7 @@ import {
   usecasePackages,
   workflowTemplates,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { SoftwareAssetPayloadSchema } from "@kuintessence/shared";
 import { and, eq, inArray, like } from "drizzle-orm";
 import {
@@ -28,7 +29,7 @@ import {
 import { UsecasePackageService } from "./usecase-package-service";
 import { WorkflowTemplateService } from "./workflow-template-service";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 
 const OPEN_LICENSE = {
   classification: "open-source",

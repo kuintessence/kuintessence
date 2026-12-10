@@ -88,6 +88,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Setup Bun
@@ -190,6 +191,46 @@ jobs:
         with:
           path: ${{ runner.temp }}/ui-apt/*.deb
           key: ${{ steps.apt-cache.outputs.cache-primary-key }}
+      - name: Select independent screenshot reference
+        id: ui-reference
+        env:
+          REFERENCE: ${{ vars.KQ_UI_BASELINE_REF || github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -z "$REFERENCE" || "$REFERENCE" =~ ^0+$ ]]; then
+            REFERENCE=$(git rev-parse HEAD^)
+          fi
+          if [[ ! "$REFERENCE" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Screenshot reference must be a full commit SHA" >&2
+            exit 1
+          fi
+          if [[ "$REFERENCE" == "$(git rev-parse HEAD)" ]]; then
+            echo "Choose a reviewed reference distinct from the revision under test" >&2
+            exit 1
+          fi
+          echo "ref=$REFERENCE" >> "$GITHUB_OUTPUT"
+      - name: Cache independent screenshot baseline
+        id: screenshot-cache
+        uses: actions/cache@v4
+        with:
+          path: packages/web/e2e/snapshots/ui
+          key: ui-baseline-ubuntu24-${{ runner.arch }}-${{ steps.ui-reference.outputs.ref }}
+      - uses: actions/checkout@v4
+        if: steps.screenshot-cache.outputs.cache-hit != 'true'
+        with:
+          ref: ${{ steps.ui-reference.outputs.ref }}
+          path: .ui-reference
+          persist-credentials: false
+      - name: Prepare screenshot baseline from reference revision
+        if: steps.screenshot-cache.outputs.cache-hit != 'true'
+        working-directory: .ui-reference
+        run: |
+          baseline=packages/web/e2e/snapshots/ui
+          if [[ ! -d "$baseline" ]]; then
+            bun install --frozen-lockfile --ignore-scripts
+            (cd packages/web && bun run build && bunx --no-install patchright install chromium && bunx --no-install patchright test --config=e2e/ui-components.config.ts ui-pages.spec.ts --update-snapshots)
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/$baseline"
+          cp "$baseline"/*.png "$GITHUB_WORKSPACE/$baseline/"
       - name: Verify shared UI and key page screenshots
         working-directory: packages/web
         run: bunx --no-install patchright test --config=e2e/ui-components.config.ts
@@ -334,16 +375,6 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
     steps:
       - uses: actions/checkout@v4
         with:
@@ -365,7 +396,6 @@ jobs:
         run: bun run test:unit --shard ${{ matrix.shard }}/4
         env:
           DATABASE_URL: postgres://kq:kq@localhost:5432/kuintessence
-          REDIS_URL: redis://localhost:6379
           LOG_LEVEL: warn
 
   test:
@@ -386,16 +416,6 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U kq -d kuintessence"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -444,7 +464,6 @@ jobs:
         run: bun run test:integration
         env:
           DATABASE_URL: postgres://kq:kq@localhost:5432/kuintessence
-          REDIS_URL: redis://localhost:6379
           LOG_LEVEL: warn
 
   e2e-slice:

@@ -25,6 +25,7 @@ import {
   workflowExecutionJobs,
   workflowRuns,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { ErrorCode, extractRunGraph, JobStatus, workflowDsl } from "@kuintessence/shared";
 import { eq, like } from "drizzle-orm";
 import { WorkflowExecutionJournalStore } from "../workflow/execution-journal";
@@ -49,7 +50,7 @@ class FakeRecorder implements JobMeteringRecorder {
   }
 }
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 
 // Test isolation: this suite uses prefix "test-job-svc-" for jobs and email "jobsvc-test@..."
 // for users to allow parallel runs.

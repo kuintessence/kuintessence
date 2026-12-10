@@ -1,4 +1,5 @@
 // Test isolation: uses agent IDs prefixed "po-agent-", org/user emails "po-test-*"
+
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import {
   agents,
@@ -11,6 +12,7 @@ import {
   schedulerQueues,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import type { ServerMessage } from "@kuintessence/proto";
 import {
   type SandboxSignedManifest,
@@ -33,7 +35,7 @@ import {
 import { QueueInventoryService } from "./queue-inventory";
 import { type QueueAccessContext, QueueRegistryService } from "./queue-registry";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 
 test("software placement preserves the frozen canonical asset identity", () => {
   expect(

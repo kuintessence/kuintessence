@@ -12,6 +12,7 @@ import {
   orgs,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import {
   type CenterInput,
   type ClusterInput,
@@ -22,7 +23,7 @@ import {
 import { eq, inArray } from "drizzle-orm";
 import { type InterconnectScope, InterconnectService } from "./interconnect";
 
-const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence", {
+const db = createPgDb(testDatabaseUrl(), {
   max: 4,
 });
 const service = new InterconnectService(db);

@@ -10,7 +10,7 @@
 // skipped by default so `bun test` stays green without infra. Run with:
 //   NETDRIVE_ENDPOINT=localhost NETDRIVE_ACCESS_KEY=minioadmin \
 //   NETDRIVE_SECRET_KEY=minioadmin NETDRIVE_BUCKET=kq-netdrive \
-//   DATABASE_URL=postgres://kq:kq@localhost:5432/kuintessence \
+//   DATABASE_URL=postgres://kq:kq@localhost:5432/kuintessence_unit_netdrive \
 //   JWT_SECRET=test-secret-test-secret-test-secret-32 \
 //   bun test packages/server/src/services/netdrive-multipart-e2e.integration.test.ts
 
@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { multipartUploadFromFile } from "@kuintessence/agent/staging";
 import { createPgDb, netdriveFiles, orgs, type PgDb, users } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq } from "drizzle-orm";
 import { createRealMinioBackend, type MinioBackendConfig } from "../storage/minio-client";
 import { NetDriveService } from "./netdrive";
@@ -64,7 +65,7 @@ let tmpDir: string;
 
 beforeAll(async () => {
   if (!ENDPOINT) return;
-  db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
+  db = createPgDb(testDatabaseUrl());
 
   const [org] = await db.insert(orgs).values({ name: "netdrive-e2e-org" }).returning();
   if (!org) throw new Error("failed to seed org");

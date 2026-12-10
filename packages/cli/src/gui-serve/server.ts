@@ -46,13 +46,16 @@ import {
  * Errors: {@link UnsupportedInModeError} → 501 `{ error, unsupported:true }`;
  * any other error → 500 `{ error }`; a malformed body → 400; an unknown route → 404.
  *
- * Auth: when `opts.token` is set, every route EXCEPT `/api/auth/*` requires
+ * Browser mode: when `opts.token` is set, every route EXCEPT `/api/auth/*` requires
  * `Authorization: Bearer <token>` (else 401). With no token, no auth — paired
  * with the command's `127.0.0.1` default bind, that is a localhost-only surface.
+ * The packaged desktop serves only the API and requires its token for all data requests.
  */
 
 export interface GuiServerOptions {
-  /** Optional bearer token; when set, every route except `/api/auth/*` requires it. */
+  /** The packaged WebView origin. Desktop API access always requires the sidecar token. */
+  desktopOrigin?: "tauri://localhost" | "http://tauri.localhost";
+  /** Browser mode authenticates protected API routes. Desktop mode authenticates all API data requests. */
   token?: string;
   /**
    * Optional directory of a built SPA (`packages/web/dist`: `index.html` +
@@ -172,7 +175,8 @@ function resolveWithin(webDir: string, urlPath: string): string | undefined {
 
 function injectKqLocal(html: string, token: string | undefined): string {
   const localToken = token ?? "local-dev";
-  const local = `{ baseUrl: "/api", token: ${JSON.stringify(localToken)} }`;
+  const encodedToken = JSON.stringify(localToken).replaceAll("<", "\\u003c");
+  const local = `{ baseUrl: "/api", token: ${encodedToken} }`;
   const script = `<script>window.__KQ_LOCAL__ = ${local};</script>`;
   const headClose = html.indexOf("</head>");
   if (headClose >= 0) return `${html.slice(0, headClose)}${script}${html.slice(headClose)}`;
@@ -233,7 +237,7 @@ async function serveSpa(
   path: string,
   token: string | undefined,
 ): Promise<Response> {
-  if (path !== "/") {
+  if (path !== "/" && path !== "/index.html") {
     const asset = await source.readFile(path);
     if (asset !== undefined) {
       return new Response(asset.body, { headers: { "content-type": asset.type } });
@@ -243,7 +247,7 @@ async function serveSpa(
   if (index === undefined) return json({ error: "not found" }, 404);
   return new Response(injectKqLocal(index, token), {
     status: 200,
-    headers: { "content-type": "text/html; charset=utf-8" },
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
   });
 }
 
@@ -395,5 +399,34 @@ export function createGuiServer(backend: TuiBackend, opts: GuiServerOptions): Gu
     }
   }
 
-  return { fetch: handle };
+  const origin = opts.desktopOrigin;
+  if (!origin) return { fetch: handle };
+  const token = opts.token;
+  if (!token) throw new Error("Desktop GUI requires a sidecar token");
+
+  return {
+    async fetch(req) {
+      if (!new URL(req.url).pathname.startsWith("/api/")) return json({ error: "not found" }, 404);
+      const requestOrigin = req.headers.get("origin");
+      if (requestOrigin !== null && requestOrigin !== origin)
+        return json({ error: "forbidden" }, 403);
+
+      let response: Response;
+      if (req.method === "OPTIONS" && requestOrigin === origin) {
+        response = new Response(null, { status: 204 });
+        response.headers.set("Access-Control-Allow-Methods", "GET, POST");
+        response.headers.set(
+          "Access-Control-Allow-Headers",
+          "Authorization, Content-Type, X-KQ-Active-Organization",
+        );
+      } else if (!isAuthorized(req, token)) {
+        response = json({ error: "unauthorized" }, 401);
+      } else {
+        response = await handle(req);
+      }
+      if (requestOrigin === origin) response.headers.set("Access-Control-Allow-Origin", origin);
+      response.headers.append("Vary", "Origin");
+      return response;
+    },
+  };
 }

@@ -3,6 +3,7 @@
  * `command` and `envVars` for non-owner viewers when global is on, and
  * always returns cleartext to the job owner / platform_admin.
  */
+
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import {
   desensitizeConfig as cfgTable,
@@ -13,6 +14,7 @@ import {
   userOrgMemberships,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, inArray, like } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -21,7 +23,7 @@ import { JobService } from "../services/job-service";
 import type { PlacementOrchestrator } from "../services/placement-orchestrator";
 import { createJobRoutes } from "./jobs";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const OWNER_EMAIL = "b5-owner@kuintessence.test";
 const VIEWER_EMAIL = "b5-viewer@kuintessence.test";
 

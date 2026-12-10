@@ -1,14 +1,12 @@
 import { afterAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { auditLog, createPgDb } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq } from "drizzle-orm";
 import { PgDeliveryReceipts } from "./offline-delivery-receipts";
 
-const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
-const lockDb = createPgDb(
-  process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence",
-  { max: 2 },
-);
+const db = createPgDb(testDatabaseUrl());
+const lockDb = createPgDb(testDatabaseUrl(), { max: 2 });
 const target = `delivery-test:${randomUUID()}`;
 afterAll(async () => {
   await db.delete(auditLog).where(eq(auditLog.target, target));

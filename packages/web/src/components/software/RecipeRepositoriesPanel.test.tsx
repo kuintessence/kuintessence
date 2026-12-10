@@ -10,6 +10,7 @@ import { listSoftwareOperations } from "../../lib/cp-client";
 import i18n from "../../lib/i18n";
 import * as client from "../../lib/recipe-repositories-client";
 import { SoftwareError } from "../../lib/software-client";
+import * as upstream from "../../lib/spack-upstream-client";
 import { nativeControl } from "../../lib/test-resource-field";
 import recipesEn from "../../locales/recipes.en.json";
 import recipesZh from "../../locales/recipes.zh.json";
@@ -93,6 +94,7 @@ function selectFiles(...names: string[]) {
 
 beforeEach(async () => {
   vi.resetAllMocks();
+  vi.spyOn(upstream, "getSpackUpstreamStatus").mockResolvedValue({ enabled: false });
   localStorage.clear();
   localStorage.setItem("kq.lang", "en");
   localStorage.setItem("kq_session", "cookie");

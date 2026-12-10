@@ -12,7 +12,7 @@
   ],
   "scripts": {
     "dev": "bun run --filter '*' dev",
-    "test": "bun test packages/{shared,proto,db,server,agent,registry,cli,fabric-adapter} contracts/fabric scripts/fabric-case-check.test.ts scripts/fabric-evidence-diagnostics.test.ts",
+    "test": "bun scripts/test-unit.ts --bun-test packages/{shared,proto,db,server,agent,registry,cli,fabric-adapter} contracts/fabric scripts/fabric-case-check.test.ts scripts/fabric-evidence-diagnostics.test.ts",
     "test:unit": "bun scripts/test-unit.ts",
     "test:helm": "bun test scripts/helm-*.test.ts",
     "test:integration": "bun test packages/agent/test",
@@ -61,10 +61,27 @@
     "test:fabric:gate:integration": "bun scripts/fabric-evidence-network.ts --gate --database"
   },
   "devDependencies": {
+    "@authzed/authzed-node": "^1.6.1",
     "@babel/parser": "^8.1.5",
     "@babel/types": "^8.1.5",
     "@biomejs/biome": "^2.6.9",
+    "@bufbuild/protobuf": "^2.17.0",
+    "@grpc/grpc-js": "^1.14.7",
+    "@hyperledger/fabric-gateway": "1.13.0",
+    "@hyperledger/fabric-protos": "0.3.7",
+    "@kuintessence/db": "workspace:*",
+    "@kuintessence/proto": "workspace:*",
+    "@kuintessence/shared": "workspace:*",
     "bun-types": "^1.4.5",
-    "typescript": "^7.0.2"
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23",
+    "jose": "^6.2.19",
+    "minio": "^8.0.7",
+    "pino": "^10.4.0",
+    "postgres": "^4.2.0",
+    "testcontainers": "^12.2.2",
+    "typescript": "^7.0.2",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   }
 }

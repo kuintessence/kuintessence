@@ -160,7 +160,10 @@ def copy_recipes(destination: Path, case: str = "hello") -> None:
     for name, source in sorted(actual.items()):
         info = source.lstat()
         require(stat.S_ISREG(info.st_mode), "Upstream license/recipe is not a regular file")
-        require(stat.S_IMODE(info.st_mode) == (int(expected[name]["mode"], 8) & 0o777),
+        # A private checkout can mask group/other permissions. Git records the owner execute bit.
+        mode = stat.S_IMODE(info.st_mode)
+        tree_mode = int(expected[name]["mode"], 8) & 0o777
+        require((mode & ~tree_mode) == 0 and (mode & stat.S_IXUSR) == (tree_mode & stat.S_IXUSR),
                 "Upstream file mode mismatch: " + name)
         require(info.st_size == expected[name]["size"], "Upstream file size mismatch: " + name)
         total += info.st_size
@@ -171,7 +174,7 @@ def copy_recipes(destination: Path, case: str = "hello") -> None:
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-        target.chmod(int(expected[name]["mode"], 8) & 0o777)
+        target.chmod(tree_mode)
 
     if case == "hello":
         custom = destination / ROOTS[0]

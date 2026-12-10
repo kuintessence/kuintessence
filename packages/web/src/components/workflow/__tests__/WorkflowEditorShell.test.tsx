@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { api } from "../../../lib/api-client";
 
 vi.mock("../../ThemeProvider", () => ({
   useTheme: () => ({ resolved: "light" }),
@@ -110,6 +111,7 @@ spec:
 `;
 
 beforeEach(() => {
+  vi.spyOn(api, "get").mockResolvedValue({ queues: [] });
   listSandboxRuntimeProfiles.mockResolvedValue([]);
   listUsecasePackages.mockResolvedValue([]);
   listSandboxScripts.mockResolvedValue([]);

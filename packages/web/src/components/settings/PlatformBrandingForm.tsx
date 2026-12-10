@@ -1,6 +1,7 @@
 import {
   type BrandingLang,
   EMPTY_PLATFORM_BRANDING,
+  PLATFORM_BRANDING_ASSET_PATHS,
   type PlatformBranding,
   type PlatformBrandingLocale,
   PlatformBrandingSchema,
@@ -10,7 +11,6 @@ import { Image, Loader2, Palette, Save } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import defaultLogoUrl from "../../assets/logo.svg";
 import { api } from "../../lib/api-client";
 import { resolveImageSource } from "../../lib/platform-branding";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
@@ -167,8 +167,11 @@ export function PlatformBrandingForm() {
     }
   }
 
-  const previewLogo = resolveImageSource(state.logoUrl, defaultLogoUrl);
-  const previewFavicon = resolveImageSource(state.faviconUrl || state.logoUrl, defaultLogoUrl);
+  const customLogo = resolveImageSource(state.logoUrl, "");
+  const previewFavicon = resolveImageSource(
+    state.faviconUrl || state.logoUrl,
+    PLATFORM_BRANDING_ASSET_PATHS.logo,
+  );
 
   return (
     <Card data-testid="platform-branding-form">
@@ -265,9 +268,9 @@ export function PlatformBrandingForm() {
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <span className="flex h-10 w-10 items-center justify-center ">
                     <img
-                      src={previewLogo}
+                      src={customLogo || PLATFORM_BRANDING_ASSET_PATHS.logo}
                       alt=""
-                      className={`max-h-7 max-w-7 ${previewLogo === defaultLogoUrl ? "dark:invert" : ""}`}
+                      className={`max-h-7 max-w-7 ${!customLogo ? "dark:invert" : ""}`}
                     />
                   </span>
                   <span>{t("settings.branding.logoPreview")}</span>

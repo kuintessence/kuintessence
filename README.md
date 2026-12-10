@@ -78,9 +78,10 @@ bun run dev:compose:build
 | `bun run typecheck` | protobuf 生成与 TypeScript 检查 |
 | `bun run check:workflow-uses` | GitHub Actions 引用静态检查 |
 | `bun scripts/check-doc-links.ts` | 本地文档链接静态检查，无网络请求 |
-| `bun run test:unit` | 单元测试 |
+| `bun run test` | 在临时 PostgreSQL 数据库中运行默认后端与 Agent 测试 |
+| `bun run test:unit` | 单元测试，自动创建临时 PostgreSQL 数据库，按文件隔离 Bun 进程，支持分片 |
 | `bun run test:integration` | Agent 集成测试 |
-| `bun run test:web` | Web 浏览器测试 |
+| `bun run test:web` | Web 单元与组件测试（Vitest、happy-dom） |
 | `bun run test:e2e` | 全栈测试 |
 
 运行集成和全栈测试前，配置独立的测试数据库、容器与调度环境，
@@ -98,6 +99,7 @@ packages/
   registry/       软件仓库
   cli/            kq CLI、TUI、本地 GUI API
   web/            React SPA
+  fabric-adapter/ Hyperledger Fabric 网关适配器
   docs-site/      VitePress 文档站
 docs/             使用说明、操作指南与工作流规范
 deploy/           通用部署模板

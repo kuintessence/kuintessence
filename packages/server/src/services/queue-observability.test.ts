@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { agentMetrics, agents, createPgDb, orgs, type PgDb } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq } from "drizzle-orm";
 import {
   emptyQueueObservabilitySnapshot,
@@ -8,7 +9,7 @@ import {
   QueueObservabilityService,
 } from "./queue-observability";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const TEST_RUN_ID = crypto.randomUUID();
 const AGENT_ID = `queue-observability-test-agent-${TEST_RUN_ID}`;
 

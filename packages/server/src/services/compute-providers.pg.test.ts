@@ -8,12 +8,13 @@ import {
   userOrgMemberships,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { CenterMetadataSchema, ComputeProviderInputSchema } from "@kuintessence/shared";
 import { eq, inArray } from "drizzle-orm";
 import type { OrganizationResourceScope } from "../middleware/organization-resource-scope";
 import { ComputeProviderService } from "./compute-providers";
 
-const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence", {
+const db = createPgDb(testDatabaseUrl(), {
   max: 4,
 });
 const service = new ComputeProviderService(db);

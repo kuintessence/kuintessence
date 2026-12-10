@@ -22,7 +22,6 @@ services:
     command: ["bun", "run", "--filter", "@kuintessence/server", "dev"]
     environment:
       DATABASE_URL: postgres://kq:kq@postgres:5432/kuintessence
-      REDIS_URL: redis://redis:6379
       JWT_SECRET: dev-secret-change-me-at-least-32-chars-long
       SERVER_PORT: "3000"
       SERVER_GRPC_PORT: "3001"

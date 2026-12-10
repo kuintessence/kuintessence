@@ -1,4 +1,5 @@
 // Test isolation: uses email prefix "preftest-*@kuintessence.test", org "preftest-org"
+
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   agents,
@@ -13,6 +14,7 @@ import {
   userOrgMemberships,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -20,7 +22,7 @@ import { createErrorHandler } from "../middleware/error-handler";
 import { PreferenceService } from "../preferences/preference-service";
 import { createPreferenceRoutes } from "./preferences";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const testLogger = pino({ level: "silent" });
 
 function makeApp(

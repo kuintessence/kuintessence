@@ -10,6 +10,7 @@ import {
   ecosystemReleases,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq } from "drizzle-orm";
 import { EcosystemReleaseService } from "./ecosystem-release-service";
 import { OfflineDeliveryService } from "./offline-delivery";
@@ -20,7 +21,7 @@ import { RecipeGitStore } from "./recipe-git-store";
 import { SpackMaterialStore } from "./spack-material-store";
 
 test("first local seed and subsequent runtime import share real PostgreSQL ecosystem identities and durable receipts", async () => {
-  const url = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+  const url = testDatabaseUrl();
   const db = createPgDb(url, { max: 2 });
   const lockDb = createPgDb(url, { max: 2 });
   const root = await mkdtemp(join(tmpdir(), "kq-delivery-pg-"));

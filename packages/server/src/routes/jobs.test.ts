@@ -14,6 +14,7 @@ import {
   usecasePackages,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { JobStatus, type JobSubmit } from "@kuintessence/shared";
 import { eq, like } from "drizzle-orm";
 import { Hono } from "hono";
@@ -24,7 +25,7 @@ import type { LicenseRuntimeGovernanceService } from "../services/license-runtim
 import type { PlacementOrchestrator } from "../services/placement-orchestrator";
 import { createJobRoutes } from "./jobs";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const testLogger = pino({ level: "silent" });
 
 // Test isolation: this suite uses prefix "test-job-route-" for job names and

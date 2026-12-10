@@ -29,11 +29,11 @@ jobs:
         env:
           POSTGRES_USER: kq
           POSTGRES_PASSWORD: kq
-          POSTGRES_DB: kuintessence
+          POSTGRES_DB: kuintessence_unit_placement
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U kq -d kuintessence"
+          --health-cmd "pg_isready -U kq -d kuintessence_unit_placement"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -82,7 +82,7 @@ jobs:
       - name: Verify database-backed workflow placement
         if: ${{ !cancelled() && steps.types.outcome == 'success' }}
         env:
-          DATABASE_URL: postgres://kq:kq@localhost:5432/kuintessence
+          DATABASE_URL: postgres://kq:kq@localhost:5432/kuintessence_unit_placement
           LOG_LEVEL: warn
         run: |
           bun run db:migrate

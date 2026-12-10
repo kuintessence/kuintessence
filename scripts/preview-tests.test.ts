@@ -574,7 +574,19 @@ describe("preview test orchestration", () => {
         expect(job.secrets).toBeUndefined();
         for (const step of job.steps ?? []) {
           if (!step.uses?.startsWith("actions/checkout@")) continue;
-          expect(step.with).toMatchObject({ ref: sourceRef, "persist-credentials": false });
+          if (
+            file === "ci.yml" &&
+            job === child.jobs["static-checks"] &&
+            step.with?.path === ".ui-reference"
+          ) {
+            expect(step.with).toEqual({
+              path: ".ui-reference",
+              ref: `\${{ steps.ui-reference.outputs.ref }}`,
+              "persist-credentials": false,
+            });
+          } else {
+            expect(step.with).toMatchObject({ ref: sourceRef, "persist-credentials": false });
+          }
         }
       }
     }

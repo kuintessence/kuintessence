@@ -1,9 +1,10 @@
 import { afterAll, expect, test } from "bun:test";
 import { createPgDb, softwareAssets } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { inArray } from "drizzle-orm";
 import { SpackCatalogService } from "./spack-catalog-service";
 
-const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
+const db = createPgDb(testDatabaseUrl());
 const service = new SpackCatalogService(db);
 const prefix = `offline-catalog-${crypto.randomUUID()}`;
 const ids: string[] = [];

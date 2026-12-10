@@ -9,12 +9,13 @@ import {
   type PgDb,
   schedulerQueues,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { ErrorCode } from "@kuintessence/shared";
 import { and, eq, like } from "drizzle-orm";
 import { QueueInventoryService } from "./queue-inventory";
 import { QueueRegistryService } from "./queue-registry";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const TEST_RUN_ID = crypto.randomUUID();
 const AGENT_ID = `queue-inventory-test-agent-${TEST_RUN_ID}`;
 const QUEUE_PREFIX = `queue-inventory-test-${TEST_RUN_ID}-`;

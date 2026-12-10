@@ -198,7 +198,7 @@ describe.skipIf(!helm)("Helm preview render (Actions only)", () => {
         .flat()
         .flatMap((item) => (item.spec?.template ? [item.spec.template] : []));
       const ownPods = items.flatMap((item) => (item.spec?.template ? [item.spec.template] : []));
-      expect(ownPods).toHaveLength(11);
+      expect(ownPods).toHaveLength(10);
       for (const item of items) {
         expect(item.metadata.name.startsWith(`${name}-`)).toBe(true);
         const identity = `${item.kind}/${item.metadata.name}`;
@@ -264,7 +264,7 @@ describe.skipIf(!helm)("Helm preview render (Actions only)", () => {
     }
   });
 
-  test("all five preview PVCs carry exact cleanup ownership without cross-release names", () => {
+  test("all default preview PVCs carry exact cleanup ownership without cross-release names", () => {
     const names = new Set<string>();
     for (const name of [release, "kq-pr-18"]) {
       const { items } = resources([], name);
@@ -285,7 +285,6 @@ describe.skipIf(!helm)("Helm preview render (Actions only)", () => {
           `${name}-agent`,
           `${name}-registry-blobs`,
           `data-${name}-postgres-0`,
-          `data-${name}-redis-0`,
           `data-${name}-rustfs-0`,
         ].sort(),
       );
@@ -335,6 +334,8 @@ describe.skipIf(!helm)("Helm preview render (Actions only)", () => {
       "user-production",
       "--set-string",
       "secrets.existingSecret=user-secrets",
+      "--set",
+      "redis.enabled=true",
     ]);
     expect(result.code, result.stderr).toBe(0);
     const items = parseResources(result.stdout);
@@ -406,7 +407,8 @@ describe.skipIf(!helm)("Helm preview render (Actions only)", () => {
     for (const name of ["server", "registry", "web", "gateway", "scheduler"]) {
       expect(resource(items, "Deployment", name).spec?.replicas).toBe(1);
     }
-    for (const name of ["postgres", "redis", "rustfs"]) {
+    expect(items.some((item) => item.metadata.name === `${release}-redis`)).toBe(false);
+    for (const name of ["postgres", "rustfs"]) {
       expect(resource(items, "StatefulSet", name)).toBeDefined();
     }
     expect(resource(items, "Job", "db-migrate-r1")).toBeDefined();

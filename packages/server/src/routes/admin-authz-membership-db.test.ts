@@ -7,6 +7,7 @@ import {
   userOrgMemberships,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -14,11 +15,7 @@ import type { AuthzService } from "../authz/service";
 import { createErrorHandler } from "../middleware/error-handler";
 import { createAdminAuthzRoutes } from "./admin-authz";
 
-const db = createPgDb(
-  process.env.KQ_PG_URL ??
-    process.env.DATABASE_URL ??
-    "postgres://kq:kq@localhost:5432/kuintessence",
-);
+const db = createPgDb(testDatabaseUrl());
 const organizationId = crypto.randomUUID();
 const actorId = crypto.randomUUID();
 const userIds = [...Array.from({ length: 23 }, () => crypto.randomUUID()), actorId];

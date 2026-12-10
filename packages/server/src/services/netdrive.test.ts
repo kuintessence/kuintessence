@@ -1,5 +1,6 @@
 // Test isolation: every row inserted is keyed by `OWNER_ID` so the cleanup
 // step at the bottom of each test removes only this suite's data.
+
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import {
   authzOutbox,
@@ -13,6 +14,7 @@ import {
   users,
   workflowRuns,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { and, eq } from "drizzle-orm";
 import * as jose from "jose";
 import { AuthzService } from "../authz/service";
@@ -23,7 +25,7 @@ import { NetDriveService } from "./netdrive";
 import { StorageQuotaService } from "./storage-quota";
 import { PgTransferSessionStore } from "./transfer-session-store";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const COMMIT_SECRET = "netdrive-service-test-commit-secret-please-rotate-in-prod";
 
 // Two distinct owners so the test can assert per-owner scoping.

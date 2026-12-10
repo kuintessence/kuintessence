@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { create } from "@bufbuild/protobuf";
 import { agents, authzOutbox, createPgDb, jobs, softwareOperations, users } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import {
   type ServerMessage,
   SoftwareOperationAction,
@@ -13,7 +14,7 @@ import { InstalledRegistry } from "./installed-registry";
 import { SoftwareOperationService } from "./operation-service";
 import { waitForSoftwareInstallation } from "./wait-for-installation";
 
-const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
+const db = createPgDb(testDatabaseUrl());
 const agentId = "workflow-install-regression-agent";
 const messages: ServerMessage[] = [];
 let userId: string;

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { loadPgMigrationFiles } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { parse } from "yaml";
 import {
   collectUnitTestFiles,
@@ -93,7 +94,7 @@ describe("unit test database harness", () => {
     }
   });
 
-  test("CI isolates PostgreSQL and Redis per shard without repeating the Slurm file", async () => {
+  test("CI isolates PostgreSQL per shard without repeating the Slurm file", async () => {
     const workflow = parse(
       await readFile(resolve(import.meta.dir, "../.github/workflows/ci.yml"), "utf8"),
     ) as {
@@ -109,7 +110,6 @@ describe("unit test database harness", () => {
     };
     const job = workflow.jobs["unit-tests"];
     expect(job?.services?.postgres?.image).toBe("postgres:16-alpine");
-    expect(job?.services?.redis?.image).toBe("redis:7-alpine");
     expect(job?.strategy?.matrix.shard).toEqual([1, 2, 3, 4]);
     expect(job?.needs).toBeUndefined();
     expect(job?.steps.find((step) => step.name === "Run isolated unit tests")?.run).toBe(
@@ -155,6 +155,19 @@ describe("unit test database harness", () => {
     expect(() => databaseUrlWithName("postgres://localhost/source", "production")).toThrow(
       "Unit database name is outside the allowed namespace",
     );
+  });
+
+  test("standalone database tests require a dedicated database and reject conflicting names", () => {
+    const url = "postgres://localhost/kuintessence_unit_standalone";
+    expect(testDatabaseUrl(url)).toBe(url);
+    for (const unsafe of [
+      "",
+      "postgres://localhost/kuintessence",
+      `${url}?database=postgres`,
+      `${url}?dbname=postgres`,
+    ]) {
+      expect(() => testDatabaseUrl(unsafe)).toThrow("disposable kuintessence_unit_");
+    }
   });
 
   test("builds a bounded identifier from stable inputs", () => {

@@ -129,7 +129,7 @@ describe("composeEnvForSpiceDB", () => {
     const infraProfile: ComposeProfile = {
       key: "infra",
       label: "Infra only",
-      description: "Postgres + Redis + RustFS only; use when app services run on host.",
+      description: "Postgres, RustFS, SpiceDB and Casdoor for apps running on the host.",
       files: ["deploy/compose/docker-compose.dev.yml"],
       urls: [],
     };

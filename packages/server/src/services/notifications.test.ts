@@ -1,13 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createPgDb, notificationDeliveries, notifications, users } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq } from "drizzle-orm";
 import { enqueueNotification, NotificationService } from "./notifications";
 
 describe("notification channels", () => {
-  const db = createPgDb(
-    process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence",
-    { max: 2 },
-  );
+  const db = createPgDb(testDatabaseUrl(), { max: 2 });
   const id = crypto.randomUUID();
   const inboxEvent = {
     userId: id,

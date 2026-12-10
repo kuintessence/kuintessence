@@ -84,6 +84,7 @@ export class MeteringAggregator {
   async runHourlyRollup(): Promise<{ bucketsWritten: number; sourceRowsDeleted: number }> {
     return this.rollup(async (repo) => {
       const cutoff = new Date(this.now().getTime() - this.retentionRawDays * DAY_MS);
+      if (repo.rollupExpired) return repo.rollupExpired("hourly", cutoff);
       const rows = await repo.selectRaw({
         scope: ALL_SCOPE,
         finishedBefore: cutoff,
@@ -100,6 +101,7 @@ export class MeteringAggregator {
   async runDailyRollup(): Promise<{ bucketsWritten: number; sourceRowsDeleted: number }> {
     return this.rollup(async (repo) => {
       const cutoff = new Date(this.now().getTime() - this.retentionHourlyDays * DAY_MS);
+      if (repo.rollupExpired) return repo.rollupExpired("daily", cutoff);
       const rows = await repo.selectBuckets("hourly", {
         scope: ALL_SCOPE,
         from: EPOCH,
@@ -122,6 +124,7 @@ export class MeteringAggregator {
           this.preserveDailyFrom?.getTime() ?? Infinity,
         ),
       );
+      if (repo.rollupExpired) return repo.rollupExpired("monthly", cutoff);
       const rows = await repo.selectBuckets("daily", {
         scope: ALL_SCOPE,
         from: EPOCH,

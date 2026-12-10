@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomBytes, randomUUID } from "node:crypto";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, sql } from "drizzle-orm";
 import { createPgDb, type PgDb } from "./index";
 import { agents, softwareOperations, userOrgMemberships, users } from "./schema";
@@ -123,11 +124,7 @@ describe("Spack material visibility (isolated real PG)", () => {
   const connections: PgDb[] = [];
 
   function connect(schema: string) {
-    const url = new URL(
-      process.env.KQ_PG_URL ??
-        process.env.DATABASE_URL ??
-        "postgres://kq:kq@localhost:5432/kuintessence",
-    );
+    const url = new URL(testDatabaseUrl());
     url.searchParams.set("search_path", schema);
     url.searchParams.set("statement_timeout", "10000");
     const connection = createPgDb(url.toString(), { max: 1, idle_timeout: 0 });

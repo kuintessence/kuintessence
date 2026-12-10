@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
 import { agentModuleScans, agents, createPgDb, orgs, users } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import { ModuleInventoryService } from "./module-inventory";
 
 test("module inventory serializes competing imports and isolates provider transfers", async () => {
-  const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
+  const db = createPgDb(testDatabaseUrl());
   const agentId = crypto.randomUUID(),
     provider = crypto.randomUUID(),
     other = crypto.randomUUID(),

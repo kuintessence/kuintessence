@@ -1,5 +1,6 @@
 import {
   EMPTY_PLATFORM_BRANDING,
+  PLATFORM_BRANDING_ASSET_PATHS,
   type PlatformBranding,
   type PlatformCapability,
 } from "@kuintessence/shared/browser";
@@ -7,7 +8,6 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, CircleHelp, ExternalLink, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import defaultLogoUrl from "../assets/logo.svg";
 import type { LocalCapabilities } from "../lib/local-mode";
 import { resolveBrandingForLanguage, resolveImageSource } from "../lib/platform-branding";
 import { cn } from "../lib/utils";
@@ -75,7 +75,7 @@ export function WorkspaceSidebar({
   const { i18n, t } = useTranslation();
   const brandingLanguage = i18n?.resolvedLanguage ?? i18n?.language ?? "zh";
   const localizedBranding = resolveBrandingForLanguage(branding, brandingLanguage);
-  const sidebarLogo = resolveImageSource(localizedBranding.logoUrl, defaultLogoUrl);
+  const customLogo = resolveImageSource(localizedBranding.logoUrl, "");
   const availableDomains = WORKSPACE_DOMAINS.filter((domain) =>
     identities.some((item) => item.domain === domain.id),
   );
@@ -110,9 +110,9 @@ export function WorkspaceSidebar({
           )}
         >
           <img
-            src={sidebarLogo}
+            src={customLogo || PLATFORM_BRANDING_ASSET_PATHS.logo}
             alt={localizedBranding.name}
-            className={cn("h-7 w-7", sidebarLogo === defaultLogoUrl && "dark:invert")}
+            className={cn("h-7 w-7", !customLogo && "dark:invert")}
           />
         </div>
         {expanded ? (

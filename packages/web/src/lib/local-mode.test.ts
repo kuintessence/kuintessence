@@ -1,8 +1,15 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { api } from "./api-client";
 import { clearAuth, getAuthState } from "./auth";
-import { ensureLocalSession } from "./local-mode";
+import {
+  __resetLocalCapabilitiesCache,
+  ensureLocalSession,
+  fetchLocalCapabilities,
+} from "./local-mode";
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  __resetLocalCapabilitiesCache();
   clearAuth();
   window.__KQ_LOCAL__ = undefined;
 });
@@ -35,4 +42,28 @@ describe("ensureLocalSession", () => {
     expect(ensureLocalSession()).toBe(true);
     expect(getAuthState().email).toBe("server-user@test.com");
   });
+});
+
+test("shares a local capability request and retries after a temporary failure", async () => {
+  window.__KQ_LOCAL__ = { baseUrl: "http://127.0.0.1:9999/api" };
+  const capabilities = {
+    jobs: true,
+    submit: true,
+    logs: true,
+    workflows: false,
+    agents: false,
+    metrics: false,
+    software: false,
+    ssh: false,
+  };
+  const get = vi
+    .spyOn(api, "get")
+    .mockRejectedValueOnce(new Error("starting"))
+    .mockResolvedValueOnce(capabilities);
+  const pending = fetchLocalCapabilities();
+  expect(fetchLocalCapabilities()).toBe(pending);
+  expect(await pending).toBeNull();
+  expect(await fetchLocalCapabilities()).toBe(capabilities);
+  expect(await fetchLocalCapabilities()).toBe(capabilities);
+  expect(get).toHaveBeenCalledTimes(2);
 });

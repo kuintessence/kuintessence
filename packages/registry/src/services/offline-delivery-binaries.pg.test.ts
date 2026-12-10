@@ -15,6 +15,7 @@ import {
   softwareAssets,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { OfflineDeliverySchema } from "@kuintessence/shared";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -31,11 +32,8 @@ import { materialDigest } from "./spack-material-storage";
 import { SpackMaterialStore } from "./spack-material-store";
 
 test("offline binaries publish verified pairs and OCI layers; local vendor claims stay live on replay", async () => {
-  const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
-  const locks = createPgDb(
-    process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence",
-    { max: 1 },
-  );
+  const db = createPgDb(testDatabaseUrl());
+  const locks = createPgDb(testDatabaseUrl(), { max: 1 });
   const root = await mkdtemp(join(tmpdir(), "kq-delivery-binaries-"));
   const org = randomUUID(),
     actorId = randomUUID(),

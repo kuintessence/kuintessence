@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AIO supervisor: starts Postgres, Redis, RustFS, Server, Registry, and nginx
+# AIO supervisor: starts Postgres, optional Redis, RustFS, Server, Registry, and nginx
 # inside a single container. First-run safe (initdb + create user/db + migrate).
 set -euo pipefail
 
@@ -84,11 +84,13 @@ log "running database migrations"
 log "migrations complete"
 
 # 5. Start Redis -------------------------------------------------------------
-log "starting redis"
-redis-server --bind 127.0.0.1 --port 6379 --daemonize no \
-    --appendonly no --save "" --dir /tmp \
-    >/var/log/aio/redis.log 2>&1 &
-PIDS+=("$!")
+if [[ "${KQ_AIO_REDIS_ENABLED:-false}" == "true" ]]; then
+    log "starting redis"
+    redis-server --bind 127.0.0.1 --port 6379 --daemonize no \
+        --appendonly no --save "" --dir /tmp \
+        >/var/log/aio/redis.log 2>&1 &
+    PIDS+=("$!")
+fi
 
 # 6. Start RustFS -------------------------------------------------------------
 log "starting rustfs"

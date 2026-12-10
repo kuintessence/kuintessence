@@ -9,6 +9,7 @@ import {
   softwareAssetRevisions,
   softwareAssets,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import type { BoundPrincipal } from "../middleware/principal-binder";
 import {
@@ -17,7 +18,7 @@ import {
 } from "./license-runtime-governance";
 import { SoftwareAvailabilityService } from "./software-availability";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const NAME_PREFIX = "license-supersession-test-";
 const AGENT_PREFIX = "license-snapshot-agent-";
 const OPEN_LICENSE = {

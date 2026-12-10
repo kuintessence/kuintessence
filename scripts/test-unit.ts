@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { stat } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+import { readdir, stat } from "node:fs/promises";
+import { join, relative, resolve } from "node:path";
+import { unitDatabasePattern } from "@kuintessence/db/testing";
 import postgres from "postgres";
 import durations from "./unit-test-durations.json";
 
 const repoRoot = resolve(import.meta.dir, "..");
 const defaultDatabaseUrl = "postgres://kq:kq@localhost:5432/kuintessence";
-const unitDatabasePattern = /^kuintessence_unit_[a-z0-9_]+$/;
 const externalE2eVariables = ["SPACK_E2E_CONTAINER", "SPICEDB_E2E_ENDPOINT"] as const;
-const excludedTestPathSegments = ["/node_modules/", "/dist/", "/.git/"] as const;
+const excludedTestDirectories = new Set(["node_modules", "dist", ".git"]);
 
 interface TestSlice {
   name: string;
@@ -99,6 +99,8 @@ export function databaseUrlWithName(baseUrl: string, databaseName: string): stri
   if (!unitDatabasePattern.test(databaseName) && databaseName !== "postgres") {
     throw new Error("Unit database name is outside the allowed namespace");
   }
+  url.searchParams.delete("database");
+  url.searchParams.delete("dbname");
   url.pathname = `/${databaseName}`;
   return url.toString();
 }
@@ -123,14 +125,15 @@ export function unitDatabaseName(now: Date, pid: number, suffix: string): string
 export function unitChildEnvironment(
   baseEnvironment: Record<string, string | undefined>,
   databaseUrl: string,
+  includeExternalE2e = false,
 ): Record<string, string | undefined> {
   const environment: Record<string, string | undefined> = {
     ...baseEnvironment,
     DATABASE_URL: databaseUrl,
     KQ_PG_URL: databaseUrl,
   };
-  for (const variable of externalE2eVariables) {
-    delete environment[variable];
+  if (!includeExternalE2e) {
+    for (const variable of externalE2eVariables) delete environment[variable];
   }
   return environment;
 }
@@ -152,32 +155,36 @@ async function runCommand(
 }
 
 export async function collectUnitTestFiles(paths: string[]): Promise<string[]> {
-  const testFiles: string[] = [];
+  const testFiles = new Set<string>();
+  const directories: string[] = [];
   for (const path of paths) {
     const absolutePath = resolve(repoRoot, path);
-    const pathStat = await stat(absolutePath);
-    if (pathStat.isFile()) {
-      testFiles.push(absolutePath);
-      continue;
+    if ((await stat(absolutePath)).isFile()) {
+      testFiles.add(absolutePath);
+    } else {
+      directories.push(absolutePath);
     }
-    for (const pattern of ["**/*.test.ts", "**/*.test.tsx"]) {
-      const glob = new Bun.Glob(pattern);
-      for await (const testFile of glob.scan({ cwd: absolutePath, absolute: true })) {
-        if (!excludedTestPathSegments.some((segment) => testFile.includes(segment))) {
-          testFiles.push(testFile);
-        }
+  }
+
+  for (const directory of directories) {
+    const entries = await readdir(directory, { withFileTypes: true });
+    for (const entry of entries) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory() && !excludedTestDirectories.has(entry.name)) {
+        directories.push(path);
+      } else if (entry.isFile() && /\.test\.tsx?$/.test(entry.name)) {
+        testFiles.add(path);
       }
     }
   }
-  return [...new Set(testFiles)].sort();
+  return [...testFiles].sort();
 }
 
-async function main(): Promise<void> {
-  const selected = unitTestOptions(Bun.argv.slice(2));
-  const files = await collectUnitTestFiles(selected.slices.flatMap((slice) => slice.paths));
-  const testFiles = partitionUnitTestFiles(files, selected.total)[selected.shard - 1] ?? [];
-  if (!testFiles.length) throw new Error("Selected unit test shard is empty");
-  const sourceUrl = Bun.env.DATABASE_URL ?? defaultDatabaseUrl;
+async function withTestDatabase(
+  runTests: (environment: Record<string, string | undefined>) => Promise<void>,
+  includeExternalE2e = false,
+): Promise<void> {
+  const sourceUrl = Bun.env.KQ_PG_URL ?? Bun.env.DATABASE_URL ?? defaultDatabaseUrl;
   const databaseName = unitDatabaseName(new Date(), globalThis.process.pid, randomUUID());
   const adminUrl = databaseUrlWithName(sourceUrl, "postgres");
   const testUrl = databaseUrlWithName(sourceUrl, databaseName);
@@ -189,21 +196,9 @@ async function main(): Promise<void> {
     await admin`CREATE DATABASE ${admin(databaseName)}`;
     created = true;
     process.stdout.write(`Unit test database created: ${databaseName}\n`);
-    const childEnvironment = unitChildEnvironment(Bun.env, testUrl);
+    const childEnvironment = unitChildEnvironment(Bun.env, testUrl, includeExternalE2e);
     await runCommand(["bun", "run", "db:migrate"], childEnvironment);
-    process.stdout.write(
-      `Running unit test shard ${selected.shard}/${selected.total} (${testFiles.length}/${files.length} isolated files)\n`,
-    );
-    for (const testFile of testFiles) {
-      const started = performance.now();
-      await runCommand(["bun", "test", "--timeout=15000", testFile], childEnvironment);
-      process.stdout.write(
-        `UNIT_TEST_TIMING ${JSON.stringify({
-          file: relative(repoRoot, testFile),
-          seconds: (performance.now() - started) / 1000,
-        })}\n`,
-      );
-    }
+    await runTests(childEnvironment);
   } catch (error) {
     primaryError = error;
   }
@@ -232,6 +227,38 @@ async function main(): Promise<void> {
   if (cleanupError !== undefined) {
     throw cleanupError;
   }
+}
+
+async function main(): Promise<void> {
+  const args = Bun.argv.slice(2);
+  if (args[0] === "--bun-test") {
+    const command = ["bun", "test", ...args.slice(1)];
+    if (args.includes("--help") || args.includes("-h")) {
+      await runCommand(["bun", "test", "--help"], Bun.env);
+      return;
+    }
+    await withTestDatabase((environment) => runCommand(command, environment), true);
+    return;
+  }
+  const selected = unitTestOptions(args);
+  const files = await collectUnitTestFiles(selected.slices.flatMap((slice) => slice.paths));
+  const testFiles = partitionUnitTestFiles(files, selected.total)[selected.shard - 1] ?? [];
+  if (!testFiles.length) throw new Error("Selected unit test shard is empty");
+  await withTestDatabase(async (childEnvironment) => {
+    process.stdout.write(
+      `Running unit test shard ${selected.shard}/${selected.total} (${testFiles.length}/${files.length} isolated files)\n`,
+    );
+    for (const testFile of testFiles) {
+      const started = performance.now();
+      await runCommand(["bun", "test", "--timeout=15000", testFile], childEnvironment);
+      process.stdout.write(
+        `UNIT_TEST_TIMING ${JSON.stringify({
+          file: relative(repoRoot, testFile),
+          seconds: (performance.now() - started) / 1000,
+        })}\n`,
+      );
+    }
+  });
 }
 
 if (import.meta.main) {

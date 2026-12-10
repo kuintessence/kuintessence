@@ -47,7 +47,8 @@
     "saving": "Saving…",
     "select": "Select",
     "back": "Back",
-    "download": "Download"
+    "download": "Download",
+    "loadFailed": "Could not load the data. Please try again."
   },
   "globalError": {
     "title": "This page is temporarily unavailable",
@@ -563,7 +564,10 @@
       "stagePathRequired": "Stage path is required.",
       "stagePathNoParent": "Stage path must not contain '..'.",
       "stagePathNoControl": "Stage path must not contain control characters.",
-      "stagePathUnique": "Stage paths must be unique."
+      "stagePathUnique": "Stage paths must be unique.",
+      "cloudLoadFailed": "Could not load NetDrive files. Please try again.",
+      "folderNameInvalid": "Folder paths cannot contain control characters or segments named '.' or '..'.",
+      "cloudStateUnverified": "Wait for NetDrive files to load before applying staged files."
     },
     "noMatches": "No jobs match these filters.",
     "loading": "Loading jobs…",
@@ -675,7 +679,8 @@
       "awaitingApproval": "This run is waiting for placement-plan budget approval. Its status will update automatically after approval. You can also cancel it, adjust the budget and submit again.",
       "cancelTitle": "Stop “{{name}}”?",
       "cancelDescription": "Request cancellation of unfinished compute steps. Completed results will be kept.",
-      "keepRunning": "Keep running"
+      "keepRunning": "Keep running",
+      "cancelFailed": "Could not cancel the workflow. Please try again."
     },
     "templates": {
       "title": "Template",
@@ -905,7 +910,15 @@
         "submitConfirmTitle": "Confirm workflow submission",
         "governanceBlocked": "License, runtime, or restricted-material prerequisites blocked the last submission",
         "submitConfirmDescription": "Submit a workflow with {{nodes}} nodes and {{edges}} dependencies.",
-        "submitConfirmHint": "The platform will create a run using the current inputs, scheduling strategy, and budget constraints."
+        "submitConfirmHint": "The platform will create a run using the current inputs, scheduling strategy, and budget constraints.",
+        "governanceBlockedHint": "This workflow is missing required resources or permissions.",
+        "governanceRemediation": "Check the resource and access requirements with your administrator, then try again.",
+        "softwareAccessRequired": "Your organization does not have permission to use this software.",
+        "datasetAccessRequired": "The required dataset is unavailable to your organization.",
+        "queueAccessRequired": "The selected queue is unavailable to your organization.",
+        "softwareAccessRemediation": "Ask your organization administrator about the license or select an available software version.",
+        "datasetAccessRemediation": "Request access to the dataset or select a version available to your organization.",
+        "queueAccessRemediation": "Select a visible queue or ask the compute resource administrator for access."
       },
       "nameRequired": "Enter a workflow name."
     },
@@ -916,7 +929,8 @@
     "submitWorkflow": "Submit",
     "started_one": "Started {{name}} ({{count}} node)",
     "started_other": "Started {{name}} ({{count}} nodes)",
-    "submitFailed": "Submit failed"
+    "submitFailed": "Submit failed",
+    "loadFailed": "Could not load workflows. Please try again."
   },
   "agents": {
     "title": "Agents",
@@ -2028,7 +2042,8 @@
         "active": "Active",
         "expired": "Expired",
         "revoked": "Revoked"
-      }
+      },
+      "revokeFailed": "Could not revoke the Agent certificate. Please try again."
     },
     "sshSess": {
       "closed": "Session force-closed",
@@ -2415,7 +2430,8 @@
         "title": "Placement preview",
         "subtitle": "Run the queue-aware placement pipeline against this draft.",
         "button": "Check available resources",
-        "empty": "Run preview to see how your job will be placed."
+        "empty": "Run preview to see how your job will be placed.",
+        "loadFailed": "Could not generate the scheduling preview. Please try again."
       },
       "stages": {
         "compute-health": "Compute health",
@@ -2438,7 +2454,8 @@
       },
       "rejected": {
         "label": "rejected",
-        "heading": "Rejected"
+        "heading": "Rejected",
+        "generic": "This cluster did not pass this stage. Adjust the resource or queue constraints and try again."
       },
       "stage": {
         "skipped": "No candidates entered this stage."

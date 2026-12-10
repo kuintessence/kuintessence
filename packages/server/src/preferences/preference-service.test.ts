@@ -7,10 +7,11 @@ import {
   schedulingPreferences,
   users,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { and, eq, like } from "drizzle-orm";
 import { PreferenceService } from "./preference-service";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 // Test isolation prefix: "pref-"
 
 describe("PreferenceService", () => {

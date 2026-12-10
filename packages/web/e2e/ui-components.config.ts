@@ -15,6 +15,7 @@ export default defineConfig({
   timeout: 30_000,
   reporter: "list",
   outputDir: "../test-results/ui-components",
+  updateSnapshots: "none",
   snapshotPathTemplate: "{testDir}/snapshots/ui/{arg}{ext}",
   expect: { toHaveScreenshot: { animations: "disabled", maxDiffPixelRatio: 0.01 } },
   use: {

@@ -11,6 +11,7 @@ import {
   users,
   workflowRuns,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
@@ -24,7 +25,7 @@ import { signToken } from "../services/auth";
 import { createAuthRoutes } from "./auth";
 import { createAutomationCredentialRoutes } from "./automation-credentials";
 
-const db = createPgDb(process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence");
+const db = createPgDb(testDatabaseUrl());
 const secret = "test-automation-auth-secret-not-for-production";
 const adminId = crypto.randomUUID();
 const otherId = crypto.randomUUID();

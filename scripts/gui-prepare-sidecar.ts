@@ -14,7 +14,8 @@ import { dirname, join } from "node:path";
  */
 
 const REPO_ROOT = join(import.meta.dir, "..");
-const CLI_BINARY = join(REPO_ROOT, "packages/cli/dist/kq");
+const executableExtension = process.platform === "win32" ? ".exe" : "";
+const CLI_BINARY = join(REPO_ROOT, "packages/cli/dist", `kq${executableExtension}`);
 const SIDECAR_DIR = join(REPO_ROOT, "gui/src-tauri/binaries");
 
 function hostTargetTriple(): string {
@@ -39,7 +40,7 @@ function main(): void {
   }
 
   const triple = hostTargetTriple();
-  const dest = join(SIDECAR_DIR, `kq-${triple}`);
+  const dest = join(SIDECAR_DIR, `kq-${triple}${executableExtension}`);
   mkdirSync(dirname(dest), { recursive: true });
   copyFileSync(CLI_BINARY, dest);
   chmodSync(dest, 0o755);

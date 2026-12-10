@@ -6,7 +6,7 @@
 
 本 chart 是共用模板的唯一来源。CI 使用
 [`../kq-preview`](../kq-preview/README.md) wrapper，通过本地 dependency启用完整
-Server、Registry、Web、PostgreSQL、Redis、RustFS、NetDrive、seed和单容器
+Server、Registry、Web、PostgreSQL、RustFS、NetDrive、seed和单容器
 Slurm/Agent；无需复制模板。preview的开发认证不可用于真实用户公网部署。
 
 PR preview 使用预先创建的共享 `preview` namespace，各 PR 对应独立
@@ -105,7 +105,7 @@ helm install kq deploy/helm/kq-platform \
   --set rustfs.rootPassword="$(openssl rand -hex 16)"
 ```
 
-此命令在集群内安装 Server、Registry、PostgreSQL、Redis 和 RustFS。
+此命令在集群内安装 Server、Registry、PostgreSQL 和 RustFS。需要 Redis 时添加 `--set redis.enabled=true`。通过离线 `helm template` 渲染升级清单时，也应显式指定是否保留已有 Redis，离线渲染无法查询集群。
 
 每次 Helm revision 先运行 `migration.image` 指定的幂等数据库迁移 Job。Server 与 Registry 的 initContainer 等待迁移成功后再启动应用。Registry 默认使用 `jwt` 鉴权，OCI blob 存放在受保护的持久卷中。
 
@@ -328,7 +328,7 @@ helm install kq deploy/helm/kq-platform \
 
 RustFS 可使用 [`../../rustfs/bootstrap-object-lock.sh`](../../rustfs/bootstrap-object-lock.sh) 和固定版本 `rustfs/rc:v0.1.36` 初始化。外部 S3 不兼容 `rc` 管理 API 时，使用云厂商的 IaC/API 完成上述配置。
 
-Compose 本地栈使用 `deploy/compose/docker-compose.local.yml` 作为 NetDrive 覆盖层：
+从仓库根目录运行下列命令前，先准备私有 NetDrive 覆盖文件 `deploy/compose/docker-compose.local.yml`。配置入口见 [Compose 指南](../../compose/README.md)。
 
 ```bash
 docker compose --project-directory . -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.local.yml up --build
@@ -438,7 +438,7 @@ kubectl delete pvc -l app.kubernetes.io/instance=kq
 | `migration.image.repository` | `kuintessence/db-migrate` | Helm revision 的数据库迁移镜像 |
 | `postgres.enabled` | `true` | 是否部署集群内 PostgreSQL |
 | `postgres.storage` | `20Gi` | PVC 大小 |
-| `redis.enabled` | `true` | 是否部署集群内 Redis |
+| `redis.enabled` | `null` | 新安装默认关闭；升级时保留已有 Redis。显式 `true` 或 `false` 可覆盖。 |
 | `rustfs.enabled` | `true` | 是否部署集群内 RustFS |
 | `rustfs.storage` | `50Gi` | RustFS PVC 大小 |
 | `rustfs.rcImage` | `rustfs/rc:v0.1.36` | 自托管 RustFS bootstrap Job 的客户端镜像 |
@@ -450,8 +450,8 @@ kubectl delete pvc -l app.kubernetes.io/instance=kq
 | `ingress.className` | `nginx` | IngressClass 名称 |
 | `external.databaseUrl` | `""` | 外部 PostgreSQL URL（当 `postgres.enabled=false`） |
 | `external.databaseUrlSecretKey` | `DATABASE_URL` | 从已有 Secret 读取外部 PostgreSQL URL 的 key |
-| `external.redisUrl` | `""` | 外部 Redis URL（当 `redis.enabled=false`） |
-| `external.redisUrlSecretKey` | `REDIS_URL` | 从已有 Secret 读取外部 Redis URL 的 key |
+| `external.redisUrl` | `""` | 可选的外部 Redis URL。Server 多副本使用 PostgreSQL 共享状态 |
+| `external.redisUrlSecretKey` | `REDIS_URL` | 已有 Secret 中可选的外部 Redis URL 键 |
 
 完整列表见 `values.yaml`。
 

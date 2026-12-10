@@ -1756,6 +1756,8 @@
       "outputMappings": "结果映射",
       "removeProfile": "移除执行映射",
       "placementNotice": "提交后由合作方确认执行授权、额度及队列状态。"
-    }
+    },
+    "selectOrganization": "请选择要管理集群队列的组织。",
+    "submitFailed": "无法应用队列变更，请稍后重试。"
   }
 }

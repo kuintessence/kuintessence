@@ -72,26 +72,33 @@ postgres://{{ .Values.postgres.user }}:{{ .Values.postgres.password }}@{{ .Relea
 {{- end }}
 {{- end }}
 
-{{/*
-Resolve Redis URL: use external if redis.enabled is false.
-*/}}
-{{- define "kq.redisUrl" -}}
-{{- if .Values.redis.enabled -}}
-redis://{{ .Release.Name }}-redis:6379
+{{/* Preserve an existing in-cluster Redis during upgrades unless explicitly disabled. */}}
+{{- define "kq.redisEnabled" -}}
+{{- if kindIs "bool" .Values.redis.enabled -}}
+{{- .Values.redis.enabled -}}
+{{- else if and .Release.IsUpgrade (lookup "apps/v1" "StatefulSet" .Release.Namespace (printf "%s-redis" .Release.Name)) -}}
+true
 {{- else -}}
-{{ required "external.redisUrl is required when redis.enabled=false" .Values.external.redisUrl }}
-{{- end }}
-{{- end }}
+false
+{{- end -}}
+{{- end -}}
 
+{{/* Forward Redis settings for installations that already supply them. */}}
 {{- define "kq.redisEnv" -}}
+{{- $enabled := eq (include "kq.redisEnabled" .) "true" }}
+{{- if or $enabled .Values.external.redisUrl .Values.secrets.existingSecret }}
 - name: REDIS_URL
-{{- if or .Values.redis.enabled .Values.external.redisUrl }}
-  value: {{ include "kq.redisUrl" . | quote }}
+{{- if $enabled }}
+  value: {{ printf "redis://%s-redis:6379" .Release.Name | quote }}
+{{- else if .Values.external.redisUrl }}
+  value: {{ .Values.external.redisUrl | quote }}
 {{- else }}
   valueFrom:
     secretKeyRef:
-      name: {{ required "secrets.existingSecret is required when external.redisUrl is empty" .Values.secrets.existingSecret }}
+      name: {{ .Values.secrets.existingSecret }}
       key: {{ .Values.external.redisUrlSecretKey }}
+      optional: true
+{{- end }}
 {{- end }}
 {{- end }}
 

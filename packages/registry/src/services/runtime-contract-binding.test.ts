@@ -7,10 +7,11 @@ import {
   sandboxRuntimeContractBindings,
   sandboxRuntimeProfiles,
 } from "@kuintessence/db";
+import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { and, eq } from "drizzle-orm";
 import { EcosystemReleaseService } from "./ecosystem-release-service";
 
-const TEST_DB_URL = process.env.DATABASE_URL ?? "postgres://kq:kq@localhost:5432/kuintessence";
+const TEST_DB_URL = testDatabaseUrl();
 const PROVIDER_NAME = "runtime-binding-governance-test-provider";
 const PROFILE_PREFIX = "runtime-binding-governance-test-";
 const DIGEST = `sha256:${"a".repeat(64)}`;

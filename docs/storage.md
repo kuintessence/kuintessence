@@ -37,10 +37,11 @@ DATA_MARKET_STAGING_EXPIRY_DAYS=1
 DATA_MARKET_IMMUTABLE_RETENTION_DAYS=365
 ```
 
-Server 配置与部署模板中 `DATA_MARKET_IMMUTABLE_BUCKET` 的默认名称为 `kq-data-market-immutable`。
+Server 和 Compose 默认使用 `kq-data-market-immutable`，Helm chart 的 `netdrive.dataMarketImmutableBucket` 默认为 `kuintessence-data-market-immutable`。
 已有部署需显式指定当前使用的 bucket 名称，保持既有对象及引用指向同一存储。
 
 `NETDRIVE_ENDPOINT`、access key、secret key、bucket 缺失时启动失败。
+`NETDRIVE_PORT` 接受 1–65535 的整数，`NETDRIVE_USE_SSL` 接受 `true` 或 `false`。三个 bucket 必须分别命名。
 Server 的 `NETDRIVE_ACCESS_KEY` 必须等于 `DATA_MARKET_COMMITTER_ACCESS_KEY`，
 不能使用 `RUSTFS_ACCESS_KEY`。三类 bucket 的职责不同：
 
