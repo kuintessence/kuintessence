@@ -757,7 +757,7 @@
         "chooseDatasets": "{{count}} dataset input requires a valid selection",
         "resolveSubworkflows": "Referenced ByVersion workflow {{versions}} has no runnable frozen Dataset; update that workflow version first",
         "loadSubworkflowInputs": "Inputs for a referenced workflow are temporarily unavailable. Try again shortly",
-        "confirmFiles": "Confirm the input file associations",
+        "confirmFiles": "Confirm file matches",
         "loadQueues": "Available queues could not be checked; try again",
         "chooseQueue": "{{count}} selected queue is unavailable; choose another"
       },

@@ -233,7 +233,7 @@ function NodeShell({ data, selected }: NodeRenderProps) {
               <div
                 key={slot.descriptor}
                 className={cn(
-                  "pointer-events-auto absolute right-full z-20 mr-3 flex min-w-max items-center whitespace-nowrap rounded-md border border-brand/30 bg-card px-2.5 py-1.5 text-[10px] text-card-foreground opacity-0 transition-opacity group-hover:opacity-100",
+                  "pointer-events-auto absolute right-full z-20 mr-3 flex min-w-max items-center whitespace-nowrap rounded-md border border-brand/30 bg-card px-2.5 py-1.5 text-[10px] fluent:max-sm:text-xs/3.5 text-card-foreground opacity-0 transition-opacity group-hover:opacity-100",
                   (keepInputSlotsVisible || revealed) && "opacity-100",
                   revealed && "text-brand font-semibold",
                 )}
@@ -269,10 +269,12 @@ function NodeShell({ data, selected }: NodeRenderProps) {
           {t(`workflow.editor.nodeTypes.${desc.badgeKey}`, { defaultValue: desc.badgeKey })}
         </span>
       </div>
-      <div className="mt-1 font-mono text-[10px] text-muted-foreground truncate">{data.id}</div>
+      <div className="mt-1 font-mono text-[10px] fluent:max-sm:text-xs/3.5 text-muted-foreground truncate">
+        {data.id}
+      </div>
       {detail ? (
         <div
-          className="mt-1 text-[11px] text-muted-foreground line-clamp-2"
+          className="mt-1 text-[11px] fluent:max-sm:text-xs/4 text-muted-foreground line-clamp-2"
           data-testid={`rf-node-${data.kind}-${data.id}-detail`}
         >
           {detail}
@@ -291,7 +293,7 @@ function NodeShell({ data, selected }: NodeRenderProps) {
               <div
                 key={slot.descriptor}
                 className={cn(
-                  "pointer-events-auto absolute left-full z-20 ml-3 flex min-w-max items-center whitespace-nowrap rounded-md border border-brand/30 bg-card px-2.5 py-1.5 text-[10px] text-card-foreground opacity-0 transition-opacity group-hover:opacity-100",
+                  "pointer-events-auto absolute left-full z-20 ml-3 flex min-w-max items-center whitespace-nowrap rounded-md border border-brand/30 bg-card px-2.5 py-1.5 text-[10px] fluent:max-sm:text-xs/3.5 text-card-foreground opacity-0 transition-opacity group-hover:opacity-100",
                   (keepOutputSlotsVisible || revealed) && "opacity-100",
                   revealed && "text-brand font-semibold",
                 )}

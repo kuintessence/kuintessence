@@ -29,6 +29,7 @@
 }
 
 .kq-fluent .kq-flow-heading {
+  container-type: inline-size;
   gap: 0.75rem;
   align-items: center;
 }
@@ -56,6 +57,14 @@
 .kq-fluent .kq-flow-actions {
   margin-left: auto;
   justify-content: end;
+}
+
+/* Reserve space for the workflow name and navigation before wrapping the status. */
+@container (width >= 42rem) {
+  .kq-fluent .kq-flow-actions > span {
+    max-width: clamp(10rem, 100cqi - 38rem, 22rem);
+    text-wrap: balance;
+  }
 }
 
 .kq-fluent .kq-flow-steps button {
@@ -272,6 +281,10 @@
 @media (width < 640px) {
   .kq-fluent .workflow-creation > :where([data-workflow-panel]:first-child) > div {
     padding: 0.75rem;
+  }
+
+  .kq-fluent .kq-flow-canvas {
+    min-height: clamp(20rem, 52dvh, 26rem);
   }
 
   .kq-fluent .kq-flow-heading > div:first-child {
