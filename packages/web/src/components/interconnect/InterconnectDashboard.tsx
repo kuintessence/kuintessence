@@ -15,6 +15,7 @@ import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
 import { usePlatformCapability } from "../../lib/platform-capabilities";
+import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { ModuleInventoryPanel } from "../cp/ModuleInventoryPanel";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
@@ -115,7 +116,7 @@ function Table({
   const { t } = useTranslation();
   return (
     <div className="overflow-x-auto">
-      <UiTable className="w-full min-w-[48rem] text-left text-sm">
+      <UiTable className="kq-ops-table w-full min-w-[48rem] text-left text-sm">
         <TableHeader className="border-b border-border ">
           <TableRow>
             {headers.map((h) => (
@@ -300,6 +301,7 @@ function DashboardContent({
   );
   const queryClient = useQueryClient();
   const endpoint = `/interconnect/${mode}`;
+  const readOnly = useMobileMutationBlocked(`${endpoint}/clusters`);
   const queryKey = ["interconnect", mode, orgId, getAuthState().revision];
   const query = useQuery({
     queryKey,
@@ -323,8 +325,8 @@ function DashboardContent({
   const [editor, setEditor] = useState<EditTarget | null>(null);
   const [selection, setSelection] = useState<{ kind: "cluster" | "link"; id: string } | null>(null);
   useEffect(() => {
-    if (query.error || query.data?.canManage === false) setEditor(null);
-  }, [query.error, query.data?.canManage]);
+    if (readOnly || query.error || query.data?.canManage === false) setEditor(null);
+  }, [query.error, query.data?.canManage, readOnly]);
   useEffect(() => {
     if (query.data && !viewLoaded) {
       setView(query.data.defaultView ?? DEFAULT_MAP_VIEW);
@@ -360,7 +362,7 @@ function DashboardContent({
       </div>
     );
   }
-  const snapshot = query.data;
+  const snapshot = readOnly ? { ...query.data, canManage: false } : query.data;
   const scopedCenters = snapshot.centers.filter((center) => center.orgId === organizationId);
   const centerIds = new Set(scopedCenters.map((center) => center.id));
   const data = organizationId
@@ -696,6 +698,9 @@ function DashboardContent({
   );
   return (
     <div className="space-y-5" data-testid="interconnect-dashboard">
+      {readOnly && query.data.canManage && (
+        <p className="text-sm text-muted-foreground">{t("cp.common.desktopManage")}</p>
+      )}
       <PageHeader
         title={title}
         meta={
@@ -961,7 +966,7 @@ function DashboardContent({
               const children = data.clusters.filter((x) => x.centerId === c.id);
               return (
                 <TableRow key={c.id}>
-                  <TableCell>
+                  <TableCell data-label={t("interconnect.centers")}>
                     <button
                       className="text-left text-brand underline-offset-4 hover:underline"
                       type="button"
@@ -974,22 +979,26 @@ function DashboardContent({
                       {c.metadata.name}
                     </button>
                   </TableCell>
-                  <TableCell>{organizationName(c.orgId)}</TableCell>
-                  <TableCell>
+                  <TableCell data-label={t("interconnect.organization")}>
+                    {organizationName(c.orgId)}
+                  </TableCell>
+                  <TableCell data-label={t("interconnect.location")}>
                     {[c.metadata.country, c.metadata.province, c.metadata.city]
                       .filter(Boolean)
                       .join(" / ")}
                   </TableCell>
-                  <TableCell>{status(c.metadata.status)}</TableCell>
-                  <TableCell>{children.length}</TableCell>
-                  <TableCell>
+                  <TableCell data-label={t("interconnect.statusLabel")}>
+                    {status(c.metadata.status)}
+                  </TableCell>
+                  <TableCell data-label={t("interconnect.clusters")}>{children.length}</TableCell>
+                  <TableCell data-label={t("interconnect.cpu")}>
                     {children.some((r) => r.metadata.cpuCores !== null)
                       ? children
                           .reduce((n, r) => n + (r.metadata.cpuCores ?? 0), 0)
                           .toLocaleString()
                       : t("interconnect.missing")}
                   </TableCell>
-                  <TableCell>
+                  <TableCell data-label={t("interconnect.storageShort")}>
                     {formatCapacity(
                       children.some((r) => r.metadata.storageBytes !== null)
                         ? children.reduce((n, r) => n + (r.metadata.storageBytes ?? 0), 0)
@@ -997,7 +1006,7 @@ function DashboardContent({
                     )}
                   </TableCell>
                   {data.canManage && (
-                    <TableCell>
+                    <TableCell data-label={t("interconnect.actions")}>
                       <Button
                         size="sm"
                         variant="ghost"
@@ -1035,7 +1044,7 @@ function DashboardContent({
           >
             {pageRows(clusters).map((c) => (
               <TableRow key={c.id}>
-                <TableCell className="min-w-32">
+                <TableCell data-label={t("interconnect.clusters")} className="min-w-32">
                   <button
                     type="button"
                     className="text-brand hover:underline"
@@ -1044,20 +1053,26 @@ function DashboardContent({
                     {c.metadata.name}
                   </button>
                 </TableCell>
-                <TableCell className="min-w-32">{centerName(c.centerId)}</TableCell>
-                <TableCell>{status(c.metadata.status)}</TableCell>
-                <TableCell>
+                <TableCell data-label={t("interconnect.centers")} className="min-w-32">
+                  {centerName(c.centerId)}
+                </TableCell>
+                <TableCell data-label={t("interconnect.statusLabel")}>
+                  {status(c.metadata.status)}
+                </TableCell>
+                <TableCell data-label={t("interconnect.cpu")}>
                   {c.metadata.cpuCores?.toLocaleString() ?? t("interconnect.missing")}
                 </TableCell>
-                <TableCell>
+                <TableCell data-label={t("interconnect.computeTypes")}>
                   {c.metadata.computeTypes.map((type) => computeTypeLabel(type, t)).join(", ") ||
                     t("interconnect.missing")}
                 </TableCell>
-                <TableCell>{formatCapacity(c.metadata.storageBytes)}</TableCell>
-                <TableCell>
+                <TableCell data-label={t("interconnect.storageCapacity")}>
+                  {formatCapacity(c.metadata.storageBytes)}
+                </TableCell>
+                <TableCell data-label={t("interconnect.storageTypes")}>
                   {c.metadata.storageTypes.join(", ") || t("interconnect.missing")}
                 </TableCell>
-                <TableCell>
+                <TableCell data-label={t("interconnect.software")}>
                   <button
                     type="button"
                     className="text-brand"
@@ -1079,12 +1094,12 @@ function DashboardContent({
                   </button>
                 </TableCell>
                 {filter.metric === "jobs" && (
-                  <TableCell>
+                  <TableCell data-label={t("interconnect.jobs24h")}>
                     {c.jobs24h.succeeded} / {c.jobs24h.failed}
                   </TableCell>
                 )}
                 {filter.metric === "agents" && (
-                  <TableCell>
+                  <TableCell data-label={t("interconnect.agentsHealthy")}>
                     {
                       c.agents.filter(
                         (a) => a.status === "online" && !isObservationStale(a.observedAt),
@@ -1093,9 +1108,14 @@ function DashboardContent({
                     / {c.agents.length}
                   </TableCell>
                 )}
-                <TableCell className="whitespace-nowrap text-xs">{time(c.updatedAt)}</TableCell>
+                <TableCell
+                  data-label={t("interconnect.updatedAt")}
+                  className="whitespace-nowrap text-xs"
+                >
+                  {time(c.updatedAt)}
+                </TableCell>
                 {data.canManage && (
-                  <TableCell>
+                  <TableCell data-label={t("interconnect.actions")}>
                     <Button
                       size="sm"
                       variant="ghost"
@@ -1129,7 +1149,7 @@ function DashboardContent({
             >
               {applications.map(({ cluster: c, software: s }) => (
                 <TableRow key={`${c.id}:${s.name}`}>
-                  <TableCell>
+                  <TableCell data-label={t("interconnect.applications")}>
                     <button
                       type="button"
                       className="text-brand"
@@ -1138,8 +1158,10 @@ function DashboardContent({
                       {s.name}
                     </button>
                   </TableCell>
-                  <TableCell>{centerName(c.centerId)}</TableCell>
-                  <TableCell>
+                  <TableCell data-label={t("interconnect.centers")}>
+                    {centerName(c.centerId)}
+                  </TableCell>
+                  <TableCell data-label={t("interconnect.clusters")}>
                     <button
                       type="button"
                       className="text-brand"
@@ -1148,12 +1170,12 @@ function DashboardContent({
                       {c.metadata.name}
                     </button>
                   </TableCell>
-                  <TableCell>
+                  <TableCell data-label={t("interconnect.source")}>
                     {s.source === "inventory"
                       ? t("interconnect.inventory")
                       : t("interconnect.declared")}
                   </TableCell>
-                  <TableCell>
+                  <TableCell data-label={t("interconnect.reportedAt")}>
                     {s.source === "declared"
                       ? t("interconnect.unverified")
                       : `${isObservationStale(s.observedAt) ? t("interconnect.reportStalePrefix") : t("interconnect.installedPrefix")}${time(s.observedAt)}`}
@@ -1177,7 +1199,7 @@ function DashboardContent({
           >
             {pageRows(links).map((l) => (
               <TableRow key={l.id}>
-                <TableCell>
+                <TableCell data-label={t("interconnect.link")}>
                   <button
                     type="button"
                     className="text-brand"
@@ -1200,15 +1222,15 @@ function DashboardContent({
                     </p>
                   )}
                 </TableCell>
-                <TableCell>
+                <TableCell data-label={t("interconnect.from")}>
                   {centerName(l.fromCenterId)}
                   {l.metadata.fromClusterId ? ` / ${clusterName(l.metadata.fromClusterId)}` : ""}
                 </TableCell>
-                <TableCell>
+                <TableCell data-label={t("interconnect.to")}>
                   {centerName(l.toCenterId)}
                   {l.metadata.toClusterId ? ` / ${clusterName(l.metadata.toClusterId)}` : ""}
                 </TableCell>
-                <TableCell>
+                <TableCell data-label={t("interconnect.statusLabel")}>
                   {status(
                     isObservationStale(l.metadata.observedAt) ? "unknown" : l.metadata.status,
                   )}
@@ -1218,9 +1240,11 @@ function DashboardContent({
                     </span>
                   )}
                 </TableCell>
-                <TableCell>{time(l.metadata.observedAt)}</TableCell>
+                <TableCell data-label={t("interconnect.observedAt")}>
+                  {time(l.metadata.observedAt)}
+                </TableCell>
                 {data.canManage && (
-                  <TableCell>
+                  <TableCell data-label={t("interconnect.actions")}>
                     <Button
                       size="sm"
                       variant="ghost"

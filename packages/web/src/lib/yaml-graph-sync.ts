@@ -109,6 +109,7 @@ const Y_GAP = 40;
 function autoLayout(
   ids: ReadonlyArray<string>,
   upstream: Map<string, string[]>,
+  vertical: boolean,
 ): Map<string, GraphNodePosition> {
   const colByNode = new Map<string, number>();
   const remaining = new Set(ids);
@@ -130,16 +131,25 @@ function autoLayout(
   }
   for (const id of remaining) colByNode.set(id, 0);
 
+  // Keep parallel branches on the same level when the graph runs top to bottom.
+  const levelSizes = new Map<number, number>();
+  for (const level of colByNode.values()) {
+    levelSizes.set(level, (levelSizes.get(level) ?? 0) + 1);
+  }
+  const widestLevel = Math.max(1, ...levelSizes.values());
   const colCounts = new Map<number, number>();
   const positions = new Map<string, GraphNodePosition>();
   for (const id of ids) {
-    const c = colByNode.get(id) ?? 0;
-    const r = colCounts.get(c) ?? 0;
-    positions.set(id, {
-      x: c * (NODE_W + X_GAP),
-      y: r * (NODE_H + Y_GAP),
-    });
-    colCounts.set(c, r + 1);
+    const level = colByNode.get(id) ?? 0;
+    const index = colCounts.get(level) ?? 0;
+    const offset = (widestLevel - (levelSizes.get(level) ?? 1)) / 2;
+    positions.set(
+      id,
+      vertical
+        ? { x: (index + offset) * (NODE_W + 40), y: level * (NODE_H + 100) }
+        : { x: level * (NODE_W + X_GAP), y: index * (NODE_H + Y_GAP) },
+    );
+    colCounts.set(level, index + 1);
   }
   return positions;
 }
@@ -150,7 +160,7 @@ function nodeName(node: WorkflowNode): string {
   return node.name && node.name.length > 0 ? node.name : node.id;
 }
 
-export function yamlToGraph(yaml: string): YamlToGraphResult {
+export function yamlToGraph(yaml: string, vertical = false): YamlToGraphResult {
   if (!yaml.trim()) {
     return {
       ok: false,
@@ -184,7 +194,7 @@ export function yamlToGraph(yaml: string): YamlToGraphResult {
     const list = upstream.get(rel.toId);
     if (list) list.push(rel.fromId);
   }
-  const positions = autoLayout(ids, upstream);
+  const positions = autoLayout(ids, upstream, vertical);
 
   const nodes: GraphNode[] = drafts.map((node) => {
     const pos = positions.get(node.id) ?? { x: 0, y: 0 };

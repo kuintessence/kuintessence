@@ -60,7 +60,7 @@ export function CpDashboard() {
         }
         dashboard={
           <div className="space-y-6">
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <div className="kq-ops-workload grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
               <section className="min-w-0 space-y-2" aria-labelledby="cp-jobs-heading">
                 <h2 id="cp-jobs-heading" className="text-sm font-semibold">
                   {t("cp.dashboard.groups.jobs")}
@@ -111,7 +111,7 @@ export function CpDashboard() {
               <h2 id="cp-health-heading" className="text-sm font-semibold">
                 {t("cp.dashboard.groups.clusters")}
               </h2>
-              <div className="grid grid-cols-1 gap-1 border-y border-border py-2 sm:grid-cols-3">
+              <div className="kq-ops-health grid grid-cols-1 gap-1 border-y border-border py-2 sm:grid-cols-3">
                 <KpiTile
                   title={t("cp.dashboard.kpi.agentsHealthy")}
                   icon={Layers}

@@ -1,7 +1,10 @@
+import { Avatar } from "@fluentui/react-components";
 import { PLATFORM_BRANDING_ASSET_PATHS } from "@kuintessence/shared/browser";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  Check,
+  ChevronDown,
   ChevronRight,
   GitBranch,
   ListTodo,
@@ -54,6 +57,7 @@ import {
   getWorkspaceIdentity,
   inferWorkspaceIdentity,
   isWorkspaceNavItemActive,
+  WORKSPACE_DOMAINS,
   WORKSPACE_IDENTITIES,
   type WorkspaceDomainId,
   type WorkspaceIdentity,
@@ -138,12 +142,14 @@ export function AppShell() {
   const auth = getAuthState();
   const navigate = useNavigate();
   const { i18n, t } = useTranslation();
-  const { theme, setTheme, resolved } = useTheme();
+  const { theme, setTheme, resolved, fluent } = useTheme();
   const location = useRouterState({
     select: (state) => ({ pathname: state.location.pathname, hash: state.location.hash }),
   });
   const matchPath = location.pathname;
   const matchHash = location.hash ?? "";
+  const listPage =
+    fluent && ["/jobs", "/workflows", "/files", "/agents", "/data-market"].includes(matchPath);
   const parentDestination = getParentDestination(matchPath);
   const local = isLocalMode();
   const capabilities = useLocalCapabilities();
@@ -161,6 +167,10 @@ export function AppShell() {
     availableIdentities.find((identity) => identity.id === routeIdentityId) ??
     availableIdentities[0] ??
     getWorkspaceIdentity("consumer");
+
+  const activeSection = activeIdentity.sections.find((section) =>
+    section.items.some((item) => isWorkspaceNavItemActive(item, matchPath, matchHash)),
+  );
 
   useEffect(() => {
     persistExpanded(desktopExpanded);
@@ -214,7 +224,7 @@ export function AppShell() {
   }
 
   const selectIdentity = (identity: WorkspaceIdentity) => {
-    setExpanded(true);
+    setExpanded(!fluent || !collapseSidebarOnNavigate);
     navigate(identity.entry);
   };
 
@@ -224,7 +234,7 @@ export function AppShell() {
   };
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-background text-foreground">
+    <div className="kq-workspace min-h-screen overflow-x-clip text-foreground">
       <button
         type="button"
         className="sr-only focus:fixed focus:top-2 focus:left-4 focus:z-50 focus:not-sr-only focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-medium"
@@ -233,6 +243,7 @@ export function AppShell() {
         {t("workspace.skipToMain")}
       </button>
       <WorkspaceSidebar
+        fluent={fluent}
         expanded={expanded}
         identity={activeIdentity}
         branding={branding}
@@ -250,12 +261,26 @@ export function AppShell() {
 
       <div
         className={cn(
-          "flex min-h-screen flex-col transition-[padding] duration-200",
-          expanded ? "lg:pl-64 xl:pl-72" : "lg:pl-16",
+          "flex min-h-screen flex-col motion-safe:transition-[padding] duration-200",
+          expanded ? "lg:pl-64 xl:pl-72 fluent:lg:pl-52" : "lg:pl-16",
         )}
       >
         <Topbar
-          canCreateWorkflow={canCreateWorkflow(local, serverCapabilities)}
+          domainMenu={
+            fluent && (
+              <DomainMenu
+                identity={activeIdentity}
+                identities={availableIdentities}
+                onSelect={selectDomain}
+              />
+            )
+          }
+          listPage={listPage}
+          workspaceLabel={t(activeSection?.labelKey ?? activeIdentity.labelKey)}
+          canCreateWorkflow={
+            canCreateWorkflow(local, serverCapabilities) &&
+            !(fluent && ["/jobs", "/workflows", "/workflows/new"].includes(matchPath))
+          }
           canGoBack={parentDestination !== null}
           sidebarExpanded={expanded}
           onBack={() => {
@@ -276,7 +301,7 @@ export function AppShell() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="kq-page-width flex flex-1 flex-col py-5 md:py-6"
+          className="kq-page-width kq-canvas flex flex-1 flex-col py-5 md:py-6 fluent:py-2"
         >
           <Outlet />
         </main>
@@ -295,6 +320,9 @@ export function AppShell() {
 }
 
 interface TopbarProps {
+  domainMenu: ReactNode;
+  listPage: boolean;
+  workspaceLabel: string;
   canCreateWorkflow: boolean;
   canGoBack: boolean;
   sidebarExpanded: boolean;
@@ -309,6 +337,9 @@ interface TopbarProps {
 }
 
 function Topbar({
+  domainMenu,
+  listPage,
+  workspaceLabel,
   canCreateWorkflow,
   canGoBack,
   sidebarExpanded,
@@ -323,11 +354,12 @@ function Topbar({
 }: TopbarProps) {
   const { t } = useTranslation();
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center border-b border-border bg-background/95">
-      <div className="kq-page-width flex items-center gap-3">
+    <header className="sticky top-0 z-20 flex h-14 items-center bg-background/90 backdrop-blur-md fluent:bg-background/55">
+      <div className="kq-page-width flex items-center gap-1 sm:gap-3 fluent:max-w-none fluent:lg:pl-3">
         <Button
           variant="ghost"
           size="icon"
+          className={cn(domainMenu && !canGoBack && "hidden", listPage && "md:hidden")}
           data-testid="navigate-parent"
           aria-label={t("topbar.backToParent")}
           title={t("topbar.backToParent")}
@@ -339,7 +371,7 @@ function Topbar({
         <Button
           variant="ghost"
           size="icon"
-          className="lg:hidden"
+          className="fluent:-order-1 lg:hidden"
           id="workspace-navigation-toggle"
           aria-controls="workspace-navigation"
           data-testid="mobile-sidebar-open"
@@ -350,13 +382,67 @@ function Topbar({
           <Menu />
         </Button>
 
-        <div className="ml-auto flex items-center gap-2">
+        {domainMenu ? (
+          <div className="min-w-0 flex-1 @container">{domainMenu}</div>
+        ) : (
+          <span className="hidden truncate text-sm font-medium text-muted-foreground sm:block">
+            {workspaceLabel}
+          </span>
+        )}
+        <div className="ml-auto flex items-center gap-1 sm:gap-2">
           {canCreateWorkflow ? <SubmitMenu /> : null}
           <ThemeMenu theme={theme} onThemeChange={onThemeChange} resolved={resolved} />
           <UserMenu auth={auth} onOpenPersonal={onOpenPersonal} onLogout={onLogout} />
         </div>
       </div>
     </header>
+  );
+}
+
+function DomainMenu({
+  identity,
+  identities,
+  onSelect,
+}: {
+  identity: WorkspaceIdentity;
+  identities: WorkspaceIdentity[];
+  onSelect: (domain: WorkspaceDomainId) => void;
+}) {
+  const { t } = useTranslation();
+  const domains = WORKSPACE_DOMAINS.filter((domain) =>
+    identities.some((item) => item.domain === domain.id),
+  );
+  const active = domains.find((domain) => domain.id === identity.domain);
+  if (!active) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          className="min-w-0 max-w-full px-2 font-medium"
+          title={t(active.labelKey)}
+          aria-label={t(active.labelKey)}
+          data-testid="workspace-switcher"
+        >
+          <active.icon className="@min-[10rem]:hidden @min-[13rem]:block" />
+          <span className="hidden truncate @min-[10rem]:block">{t(active.labelKey)}</span>
+          <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {domains.map((domain) => (
+          <DropdownMenuItem
+            key={domain.id}
+            onSelect={() => onSelect(domain.id)}
+            data-testid={`workspace-domain-${domain.id}`}
+          >
+            <domain.icon />
+            {t(domain.labelKey)}
+            {domain === active && <Check className="ml-auto text-brand" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -370,11 +456,11 @@ function SubmitMenu() {
           variant="outline"
           aria-label={t("topbar.submit")}
           data-testid="submit-menu"
-          className="px-3 sm:px-4"
+          className="group px-3 sm:px-4"
         >
           <Plus />
           <span className="hidden sm:inline">{t("topbar.submit")}</span>
-          <ChevronRight className="hidden h-3 w-3 -rotate-90 opacity-70 sm:block" />
+          <ChevronRight className="hidden h-3 w-3 rotate-90 opacity-70 motion-safe:transition-transform group-data-[state=open]:-rotate-90 sm:block" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -405,6 +491,7 @@ interface ThemeMenuProps {
 
 function ThemeMenu({ theme, onThemeChange, resolved }: ThemeMenuProps) {
   const { t } = useTranslation();
+  const { fluent, setFluent } = useTheme();
   const Icon = resolved === "dark" ? Moon : Sun;
   return (
     <DropdownMenu>
@@ -425,6 +512,16 @@ function ThemeMenu({ theme, onThemeChange, resolved }: ThemeMenuProps) {
         <ThemeItem current={theme} value="system" onSelect={onThemeChange}>
           <Monitor /> <span>{t("topbar.themeSystem")}</span>
         </ThemeItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>{t("topbar.appearance")}</DropdownMenuLabel>
+        <DropdownMenuItem aria-current={fluent} onSelect={() => setFluent(true)}>
+          <Check className={fluent ? undefined : "invisible"} />
+          Fluent 2
+        </DropdownMenuItem>
+        <DropdownMenuItem aria-current={!fluent} onSelect={() => setFluent(false)}>
+          <Check className={fluent ? "invisible" : undefined} />
+          {t("topbar.classic")}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -482,9 +579,7 @@ function UserMenu({ auth, onOpenPersonal, onLogout }: UserMenuProps) {
           aria-label={t("topbar.accountMenu", { username })}
           className="gap-2"
         >
-          <span className="flex h-6 w-6 items-center justify-center text-xs font-semibold">
-            {initials}
-          </span>
+          <Avatar size={28} color="brand" name={username} initials={initials} aria-hidden />
           <span className="hidden max-w-40 truncate text-xs lg:block">{username}</span>
         </Button>
       </DropdownMenuTrigger>

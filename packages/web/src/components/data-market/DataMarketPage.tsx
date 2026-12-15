@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Database, LockKeyhole, RefreshCw, Upload } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import {
@@ -9,14 +9,15 @@ import {
   dataMarketClient,
 } from "../../lib/data-market-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
-import { FunctionMaps } from "../function-maps/FunctionMaps";
+import { ListPageHeader } from "../ListPageHeader";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
-import { PageHeader, PageShell } from "../ui/page";
+import { PageShell } from "../ui/page";
 import { RefreshButton } from "../ui/refresh-button";
+import { statusFilterClasses, ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 
 export function DataMarketPage() {
   const { t } = useTranslation();
@@ -25,6 +26,7 @@ export function DataMarketPage() {
   const [scope, setScope] = useState<"catalog" | "private">("catalog");
   const [selected, setSelected] = useState<DataAssetSummary | null>(null);
   const [privateName, setPrivateName] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
   const [privateFile, setPrivateFile] = useState<File | null>(null);
   const [privateVersion, setPrivateVersion] = useState("v1");
   const [privateKind, setPrivateKind] = useState<"scientific-dataset" | "licensed-material">(
@@ -74,6 +76,7 @@ export function DataMarketPage() {
       await dataMarketClient.uploadAssetFile(asset.id, privateVersion.trim(), privateFile);
       setPrivateName("");
       setPrivateFile(null);
+      if (fileInput.current) fileInput.current.value = "";
       setPrivateElements("");
       await cache.invalidateQueries({ queryKey: ["data-market", "catalog"] });
       toast.success(t("dataMarket.privateUploaded"));
@@ -101,8 +104,10 @@ export function DataMarketPage() {
   }
 
   return (
-    <PageShell data-testid="data-market-page">
-      <PageHeader
+    <PageShell className="kq-list-page" data-testid="data-market-page">
+      <ListPageHeader
+        className="fluent:[&>div]:flex-nowrap fluent:[&>div]:items-start fluent:[&_.kq-fill-row]:flex-none"
+        mapId="G04"
         title={t("dataMarket.title")}
         subtitle={t("dataMarket.subtitle")}
         actions={
@@ -115,29 +120,25 @@ export function DataMarketPage() {
           </RefreshButton>
         }
       />
-      <FunctionMaps ids={["G04"]} />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <section>
-          <CardHeader className="gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle>{t("dataMarket.catalog")}</CardTitle>
-              <div className="kq-fill-row flex-[1_1_16rem]">
-                <Button
-                  size="sm"
-                  variant={scope === "catalog" ? "default" : "outline"}
-                  onClick={() => setScope("catalog")}
-                >
-                  {t("dataMarket.catalog")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant={scope === "private" ? "default" : "outline"}
-                  onClick={() => setScope("private")}
-                >
-                  {t("dataMarket.myPrivate")}
-                </Button>
-              </div>
-            </div>
+        <section className="kq-list-surface min-w-0">
+          <CardHeader className="gap-3 fluent:pt-0">
+            <ToggleGroup
+              type="single"
+              role="radiogroup"
+              aria-label={t("dataMarket.catalog")}
+              value={scope}
+              onValueChange={(value) => {
+                if (value === "catalog" || value === "private") setScope(value);
+              }}
+            >
+              <ToggleGroupItem value="catalog" className={statusFilterClasses}>
+                {t("dataMarket.catalog")}
+              </ToggleGroupItem>
+              <ToggleGroupItem value="private" className={statusFilterClasses}>
+                {t("dataMarket.myPrivate")}
+              </ToggleGroupItem>
+            </ToggleGroup>
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -174,7 +175,7 @@ export function DataMarketPage() {
             ) : null}
           </CardContent>
         </section>
-        <div className="space-y-5">
+        <div className="kq-list-surface min-w-0 space-y-5">
           <section>
             <CardHeader>
               <CardTitle>{t("dataMarket.createPrivate")}</CardTitle>
@@ -222,13 +223,28 @@ export function DataMarketPage() {
                   />
                 </div>
               ) : null}
-              <Input
+              <input
+                ref={fileInput}
+                hidden
                 type="file"
                 aria-label={t("dataMarket.privateFile")}
                 onChange={(event) => setPrivateFile(event.target.files?.[0] ?? null)}
               />
+              <div className="flex min-w-0 items-center gap-3">
+                <Button type="button" variant="outline" onClick={() => fileInput.current?.click()}>
+                  {t("jobs.usecase.chooseFile")}
+                </Button>
+                <span
+                  className="truncate text-sm text-muted-foreground"
+                  aria-live="polite"
+                  title={privateFile?.name}
+                >
+                  {privateFile?.name ?? t("jobs.usecase.noFile")}
+                </span>
+              </div>
               <Button
                 disabled={
+                  !privateVersion.trim() ||
                   !privateFile ||
                   !privateName.trim() ||
                   (privateKind === "licensed-material" && !privateElements.trim())

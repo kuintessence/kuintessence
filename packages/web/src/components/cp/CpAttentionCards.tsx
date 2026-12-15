@@ -75,26 +75,26 @@ export function CpAttentionCards({ failedJobs, sickAgents, offlineAgents }: CpAt
       key: "failedJobs",
       label: t("cp.dashboard.attention.alerts.failedJobs"),
       count: failedJobs,
-      href: "/jobs",
+      href: "/jobs?status=failed",
     },
     {
       key: "sickAgents",
       label: t("cp.dashboard.attention.alerts.sickAgents"),
       count: sickAgents,
-      href: management.allowed ? "/cp/agents" : "/cp",
+      href: management.allowed ? "/cp/agents?status=sick" : "/cp",
     },
     {
       key: "offlineAgents",
       label: t("cp.dashboard.attention.alerts.offlineAgents"),
       count: offlineAgents,
-      href: management.allowed ? "/cp/agents" : "/cp",
+      href: management.allowed ? "/cp/agents?status=offline" : "/cp",
     },
   ];
   const partialFailure = Boolean(query.error) || Boolean(snapshot?.partialFailure);
 
   return (
     <section
-      className="grid items-start gap-3 xl:grid-cols-2"
+      className="kq-ops-alerts grid items-start gap-3 xl:grid-cols-2"
       aria-label={t("cp.dashboard.attention.label")}
     >
       {management.allowed ? (

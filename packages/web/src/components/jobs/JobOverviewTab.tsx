@@ -146,7 +146,13 @@ export function JobOverviewTab({ job, loading, placement }: JobOverviewTabProps)
           value={
             <>
               {relativeFromNow(job.submittedAt, undefined, language)}{" "}
-              <span className="text-muted-foreground">({job.submittedAt})</span>
+              <time
+                className="text-muted-foreground"
+                dateTime={job.submittedAt}
+                title={job.submittedAt}
+              >
+                ({new Date(job.submittedAt).toLocaleString(language)})
+              </time>
             </>
           }
         />

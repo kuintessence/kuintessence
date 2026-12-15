@@ -1,5 +1,5 @@
 import type { ClusterFileRootCheckResponse } from "@kuintessence/shared/browser";
-import { Activity, ExternalLink, FileKey2, FolderTree, Loader2, ShieldX } from "lucide-react";
+import { Activity, ExternalLink, FileKey2, FolderTree, Loader2, ShieldX, X } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -34,7 +34,16 @@ export function CpAgentsTable({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation();
   const q = useCpAgents();
   const organizationName = useOrganizationName();
-  const items = q.data ?? [];
+  const [alert, setAlert] = useState(() => {
+    const status = new URLSearchParams(window.location.search).get("status");
+    if (!embedded && (status === "sick" || status === "offline")) return status;
+    return null;
+  });
+  const items = (q.data ?? []).filter((agent) => {
+    if (!alert) return true;
+    const status = agent.status.toLowerCase();
+    return status === alert || (alert === "sick" && status === "unhealthy");
+  });
   const [certAgentId, setCertAgentId] = useState<string | null>(null);
   const [rootsAgentId, setRootsAgentId] = useState<string | null>(null);
 
@@ -55,12 +64,27 @@ export function CpAgentsTable({ embedded = false }: { embedded?: boolean }) {
   }, [q.error]);
 
   return (
-    <div className="space-y-4" data-testid="cp-agents-table">
+    <div className="kq-agent-list space-y-4" data-testid="cp-agents-table">
       <Heading
         className={embedded ? "text-base font-semibold" : "text-2xl font-semibold tracking-tight"}
       >
         {t("cp.agents.title")}
       </Heading>
+      {alert && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setAlert(null);
+            const url = new URL(window.location.href);
+            url.searchParams.delete("status");
+            window.history.replaceState(window.history.state, "", url);
+          }}
+        >
+          {t(`cp.common.agentStatus.${alert}`)}
+          <X aria-label={t("interconnect.clearFilters")} />
+        </Button>
+      )}
 
       {q.error ? (
         <div className=" p-3 text-sm" data-testid="cp-agents-error">

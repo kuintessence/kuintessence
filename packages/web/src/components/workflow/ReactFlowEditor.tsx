@@ -162,6 +162,7 @@ export interface ReactFlowEditorProps {
   nodes: GraphNode[];
   edges: GraphEdge[];
   onChange: (nodes: GraphNode[], edges: GraphEdge[]) => void;
+  vertical?: boolean;
   inspectedNodeId?: string | null;
   onSelectionChange?: (id: string | null) => void;
   onEdgeSelectionChange?: (id: string | null) => void;
@@ -246,10 +247,17 @@ export function createWorkflowNode(
   };
 }
 
+const canvasFitOptions = {
+  minZoom: 0.1,
+  maxZoom: 1,
+  padding: { x: 16, top: 52, bottom: 64 },
+};
+
 export function ReactFlowEditor({
   nodes,
   edges,
   onChange,
+  vertical = false,
   inspectedNodeId,
   onSelectionChange,
   onEdgeSelectionChange,
@@ -278,12 +286,28 @@ export function ReactFlowEditor({
   const [focusedEdgeId, setFocusedEdgeId] = useState<string | null>(null);
   const { screenToFlowPosition, fitView, getZoom } = useReactFlow();
   const nodesInitialized = useNodesInitialized();
+  // Reserve space for the port labels, selection outline and bottom controls.
+  const fitCanvas = useCallback(() => {
+    void fitView(canvasFitOptions);
+  }, [fitView]);
   const fittedInitially = useRef(false);
+  useEffect(() => {
+    const canvas = wrapperRef.current;
+    if (!canvas || typeof ResizeObserver === "undefined") return;
+    let previousWidth = canvas.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (Math.abs(canvas.clientWidth - previousWidth) < 100) return;
+      previousWidth = canvas.clientWidth;
+      fitCanvas();
+    });
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [fitCanvas]);
   useEffect(() => {
     if (!nodesInitialized || fittedInitially.current) return;
     fittedInitially.current = true;
-    void fitView({ minZoom: 0.1, maxZoom: 1 });
-  }, [nodesInitialized, fitView]);
+    fitCanvas();
+  }, [nodesInitialized, fitCanvas]);
   useEffect(() => {
     if (!nodesInitialized || !inspectedNodeId) return;
     const frame = requestAnimationFrame(() => {
@@ -300,7 +324,7 @@ export function ReactFlowEditor({
         rect.right > view.right ||
         rect.bottom > view.bottom
       ) {
-        void fitView({ nodes: [{ id: inspectedNodeId }], minZoom: 0.1, maxZoom: getZoom() });
+        void fitView({ ...canvasFitOptions, nodes: [{ id: inspectedNodeId }], maxZoom: getZoom() });
       }
     });
     return () => cancelAnimationFrame(frame);
@@ -719,6 +743,8 @@ export function ReactFlowEditor({
           value={{
             activeHandleType: activeConnection?.handleType ?? null,
             activeNodeId: activeConnection?.nodeId ?? null,
+            vertical,
+            inspectedNodeId,
             activeSlotType: activeConnection?.slotType ?? null,
             enabled: connectionAssist,
             revealedInputs: revealedSlots.revealedInputs,
@@ -753,9 +779,13 @@ export function ReactFlowEditor({
             proOptions={{ hideAttribution: true }}
           >
             <Background variant={BackgroundVariant.Dots} gap={16} size={1} />
-            <Controls />
+            <Controls
+              orientation={vertical ? "horizontal" : "vertical"}
+              fitViewOptions={canvasFitOptions}
+            />
             <MiniMap
-              className="hidden !h-28 !w-36 rounded-lg border border-border bg-card/90 shadow-sm xl:block"
+              style={{ width: 144, height: 112 }}
+              className="hidden rounded-lg border border-border bg-card/90 shadow-sm xl:block"
               pannable
               zoomable
             />

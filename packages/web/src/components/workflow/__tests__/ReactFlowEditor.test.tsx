@@ -26,6 +26,7 @@ const { flowChanges } = vi.hoisted(() => ({
 
 vi.mock("../../ThemeProvider", () => ({
   useTheme: () => ({ resolved: "light" }),
+  useFluentAppearance: () => false,
 }));
 
 vi.mock("react-i18next", () => ({

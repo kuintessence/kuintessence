@@ -680,7 +680,7 @@ export function NewWorkflowPage() {
   return (
     <WorkflowCreationLayout
       header={
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="kq-flow-heading flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0 flex-[1_1_12rem]">
             <h1 className="text-2xl font-semibold tracking-tight">
               {t("workflows.newWorkflowTitle")}
@@ -704,7 +704,7 @@ export function NewWorkflowPage() {
             />
           </div>
           <div
-            className="flex max-w-full flex-wrap items-center gap-2"
+            className="kq-flow-actions flex max-w-full flex-wrap items-center gap-2"
             data-testid="workflow-title-actions"
           >
             {(!startOverlayOpen || !workflowName.trim()) && (

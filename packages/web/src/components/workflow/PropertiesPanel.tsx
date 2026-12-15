@@ -25,7 +25,7 @@ import { QueueEnvironmentFields } from "./QueueEnvironmentFields";
  */
 
 import { workflowDsl } from "@kuintessence/shared/browser";
-import { Check, Copy, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { Check, Copy, MousePointerClick, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { type ChangeEvent, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -229,7 +229,7 @@ export function PropertiesPanel({
   }
 
   const headerRow = (
-    <div className="flex items-center justify-between">
+    <div className="flex w-full items-center justify-between">
       <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
       {onToggleCollapsed ? (
         <Button
@@ -252,7 +252,11 @@ export function PropertiesPanel({
         className="flex max-h-72 w-full shrink-0 flex-col items-start gap-2 overflow-y-auto border-border p-4 text-xs text-muted-foreground lg:h-full lg:max-h-none "
       >
         {headerRow}
-        <p>
+        <p className="fluent:mx-auto fluent:max-w-44 fluent:text-center fluent:leading-6">
+          <MousePointerClick
+            aria-hidden="true"
+            className="hidden fluent:block mx-auto my-4 size-7 text-brand"
+          />
           {t("workflow.editor.properties.empty", {
             defaultValue: "Select a node or edge to inspect its properties.",
           })}

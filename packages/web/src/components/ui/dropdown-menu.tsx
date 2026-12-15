@@ -12,9 +12,10 @@ export const DropdownMenuContent = React.forwardRef<
   <DropdownMenuPrimitive.Portal>
     <DropdownMenuPrimitive.Content
       ref={ref}
+      collisionPadding={8}
       sideOffset={sideOffset}
       className={cn(
-        "z-50 min-w-[11rem] overflow-hidden rounded-md border border-border bg-card p-1.5 text-card-foreground shadow-xl shadow-black/10",
+        "z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[11rem] max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-card p-1.5 text-card-foreground shadow-xl shadow-black/10",
         "kq-motion kq-motion--menu",
         className,
       )}

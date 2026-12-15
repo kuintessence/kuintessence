@@ -152,6 +152,7 @@
       "retry": "重试"
     },
     "common": {
+      "desktopManage": "请在电脑端修改配置。",
       "enabled": "已启用",
       "disabled": "已禁用",
       "agentStatus": {
@@ -288,6 +289,7 @@
         "unsupported": "不适用"
       },
       "reason": {
+        "queue_disabled": "队列已禁用",
         "stale": "队列观测数据已过期",
         "command_failed": "Agent 未能采集 scheduler 队列",
         "invalid_output": "scheduler 返回了无法解析的队列数据",

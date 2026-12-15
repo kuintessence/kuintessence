@@ -1,6 +1,7 @@
 import { isHpcScheduler, type JobDataInputs, type JobSubmit } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Cpu,
   FilePlus2,
   FlaskConical,
   Loader2,
@@ -114,8 +115,12 @@ export function SubmitJobDialog({
   const [mode, setMode] = useState<SubmitMode>("usecase");
   const [name, setName] = useState("");
   const [command, setCommand] = useState(DEFAULT_COMMAND);
-  const [cpus, setCpus] = useState(1);
-  const [memMb, setMemMb] = useState(1024);
+  const [cpuInput, setCpuInput] = useState("1");
+  const [memoryInput, setMemoryInput] = useState("1024");
+  const cpus = Number(cpuInput);
+  const memMb = Number(memoryInput);
+  const validResources =
+    Number.isSafeInteger(cpus) && cpus >= 1 && Number.isSafeInteger(memMb) && memMb >= 64;
   const [placementSelection, setPlacementSelection] = useState<PlacementSelection>({
     mode: "auto",
   });
@@ -131,6 +136,7 @@ export function SubmitJobDialog({
     null,
   );
   const [busy, setBusy] = useState(false);
+  const usecaseButton = useRef<HTMLButtonElement>(null);
   const [usecasePickerOpen, setUsecasePickerOpen] = useState(false);
   const [selectedUsecaseId, setSelectedUsecaseId] = useState<string | null>(null);
   const [usecaseInputs, setUsecaseInputs] = useState<UsecaseInputs>({});
@@ -161,8 +167,8 @@ export function SubmitJobDialog({
     setMode("usecase");
     setName("");
     setCommand(DEFAULT_COMMAND);
-    setCpus(1);
-    setMemMb(1024);
+    setCpuInput("1");
+    setMemoryInput("1024");
     setPlacementSelection({ mode: "auto" });
     setRecentQueueIds({ default: "", named: "" });
     setLegacyQueueId(null);
@@ -192,8 +198,8 @@ export function SubmitJobDialog({
       setMode(draft.mode);
       setName(draft.name);
       setCommand(draft.command);
-      setCpus(draft.cpus);
-      setMemMb(draft.memMb);
+      setCpuInput(String(draft.cpus));
+      setMemoryInput(String(draft.memMb));
       const draftPlacement = draft.placementSelection;
       setPlacementSelection(draftPlacement);
       if (draft.nativeProfileJobId && draftPlacement.mode !== "auto")
@@ -236,7 +242,10 @@ export function SubmitJobDialog({
   const usecases = usecasesQ.data ?? [];
   const selectableUsecases = useMemo(() => usecases.filter(isDomainUsecase), [usecases]);
   const queues = queuesQ.data ?? [];
-  const schedulingStrategy = buildSchedulingStrategy(placementSelection);
+  const schedulingStrategy = useMemo(
+    () => buildSchedulingStrategy(placementSelection),
+    [placementSelection],
+  );
   const selectedQueue =
     placementSelection.mode === "auto"
       ? null
@@ -295,7 +304,9 @@ export function SubmitJobDialog({
     !!name.trim() &&
     usecaseReady(selectedUsecase, usecaseInputs, usecaseDataInputs, usecaseDataInputValidity);
   const canPreview =
-    (mode === "command" ? canSubmitCommand : canSubmitUsecase) && !explicitPlacementBlocked;
+    validResources &&
+    (mode === "command" ? canSubmitCommand : canSubmitUsecase) &&
+    !explicitPlacementBlocked;
   const commandWorkdirSize = commandWorkdirBytes(commandWorkdirEntries);
   const commandWorkdirFolderTotal = commandWorkdirFolderCount(commandWorkdirFolders);
 
@@ -379,7 +390,7 @@ export function SubmitJobDialog({
 
   useEffect(() => {
     if (!open || busy || !draftStorageKey || draftHydratedForKey !== draftStorageKey) return;
-    if (draftCleared.current) return;
+    if (draftCleared.current || !validResources) return;
     saveJobSubmitDraft(draftStorageKey, {
       mode,
       name,
@@ -396,6 +407,7 @@ export function SubmitJobDialog({
     });
   }, [
     busy,
+    validResources,
     command,
     commandWorkdirEntries,
     commandWorkdirFolders,
@@ -511,6 +523,7 @@ export function SubmitJobDialog({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!validResources) return;
     if (!name.trim()) {
       toast.error(t("jobs.nameRequired"));
       return;
@@ -579,12 +592,34 @@ export function SubmitJobDialog({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent data-testid="submit-job-dialog" width="max-w-4xl">
+      <SheetContent
+        data-testid="submit-job-dialog"
+        width="max-w-4xl fluent:max-w-[36rem]"
+        className="kq-submit-sheet fluent:bg-card"
+        onEscapeKeyDown={(event) => {
+          // Escape can reach the sheet before the newly opened picker registers its layer.
+          if (usecasePickerOpen) {
+            event.preventDefault();
+            setUsecasePickerOpen(false);
+          }
+        }}
+        onOpenAutoFocus={(event) => {
+          // The restored draft notice starts with a destructive action.
+          if (!(event.target instanceof HTMLElement)) return;
+          const activeTab = event.target.querySelector<HTMLElement>(
+            '[role="tab"][aria-selected="true"]',
+          );
+          if (activeTab) {
+            event.preventDefault();
+            activeTab.focus({ preventScroll: true });
+          }
+        }}
+      >
         <SheetHeader>
-          <SheetTitle>{t("jobs.submitJobTitle")}</SheetTitle>
+          <SheetTitle className="fluent:text-xl">{t("jobs.submitJobTitle")}</SheetTitle>
           <SheetDescription className="sr-only">{t("jobs.submitJobDesc")}</SheetDescription>
         </SheetHeader>
-        <SheetBody>
+        <SheetBody className="fluent:pt-2">
           <form id="submit-job-form" onSubmit={onSubmit} className="space-y-4">
             {draftRestored ? (
               <div
@@ -634,17 +669,17 @@ export function SubmitJobDialog({
               <TabsContent value="usecase" className="space-y-4 pt-3">
                 <div className="space-y-3">
                   <section
-                    className="border-border p-3"
+                    className="border-border p-3 fluent:px-0 fluent:py-1"
                     aria-label={t("jobs.usecase.selected", { defaultValue: "Selected usecase" })}
                   >
-                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+                    <div className="kq-usecase-summary grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
                       <div className="min-w-0">
                         <div className="text-xs font-medium uppercase text-muted-foreground">
-                          {t("jobs.usecase.selected", { defaultValue: "Selected usecase" })}
+                          {selectedUsecase ? t("jobs.usecase.selected") : t("jobs.usecase.mode")}
                         </div>
                         {selectedUsecase ? (
                           <div className="mt-1 min-w-0">
-                            <div className="truncate text-sm font-semibold">
+                            <div className="truncate text-sm font-semibold fluent:whitespace-normal fluent:text-base fluent:[overflow-wrap:anywhere]">
                               {selectedUsecase.name}
                             </div>
                             <div className="truncate font-mono text-[11px] text-muted-foreground">
@@ -663,9 +698,9 @@ export function SubmitJobDialog({
                           </p>
                         )}
                       </div>
-                      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end fluent:contents">
                         {selectedUsecase ? (
-                          <>
+                          <div className="contents fluent:col-span-full fluent:flex fluent:flex-wrap fluent:gap-2">
                             <Badge variant="brand">{selectedUsecase.spec.software.kind}</Badge>
                             <Badge variant="outline">v{selectedUsecase.version}</Badge>
                             <Badge variant="outline">
@@ -680,13 +715,14 @@ export function SubmitJobDialog({
                                 defaultValue: "{{count}} outputs",
                               })}
                             </Badge>
-                          </>
+                          </div>
                         ) : null}
                         <Button
                           type="button"
                           variant="outline"
-                          className="w-full sm:w-auto"
+                          className="w-full sm:w-auto fluent:sm:col-start-2 fluent:sm:row-start-1"
                           onClick={() => setUsecasePickerOpen(true)}
+                          ref={usecaseButton}
                           data-testid="submit-usecase-picker-open"
                         >
                           <SlidersHorizontal />
@@ -706,7 +742,7 @@ export function SubmitJobDialog({
                       </p>
                     ) : null}
                     {selectedUsecase ? (
-                      <div className="mt-3 grid gap-3 border-t border-border pt-3">
+                      <div className="mt-4 grid gap-3 border-t border-border pt-4 fluent:sm:grid-cols-2">
                         {visibleInputSlots(selectedUsecase).map((slot) => {
                           const value = usecaseInputs[slot.descriptor];
                           const batch = isBatchFileSlot(selectedUsecase, slot.descriptor);
@@ -726,12 +762,27 @@ export function SubmitJobDialog({
                               ? [value]
                               : [];
                           return (
-                            <div key={slot.descriptor} className="space-y-1">
+                            <div
+                              key={slot.descriptor}
+                              className={
+                                slot.kind === "Text"
+                                  ? "min-w-0 space-y-1"
+                                  : "min-w-0 space-y-1 fluent:col-span-full"
+                              }
+                            >
                               <label
                                 htmlFor={fieldId}
                                 className="text-xs font-medium uppercase text-muted-foreground"
                               >
                                 {slot.descriptor}
+                                {required ? (
+                                  <span
+                                    className="hidden fluent:inline ml-1 text-status-failed"
+                                    title={t("jobs.usecase.required")}
+                                  >
+                                    *
+                                  </span>
+                                ) : null}
                               </label>
                               {slot.kind === "Text" ? (
                                 contract?.type === "Boolean" || contract?.type === "Enum" ? (
@@ -859,7 +910,10 @@ export function SubmitJobDialog({
                               )}
                               {invalid ? (
                                 <p className="text-xs text-status-failed" role="alert">
-                                  {t("jobs.usecase.invalidInput")}
+                                  <span>{t("jobs.usecase.invalidInput")}</span>
+                                  {contract?.minimum !== undefined && contract.maximum !== undefined
+                                    ? ` (${contract.minimum} – ${contract.maximum})`
+                                    : null}
                                 </p>
                               ) : null}
                             </div>
@@ -879,7 +933,7 @@ export function SubmitJobDialog({
                           </p>
                         ) : null}
                         {datasetInputs(selectedUsecase).map((input) => (
-                          <div className="space-y-1" key={input.descriptor}>
+                          <div className="space-y-1 fluent:col-span-full" key={input.descriptor}>
                             <div className="flex items-center gap-2 text-xs font-medium uppercase text-muted-foreground">
                               <span>{input.descriptor}</span>
                               {input.required ? (
@@ -916,6 +970,11 @@ export function SubmitJobDialog({
                   error={!!usecasesQ.error}
                   loading={usecasesQ.isLoading}
                   onOpenChange={setUsecasePickerOpen}
+                  onCloseAutoFocus={(event) => {
+                    if (!usecaseButton.current?.isConnected) return;
+                    event.preventDefault();
+                    usecaseButton.current.focus();
+                  }}
                   onSelect={setSelectedUsecaseId}
                   open={usecasePickerOpen}
                   packages={selectableUsecases}
@@ -935,14 +994,14 @@ export function SubmitJobDialog({
                     rows={3}
                     value={command}
                     onChange={(e) => setCommand(e.target.value)}
-                    className="font-mono text-xs"
+                    className="font-mono text-xs fluent:min-h-28 fluent:bg-background fluent:p-3 fluent:text-sm"
                     data-testid="submit-job-command"
                   />
                 </div>
-                <div className=" border-border p-3">
+                <div className="border-border p-3 fluent:p-0">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-xs font-medium uppercase text-muted-foreground">
+                      <div className="text-xs font-medium uppercase text-muted-foreground fluent:text-sm fluent:text-foreground fluent:normal-case">
                         {t("jobs.commandWorkdir.section", {
                           defaultValue: "Working directory",
                         })}
@@ -1005,7 +1064,11 @@ export function SubmitJobDialog({
                 required
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 fluent:border-t fluent:border-border fluent:pt-4">
+              <h3 className="hidden fluent:flex items-center gap-2 col-span-2 font-semibold">
+                <Cpu className="size-5 text-brand" aria-hidden="true" />
+                {t("jobs.importJson.resources")}
+              </h3>
               <div className="block space-y-1">
                 <label
                   htmlFor="submit-job-cpus-input"
@@ -1017,8 +1080,9 @@ export function SubmitJobDialog({
                   id="submit-job-cpus-input"
                   type="number"
                   min={1}
-                  value={cpus}
-                  onChange={(e) => setCpus(Math.max(1, Number(e.target.value) || 1))}
+                  required
+                  value={cpuInput}
+                  onChange={(event) => setCpuInput(event.target.value)}
                   data-testid="submit-job-cpus"
                 />
               </div>
@@ -1032,13 +1096,20 @@ export function SubmitJobDialog({
                 <Input
                   id="submit-job-memory-input"
                   type="number"
+                  presets={[256, 512, 1024, 2048, 4096, 8192, 16384]}
                   min={64}
-                  value={memMb}
-                  onChange={(e) => setMemMb(Math.max(64, Number(e.target.value) || 1024))}
+                  required
+                  value={memoryInput}
+                  onChange={(event) => setMemoryInput(event.target.value)}
                   data-testid="submit-job-memory"
                 />
               </div>
             </div>
+            {!validResources && (
+              <p role="status" className="text-sm text-status-failed">
+                {t("jobs.resourceInputHint")}
+              </p>
+            )}
             <fieldset className="min-w-0 space-y-2" data-testid="submit-job-queue">
               <legend className="text-xs font-medium uppercase text-muted-foreground">
                 {t("jobs.queueLabel", { defaultValue: "Queue placement" })}
@@ -1192,7 +1263,7 @@ export function SubmitJobDialog({
               {mode === "command" &&
                 selectedQueue &&
                 (nativeJobId || envQuery.data?.environment) && (
-                  <label>
+                  <label className="fluent:grid fluent:gap-1 fluent:text-sm fluent:font-medium">
                     {t("cp.modules.environment")}
                     <NativeSelect
                       value={nativeJobId ?? ""}
@@ -1307,7 +1378,7 @@ export function SubmitJobDialog({
             uploadPrefix={`jobs/command-drafts/${commandDraftId}`}
           />
         </SheetBody>
-        <SheetFooter className="justify-end gap-2 [&>button]:flex-initial [&>button]:px-3">
+        <SheetFooter className="kq-submit-footer justify-end gap-2 fluent:[&>button:first-child]:mr-auto [&>button]:flex-initial [&>button]:px-3">
           <Button
             type="button"
             variant="ghost"

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PolicyOverlayInput } from "../../lib/cp-client";
+import { useFluentAppearance } from "../ThemeProvider";
 import { Badge } from "../ui/badge";
 
 export function StatusBadge({
@@ -13,6 +14,7 @@ export function StatusBadge({
   lastHeartbeat?: string | null;
 }) {
   const { t } = useTranslation();
+  const fluent = useFluentAppearance();
   const visibleStatus = runtimeStatus ?? status;
   const variant =
     visibleStatus === "online" ? "succeeded" : visibleStatus === "unhealthy" ? "failed" : "outline";
@@ -24,7 +26,9 @@ export function StatusBadge({
         lastHeartbeat: lastHeartbeat ?? "-",
       })}
     >
-      {visibleStatus}
+      {fluent
+        ? t(`cp.common.agentStatus.${visibleStatus.toLowerCase()}`, { defaultValue: visibleStatus })
+        : visibleStatus}
     </Badge>
   );
 }

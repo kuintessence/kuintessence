@@ -206,7 +206,7 @@
         "defaultOption": "Use default"
       },
       "canvas": {
-        "empty": "Empty graph: drag a node from the palette to start.",
+        "empty": "Click or drag a node from the palette to start.",
         "syncOk": "Synced with YAML",
         "syncError": "YAML parse error: edits paused"
       },

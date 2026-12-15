@@ -7,6 +7,7 @@ import {
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, CircleHelp, ExternalLink, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { LocalCapabilities } from "../lib/local-mode";
 import { resolveBrandingForLanguage, resolveImageSource } from "../lib/platform-branding";
@@ -42,6 +43,7 @@ export function resolveDocsUrl(configuredUrl: string | undefined): string {
 }
 
 interface WorkspaceSidebarProps {
+  fluent?: boolean;
   expanded: boolean;
   identity: WorkspaceIdentity;
   branding?: PlatformBranding;
@@ -58,6 +60,7 @@ interface WorkspaceSidebarProps {
 }
 
 export function WorkspaceSidebar({
+  fluent = false,
   expanded,
   identity,
   branding = EMPTY_PLATFORM_BRANDING,
@@ -73,6 +76,19 @@ export function WorkspaceSidebar({
   onToggle,
 }: WorkspaceSidebarProps) {
   const { i18n, t } = useTranslation();
+  const revealActiveLink = useCallback((link: HTMLAnchorElement | null) => {
+    const navigation = link?.closest("nav");
+    if (!link || !navigation || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const item = link.getBoundingClientRect();
+      const viewport = navigation.getBoundingClientRect();
+      if (item.top < viewport.top || item.bottom > viewport.bottom) {
+        navigation.scrollTop += item.top - viewport.top - (viewport.height - item.height) / 2;
+      }
+    });
+    observer.observe(navigation);
+    return () => observer.disconnect();
+  }, []);
   const brandingLanguage = i18n?.resolvedLanguage ?? i18n?.language ?? "zh";
   const localizedBranding = resolveBrandingForLanguage(branding, brandingLanguage);
   const customLogo = resolveImageSource(localizedBranding.logoUrl, "");
@@ -84,15 +100,54 @@ export function WorkspaceSidebar({
     .filter((item) => item.domain === identity.domain)
     .flatMap((item) => item.sections.map((section) => ({ identityId: item.id, section })));
 
+  const footer = (
+    <div
+      className={cn(
+        "flex w-full flex-col items-center gap-1 border-t border-sidebar-border py-2",
+        expanded && !fluent && "xl:flex-row xl:justify-center",
+        fluent && expanded && "flex-row justify-between border-0 px-3 pb-4",
+      )}
+    >
+      <Button
+        asChild
+        variant="ghost"
+        size={fluent && expanded ? "default" : "icon"}
+        className="fluent:px-2"
+      >
+        <a
+          href={resolveDocsUrl(import.meta.env.VITE_DOCS_URL)}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={t("workspace.help")}
+          title={t("workspace.help")}
+          data-testid="workspace-help-link"
+        >
+          <CircleHelp />
+          {fluent && expanded && t("workspace.helpShort")}
+        </a>
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={expanded ? t("topbar.collapseSidebar") : t("topbar.expandSidebar")}
+        title={expanded ? t("topbar.collapseSidebar") : t("topbar.expandSidebar")}
+        data-testid="sidebar-toggle"
+        onClick={onToggle}
+      >
+        {expanded ? <PanelLeftClose /> : <PanelLeftOpen />}
+      </Button>
+    </div>
+  );
   const sidebar = (
     <aside
       id="workspace-navigation"
       data-testid="sidebar"
       data-expanded={expanded}
       className={cn(
-        "fixed inset-y-0 left-0 z-40 flex flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width,transform] duration-200",
+        "fixed inset-y-0 left-0 fluent:lg:bg-transparent fluent:lg:border-r-0 z-40 flex flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground motion-safe:transition-[width,transform] duration-200",
         expanded
-          ? "w-64 translate-x-0 xl:w-72"
+          ? "w-64 translate-x-0 xl:w-72 fluent:lg:w-52"
           : "invisible -translate-x-full lg:visible lg:w-16 lg:translate-x-0",
       )}
       aria-label={t("workspace.navigation")}
@@ -102,123 +157,101 @@ export function WorkspaceSidebar({
           {t("workspace.navigation")}
         </DialogPrimitive.Title>
       ) : null}
-      <div className="flex h-14 w-full shrink-0 border-b border-sidebar-border">
+      <div className="flex h-14 w-full shrink-0 border-b border-sidebar-border fluent:border-transparent fluent:bg-background/55">
         <div
           className={cn(
-            "flex w-16 shrink-0 items-center justify-center border-r border-sidebar-border bg-sidebar/95 transition-[width] duration-200",
-            expanded && "xl:w-24",
+            "flex w-16 shrink-0 items-center justify-center border-r border-sidebar-border bg-sidebar/95 motion-safe:transition-[width] duration-200",
+            expanded && "xl:w-24 fluent:w-14",
+            "fluent:border-0 fluent:bg-transparent",
           )}
         >
           <img
             src={customLogo || PLATFORM_BRANDING_ASSET_PATHS.logo}
             alt={localizedBranding.name}
-            className={cn("h-7 w-7", !customLogo && "dark:invert")}
+            className={cn("h-7 w-7", !customLogo && "dark:invert kq-brand-symbol")}
           />
         </div>
         {expanded ? (
           <div
             data-display-text
-            className="flex min-w-0 flex-1 items-center px-4 text-base font-semibold tracking-tight"
+            className="flex min-w-0 flex-1 items-center px-4 text-base font-semibold tracking-tight fluent:pl-0 fluent:text-lg"
+            title={localizedBranding.name}
           >
-            {localizedBranding.name}
+            <span className="truncate">{localizedBranding.name}</span>
           </div>
         ) : null}
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <div
-          className={cn(
-            "flex w-16 shrink-0 flex-col items-center border-r border-sidebar-border bg-sidebar/95 transition-[width] duration-200",
-            expanded && "xl:w-24",
-          )}
-        >
-          <nav className="flex w-full flex-1 flex-col items-center gap-1.5 px-2 py-3">
-            {availableDomains.map((domain) => {
-              const Icon = domain.icon;
-              const active = identity.domain === domain.id;
-              const label = t(domain.labelKey);
-              return (
-                <button
-                  key={domain.id}
-                  type="button"
-                  data-testid={`workspace-domain-${domain.id}`}
-                  aria-label={label}
-                  aria-current={active ? "page" : undefined}
-                  title={label}
-                  className={cn(
-                    "relative flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-all hover:bg-muted hover:text-foreground",
-                    expanded && "xl:h-auto xl:min-h-16 xl:w-full xl:flex-col xl:gap-1 xl:py-2",
-                    active &&
-                      "bg-sidebar-active text-sidebar-active-foreground shadow-sm ring-1 ring-border",
-                  )}
-                  onClick={() => onSelectDomain(domain.id)}
-                >
-                  <Icon className={cn("h-5 w-5 shrink-0", expanded && "xl:h-6 xl:w-6")} />
-                  {expanded ? (
-                    <span className="hidden w-full min-w-0 break-words text-center text-[11px] font-medium leading-tight xl:block">
-                      {label}
-                    </span>
-                  ) : null}
-                  {active ? (
-                    <span className="absolute -left-2 h-5 w-0.5 rounded-r bg-brand" aria-hidden />
-                  ) : null}
-                </button>
-              );
-            })}
-          </nav>
-
+        {!fluent ? (
           <div
             className={cn(
-              "flex w-full flex-col items-center gap-1 border-t border-sidebar-border py-2",
-              expanded && "xl:flex-row xl:justify-center",
+              "flex w-16 shrink-0 flex-col items-center overflow-y-auto border-r border-sidebar-border bg-sidebar/95 motion-safe:transition-[width] duration-200",
+              expanded && "xl:w-24",
             )}
           >
-            <Button asChild variant="ghost" size="icon">
-              <a
-                href={resolveDocsUrl(import.meta.env.VITE_DOCS_URL)}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={t("workspace.help")}
-                title={t("workspace.help")}
-                data-testid="workspace-help-link"
-              >
-                <CircleHelp />
-              </a>
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={expanded ? t("topbar.collapseSidebar") : t("topbar.expandSidebar")}
-              title={expanded ? t("topbar.collapseSidebar") : t("topbar.expandSidebar")}
-              data-testid="sidebar-toggle"
-              onClick={onToggle}
-            >
-              {expanded ? <PanelLeftClose /> : <PanelLeftOpen />}
-            </Button>
+            <nav className="flex w-full flex-1 flex-col items-center gap-1.5 px-2 py-3">
+              {availableDomains.map((domain) => {
+                const Icon = domain.icon;
+                const active = identity.domain === domain.id;
+                const label = t(domain.labelKey);
+                return (
+                  <button
+                    key={domain.id}
+                    type="button"
+                    data-testid={`workspace-domain-${domain.id}`}
+                    aria-label={label}
+                    aria-current={active ? "page" : undefined}
+                    title={label}
+                    className={cn(
+                      "relative flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground motion-safe:transition-colors hover:bg-muted hover:text-foreground",
+                      expanded && "xl:h-auto xl:min-h-16 xl:w-full xl:flex-col xl:gap-1 xl:py-2",
+                      active && "bg-sidebar-active text-brand",
+                    )}
+                    onClick={() => onSelectDomain(domain.id)}
+                  >
+                    <Icon className={cn("h-5 w-5 shrink-0", expanded && "xl:h-6 xl:w-6")} />
+                    {expanded ? (
+                      <span className="hidden w-full min-w-0 break-words text-center text-[11px] font-medium leading-tight xl:block">
+                        {label}
+                      </span>
+                    ) : null}
+                    {active ? (
+                      <span
+                        className="absolute left-0 h-5 w-[3px] rounded-full bg-brand"
+                        aria-hidden
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </nav>
+            {footer}
           </div>
-        </div>
+        ) : null}
 
-        {expanded ? (
-          <div className="flex min-w-0 flex-1 flex-col bg-sidebar">
-            <div className="space-y-3 border-b border-sidebar-border p-3">
-              {activeDomain ? (
-                <WorkspaceContextHeader
-                  domain={activeDomain}
-                  role={role}
-                  serverCapabilities={serverCapabilities}
-                />
-              ) : null}
-              {!local &&
-              (identity.domain === "provider" ||
-                (identity.domain === "platform" &&
-                  serverCapabilities?.has("workspace.platform.operate"))) ? (
-                <ProviderOrganizationSelector />
-              ) : null}
-            </div>
+        {expanded || fluent ? (
+          <div className="flex min-w-0 flex-1 flex-col">
+            {expanded && (
+              <div className="space-y-3 border-b border-sidebar-border p-3 empty:hidden">
+                {activeDomain && (!fluent || activeDomain.id === "platform") ? (
+                  <WorkspaceContextHeader
+                    domain={activeDomain}
+                    role={role}
+                    serverCapabilities={serverCapabilities}
+                  />
+                ) : null}
+                {!local &&
+                (identity.domain === "provider" ||
+                  (identity.domain === "platform" &&
+                    serverCapabilities?.has("workspace.platform.operate"))) ? (
+                  <ProviderOrganizationSelector />
+                ) : null}
+              </div>
+            )}
 
             <nav
-              className="min-h-0 flex-1 overflow-y-auto px-3 py-4"
+              className="min-h-0 flex-1 overflow-y-auto px-3 py-4 fluent:pt-6"
               data-testid="context-navigation"
             >
               {contextSections.map(({ identityId, section }) => {
@@ -227,11 +260,14 @@ export function WorkspaceSidebar({
                 );
                 if (items.length === 0) return null;
                 return (
-                  <section
-                    key={`${identityId}:${section.labelKey}`}
-                    className="mb-3 border-b border-sidebar-border pb-3 last:mb-0 last:border-b-0 last:pb-0"
-                  >
-                    <h2 className="mb-1.5 px-2 text-[11px] font-medium tracking-wide text-muted-foreground">
+                  <section key={`${identityId}:${section.labelKey}`} className="mb-5 last:mb-0">
+                    <h2
+                      className={
+                        expanded
+                          ? "mb-1.5 px-2 fluent:px-3 text-xs font-medium text-muted-foreground"
+                          : "sr-only"
+                      }
+                    >
                       {t(section.labelKey)}
                     </h2>
                     <div className="space-y-1">
@@ -243,21 +279,28 @@ export function WorkspaceSidebar({
                             key={`${item.to}:${item.hash ?? ""}`}
                             to={item.to}
                             hash={item.hash}
+                            title={expanded ? undefined : t(item.labelKey)}
                             activeOptions={{ exact: true, includeHash: !!item.hash }}
+                            ref={active ? revealActiveLink : undefined}
                             aria-current={active ? "page" : undefined}
                             data-testid={`workspace-nav-${item.labelKey.replace(/\./g, "-")}`}
                             onClick={() => {
                               if (collapseOnNavigate) onNavigate();
                             }}
                             className={cn(
-                              "flex min-h-9 items-center gap-3 rounded-md px-2.5 py-2 text-sm transition-colors",
+                              "relative flex min-h-9 fluent:min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
+                              !expanded && "justify-center px-0",
                               active
-                                ? "bg-sidebar-active font-medium text-sidebar-active-foreground"
+                                ? "kq-nav-active bg-sidebar-active font-semibold text-sidebar-active-foreground"
                                 : "text-sidebar-foreground hover:bg-muted/65",
                             )}
                           >
-                            <Icon className="h-4 w-4 shrink-0" />
-                            <span className="min-w-0 flex-1 break-words leading-snug">
+                            <Icon className="h-4 w-4 shrink-0 fluent:size-[18px]" />
+                            <span
+                              className={
+                                expanded ? "min-w-0 flex-1 break-words leading-snug" : "sr-only"
+                              }
+                            >
                               {t(item.labelKey)}
                             </span>
                           </Link>
@@ -268,6 +311,7 @@ export function WorkspaceSidebar({
                 );
               })}
             </nav>
+            {fluent && footer}
           </div>
         ) : null}
       </div>
@@ -289,6 +333,17 @@ export function WorkspaceSidebar({
         <DialogPrimitive.Content
           asChild
           aria-describedby={undefined}
+          onOpenAutoFocus={(event) => {
+            if (!fluent || !(event.target instanceof HTMLElement)) return;
+            const navigation = event.target.querySelector("nav");
+            const current =
+              navigation?.querySelector<HTMLAnchorElement>('a[aria-current="page"]') ??
+              navigation?.querySelector("a");
+            if (current) {
+              event.preventDefault();
+              current.focus();
+            }
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             document.getElementById("workspace-navigation-toggle")?.focus();

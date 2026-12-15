@@ -359,9 +359,11 @@ export function WorkflowSlotMappingDialog({
               {t("workflow.editor.slotMapping.configured", { count: mappings.length })}
             </p>
             {mappings.length === 0 ? (
-              <p className=" p-3 text-xs text-muted-foreground">
-                {t("workflow.editor.slotMapping.dependencyOnly")}
-              </p>
+              sources.length && targets.length ? (
+                <p className=" p-3 text-xs text-muted-foreground">
+                  {t("workflow.editor.slotMapping.dependencyOnly")}
+                </p>
+              ) : null
             ) : (
               mappings.map((mapping) => (
                 <div
@@ -396,7 +398,7 @@ export function WorkflowSlotMappingDialog({
             )}
           </div>
         </DialogBody>
-        <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end fluent:sm:[&>button]:flex-initial">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>

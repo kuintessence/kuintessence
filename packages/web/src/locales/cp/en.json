@@ -152,6 +152,7 @@
       "retry": "Retry"
     },
     "common": {
+      "desktopManage": "Use a desktop to make changes.",
       "enabled": "Enabled",
       "disabled": "Disabled",
       "agentStatus": {
@@ -288,6 +289,7 @@
         "unsupported": "Not applicable"
       },
       "reason": {
+        "queue_disabled": "Queue disabled",
         "stale": "Queue observation data has expired",
         "command_failed": "The agent could not collect scheduler queues",
         "invalid_output": "The scheduler returned unparseable queue data",

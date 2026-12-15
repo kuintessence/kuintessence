@@ -1,6 +1,6 @@
 import type { JobSubmit } from "@kuintessence/shared/browser";
 import { Loader2, SearchCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePlacementPreview } from "../../lib/use-placement-preview";
 import { toUserFacingError } from "../../lib/user-facing-error";
@@ -38,10 +38,10 @@ export function PlacementPreviewPanel({
   const [checkedDraft, setCheckedDraft] = useState<{
     getJobSpec: PlacementPreviewPanelProps["getJobSpec"];
   } | null>(null);
-  const visibleTrace = checkedDraft?.getJobSpec === getJobSpec ? trace : null;
   const [preparing, setPreparing] = useState(false);
   const [preparationError, setPreparationError] = useState<unknown>(null);
   async function handleRefresh() {
+    if (preparing || isLoading || !canPreview) return;
     setPreparationError(null);
     setCheckedDraft({ getJobSpec });
     setPreparing(true);
@@ -55,7 +55,15 @@ export function PlacementPreviewPanel({
     }
   }
 
-  const failure = preparationError ?? error;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const failure = checkedDraft?.getJobSpec === getJobSpec ? (preparationError ?? error) : null;
+  const visibleTrace = !failure && checkedDraft?.getJobSpec === getJobSpec ? trace : null;
+  const hasResult = !preparing && !isLoading && Boolean(failure || visibleTrace);
+  useEffect(() => {
+    if (hasResult && panelRef.current?.contains(document.activeElement)) {
+      panelRef.current.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [hasResult]);
   const errorMessage = failure
     ? toUserFacingError(
         failure,
@@ -66,14 +74,21 @@ export function PlacementPreviewPanel({
     : null;
 
   return (
-    <div className="space-y-2" data-testid="placement-preview-panel">
+    <div
+      ref={panelRef}
+      aria-live="polite"
+      aria-busy={preparing || isLoading}
+      className="space-y-2 scroll-my-4"
+      data-testid="placement-preview-panel"
+    >
       <Button
         type="button"
         variant="outline"
         size="sm"
         className="w-full sm:w-auto"
         onClick={handleRefresh}
-        disabled={preparing || isLoading || !canPreview}
+        disabled={!canPreview}
+        aria-disabled={preparing || isLoading || !canPreview}
         data-testid="placement-preview-refresh"
       >
         {preparing || isLoading ? (
