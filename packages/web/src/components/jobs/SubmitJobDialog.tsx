@@ -592,6 +592,13 @@ export function SubmitJobDialog({
         data-testid="submit-job-dialog"
         width="max-w-4xl fluent:max-w-[36rem]"
         className="kq-submit-sheet fluent:bg-card"
+        onEscapeKeyDown={(event) => {
+          // Escape can reach the sheet before the newly opened picker registers its layer.
+          if (usecasePickerOpen) {
+            event.preventDefault();
+            setUsecasePickerOpen(false);
+          }
+        }}
         onOpenAutoFocus={(event) => {
           // The restored draft notice starts with a destructive action.
           if (!(event.target instanceof HTMLElement)) return;
