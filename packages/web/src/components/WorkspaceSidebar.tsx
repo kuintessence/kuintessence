@@ -7,6 +7,7 @@ import {
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, CircleHelp, ExternalLink, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { LocalCapabilities } from "../lib/local-mode";
 import { resolveBrandingForLanguage, resolveImageSource } from "../lib/platform-branding";
@@ -75,6 +76,19 @@ export function WorkspaceSidebar({
   onToggle,
 }: WorkspaceSidebarProps) {
   const { i18n, t } = useTranslation();
+  const revealActiveLink = useCallback((link: HTMLAnchorElement | null) => {
+    const navigation = link?.closest("nav");
+    if (!link || !navigation || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const item = link.getBoundingClientRect();
+      const viewport = navigation.getBoundingClientRect();
+      if (item.top < viewport.top || item.bottom > viewport.bottom) {
+        navigation.scrollTop += item.top - viewport.top - (viewport.height - item.height) / 2;
+      }
+    });
+    observer.observe(navigation);
+    return () => observer.disconnect();
+  }, []);
   const brandingLanguage = i18n?.resolvedLanguage ?? i18n?.language ?? "zh";
   const localizedBranding = resolveBrandingForLanguage(branding, brandingLanguage);
   const customLogo = resolveImageSource(localizedBranding.logoUrl, "");
@@ -267,6 +281,7 @@ export function WorkspaceSidebar({
                             hash={item.hash}
                             title={expanded ? undefined : t(item.labelKey)}
                             activeOptions={{ exact: true, includeHash: !!item.hash }}
+                            ref={active ? revealActiveLink : undefined}
                             aria-current={active ? "page" : undefined}
                             data-testid={`workspace-nav-${item.labelKey.replace(/\./g, "-")}`}
                             onClick={() => {

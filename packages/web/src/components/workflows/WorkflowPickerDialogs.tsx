@@ -102,7 +102,7 @@ export function WorkflowTemplatePickerDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="h-[min(86vh,820px)] w-[min(calc(100vw-1rem),1040px)]"
+        className="h-[min(86vh,820px)] fluent:h-auto fluent:max-h-[86vh] w-[min(calc(100vw-1rem),1040px)]"
         data-testid="workflow-template-picker-dialog"
       >
         <DialogHeader>
@@ -161,7 +161,7 @@ export function WorkflowTemplatePickerDialog({
                 return (
                   <article
                     key={template.id}
-                    className={`relative min-h-40 min-w-0 p-3 text-left transition-colors ${
+                    className={`kq-usecase-option relative min-h-40 min-w-0 p-3 text-left transition-colors ${
                       selected ? "text-brand" : ""
                     }`}
                   >
@@ -175,7 +175,7 @@ export function WorkflowTemplatePickerDialog({
                       data-testid={`workflow-template-option-${template.id}`}
                       onClick={() => valid && setDraftId(template.id)}
                     />
-                    <div className="pointer-events-none relative z-[1] flex min-w-0 items-start justify-between gap-2 pr-7">
+                    <div className="pointer-events-none relative z-[1] flex min-w-0 items-start justify-between gap-2 pr-7 fluent:pr-10">
                       <span className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
                         {template.name}
                       </span>
@@ -332,7 +332,7 @@ export function WorkflowUsecasePickerDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="h-[min(86vh,820px)] w-[min(calc(100vw-1rem),1040px)]"
+        className="h-[min(86vh,820px)] fluent:h-auto fluent:max-h-[86vh] w-[min(calc(100vw-1rem),1040px)]"
         data-testid="workflow-usecase-picker-dialog"
       >
         <DialogHeader>
@@ -391,7 +391,7 @@ export function WorkflowUsecasePickerDialog({
                     onClick={() => selectable && setDraftId(pkg.id)}
                     onDoubleClick={() => selectable && onApply(pkg)}
                     disabled={!selectable}
-                    className={`min-h-40 min-w-0 p-3 text-left transition-colors ${
+                    className={`kq-usecase-option min-h-40 min-w-0 p-3 text-left transition-colors ${
                       selected ? "text-brand" : ""
                     }`}
                     data-testid={`workflow-usecase-option-${pkg.id}`}

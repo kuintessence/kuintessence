@@ -162,6 +162,7 @@ export interface ReactFlowEditorProps {
   nodes: GraphNode[];
   edges: GraphEdge[];
   onChange: (nodes: GraphNode[], edges: GraphEdge[]) => void;
+  vertical?: boolean;
   inspectedNodeId?: string | null;
   onSelectionChange?: (id: string | null) => void;
   onEdgeSelectionChange?: (id: string | null) => void;
@@ -250,6 +251,7 @@ export function ReactFlowEditor({
   nodes,
   edges,
   onChange,
+  vertical = false,
   inspectedNodeId,
   onSelectionChange,
   onEdgeSelectionChange,
@@ -278,12 +280,32 @@ export function ReactFlowEditor({
   const [focusedEdgeId, setFocusedEdgeId] = useState<string | null>(null);
   const { screenToFlowPosition, fitView, getZoom } = useReactFlow();
   const nodesInitialized = useNodesInitialized();
+  // Leave room for the auxiliary port labels above and below the nodes.
+  const fitCanvas = useCallback(() => {
+    void fitView({
+      minZoom: 0.1,
+      maxZoom: 1,
+      padding: vertical ? { x: "12px", top: "52px", bottom: "64px" } : 0.1,
+    });
+  }, [vertical, fitView]);
   const fittedInitially = useRef(false);
+  useEffect(() => {
+    const canvas = wrapperRef.current;
+    if (!canvas || typeof ResizeObserver === "undefined") return;
+    let previousWidth = canvas.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (Math.abs(canvas.clientWidth - previousWidth) < 100) return;
+      previousWidth = canvas.clientWidth;
+      fitCanvas();
+    });
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [fitCanvas]);
   useEffect(() => {
     if (!nodesInitialized || fittedInitially.current) return;
     fittedInitially.current = true;
-    void fitView({ minZoom: 0.1, maxZoom: 1 });
-  }, [nodesInitialized, fitView]);
+    fitCanvas();
+  }, [nodesInitialized, fitCanvas]);
   useEffect(() => {
     if (!nodesInitialized || !inspectedNodeId) return;
     const frame = requestAnimationFrame(() => {
@@ -719,6 +741,8 @@ export function ReactFlowEditor({
           value={{
             activeHandleType: activeConnection?.handleType ?? null,
             activeNodeId: activeConnection?.nodeId ?? null,
+            vertical,
+            inspectedNodeId,
             activeSlotType: activeConnection?.slotType ?? null,
             enabled: connectionAssist,
             revealedInputs: revealedSlots.revealedInputs,
@@ -755,7 +779,8 @@ export function ReactFlowEditor({
             <Background variant={BackgroundVariant.Dots} gap={16} size={1} />
             <Controls />
             <MiniMap
-              className="hidden !h-28 !w-36 rounded-lg border border-border bg-card/90 shadow-sm xl:block"
+              style={{ width: 144, height: 112 }}
+              className="hidden rounded-lg border border-border bg-card/90 shadow-sm xl:block"
               pannable
               zoomable
             />

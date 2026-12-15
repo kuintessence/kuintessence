@@ -132,7 +132,7 @@ function FinalDecisionBanner({
       onClick={onAgentPick ? () => onAgentPick(id) : undefined}
       disabled={!onAgentPick}
       className={cn(
-        "flex w-full flex-wrap items-center gap-3 p-3 text-left text-sm",
+        "kq-placement-result flex w-full flex-wrap items-center gap-3 p-3 text-left text-sm",
         onAgentPick ? "" : "cursor-default",
       )}
       data-testid="placement-final-decision"
@@ -211,7 +211,7 @@ function StageRow({
         </span>
       </button>
       {expanded ? (
-        <div className=" border-border p-3 space-y-2">
+        <div className="border-border p-3 space-y-2 fluent:pl-10 fluent:pt-0">
           {rejectedCount === 0 && passedCount === 0 ? (
             <div className="text-xs text-muted-foreground">
               {t("scheduler.placement.stage.skipped", {

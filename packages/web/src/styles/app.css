@@ -1,4 +1,7 @@
 @import "tailwindcss";
+@import "./fluent-tasks.css";
+@import "./fluent-workflow.css";
+@import "./fluent-operations.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -90,13 +93,13 @@
     "Segoe UI", system-ui, "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   /* Radix portals also need the Fluent web palette outside FluentProvider. */
   --background: #f5f7fb;
-  --foreground: #242424;
+  --foreground: #192b40;
   --muted: #f0f0f0;
-  --muted-foreground: #616161;
+  --muted-foreground: #526276;
   --card: #ffffff;
   --card-foreground: var(--foreground);
-  --border: #e6e6e6;
-  --control-border: #d1d1d1;
+  --border: #e0e6ed;
+  --control-border: #c7d1dd;
   --input: #b3b3b3;
   --ring: #0f6cbd;
   --brand: #0f6cbd;
@@ -111,21 +114,23 @@
   --status-failed: #b10e1c;
   --status-cancelled: #616161;
   --sidebar: #eff3f9;
-  --sidebar-foreground: #424242;
+  --sidebar-foreground: #374a61;
   --sidebar-border: #24242412;
   --sidebar-active: #ffffff;
   --sidebar-active-foreground: var(--foreground);
-  --canvas-tint: #e3ecf8;
+  --canvas-tint: #dceaf9;
+  --teal: #00766d;
+  --purple: #7042b4;
   --pinned-surface: var(--card);
 }
 
 .kq-fluent.dark {
   --background: #17191d;
   --foreground: #f5f5f5;
-  --muted: #383838;
+  --muted: #343e4b;
   --muted-foreground: #c2c2c2;
-  --card: #242424;
-  --border: #424242;
+  --card: #222933;
+  --border: #394454;
   --control-border: #606060;
   --input: #858585;
   --ring: #77b7f7;
@@ -144,7 +149,9 @@
   --sidebar-foreground: #e0e0e0;
   --sidebar-border: #ffffff14;
   --sidebar-active: #343a43;
-  --canvas-tint: #202b38;
+  --canvas-tint: #1d3047;
+  --teal: #68dace;
+  --purple: #c5aaff;
 }
 
 @theme inline {
@@ -826,7 +833,13 @@ details[open] > .kq-motion--disclosure {
   color: var(--colorNeutralForegroundOnBrand);
 }
 
-.kq-fluent .kq-submit-menu:hover {
+.kq-fluent .kq-submit-menu:disabled {
+  background: var(--colorNeutralBackgroundDisabled);
+  color: var(--colorNeutralForegroundDisabled);
+  opacity: 1;
+}
+
+.kq-fluent .kq-submit-menu:enabled:hover {
   background: var(--colorBrandBackgroundHover);
 }
 

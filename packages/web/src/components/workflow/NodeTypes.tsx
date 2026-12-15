@@ -24,6 +24,7 @@ import { createContext, memo, type ReactNode, useContext, useEffect, useRef } fr
 import { useTranslation } from "react-i18next";
 import { cn } from "../../lib/utils";
 import type { GraphNodeData, GraphNodeKind } from "../../lib/yaml-graph-sync";
+import { useFluentAppearance } from "../ThemeProvider";
 import { workflowInputSlots, workflowOutputSlots } from "./WorkflowSlotMappingDialog";
 
 export interface NodeRenderProps {
@@ -34,6 +35,8 @@ export interface NodeRenderProps {
 const baseClasses = "group relative min-w-[200px] max-w-[260px] rounded-md border bg-card p-3";
 
 interface ConnectionAssistState {
+  vertical?: boolean;
+  inspectedNodeId?: string | null;
   activeHandleType: "source" | "target" | null;
   activeNodeId: string | null;
   activeSlotType: "Dataset" | "File" | "Text" | null;
@@ -139,6 +142,7 @@ const DESCRIPTORS: Record<GraphNodeKind, NodeDescriptor> = {
 
 function NodeShell({ data, selected }: NodeRenderProps) {
   const { t } = useTranslation();
+  const fluent = useFluentAppearance();
   const connectionAssist = useContext(ConnectionAssistContext);
   const updateNodeInternals = useUpdateNodeInternals();
   const measuredLayout = useRef("");
@@ -177,6 +181,8 @@ function NodeShell({ data, selected }: NodeRenderProps) {
     (connectionAssist.revealedOutputs[data.id]?.length ?? 0) > 0;
   const connectionHandleLayout = [
     data.id,
+    fluent,
+    connectionAssist.vertical,
     showInputSlots ? inputs.map((slot) => slot.descriptor).join(",") : "",
     showOutputSlots ? outputs.map((slot) => slot.descriptor).join(",") : "",
   ].join("|");
@@ -187,8 +193,22 @@ function NodeShell({ data, selected }: NodeRenderProps) {
     updateNodeInternals(data.id);
   }, [connectionHandleLayout, data.id, updateNodeInternals]);
 
-  function slotOffset(index: number, count: number): number {
-    return (index - (count - 1) / 2) * 42;
+  function slotStyle(index: number, count: number, input: boolean) {
+    if (fluent) {
+      // Keep port labels inside the node width so neighbouring nodes never cover them.
+      return {
+        left: `${((index + 0.5) * 100) / count}%`,
+        top: input ? "-8px" : "calc(100% + 8px)",
+        transform: input ? "translate(-50%, -100%)" : "translateX(-50%)",
+        right: "auto",
+        width: "max-content",
+        marginInline: 0,
+        maxWidth: `${100 / count}%`,
+        minWidth: 0,
+      };
+    }
+    const offset = (index - (count - 1) / 2) * 42;
+    return { top: "50%", transform: `translateY(calc(-50% + ${offset}px))` };
   }
 
   return (
@@ -196,12 +216,14 @@ function NodeShell({ data, selected }: NodeRenderProps) {
       data-testid={`rf-node-${data.kind}-${data.id}`}
       data-selected={selected ? "true" : "false"}
       data-kq-workflow-node="true"
+      data-node-kind={data.kind}
+      data-inspected={connectionAssist.inspectedNodeId === data.id}
       className={cn(baseClasses, desc.borderClass, selected ? "ring-2 ring-ring" : "")}
     >
       <Handle
         id="input"
         type="target"
-        position={Position.Left}
+        position={connectionAssist.vertical ? Position.Top : Position.Left}
         className="!h-2.5 !w-2.5 !bg-muted-foreground"
       />
       {showInputSlots
@@ -215,30 +237,31 @@ function NodeShell({ data, selected }: NodeRenderProps) {
                   (keepInputSlotsVisible || revealed) && "opacity-100",
                   revealed && "text-brand font-semibold",
                 )}
-                style={{
-                  top: "50%",
-                  transform: `translateY(calc(-50% + ${slotOffset(
-                    allInputs.findIndex((candidate) => candidate.descriptor === slot.descriptor),
-                    allInputs.length,
-                  )}px))`,
-                }}
+                style={slotStyle(
+                  allInputs.findIndex((candidate) => candidate.descriptor === slot.descriptor),
+                  allInputs.length,
+                  true,
+                )}
               >
                 <Handle
                   id={`input:${slot.descriptor}`}
                   type="target"
-                  position={Position.Left}
+                  position={connectionAssist.vertical ? Position.Top : Position.Left}
                   isConnectable
-                  className="!pointer-events-auto !-left-1.5 !z-30 !h-3.5 !w-3.5 !border-2 !border-background !bg-brand"
+                  className={cn(
+                    "!pointer-events-auto !z-30 !h-3.5 !w-3.5 !border-2 !border-background !bg-brand",
+                    !connectionAssist.vertical && "!-left-1.5",
+                  )}
                 />
-                <span className="pointer-events-none">
+                <span className="pointer-events-none truncate" title={slot.descriptor}>
                   {slot.descriptor}, {slot.type}
                 </span>
               </div>
             );
           })
         : null}
-      <div className="flex items-center justify-between gap-2 text-xs font-medium">
-        <span className="flex items-center gap-1 truncate">
+      <div className="kq-node-title flex items-center justify-between gap-2 text-xs font-medium">
+        <span className="flex items-center gap-1 truncate" title={data.name}>
           <Icon className={cn("h-3 w-3", desc.iconClass)} aria-hidden="true" />
           <span className="truncate">{data.name}</span>
         </span>
@@ -258,7 +281,7 @@ function NodeShell({ data, selected }: NodeRenderProps) {
       <Handle
         id="output"
         type="source"
-        position={Position.Right}
+        position={connectionAssist.vertical ? Position.Bottom : Position.Right}
         className="!h-2.5 !w-2.5 !bg-muted-foreground"
       />
       {showOutputSlots
@@ -272,23 +295,24 @@ function NodeShell({ data, selected }: NodeRenderProps) {
                   (keepOutputSlotsVisible || revealed) && "opacity-100",
                   revealed && "text-brand font-semibold",
                 )}
-                style={{
-                  top: "50%",
-                  transform: `translateY(calc(-50% + ${slotOffset(
-                    allOutputs.findIndex((candidate) => candidate.descriptor === slot.descriptor),
-                    allOutputs.length,
-                  )}px))`,
-                }}
+                style={slotStyle(
+                  allOutputs.findIndex((candidate) => candidate.descriptor === slot.descriptor),
+                  allOutputs.length,
+                  false,
+                )}
               >
-                <span className="pointer-events-none">
+                <span className="pointer-events-none truncate" title={slot.descriptor}>
                   {slot.descriptor}, {slot.type}
                 </span>
                 <Handle
                   id={`output:${slot.descriptor}`}
                   type="source"
-                  position={Position.Right}
+                  position={connectionAssist.vertical ? Position.Bottom : Position.Right}
                   isConnectable
-                  className="!pointer-events-auto !-right-1.5 !z-30 !h-3.5 !w-3.5 !border-2 !border-background !bg-brand"
+                  className={cn(
+                    "!pointer-events-auto !z-30 !h-3.5 !w-3.5 !border-2 !border-background !bg-brand",
+                    !connectionAssist.vertical && "!-right-1.5",
+                  )}
                 />
               </div>
             );

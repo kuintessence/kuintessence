@@ -94,7 +94,7 @@ export function OperationHistory({
   loading: boolean;
   error: Error | null;
   onRefresh: () => void;
-  onRetry: (operation: SoftwareOperation) => void;
+  onRetry?: (operation: SoftwareOperation) => void;
   refreshing: boolean;
 }) {
   const { t } = useTranslation();
@@ -495,7 +495,7 @@ function OperationHistoryRow({
 }: {
   controlChannelOnline: boolean;
   operation: SoftwareOperation;
-  onRetry: (operation: SoftwareOperation) => void;
+  onRetry?: (operation: SoftwareOperation) => void;
   retryDisabled: boolean;
 }) {
   const { t } = useTranslation();
@@ -518,7 +518,7 @@ function OperationHistoryRow({
                 ? t("cp.software.operations.sourceAudit")
                 : t(`cp.software.operations.action.${operation.action}`)}
             </span>
-            {retryable ? (
+            {retryable && onRetry ? (
               <Button
                 type="button"
                 variant="ghost"

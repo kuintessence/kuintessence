@@ -1,3 +1,5 @@
+import { useMediaQuery } from "../../lib/use-media-query";
+import { useFluentAppearance } from "../ThemeProvider";
 import { NativeSelect } from "../ui/native-select";
 import { WorkflowPanel } from "../workflows/WorkflowCreationLayout";
 /**
@@ -91,8 +93,11 @@ type ParseError = { ok: false; message: string };
  * Initial graph state — try to parse the incoming YAML. If it doesn't parse,
  * we hold a sentinel header and an empty graph so the editor still renders.
  */
-function initialState(yaml: string): { graph: GraphState; error: ParseError | null } {
-  const parsed = yamlToGraph(yaml);
+function initialState(
+  yaml: string,
+  vertical: boolean,
+): { graph: GraphState; error: ParseError | null } {
+  const parsed = yamlToGraph(yaml, vertical);
   if (parsed.ok) {
     return {
       graph: {
@@ -115,7 +120,12 @@ function initialState(yaml: string): { graph: GraphState; error: ParseError | nu
 
 export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditorShellProps) {
   const { t } = useTranslation();
-  const [{ graph, error }, setState] = useState(() => initialState(value));
+  const fluent = useFluentAppearance();
+  const compact = useMediaQuery("(max-width: 1199px)") && fluent;
+  const narrow = useMediaQuery("(max-width: 639px)") && fluent;
+  // Keep the orientation of an edited graph stable while the window resizes.
+  const [vertical, setVertical] = useState(narrow);
+  const [{ graph, error }, setState] = useState(() => initialState(value, vertical));
   const [toolFeedback, setToolFeedback] = useState<{
     key: string;
     failed?: boolean;
@@ -123,8 +133,12 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
   const [loadedGraphRevision, setLoadedGraphRevision] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
-  const [paletteCollapsed, setPaletteCollapsed] = useState(false);
+  const [paletteCollapsed, setPaletteCollapsed] = useState(compact);
   const [propsCollapsed, setPropsCollapsed] = useState(false);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (compact) setPaletteCollapsed(true);
+  }, [compact]);
   const [connectionAssist, setConnectionAssist] = useState(false);
   const [flowAnimationMode, setFlowAnimationMode] = useState(initialFlowAnimationMode);
   const [externalConnection, setExternalConnection] = useState<{
@@ -188,8 +202,9 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
     if (value === lastEmittedRef.current) return;
     lastEmittedRef.current = value;
     setToolFeedback(null);
-    const parsed = yamlToGraph(value);
+    const parsed = yamlToGraph(value, narrow);
     if (parsed.ok) {
+      setVertical(narrow);
       setLoadedGraphRevision((revision) => revision + 1);
       setState({
         graph: {
@@ -205,7 +220,7 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
         error: { ok: false, message: parsed.message },
       }));
     }
-  }, [value]);
+  }, [value, narrow]);
 
   useEffect(() => {
     window.localStorage.setItem(FLOW_ANIMATION_STORAGE_KEY, flowAnimationMode);
@@ -299,11 +314,13 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
   }
 
   function formatWorkflow() {
-    const normalized = yamlToGraph(graphToYaml(graph.header, graph.nodes, graph.edges));
+    const normalized = yamlToGraph(graphToYaml(graph.header, graph.nodes, graph.edges), narrow);
     if (!normalized.ok) {
       setToolFeedback({ key: "workflow.editor.formatFailed", failed: true });
       return;
     }
+    setVertical(narrow);
+    setLoadedGraphRevision((revision) => revision + 1);
     handleGraphChange(normalized.graph.nodes, normalized.graph.edges);
     setToolFeedback({ key: "workflow.editor.formatted" });
   }
@@ -320,11 +337,12 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
   async function importYaml(file: File | undefined) {
     if (!file) return;
     const imported = await file.text();
-    const parsed = yamlToGraph(imported);
+    const parsed = yamlToGraph(imported, narrow);
     if (!parsed.ok) {
       setToolFeedback({ key: "workflow.editor.yamlImportFailed", failed: true });
       return;
     }
+    setVertical(narrow);
     setLoadedGraphRevision((revision) => revision + 1);
     setState({
       graph: {
@@ -368,6 +386,7 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
       scriptBinding,
     );
     handleGraphChange([...graph.nodes, created], graph.edges);
+    if (compact) setPaletteCollapsed(true);
     setSelectedId(created.id);
     setSelectedEdgeId(null);
     if (request.connectFrom) {
@@ -410,7 +429,7 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
   }
 
   async function addScriptNode(asset: SandboxScriptAsset) {
-    if (!pendingNode || pendingNode.kind !== "Script") return;
+    if (pendingNode?.kind !== "Script") return;
     setScriptBindingError(null);
     setScriptBindingBusy(true);
     try {
@@ -452,7 +471,7 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
   }
 
   return (
-    <WorkflowPanel data-testid="rf-shell" className="flex flex-col">
+    <WorkflowPanel data-testid="rf-shell" className="kq-editor flex flex-col">
       <div className="flex flex-col gap-3 border-b border-border px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
           <h3 className="text-base font-semibold">
@@ -472,7 +491,7 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
             )}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="kq-editor-tools flex flex-wrap items-center gap-2">
           {error ? (
             <span
               data-testid="rf-shell-sync-error"
@@ -487,6 +506,7 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
             type="button"
             variant="outline"
             size="sm"
+            title={t("workflow.editor.format")}
             data-testid="rf-shell-format"
             onClick={formatWorkflow}
           >
@@ -498,6 +518,7 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
             variant={connectionAssist ? "secondary" : "outline"}
             size="sm"
             aria-pressed={connectionAssist}
+            title={t("workflow.editor.connectionAssist")}
             data-testid="rf-shell-connection-assist"
             onClick={() => setConnectionAssist((current) => !current)}
           >
@@ -565,7 +586,7 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
       </div>
 
       <div
-        className="grid min-h-[760px] grid-cols-1 overflow-auto lg:h-[64vh] lg:min-h-0 lg:grid-cols-[var(--workflow-editor-columns)] lg:overflow-hidden"
+        className="kq-editor-grid grid min-h-[760px] grid-cols-1 overflow-auto lg:h-[64vh] lg:min-h-0 lg:grid-cols-[var(--workflow-editor-columns)] lg:overflow-hidden"
         style={gridStyle}
         data-testid="rf-shell-grid"
       >
@@ -576,10 +597,12 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
           onAdd={(kind) =>
             requestNodeCreation({
               kind,
-              position: {
-                x: 80 + (graph.nodes.length % 3) * 240,
-                y: 80 + Math.floor(graph.nodes.length / 3) * 140,
-              },
+              position: vertical
+                ? { x: 0, y: Math.max(-190, ...graph.nodes.map((node) => node.position.y)) + 190 }
+                : {
+                    x: 80 + (graph.nodes.length % 3) * 240,
+                    y: 80 + Math.floor(graph.nodes.length / 3) * 140,
+                  },
             })
           }
         />
@@ -592,14 +615,63 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
           hidden={paletteCollapsed}
           label={t("workflow.editor.resizePalette")}
         />
-        <div className="relative min-h-[420px] w-full overflow-hidden border-y border-border bg-background lg:h-full lg:min-h-0 lg:border-y-0">
+        <div
+          ref={canvasRef}
+          className="kq-flow-canvas relative min-h-[420px] w-full overflow-hidden border-y border-border bg-background lg:h-full lg:min-h-0 lg:border-y-0"
+        >
+          {fluent && !graph.nodes.length ? (
+            paletteCollapsed ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="kq-flow-add"
+                onClick={() => setPaletteCollapsed(false)}
+              >
+                <Waypoints />
+                {t("workflow.editor.expandPalette")}
+              </Button>
+            ) : (
+              <p className="kq-flow-add pointer-events-none text-sm text-muted-foreground">
+                {t("workflow.editor.canvas.empty")}
+              </p>
+            )
+          ) : null}
+          {fluent && (selectedNode || selectedEdge) ? (
+            <Button
+              className="kq-inspect-link"
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setPropsCollapsed(false);
+                requestAnimationFrame(() => {
+                  const panel =
+                    canvasRef.current?.parentElement?.querySelector<HTMLElement>(
+                      "aside:last-child",
+                    );
+                  panel?.scrollIntoView({ block: "center" });
+                  panel?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+                });
+              }}
+            >
+              {t(
+                selectedEdge
+                  ? "workflow.editor.properties.edgeTitle"
+                  : "workflow.editor.properties.title",
+              )}
+            </Button>
+          ) : null}
           <ReactFlowProvider key={loadedGraphRevision}>
             <ReactFlowEditor
+              vertical={vertical}
               nodes={graph.nodes}
               edges={graph.edges}
               onChange={handleGraphChange}
               inspectedNodeId={selectedId}
-              onSelectionChange={setSelectedId}
+              onSelectionChange={(nodeId) => {
+                if (nodeId && compact) setPaletteCollapsed(true);
+                setSelectedId(nodeId);
+              }}
               onEdgeSelectionChange={setSelectedEdgeId}
               onRequestCreate={requestNodeCreation}
               connectionAssist={connectionAssist}
@@ -649,7 +721,10 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
           onPatch={handlePatch}
           onEdgePatch={handleEdgePatch}
           collapsed={propsCollapsed}
-          onToggleCollapsed={() => setPropsCollapsed((v) => !v)}
+          onToggleCollapsed={() => {
+            if (compact && !propsCollapsed) canvasRef.current?.scrollIntoView({ block: "center" });
+            setPropsCollapsed(!propsCollapsed);
+          }}
         />
       </div>
       {!error && !graphValidation.ok ? (

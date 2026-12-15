@@ -206,7 +206,7 @@
         "defaultOption": "使用默认设置"
       },
       "canvas": {
-        "empty": "空白图：从左侧拖入节点开始编辑。",
+        "empty": "点击或拖入节点开始编排。",
         "syncOk": "已与 YAML 同步",
         "syncError": "YAML 解析错误：暂停同步"
       },

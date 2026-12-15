@@ -222,7 +222,7 @@ export function UsecasePickerDialog({
                   <button
                     key={pkg.id}
                     type="button"
-                    className={`grid min-h-36 min-w-0 content-between gap-3 p-3 text-left transition-colors ${
+                    className={`kq-usecase-option grid min-h-36 min-w-0 content-between gap-3 p-3 text-left transition-colors ${
                       selected ? "text-brand font-semibold" : ""
                     }`}
                     onClick={() => choose(pkg)}
@@ -231,7 +231,7 @@ export function UsecasePickerDialog({
                   >
                     <div className="min-w-0">
                       <div className="flex min-w-0 items-start justify-between gap-2">
-                        <span className="min-w-0 truncate text-sm font-semibold text-foreground">
+                        <span className="min-w-0 truncate text-sm font-semibold text-foreground fluent:whitespace-normal fluent:line-clamp-2 fluent:[overflow-wrap:anywhere]">
                           {pkg.name}
                         </span>
                         <Badge variant={pkg.spec.software.kind === "Spack" ? "brand" : "outline"}>

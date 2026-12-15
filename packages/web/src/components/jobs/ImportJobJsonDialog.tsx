@@ -36,11 +36,16 @@ export interface ImportJobJsonDialogProps {
   onImported?: (job: JobResponse) => void;
 }
 
-function schemaErrorMessage(job: ReturnType<typeof JobSubmitSchema.safeParse>): string {
+function schemaErrorMessage(
+  job: ReturnType<typeof JobSubmitSchema.safeParse>,
+  t: ReturnType<typeof useTranslation>["t"],
+): string {
   if (job.success) return "";
   const issue = job.error.issues[0];
   if (!issue) return "";
   const path = issue.path.join(".");
+  if (issue.code === "invalid_type" && path)
+    return t("jobs.importJson.invalidField", { field: path });
   return path ? `${path}: ${issue.message}` : issue.message;
 }
 
@@ -147,7 +152,7 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
 
     const result = JobSubmitSchema.safeParse(raw);
     if (!result.success) {
-      const details = schemaErrorMessage(result);
+      const details = schemaErrorMessage(result, t);
       setError(
         t("jobs.importJson.invalidSchema", {
           defaultValue: "This JSON does not contain a valid job submission.",
@@ -381,7 +386,7 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
             {submitError}
           </p>
         ) : null}
-        <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end fluent:sm:[&>button]:flex-initial">
           <Button type="button" variant="outline" onClick={close} disabled={submitting}>
             {t("common.cancel", { defaultValue: "Cancel" })}
           </Button>

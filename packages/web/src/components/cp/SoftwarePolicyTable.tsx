@@ -1,4 +1,4 @@
-import { Boxes, Eye, Lock, Pencil, RefreshCw, Save, ShieldAlert } from "lucide-react";
+import { Boxes, ChevronDown, Eye, Lock, Pencil, RefreshCw, Save, ShieldAlert } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -20,6 +20,7 @@ import {
   useCpSoftwareAvailabilityPreview,
   useCpSoftwareOverview,
 } from "../../lib/use-cp-software";
+import { useMediaQuery } from "../../lib/use-media-query";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
@@ -349,7 +350,7 @@ function SummaryCards({ overview }: { overview: CpSoftwareOverview }) {
     { key: "overrides", value: overview.summary.overrides },
   ];
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-y border-border py-4 sm:grid-cols-3">
+    <dl className="kq-ops-summary grid grid-cols-2 gap-x-6 gap-y-3 border-y border-border py-4 sm:grid-cols-3">
       {items.map((item) => (
         <div key={item.key} className="flex min-w-0 items-baseline justify-between gap-2">
           <dt className="text-sm text-muted-foreground">{t(`cp.software.summary.${item.key}`)}</dt>
@@ -370,11 +371,27 @@ function ProviderPolicyCard({
   const { t } = useTranslation();
   const organizationName = useOrganizationName();
   const policy = overview.providerPolicy ?? DEFAULT_POLICY;
+  const [expanded, setExpanded] = useState(false);
+  const compact = useMediaQuery("(max-width: 767px)");
   return (
-    <Card>
+    <Card className="kq-provider-policy">
       <CardHeader className="flex-row items-start justify-between gap-3">
         <div>
-          <CardTitle>{t("cp.software.provider.title")}</CardTitle>
+          <CardTitle>
+            {compact ? (
+              <button
+                type="button"
+                aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}
+                className="flex min-h-11 items-center gap-2 text-left"
+              >
+                {t("cp.software.provider.title")}
+                <ChevronDown className={expanded ? "size-4 rotate-180" : "size-4"} />
+              </button>
+            ) : (
+              t("cp.software.provider.title")
+            )}
+          </CardTitle>
           <p className="mt-1 text-xs text-muted-foreground">
             {overview.providerOrgIds.length > 0
               ? overview.providerOrgIds.map(organizationName).join(", ")
@@ -388,7 +405,7 @@ function ProviderPolicyCard({
           </Button>
         ) : null}
       </CardHeader>
-      <CardContent>
+      <CardContent hidden={compact && !expanded}>
         <PolicyDigest policy={policy} />
       </CardContent>
     </Card>
@@ -449,7 +466,7 @@ function ClusterAgentTable({
       {overview.clusters.map((cluster) => (
         <div
           key={`${cluster.providerOrgId}:${cluster.cluster}`}
-          className="overflow-hidden rounded-md border border-border"
+          className="kq-software-group overflow-hidden rounded-md border border-border"
         >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
             <div>
@@ -497,7 +514,7 @@ function ClusterAgentTable({
             className="overflow-x-auto overscroll-x-contain"
             data-testid={`cp-software-cluster-table-scroll-${cluster.cluster}`}
           >
-            <Table className="min-w-[58rem] w-full text-sm">
+            <Table className="kq-ops-table min-w-[58rem] w-full text-sm">
               <TableHeader className=" text-left text-xs uppercase tracking-wide text-muted-foreground">
                 <TableRow>
                   <TableHead className="px-3 py-2 font-medium">
@@ -527,13 +544,13 @@ function ClusterAgentTable({
                     className=" border-border"
                     data-testid={`cp-software-agent-${agent.agentId}`}
                   >
-                    <TableCell className="px-3 py-2">
+                    <TableCell data-label={t("cp.software.col.agent")} className="px-3 py-2">
                       <div className="font-mono text-xs">{agent.agentId}</div>
                       <div className="text-xs text-muted-foreground">
                         {agent.schedulerType} {agent.schedulerVersion}
                       </div>
                     </TableCell>
-                    <TableCell className="px-3 py-2">
+                    <TableCell data-label={t("cp.software.col.status")} className="px-3 py-2">
                       <div className="flex flex-wrap gap-1">
                         <StatusBadge
                           status={agent.status}
@@ -543,14 +560,19 @@ function ClusterAgentTable({
                         <ControlChannelBadge online={agent.controlChannelOnline} />
                       </div>
                     </TableCell>
-                    <TableCell className="px-3 py-2">
+                    <TableCell data-label={t("cp.software.col.installMode")} className="px-3 py-2">
                       {t(`cp.software.installMode.${agent.effectivePolicy.installMode}`)}
                     </TableCell>
-                    <TableCell className="px-3 py-2 tabular-nums">{agent.installedCount}</TableCell>
-                    <TableCell className="px-3 py-2">
+                    <TableCell
+                      data-label={t("cp.software.col.installed")}
+                      className="px-3 py-2 tabular-nums"
+                    >
+                      {agent.installedCount}
+                    </TableCell>
+                    <TableCell data-label={t("cp.software.col.policy")} className="px-3 py-2">
                       <PolicyBadges agent={agent} />
                     </TableCell>
-                    <TableCell className="px-3 py-2 text-right">
+                    <TableCell data-label={t("cp.common.actions")} className="px-3 py-2 text-right">
                       <div className="inline-flex gap-1">
                         <Button
                           variant="outline"

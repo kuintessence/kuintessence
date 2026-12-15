@@ -354,7 +354,7 @@ export function CommandWorkdirDialog({
                     ) : (
                       <div
                         key={row.file.id}
-                        className="grid min-w-0 gap-2 border-border p-3"
+                        className="grid min-w-0 gap-2 border-border p-3 fluent:sm:grid-cols-[minmax(0,1fr)_auto] fluent:items-center fluent:border-b"
                         data-testid={`command-workdir-cloud-row-${row.file.id}`}
                       >
                         <div className="min-w-0">
@@ -420,7 +420,7 @@ export function CommandWorkdirDialog({
                   {t("jobs.commandWorkdir.createFolder", { defaultValue: "Create" })}
                 </Button>
                 <label
-                  className={`inline-flex h-8 items-center gap-2 border-b border-input px-3 text-sm font-medium ${
+                  className={`inline-flex h-8 items-center gap-2 border-b border-input fluent:[&_svg]:size-4 px-3 text-sm font-medium ${
                     cloudActionsDisabled ? "cursor-not-allowed opacity-50" : "cursor-pointer "
                   }`}
                 >
@@ -584,7 +584,7 @@ export function CommandWorkdirDialog({
             ) : null}
           </section>
         </DialogBody>
-        <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end fluent:sm:[&>button]:flex-initial">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>

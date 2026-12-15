@@ -30,9 +30,12 @@ import {
   useCreateCpQueue,
   useUpdateCpQueue,
 } from "../../lib/use-cp-queues";
+import { useMediaQuery } from "../../lib/use-media-query";
+import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
+import { useFluentAppearance } from "../ThemeProvider";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import type { DataTableCellContext, DataTableColumn } from "../ui/data-table";
@@ -170,8 +173,8 @@ function inventoryStatusLabel(t: Translate, status: QueueInventoryStatus): strin
 }
 
 function inventoryStatusVariant(status: QueueInventoryStatus) {
-  if (status === "available") return "running";
-  if (status === "stale") return "outline";
+  if (status === "available") return "succeeded";
+  if (status === "stale") return "pending";
   if (status === "unavailable") return "failed";
   return "cancelled";
 }
@@ -219,7 +222,10 @@ function ObservationBadge({ queue, t }: { queue: QueueRegistryView; t: Translate
   }
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1">
-      <Badge variant={inventoryStatusVariant(availability.state)} className="whitespace-nowrap">
+      <Badge
+        variant={inventoryStatusVariant(availability.state)}
+        className="max-w-full whitespace-normal [overflow-wrap:anywhere]"
+      >
         {inventoryStatusLabel(t, availability.state)}
       </Badge>
       {queueReason(t, availability.reason) ? (
@@ -241,11 +247,14 @@ const QueueActionsContext = createContext<QueueActions | null>(null);
 
 function ManagedQueueTable({
   queues,
+  readOnly,
   empty,
   ...actions
-}: QueueActions & { queues: QueueRegistryView[]; empty: string }) {
+}: QueueActions & { readOnly: boolean; queues: QueueRegistryView[]; empty: string }) {
   const { t } = useTranslation();
   const organizationName = useOrganizationName(queues.length > 0);
+  const narrow = useMediaQuery("(max-width: 1023px)");
+  const stacked = useFluentAppearance() && narrow;
   const columns = useMemo<DataTableColumn<QueueRegistryView>[]>(
     () => [
       {
@@ -337,16 +346,17 @@ function ManagedQueueTable({
   return (
     <QueueActionsContext.Provider value={actions}>
       <DataTable
-        columns={columns}
+        columns={readOnly ? columns.filter((column) => column.id !== "actions") : columns}
+        tableClassName="kq-ops-table kq-queue-table"
         emptyState={<span data-testid="cp-queues-empty">{empty}</span>}
         data={queues}
         getRowId={(queue) => queue.queueId}
-        onRowClick={actions.onEdit}
+        onRowClick={readOnly ? undefined : actions.onEdit}
         rowDataTestId={(queue) => `cp-queue-row-${queue.queueId}`}
         scrollTestId="cp-queues-table-scroll"
         caption={t("cp.queues.managedTableCaption")}
         pinnedEndColumn="actions"
-        resizable
+        resizable={!stacked}
       />
     </QueueActionsContext.Provider>
   );
@@ -407,7 +417,7 @@ function QueueInventoryAgentSection({
 }: {
   agent: { id: string; hostname: string };
   onlyAttention: boolean;
-  onManage: (intent: InventoryManageIntent) => void;
+  onManage?: (intent: InventoryManageIntent) => void;
 }) {
   const { t } = useTranslation();
   const inventoryQuery = useCpQueueInventory(agent.id);
@@ -548,7 +558,7 @@ function QueueInventoryAgentSection({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <Table className="w-full min-w-[48rem] text-sm">
+          <Table className="kq-ops-table w-full min-w-[48rem] text-sm">
             <caption className="sr-only">
               {t("cp.queues.inventoryTableCaption", { hostname: agent.hostname })}
             </caption>
@@ -569,15 +579,17 @@ function QueueInventoryAgentSection({
                 <TableHead className="px-3 py-2 font-medium" scope="col">
                   {t("cp.queues.inventoryCol.observedAt")}
                 </TableHead>
-                <TableHead className="kq-pinned-end min-w-28 px-3 py-2 font-medium" scope="col">
-                  {t("cp.queues.col.actions")}
-                </TableHead>
+                {onManage && (
+                  <TableHead className="kq-pinned-end min-w-28 px-3 py-2 font-medium" scope="col">
+                    {t("cp.queues.col.actions")}
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
               {inventory.queues.map((fact) => (
                 <TableRow key={fact.queueName} className=" border-border">
-                  <TableCell className="px-3 py-2">
+                  <TableCell data-label={t("cp.queues.inventoryCol.queue")} className="px-3 py-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono">{fact.queueName}</span>
                       <Badge variant="outline">{fact.queueType}</Badge>
@@ -586,10 +598,13 @@ function QueueInventoryAgentSection({
                       ) : null}
                     </div>
                   </TableCell>
-                  <TableCell className="px-3 py-2">
+                  <TableCell
+                    data-label={t("cp.queues.inventoryCol.discovery")}
+                    className="px-3 py-2"
+                  >
                     <Badge variant="running">{t("cp.queues.discovered")}</Badge>
                   </TableCell>
-                  <TableCell className="px-3 py-2">
+                  <TableCell data-label={t("cp.queues.inventoryCol.runtime")} className="px-3 py-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge
                         variant={
@@ -605,7 +620,10 @@ function QueueInventoryAgentSection({
                       ) : null}
                     </div>
                   </TableCell>
-                  <TableCell className="px-3 py-2">
+                  <TableCell
+                    data-label={t("cp.queues.inventoryCol.governance")}
+                    className="px-3 py-2"
+                  >
                     {fact.managed ? (
                       <div className="flex flex-wrap items-center gap-1">
                         <Badge variant="running">{t("cp.queues.managed")}</Badge>
@@ -619,7 +637,10 @@ function QueueInventoryAgentSection({
                       <Badge variant="outline">{t("cp.queues.unmanaged")}</Badge>
                     )}
                   </TableCell>
-                  <TableCell className="px-3 py-2 text-xs text-muted-foreground">
+                  <TableCell
+                    data-label={t("cp.queues.inventoryCol.observedAt")}
+                    className="px-3 py-2 text-xs text-muted-foreground"
+                  >
                     <TimeValue
                       value={fact.observedAt}
                       label={
@@ -631,22 +652,27 @@ function QueueInventoryAgentSection({
                       }
                     />
                   </TableCell>
-                  <TableCell className="kq-pinned-end min-w-28 px-3 py-2 ">
-                    {!fact.managed &&
-                    (canManageFacts || (inventory.status === "stale" && !fact.isDefault)) ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="min-h-11 sm:min-h-8"
-                        onClick={() => onManage({ agentId: agent.id, inventory, fact })}
-                        data-testid={`cp-queue-manage-${agent.id}-${fact.queueName}`}
-                      >
-                        <Plus aria-hidden="true" />
-                        {t("cp.queues.manageFact", { defaultValue: "Manage" })}
-                      </Button>
-                    ) : null}
-                  </TableCell>
+                  {onManage && (
+                    <TableCell
+                      data-label={t("cp.queues.col.actions")}
+                      className="kq-pinned-end min-w-28 px-3 py-2 "
+                    >
+                      {!fact.managed &&
+                      (canManageFacts || (inventory.status === "stale" && !fact.isDefault)) ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="min-h-11 sm:min-h-8"
+                          onClick={() => onManage({ agentId: agent.id, inventory, fact })}
+                          data-testid={`cp-queue-manage-${agent.id}-${fact.queueName}`}
+                        >
+                          <Plus aria-hidden="true" />
+                          {t("cp.queues.manageFact", { defaultValue: "Manage" })}
+                        </Button>
+                      ) : null}
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
@@ -673,6 +699,7 @@ export function CpQueuesPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const query = useCpQueues();
+  const readOnly = useMobileMutationBlocked("/admin/queues");
   const createQueue = useCreateCpQueue();
   const updateQueue = useUpdateCpQueue();
   const agentsQuery = useCpAgents();
@@ -689,6 +716,9 @@ export function CpQueuesPage() {
   const [togglingQueueIds, setTogglingQueueIds] = useState<Set<string>>(() => new Set());
   const [form, setForm] = useState<QueueFormState>(() => newQueueForm());
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (readOnly) setDialogMode(null);
+  }, [readOnly]);
   const providerOrgs = registrationContext.data?.providerOrgs ?? [];
   const agents = agentsQuery.data ?? [];
   const formAgents = agentsQuery.isError
@@ -894,6 +924,7 @@ export function CpQueuesPage() {
       <PageHeader
         title={t("cp.nav.queues")}
         actions={
+          !readOnly &&
           view === "managed" && (
             <Button
               type="button"
@@ -908,6 +939,7 @@ export function CpQueuesPage() {
         }
       />
 
+      {readOnly && <p className="text-sm text-muted-foreground">{t("cp.common.desktopManage")}</p>}
       {loadError ? (
         <div className=" p-3 text-sm" data-testid="cp-queues-error" role="alert">
           {toUserFacingError(loadError, t("cp.queues.toast.failed"))}
@@ -1006,6 +1038,7 @@ export function CpQueuesPage() {
               </div>
             ) : (
               <ManagedQueueTable
+                readOnly={readOnly}
                 queues={filteredQueues}
                 empty={t(queues.length === 0 ? "cp.queues.empty" : "cp.queues.noMatchingQueues")}
                 togglingQueueIds={togglingQueueIds}
@@ -1033,7 +1066,7 @@ export function CpQueuesPage() {
                   key={agent.id}
                   agent={agent}
                   onlyAttention={onlyAttention}
-                  onManage={openManageFact}
+                  onManage={readOnly ? undefined : openManageFact}
                 />
               ))
             )}
@@ -1043,7 +1076,7 @@ export function CpQueuesPage() {
 
       <FunctionMaps ids={["G06"]} />
       <Dialog
-        open={dialogMode !== null && !loadError}
+        open={!readOnly && dialogMode !== null && !loadError}
         onOpenChange={(open) => !open && closeDialog()}
       >
         <DialogContent>
@@ -1321,7 +1354,7 @@ export function CpQueuesPage() {
                 />
               </Field>
             </DialogBody>
-            <DialogFooter className="flex justify-end gap-2">
+            <DialogFooter className="flex justify-end gap-2 fluent:sm:[&>button]:flex-initial">
               <Button type="button" variant="outline" onClick={closeDialog}>
                 {t("cp.common.cancel")}
               </Button>

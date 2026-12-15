@@ -279,7 +279,7 @@ export function AppShell() {
           workspaceLabel={t(activeSection?.labelKey ?? activeIdentity.labelKey)}
           canCreateWorkflow={
             canCreateWorkflow(local, serverCapabilities) &&
-            !(fluent && (matchPath === "/jobs" || matchPath === "/workflows"))
+            !(fluent && ["/jobs", "/workflows", "/workflows/new"].includes(matchPath))
           }
           canGoBack={parentDestination !== null}
           sidebarExpanded={expanded}

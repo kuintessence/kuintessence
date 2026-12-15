@@ -544,7 +544,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
               {model.values.length === 0 ? (
                 <EmptyMessage text={t("workflows.creation.inputs.noParameters")} />
               ) : (
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-4 md:grid-cols-2 fluent:[&>:only-child]:col-span-full">
                   {model.values.map((requirement) => (
                     <label
                       key={requirement.key}
@@ -636,7 +636,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                       </div>
                       <Badge variant="outline">{group.datasets.length}</Badge>
                     </header>
-                    <div className="grid gap-3 p-3 xl:grid-cols-2">
+                    <div className="grid gap-3 p-3 xl:grid-cols-2 fluent:[&>:only-child]:col-span-full">
                       {group.datasets.map((requirement) => (
                         <DatasetInputPicker
                           key={requirement.key}
@@ -684,6 +684,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                 </Button>
                 <Button
                   type="button"
+                  variant="outline"
                   onClick={() => void confirmAssociations()}
                   disabled={model.files.length === 0 || uploadProgress !== null || confirmed}
                   data-testid="workflow-confirm-file-bindings"
@@ -804,7 +805,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                         </div>
                         <Badge variant="outline">{group.files.length}</Badge>
                       </header>
-                      <div className="grid gap-3 p-3 xl:grid-cols-2">
+                      <div className="grid gap-3 p-3 xl:grid-cols-2 fluent:[&>:only-child]:col-span-full">
                         {group.files.map((requirement) => {
                           const assigned = bindings[requirement.key] ?? requirement.bound;
                           return (
@@ -830,6 +831,11 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                                 <div className="min-w-0">
                                   <p className="truncate text-sm font-semibold">
                                     {requirement.descriptor}
+                                    {requirement.optional && (
+                                      <span className="ml-2 font-normal text-muted-foreground">
+                                        {t("workflows.creation.review.optional")}
+                                      </span>
+                                    )}
                                   </p>
                                   {requirement.expectedFileName ? (
                                     <p className="mt-1 font-mono text-[11px] text-muted-foreground">

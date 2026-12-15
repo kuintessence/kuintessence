@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { useMediaQuery } from "../../lib/use-media-query";
 import { yamlToGraph } from "../../lib/yaml-graph-sync";
+import { useFluentAppearance } from "../ThemeProvider";
 
 const NODE_WIDTH = 198;
 const NODE_HEIGHT = 69;
@@ -18,7 +20,9 @@ export function WorkflowReviewGraph({
   mode?: "compact" | "fill" | "resizable";
 }) {
   const { t } = useTranslation();
-  const parsed = useMemo(() => yamlToGraph(yaml), [yaml]);
+  const narrow = useMediaQuery("(max-width: 639px)");
+  const vertical = useFluentAppearance() && narrow;
+  const parsed = useMemo(() => yamlToGraph(yaml, vertical), [yaml, vertical]);
   if (!parsed.ok || parsed.graph.nodes.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
@@ -34,7 +38,7 @@ export function WorkflowReviewGraph({
 
   return (
     <div
-      className={`flex justify-center border-border ${
+      className={`kq-review-graph flex justify-center border-border ${
         mode === "fill"
           ? "h-44 overflow-hidden sm:h-56 lg:h-full lg:min-h-96"
           : mode === "resizable"
@@ -46,6 +50,16 @@ export function WorkflowReviewGraph({
       <svg
         aria-label={t("workflows.creation.review.graphTitle")}
         className="block h-full max-w-full"
+        style={
+          vertical
+            ? {
+                height: "auto",
+                alignSelf: "start",
+                minWidth: width > 520 ? width : undefined,
+                aspectRatio: `${width} / ${Math.max(height, 176)}`,
+              }
+            : undefined
+        }
         height="100%"
         preserveAspectRatio="xMidYMid meet"
         role="img"
@@ -68,15 +82,19 @@ export function WorkflowReviewGraph({
           const source = nodeById.get(edge.source);
           const target = nodeById.get(edge.target);
           if (!source || !target) return null;
-          const x1 = source.position.x + PADDING + NODE_WIDTH;
-          const y1 = source.position.y + PADDING + NODE_HEIGHT / 2;
-          const x2 = target.position.x + PADDING;
-          const y2 = target.position.y + PADDING + NODE_HEIGHT / 2;
+          const x1 = source.position.x + PADDING + (vertical ? NODE_WIDTH / 2 : NODE_WIDTH);
+          const y1 = source.position.y + PADDING + (vertical ? NODE_HEIGHT : NODE_HEIGHT / 2);
+          const x2 = target.position.x + PADDING + (vertical ? NODE_WIDTH / 2 : 0);
+          const y2 = target.position.y + PADDING + (vertical ? 0 : NODE_HEIGHT / 2);
           const curve = Math.max(40, Math.abs(x2 - x1) / 2);
           return (
             <path
               key={edge.id}
-              d={`M ${x1} ${y1} C ${x1 + curve} ${y1}, ${x2 - curve} ${y2}, ${x2} ${y2}`}
+              d={
+                vertical
+                  ? `M ${x1} ${y1} L ${x2} ${y2}`
+                  : `M ${x1} ${y1} C ${x1 + curve} ${y1}, ${x2 - curve} ${y2}, ${x2} ${y2}`
+              }
               className="fill-none stroke-brand"
               markerEnd="url(#review-arrow)"
               strokeWidth="1.5"
@@ -101,9 +119,14 @@ export function WorkflowReviewGraph({
                 }
                 strokeWidth={selectedNodeId === node.id ? "2" : "1.5"}
               />
-              <text x={x + 12} y={y + 23} className="fill-foreground text-[11px] font-semibold">
-                {node.data.name.slice(0, 22)}
-              </text>
+              <foreignObject x={x + 12} y={y + 7} width={NODE_WIDTH - 24} height={20}>
+                <div
+                  title={node.data.name}
+                  className="truncate text-xs font-semibold text-foreground"
+                >
+                  {node.data.name}
+                </div>
+              </foreignObject>
               <text x={x + 12} y={y + 43} className="fill-muted-foreground text-[10px]">
                 {t(`workflow.editor.nodeTypes.${node.data.kind}`, {
                   defaultValue: node.data.kind,

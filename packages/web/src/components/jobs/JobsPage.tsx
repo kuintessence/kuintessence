@@ -61,7 +61,9 @@ export function JobsPage({ agentId, onClearAgentFilter }: JobsPageProps = {}) {
   const { t } = useTranslation();
   const fluent = useFluentAppearance();
   const [search, setSearch] = useState<string>("");
-  const [status, setStatus] = useState<StatusFilter>("ALL");
+  const [status, setStatus] = useState<StatusFilter>(() =>
+    new URLSearchParams(window.location.search).get("status") === "failed" ? "FAILED" : "ALL",
+  );
   const [scope, setScope] = useState<AccessScopeFilter>("all");
   const [submitOpen, setSubmitOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);

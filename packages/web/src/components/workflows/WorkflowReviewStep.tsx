@@ -235,7 +235,10 @@ export function WorkflowReviewStep({
           </section>
           <section className="space-y-2">
             <h3 className="text-sm font-semibold">{t("workflows.creation.review.ioTitle")}</h3>
-            <div className="grid gap-3 lg:grid-cols-2" data-testid="workflow-review-io">
+            <div
+              className="grid gap-3 lg:grid-cols-2 fluent:[&>:only-child]:col-span-full"
+              data-testid="workflow-review-io"
+            >
               {parsedGraph.ok
                 ? parsedGraph.graph.nodes.map((node) => {
                     const inputs = workflowInputSlots(node);
@@ -277,7 +280,9 @@ export function WorkflowReviewStep({
                                 values,
                                 parsedGraph.graph.nodes,
                                 parsedGraph.graph.edges,
-                                t("workflows.creation.review.notConfigured"),
+                                slot.optional
+                                  ? t("workflows.creation.review.optional")
+                                  : t("workflows.creation.review.notConfigured"),
                               ),
                             }))}
                           />

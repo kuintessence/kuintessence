@@ -189,13 +189,21 @@ for (const width of [1161, 390]) {
         await expect(page.getByRole("row")).toHaveCount(3);
         if (width === 390) {
           const table = page.getByRole("table");
-          expect(await table.evaluate((element) => element.clientWidth)).toBeGreaterThanOrEqual(
-            768,
-          );
+          await expect(table).toBeVisible();
           expect(
             await table.evaluate((element) => {
               const container = element.parentElement;
-              return container ? container.scrollWidth > container.clientWidth : false;
+              if (!container || container.scrollWidth > container.clientWidth) return false;
+              const cells = Array.from(element.querySelectorAll("tbody td"));
+              return (
+                cells.length > 0 &&
+                cells.every(
+                  (cell) =>
+                    cell.getAttribute("data-label") &&
+                    cell.clientWidth > 0 &&
+                    cell.scrollWidth <= cell.clientWidth,
+                )
+              );
             }),
           ).toBe(true);
         }
@@ -208,10 +216,17 @@ for (const width of [1161, 390]) {
         await expect(page.getByText("没有符合条件的记录", { exact: true })).toBeVisible();
         await page.getByRole("button", { name: "清除筛选" }).click();
         await expect(page.getByRole("row")).toHaveCount(3);
-        await page.getByRole("button", { name: `新增${label}`, exact: true }).click();
-        await expect(page.getByRole("dialog")).toBeVisible();
-        await page.getByRole("button", { name: "取消", exact: true }).click();
-        await expect(page.getByRole("dialog")).toHaveCount(0);
+        const create = page.getByRole("button", { name: `新增${label}`, exact: true });
+        if (width === 390) {
+          await expect(page.getByText("请在电脑端修改配置。")).toBeVisible();
+          await expect(create).toHaveCount(0);
+          await expect(page.getByRole("button", { name: "编辑", exact: true })).toHaveCount(0);
+        } else {
+          await create.click();
+          await expect(page.getByRole("dialog")).toBeVisible();
+          await page.getByRole("button", { name: "取消", exact: true }).click();
+          await expect(page.getByRole("dialog")).toHaveCount(0);
+        }
       }
       if (scenario === "network") {
         await page.getByLabel("名称", { exact: true }).fill("同城高速网");

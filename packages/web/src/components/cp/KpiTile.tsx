@@ -30,14 +30,14 @@ export function KpiTile({
   testId,
 }: KpiTileProps) {
   return (
-    <Card data-testid={testId} className="flex min-h-20 flex-col">
+    <Card data-testid={testId} className="kq-ops-kpi flex min-h-20 flex-col">
       <CardHeader className="flex flex-row items-center justify-between space-y-0 p-2 pb-1">
         <CardTitle className="min-w-0 text-sm leading-snug font-medium text-muted-foreground">
           {title}
           {titleSuffix ? (
             <>
               <wbr />
-              <span className="whitespace-nowrap">{titleSuffix}</span>
+              <span className="whitespace-nowrap fluent:sr-only">{titleSuffix}</span>
             </>
           ) : null}
         </CardTitle>
