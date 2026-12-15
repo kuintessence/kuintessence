@@ -247,6 +247,12 @@ export function createWorkflowNode(
   };
 }
 
+const canvasFitOptions = {
+  minZoom: 0.1,
+  maxZoom: 1,
+  padding: { x: 16, top: 52, bottom: 64 },
+};
+
 export function ReactFlowEditor({
   nodes,
   edges,
@@ -280,14 +286,10 @@ export function ReactFlowEditor({
   const [focusedEdgeId, setFocusedEdgeId] = useState<string | null>(null);
   const { screenToFlowPosition, fitView, getZoom } = useReactFlow();
   const nodesInitialized = useNodesInitialized();
-  // Leave room for the auxiliary port labels above and below the nodes.
+  // Reserve space for the port labels, selection outline and bottom controls.
   const fitCanvas = useCallback(() => {
-    void fitView({
-      minZoom: 0.1,
-      maxZoom: 1,
-      padding: vertical ? { x: "12px", top: "52px", bottom: "64px" } : 0.1,
-    });
-  }, [vertical, fitView]);
+    void fitView(canvasFitOptions);
+  }, [fitView]);
   const fittedInitially = useRef(false);
   useEffect(() => {
     const canvas = wrapperRef.current;
@@ -322,7 +324,7 @@ export function ReactFlowEditor({
         rect.right > view.right ||
         rect.bottom > view.bottom
       ) {
-        void fitView({ nodes: [{ id: inspectedNodeId }], minZoom: 0.1, maxZoom: getZoom() });
+        void fitView({ ...canvasFitOptions, nodes: [{ id: inspectedNodeId }], maxZoom: getZoom() });
       }
     });
     return () => cancelAnimationFrame(frame);
@@ -777,7 +779,10 @@ export function ReactFlowEditor({
             proOptions={{ hideAttribution: true }}
           >
             <Background variant={BackgroundVariant.Dots} gap={16} size={1} />
-            <Controls />
+            <Controls
+              orientation={vertical ? "horizontal" : "vertical"}
+              fitViewOptions={canvasFitOptions}
+            />
             <MiniMap
               style={{ width: 144, height: 112 }}
               className="hidden rounded-lg border border-border bg-card/90 shadow-sm xl:block"
