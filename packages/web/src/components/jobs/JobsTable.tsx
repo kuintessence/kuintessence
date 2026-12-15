@@ -1,9 +1,10 @@
+import { ChevronRight } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { relativeFromNow, statusLabel, statusToBadgeVariant } from "../../lib/format";
+import { compactUuid, relativeFromNow } from "../../lib/format";
 import { useCompactLayout } from "../../lib/use-compact-layout";
 import { useFluentAppearance } from "../ThemeProvider";
-import { Badge } from "../ui/badge";
+import { RunStatusBadge } from "../ui/badge";
 import type { DataTableColumn } from "../ui/data-table";
 import { DataTable } from "../ui/data-table";
 import type { JobRow } from "./types";
@@ -42,27 +43,48 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
       {
         accessorKey: "status",
         header: t("dashboard.status"),
-        cell: ({ row }) => (
-          <Badge className="whitespace-nowrap" variant={statusToBadgeVariant(row.original.status)}>
-            {statusLabel(row.original.status, language)}
-          </Badge>
-        ),
+        cell: ({ row }) => <RunStatusBadge status={row.original.status} language={language} />,
         sortFn: "alphanumeric",
       },
+      ...(fluent
+        ? [
+            {
+              accessorKey: "id",
+              header: t("jobs.overview.jobId"),
+              cell: ({ row }) => (
+                <span
+                  className="block truncate font-mono text-[13px] text-muted-foreground"
+                  title={row.original.id}
+                >
+                  {compactUuid(row.original.id)}
+                </span>
+              ),
+            } satisfies DataTableColumn<JobRow>,
+          ]
+        : []),
       {
         accessorKey: "submittedAt",
         header: t("jobs.overview.submitted"),
         cell: ({ row }) => (
-          <span
-            className="whitespace-nowrap font-mono text-[11px] fluent:font-sans fluent:text-xs text-muted-foreground tabular-nums"
-            title={row.original.submittedAt}
-          >
-            {relativeFromNow(row.original.submittedAt, undefined, language)}
-          </span>
+          <div className="flex items-center justify-between gap-1">
+            <span
+              className="whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-[13px]"
+              title={row.original.submittedAt}
+            >
+              {relativeFromNow(row.original.submittedAt, undefined, language)}
+            </span>
+            {fluent && (
+              <ChevronRight
+                size={17}
+                className="shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+            )}
+          </div>
         ),
       },
     ],
-    [t, language, onRowClick],
+    [t, language, onRowClick, fluent],
   );
 
   if (narrow) {
@@ -79,7 +101,7 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
               type="button"
               data-testid={`job-row-${job.id}`}
               onClick={() => onRowClick(job)}
-              className="flex w-full flex-col gap-3 border-border py-4 text-left transition-colors hover:bg-muted/50"
+              className="flex w-full flex-col gap-3 fluent:gap-2 border-border py-4 text-left transition-colors hover:bg-muted/50"
             >
               <div className="min-w-0">
                 <div className="text-sm font-semibold [overflow-wrap:anywhere]" title={job.name}>
@@ -87,10 +109,8 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <Badge className="whitespace-nowrap" variant={statusToBadgeVariant(job.status)}>
-                  {statusLabel(job.status, language)}
-                </Badge>
-                <span className="whitespace-nowrap font-mono text-[11px] fluent:font-sans fluent:text-xs text-muted-foreground tabular-nums">
+                <RunStatusBadge status={job.status} language={language} />
+                <span className="whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-[13px]">
                   {relativeFromNow(job.submittedAt, undefined, language)}
                 </span>
               </div>
@@ -104,6 +124,7 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
   return (
     <div ref={measure}>
       <DataTable
+        tableClassName="kq-run-table"
         manualPagination
         manualSorting
         hidePagination

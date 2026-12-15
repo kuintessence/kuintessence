@@ -101,6 +101,7 @@ export function UsecasePickerDialog({
   error,
   loading,
   onOpenChange,
+  onCloseAutoFocus,
   onSelect,
   open,
   packages,
@@ -109,6 +110,7 @@ export function UsecasePickerDialog({
   error: boolean;
   loading: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
   onSelect: (id: string) => void;
   open: boolean;
   packages: UsecasePackage[];
@@ -139,6 +141,7 @@ export function UsecasePickerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="h-[min(88vh,900px)] w-[min(calc(100vw-1rem),1120px)]"
+        onCloseAutoFocus={onCloseAutoFocus}
         data-testid="submit-usecase-picker-dialog"
       >
         <DialogHeader>

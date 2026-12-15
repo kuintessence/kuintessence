@@ -1,6 +1,9 @@
+import { Badge as FluentBadge } from "@fluentui/react-components";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { HTMLAttributes } from "react";
+import { statusLabel, statusToBadgeVariant } from "../../lib/format";
 import { cn } from "../../lib/utils";
+import { useFluentAppearance } from "../ThemeProvider";
 
 const badgeVariants = cva(
   "inline-flex items-center gap-1 px-0 py-0.5 text-xs font-medium fluent:rounded-sm fluent:px-1.5 fluent:font-semibold",
@@ -30,3 +33,27 @@ export function Badge({ className, variant, ...props }: BadgeProps) {
 }
 
 export { badgeVariants };
+
+const runColors = {
+  default: "subtle",
+  pending: "warning",
+  running: "brand",
+  succeeded: "success",
+  failed: "danger",
+  cancelled: "informative",
+} as const;
+
+export function RunStatusBadge({ status, language }: { status: string; language?: string }) {
+  const fluent = useFluentAppearance();
+  const variant = statusToBadgeVariant(status);
+  const label = statusLabel(status, language);
+  return fluent ? (
+    <FluentBadge appearance="tint" shape="rounded" color={runColors[variant]}>
+      {label}
+    </FluentBadge>
+  ) : (
+    <Badge className="whitespace-nowrap" variant={variant}>
+      {label}
+    </Badge>
+  );
+}

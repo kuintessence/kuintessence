@@ -4,6 +4,7 @@ import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-route
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
   ChevronRight,
   GitBranch,
   ListTodo,
@@ -56,6 +57,7 @@ import {
   getWorkspaceIdentity,
   inferWorkspaceIdentity,
   isWorkspaceNavItemActive,
+  WORKSPACE_DOMAINS,
   WORKSPACE_IDENTITIES,
   type WorkspaceDomainId,
   type WorkspaceIdentity,
@@ -140,12 +142,14 @@ export function AppShell() {
   const auth = getAuthState();
   const navigate = useNavigate();
   const { i18n, t } = useTranslation();
-  const { theme, setTheme, resolved } = useTheme();
+  const { theme, setTheme, resolved, fluent } = useTheme();
   const location = useRouterState({
     select: (state) => ({ pathname: state.location.pathname, hash: state.location.hash }),
   });
   const matchPath = location.pathname;
   const matchHash = location.hash ?? "";
+  const listPage =
+    fluent && ["/jobs", "/workflows", "/files", "/agents", "/data-market"].includes(matchPath);
   const parentDestination = getParentDestination(matchPath);
   const local = isLocalMode();
   const capabilities = useLocalCapabilities();
@@ -220,7 +224,7 @@ export function AppShell() {
   }
 
   const selectIdentity = (identity: WorkspaceIdentity) => {
-    setExpanded(true);
+    setExpanded(!fluent || !collapseSidebarOnNavigate);
     navigate(identity.entry);
   };
 
@@ -239,6 +243,7 @@ export function AppShell() {
         {t("workspace.skipToMain")}
       </button>
       <WorkspaceSidebar
+        fluent={fluent}
         expanded={expanded}
         identity={activeIdentity}
         branding={branding}
@@ -257,12 +262,25 @@ export function AppShell() {
       <div
         className={cn(
           "flex min-h-screen flex-col motion-safe:transition-[padding] duration-200",
-          expanded ? "lg:pl-64 xl:pl-72" : "lg:pl-16",
+          expanded ? "lg:pl-64 xl:pl-72 fluent:lg:pl-52" : "lg:pl-16",
         )}
       >
         <Topbar
+          domainMenu={
+            fluent && (
+              <DomainMenu
+                identity={activeIdentity}
+                identities={availableIdentities}
+                onSelect={selectDomain}
+              />
+            )
+          }
+          listPage={listPage}
           workspaceLabel={t(activeSection?.labelKey ?? activeIdentity.labelKey)}
-          canCreateWorkflow={canCreateWorkflow(local, serverCapabilities)}
+          canCreateWorkflow={
+            canCreateWorkflow(local, serverCapabilities) &&
+            !(fluent && (matchPath === "/jobs" || matchPath === "/workflows"))
+          }
           canGoBack={parentDestination !== null}
           sidebarExpanded={expanded}
           onBack={() => {
@@ -302,6 +320,8 @@ export function AppShell() {
 }
 
 interface TopbarProps {
+  domainMenu: ReactNode;
+  listPage: boolean;
   workspaceLabel: string;
   canCreateWorkflow: boolean;
   canGoBack: boolean;
@@ -317,6 +337,8 @@ interface TopbarProps {
 }
 
 function Topbar({
+  domainMenu,
+  listPage,
   workspaceLabel,
   canCreateWorkflow,
   canGoBack,
@@ -332,11 +354,12 @@ function Topbar({
 }: TopbarProps) {
   const { t } = useTranslation();
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center bg-background/90 backdrop-blur-md">
-      <div className="kq-page-width flex items-center gap-1 sm:gap-3">
+    <header className="sticky top-0 z-20 flex h-14 items-center bg-background/90 backdrop-blur-md fluent:bg-background/55">
+      <div className="kq-page-width flex items-center gap-1 sm:gap-3 fluent:max-w-none fluent:lg:pl-3">
         <Button
           variant="ghost"
           size="icon"
+          className={cn(domainMenu && !canGoBack && "hidden", listPage && "md:hidden")}
           data-testid="navigate-parent"
           aria-label={t("topbar.backToParent")}
           title={t("topbar.backToParent")}
@@ -348,7 +371,7 @@ function Topbar({
         <Button
           variant="ghost"
           size="icon"
-          className="lg:hidden"
+          className="fluent:-order-1 lg:hidden"
           id="workspace-navigation-toggle"
           aria-controls="workspace-navigation"
           data-testid="mobile-sidebar-open"
@@ -359,9 +382,13 @@ function Topbar({
           <Menu />
         </Button>
 
-        <span className="hidden truncate text-sm font-medium text-muted-foreground sm:block">
-          {workspaceLabel}
-        </span>
+        {domainMenu ? (
+          <div className="min-w-0 flex-1 @container">{domainMenu}</div>
+        ) : (
+          <span className="hidden truncate text-sm font-medium text-muted-foreground sm:block">
+            {workspaceLabel}
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           {canCreateWorkflow ? <SubmitMenu /> : null}
           <ThemeMenu theme={theme} onThemeChange={onThemeChange} resolved={resolved} />
@@ -369,6 +396,53 @@ function Topbar({
         </div>
       </div>
     </header>
+  );
+}
+
+function DomainMenu({
+  identity,
+  identities,
+  onSelect,
+}: {
+  identity: WorkspaceIdentity;
+  identities: WorkspaceIdentity[];
+  onSelect: (domain: WorkspaceDomainId) => void;
+}) {
+  const { t } = useTranslation();
+  const domains = WORKSPACE_DOMAINS.filter((domain) =>
+    identities.some((item) => item.domain === domain.id),
+  );
+  const active = domains.find((domain) => domain.id === identity.domain);
+  if (!active) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          className="min-w-0 max-w-full px-2 font-medium"
+          title={t(active.labelKey)}
+          aria-label={t(active.labelKey)}
+          data-testid="workspace-switcher"
+        >
+          <active.icon className="@min-[10rem]:hidden @min-[13rem]:block" />
+          <span className="hidden truncate @min-[10rem]:block">{t(active.labelKey)}</span>
+          <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {domains.map((domain) => (
+          <DropdownMenuItem
+            key={domain.id}
+            onSelect={() => onSelect(domain.id)}
+            data-testid={`workspace-domain-${domain.id}`}
+          >
+            <domain.icon />
+            {t(domain.labelKey)}
+            {domain === active && <Check className="ml-auto text-brand" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

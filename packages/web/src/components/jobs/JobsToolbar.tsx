@@ -23,17 +23,13 @@ import {
   type StatusFilter,
 } from "./types";
 
-export interface JobsToolbarProps {
+export interface JobsToolbarProps extends JobActionsProps {
   search: string;
   onSearchChange: (next: string) => void;
   status: StatusFilter;
   onStatusChange: (next: StatusFilter) => void;
   scope: AccessScopeFilter;
   onScopeChange: (next: AccessScopeFilter) => void;
-  onSubmitJob: () => void;
-  onImportJson: () => void;
-  onCreateFromUsecase: () => void;
-  actionsDisabled?: boolean;
 }
 
 export function JobsToolbar({
@@ -43,10 +39,7 @@ export function JobsToolbar({
   onStatusChange,
   scope,
   onScopeChange,
-  onSubmitJob,
-  onImportJson,
-  onCreateFromUsecase,
-  actionsDisabled = false,
+  ...actions
 }: JobsToolbarProps) {
   const { t, i18n } = useTranslation();
   const fluent = useFluentAppearance();
@@ -87,56 +80,8 @@ export function JobsToolbar({
           "aria-label": t("jobs.searchPlaceholder"),
           "data-testid": "jobs-search",
         }}
-        actions={
-          <>
-            {fluent ? (
-              <FluentButton
-                appearance="primary"
-                icon={<Plus size={18} />}
-                className="h-9 min-w-0"
-                onClick={onSubmitJob}
-                disabled={actionsDisabled}
-                data-testid="jobs-submit-button"
-              >
-                {t("jobs.submitJob")}
-              </FluentButton>
-            ) : (
-              <Button
-                className="min-w-0"
-                onClick={onSubmitJob}
-                disabled={actionsDisabled}
-                data-testid="jobs-submit-button"
-              >
-                <Plus />
-                {t("jobs.submitJob")}
-              </Button>
-            )}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  disabled={actionsDisabled}
-                  data-testid="jobs-submit-menu"
-                  aria-label={t("jobs.moreOptions")}
-                >
-                  <ChevronDown className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>{t("jobs.moreOptions")}</DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={onImportJson} data-testid="jobs-submit-upload">
-                  <Upload />
-                  {t("jobs.uploadJson")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={onCreateFromUsecase} data-testid="jobs-submit-template">
-                  {t("jobs.fromTemplate")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </>
-        }
+        actions={!fluent && <JobActions {...actions} />}
+        filters={fluent && statusFilters}
       >
         <NativeSelect
           className="max-w-full sm:hidden"
@@ -159,10 +104,10 @@ export function JobsToolbar({
             <Button
               variant="outline"
               size="sm"
-              className="h-9 fluent:sm:flex-none"
+              className="h-9 fluent:text-sm fluent:sm:flex-none fluent:font-normal"
               data-testid="jobs-scope-filter"
             >
-              <ShieldCheck className="h-4 w-4" />
+              {!fluent && <ShieldCheck className="h-4 w-4" />}
               {t(`jobs.scope.${scope}`)}
               <ChevronDown className="h-3.5 w-3.5" />
             </Button>
@@ -183,7 +128,74 @@ export function JobsToolbar({
           </DropdownMenuContent>
         </DropdownMenu>
       </ListToolbar>
-      {fluent && statusFilters}
+    </div>
+  );
+}
+
+interface JobActionsProps {
+  onSubmitJob: () => void;
+  onImportJson: () => void;
+  onCreateFromUsecase: () => void;
+  actionsDisabled?: boolean;
+}
+
+export function JobActions({
+  onSubmitJob,
+  onImportJson,
+  onCreateFromUsecase,
+  actionsDisabled = false,
+}: JobActionsProps) {
+  const { t } = useTranslation();
+  const fluent = useFluentAppearance();
+  return (
+    <div className="contents fluent:flex fluent:items-center fluent:justify-end">
+      {fluent ? (
+        <FluentButton
+          appearance="primary"
+          icon={<Plus size={18} />}
+          className="kq-submit-primary min-w-0"
+          onClick={onSubmitJob}
+          disabled={actionsDisabled}
+          data-testid="jobs-submit-button"
+        >
+          {t("jobs.submitJob")}
+        </FluentButton>
+      ) : (
+        <Button
+          className="min-w-0"
+          onClick={onSubmitJob}
+          disabled={actionsDisabled}
+          data-testid="jobs-submit-button"
+        >
+          <Plus />
+          {t("jobs.submitJob")}
+        </Button>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant={fluent ? "default" : "outline"}
+            className="kq-submit-menu fluent:rounded-l-none fluent:border-l fluent:border-white/40"
+            size="icon"
+            disabled={actionsDisabled}
+            data-testid="jobs-submit-menu"
+            aria-label={t("jobs.moreOptions")}
+          >
+            <ChevronDown className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel>{t("jobs.moreOptions")}</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={onImportJson} data-testid="jobs-submit-upload">
+            <Upload />
+            {t("jobs.uploadJson")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onCreateFromUsecase} data-testid="jobs-submit-template">
+            {t("jobs.fromTemplate")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

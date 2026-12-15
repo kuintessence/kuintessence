@@ -1,10 +1,11 @@
+import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { compactUuid, relativeFromNow, statusLabel, statusToBadgeVariant } from "../../lib/format";
+import { compactUuid, relativeFromNow } from "../../lib/format";
 import { useCompactLayout } from "../../lib/use-compact-layout";
 import { useFluentAppearance } from "../ThemeProvider";
-import { Badge } from "../ui/badge";
+import { RunStatusBadge } from "../ui/badge";
 import type { DataTableColumn } from "../ui/data-table";
 import { DataTable } from "../ui/data-table";
 
@@ -50,39 +51,62 @@ export function WorkflowsTable({
             >
               {row.original.name}
             </button>
-            <span
-              className="font-mono text-[11px] text-muted-foreground [overflow-wrap:anywhere]"
-              title={row.original.id}
-            >
-              {compactUuid(row.original.id)}
-            </span>
+            {!fluent && (
+              <span
+                className="font-mono text-[11px] text-muted-foreground [overflow-wrap:anywhere]"
+                title={row.original.id}
+              >
+                {compactUuid(row.original.id)}
+              </span>
+            )}
           </div>
         ),
       },
       {
         accessorKey: "status",
         header: t("dashboard.status"),
-        cell: ({ row }) => (
-          <Badge className="whitespace-nowrap" variant={statusToBadgeVariant(row.original.status)}>
-            {statusLabel(row.original.status, language)}
-          </Badge>
-        ),
+        cell: ({ row }) => <RunStatusBadge status={row.original.status} language={language} />,
         sortFn: "alphanumeric",
       },
+      ...(fluent
+        ? [
+            {
+              accessorKey: "id",
+              header: t("workflows.runId"),
+              cell: ({ row }) => (
+                <span
+                  className="block truncate font-mono text-[13px] text-muted-foreground"
+                  title={row.original.id}
+                >
+                  {compactUuid(row.original.id)}
+                </span>
+              ),
+            } satisfies DataTableColumn<WorkflowRunRow>,
+          ]
+        : []),
       {
         accessorKey: "createdAt",
         header: t("workflows.run.created"),
         cell: ({ row }) => (
-          <span
-            className="font-mono text-[11px] text-muted-foreground tabular-nums"
-            title={row.original.createdAt}
-          >
-            {relativeFromNow(row.original.createdAt, undefined, language)}
-          </span>
+          <div className="flex items-center justify-between gap-1">
+            <span
+              className="font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-[13px]"
+              title={row.original.createdAt}
+            >
+              {relativeFromNow(row.original.createdAt, undefined, language)}
+            </span>
+            {fluent && (
+              <ChevronRight
+                size={17}
+                className="shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+            )}
+          </div>
         ),
       },
     ],
-    [t, language, onRowClick],
+    [t, language, onRowClick, fluent],
   );
 
   if (narrow) {
@@ -99,7 +123,7 @@ export function WorkflowsTable({
               type="button"
               data-testid={`workflow-row-${run.id}`}
               onClick={() => onRowClick(run)}
-              className="flex w-full flex-col gap-3 border-border py-4 text-left transition-colors"
+              className="flex w-full flex-col gap-3 fluent:gap-2 border-border py-4 text-left transition-colors"
             >
               <div className="min-w-0">
                 <div className="text-sm font-semibold [overflow-wrap:anywhere]" title={run.name}>
@@ -110,10 +134,8 @@ export function WorkflowsTable({
                 </div>
               </div>
               <div className="flex items-center justify-between gap-3">
-                <Badge className="whitespace-nowrap" variant={statusToBadgeVariant(run.status)}>
-                  {statusLabel(run.status, language)}
-                </Badge>
-                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                <RunStatusBadge status={run.status} language={language} />
+                <span className="font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-[13px]">
                   {relativeFromNow(run.createdAt, undefined, language)}
                 </span>
               </div>
@@ -127,6 +149,7 @@ export function WorkflowsTable({
   return (
     <div ref={measure}>
       <DataTable
+        tableClassName="kq-run-table"
         manualPagination
         manualSorting
         hidePagination

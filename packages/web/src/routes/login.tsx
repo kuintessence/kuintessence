@@ -139,7 +139,7 @@ export function Login({
           <img
             src={customLogo || PLATFORM_BRANDING_ASSET_PATHS.logo}
             alt={localizedBranding.name}
-            className={`h-9 w-9 ${!customLogo ? "dark:invert" : ""}`}
+            className={`h-9 w-9 ${!customLogo ? "dark:invert kq-brand-symbol" : ""}`}
           />
           <div className="text-center">
             <h1 className="text-xl font-semibold tracking-tight text-foreground">

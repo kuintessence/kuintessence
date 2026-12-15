@@ -112,7 +112,7 @@ export function Dashboard() {
   };
 
   return (
-    <PageShell className="space-y-6" data-testid="dashboard">
+    <PageShell className="kq-list-page space-y-6" data-testid="dashboard">
       <PageHeader title={t("dashboard.title")} />
       <FunctionMaps
         ids={["D01"]}
@@ -136,7 +136,7 @@ export function Dashboard() {
         }
         dashboard={
           <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <div className="kq-stats grid grid-cols-2 gap-3 xl:grid-cols-4">
               <StatCard
                 title={t("dashboard.activeJobs")}
                 icon={ListTodo}
@@ -186,7 +186,7 @@ export function Dashboard() {
               }
             >
               {showThroughput ? (
-                <section className="lg:col-span-2" data-testid="throughput-card">
+                <section className="kq-list-surface lg:col-span-2" data-testid="throughput-card">
                   <CardHeader>
                     <CardTitle>{t("dashboard.submissionsLast24h")}</CardTitle>
                   </CardHeader>
@@ -202,7 +202,7 @@ export function Dashboard() {
                 </section>
               ) : null}
 
-              <section data-testid="agents-card">
+              <section className="kq-list-surface fluent:self-stretch" data-testid="agents-card">
                 <CardHeader>
                   <CardTitle>{t("dashboard.agents")}</CardTitle>
                 </CardHeader>
@@ -218,7 +218,7 @@ export function Dashboard() {
               </section>
             </div>
             {canViewAuditLog ? (
-              <section data-testid="events-card">
+              <section className="kq-list-surface" data-testid="events-card">
                 <CardHeader>
                   <CardTitle>{t("dashboard.recentActivity")}</CardTitle>
                 </CardHeader>

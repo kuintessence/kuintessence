@@ -77,6 +77,7 @@
     "skipToMain": "Skip to main content",
     "navigation": "Workspace navigation",
     "help": "Help and documentation",
+    "helpShort": "Help",
     "unifiedNavigation": "All capabilities",
     "preparingWorkspace": "Preparing your workspace",
     "preparingWorkspaceDescription": "Confirming your identity, organization, and available capabilities before opening the platform.",
@@ -369,6 +370,7 @@
     "draftRestored": "Your unsent job draft has been restored for this organization.",
     "nameLabel": "Name",
     "commandLabel": "Command",
+    "resourceInputHint": "Enter whole numbers of at least 1 CPU and 64 MiB of memory.",
     "cpusLabel": "CPUs",
     "memoryLabel": "Memory (MiB)",
     "namePlaceholder": "my-job",
@@ -389,7 +391,7 @@
       "warning": "This target has a queue-observation warning and will be checked again before submit.",
       "blocked": "This target cannot be submitted right now."
     },
-    "queueEmptyDiagnostic": "No enabled and visible queues are available. Auto placement remains available; disabled or unauthorized queues stay hidden until a compute center administrator enables or shares them.",
+    "queueEmptyDiagnostic": "No enabled and visible queues are available. You can still use auto placement.",
     "queueLabel": "Queue",
     "queueLoadFailed": "Queue list unavailable",
     "queueVisibilityHint": "Only enabled queues visible to your organization are listed. Disabled or unauthorized queues are rejected by the Server.",
@@ -580,6 +582,7 @@
     "cancelRequested": "Cancellation requested for {{name}}; waiting for the execution site to confirm it has stopped."
   },
   "workflows": {
+    "runId": "Run ID",
     "title": "Workflows",
     "subtitle": "Track submitted, queued, running, and terminal workflow runs.",
     "countHint": "{{visible}}/{{total}} visible",

@@ -2,7 +2,7 @@
 
 Web 默认试用 Microsoft Fluent 2。顶栏主题菜单的「界面风格」可在 Fluent 2 与经典之间切换，当前浏览器通过 `kq.appearance` 记忆选择，明暗偏好单独保存。切换外观保留当前表单与列表筛选。
 
-`ThemeProvider` 接入 Fluent UI React v9 的 Web 主题，登录、作业提交和用户头像使用现成组件。已有交互继续使用 Radix UI、cmdk 和 TanStack Table。
+`ThemeProvider` 接入 Fluent UI React v9 的 Web 主题，登录、作业提交、运行状态徽标和用户头像使用现成组件。已有交互继续使用 Radix UI、cmdk 和 TanStack Table。
 组件放在 `packages/web/src/components/ui/`，业务页面组合这些组件，颜色与明暗主题仍由 `app.css` 的语义 token 控制。
 
 ## 选型
@@ -124,7 +124,9 @@ bunx --no-install patchright test --config=e2e/ui-components.config.ts ui-pages.
 
 ## 工作区与作业交互
 
-经典外观保持平面区域。Fluent 2 在工作区外层增加单层表面，内部仍保持平面布局。算力中心及有运营权限的平台管理共用组织选择器，放在二级导航标题下；组织范围的权限和查询失效行为保持统一。
+经典外观保持平面区域。Fluent 2 将工作区切换放在顶栏，单列侧栏显示当前可访问的页面。算力中心及有运营权限的平台管理共用组织选择器，放在侧栏上方，组织范围的权限和查询失效行为保持统一。
+
+`ListPageHeader` 组合页面标题、主操作、面包屑和可选的功能示意图入口。作业和工作流列表在宽屏上将状态筛选与搜索并排展示，窄屏改用系统下拉框。提交作业时可逐位编辑资源，CPU 数至少为 1，内存至少为 64 MiB。
 
 `ResourceSelect` 在 Dialog/Sheet 中仍使用文档级 Portal，搜索框接收真实键盘输入，Escape 只关闭最上层。Popover 固定为与现有 Dialog/Menu 共用 focus-scope、dismissable-layer 的 1.1.15 版本；升级 Radix 时需要一起验证这些模块的版本及嵌套交互，避免多个独立焦点栈争夺焦点。
 
