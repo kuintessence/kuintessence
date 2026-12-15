@@ -12,7 +12,7 @@ export function ListToolbar({
 }) {
   return (
     <div className="flex min-w-0 flex-wrap items-start gap-3">
-      <div className="kq-fill-row flex-[4_1_32rem]">
+      <div className="kq-fill-row flex-[4_1_32rem] fluent:sm:basis-80">
         <SearchInput containerClassName="basis-full sm:basis-64" {...search} />
         {children}
       </div>

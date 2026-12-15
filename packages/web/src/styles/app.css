@@ -10,6 +10,9 @@
 :root {
   color-scheme: light;
   --radius: 0.625rem;
+  --control-border: var(--border);
+  --brand-hover: color-mix(in srgb, var(--brand) 90%, transparent);
+  --brand-pressed: var(--brand);
 
   --kq-motion-enter: 160ms;
   --kq-motion-exit: 120ms;
@@ -79,6 +82,71 @@
   --sidebar-active-foreground: oklch(0.95 0.06 255);
 }
 
+@custom-variant fluent (&:where(.kq-fluent, .kq-fluent *));
+
+.kq-fluent {
+  --radius: 0.375rem;
+  --font-sans:
+    "Segoe UI", system-ui, "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* Radix portals also need the Fluent web palette outside FluentProvider. */
+  --background: #f5f7fb;
+  --foreground: #242424;
+  --muted: #f0f0f0;
+  --muted-foreground: #616161;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --border: #e6e6e6;
+  --control-border: #d1d1d1;
+  --input: #b3b3b3;
+  --ring: #0f6cbd;
+  --brand: #0f6cbd;
+  --brand-hover: #115ea3;
+  --brand-pressed: #0c3b5e;
+  --brand-foreground: #ffffff;
+  --brand-soft: #ebf3fc;
+  --status-warning: #8a4800;
+  --status-pending: #815100;
+  --status-running: #115ea3;
+  --status-succeeded: #0e700e;
+  --status-failed: #b10e1c;
+  --status-cancelled: #616161;
+  --sidebar: #eff3f9;
+  --sidebar-foreground: #424242;
+  --sidebar-border: #24242412;
+  --sidebar-active: #ffffff;
+  --sidebar-active-foreground: var(--foreground);
+  --canvas-tint: #e3ecf8;
+  --pinned-surface: var(--card);
+}
+
+.kq-fluent.dark {
+  --background: #17191d;
+  --foreground: #f5f5f5;
+  --muted: #383838;
+  --muted-foreground: #c2c2c2;
+  --card: #242424;
+  --border: #424242;
+  --control-border: #606060;
+  --input: #858585;
+  --ring: #77b7f7;
+  --brand: #75b6f6;
+  --brand-hover: #96c6fa;
+  --brand-pressed: #b4d6fa;
+  --brand-foreground: #061724;
+  --brand-soft: #0c3b5e;
+  --status-warning: #fdcfb4;
+  --status-pending: #f5d68c;
+  --status-running: #96c6fa;
+  --status-succeeded: #9fd89f;
+  --status-failed: #f1bbbc;
+  --status-cancelled: #c2c2c2;
+  --sidebar: #1b1f25;
+  --sidebar-foreground: #e0e0e0;
+  --sidebar-border: #ffffff14;
+  --sidebar-active: #343a43;
+  --canvas-tint: #202b38;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -139,6 +207,81 @@
   .kq-fill-row > :where(*) {
     flex: 1 1 auto;
     min-width: 0;
+  }
+}
+
+.kq-fluent .kq-workspace {
+  background: linear-gradient(120deg, var(--canvas-tint), var(--background) 60%);
+}
+
+.kq-fluent .kq-canvas,
+.kq-fluent .kq-login {
+  box-shadow: var(--shadow4, 0 2px 4px #0001);
+}
+
+.kq-fluent .kq-canvas {
+  width: min(calc(100% - 1rem), 80rem);
+  margin-block: 0.5rem 1rem;
+  background: var(--card);
+  border-radius: var(--borderRadiusXLarge, 8px);
+}
+
+@media (min-width: 768px) {
+  .kq-fluent .kq-canvas {
+    width: min(calc(100% - 2.5rem), 80rem);
+    margin-block: 1rem 1.5rem;
+  }
+}
+
+.kq-fluent .kq-nav-active::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  width: 3px;
+  height: 50%;
+  border-radius: 2px;
+  background: var(--brand);
+}
+
+.kq-fluent .kq-nav-active svg {
+  color: var(--brand);
+}
+
+.kq-fluent .kq-field {
+  border-bottom-color: var(--muted-foreground);
+  transition:
+    border-color 100ms,
+    box-shadow 140ms;
+}
+
+.kq-fluent .kq-field:where(:enabled):hover:not([aria-invalid="true"]) {
+  border-color: var(--muted-foreground);
+}
+
+.kq-fluent .kq-field:focus:not([aria-invalid="true"]) {
+  border-bottom-color: var(--brand);
+  box-shadow: inset 0 -2px var(--brand);
+}
+
+.kq-fluent .kq-tab::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.65rem 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--brand);
+  transform: scaleX(0);
+  transition: transform 160ms var(--kq-motion-ease-enter);
+}
+
+.kq-fluent .kq-tab:is([data-state="active"], [data-state="on"])::after {
+  transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kq-fluent .kq-tab::after,
+  .kq-fluent .kq-field {
+    transition: none;
   }
 }
 
@@ -498,7 +641,7 @@ details[open] > .kq-motion--disclosure {
     position: sticky;
     right: 0;
     z-index: 2;
-    background: var(--background);
+    background: var(--pinned-surface, var(--background));
   }
 
   th.kq-pinned-end {
@@ -510,7 +653,7 @@ details[open] > .kq-motion--disclosure {
     inset: 0 100% 0 auto;
     width: 1rem;
     pointer-events: none;
-    background: linear-gradient(to right, transparent, var(--background));
+    background: linear-gradient(to right, transparent, var(--pinned-surface, var(--background)));
     content: "";
   }
 }

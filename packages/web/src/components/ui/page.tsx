@@ -22,9 +22,12 @@ export function PageHeader({
   ...props
 }: PageHeaderProps) {
   return (
-    <div className={cn("border-b border-border pb-5", className)} {...props}>
+    <div
+      className={cn("border-b border-border pb-5 fluent:border-b-0 fluent:pb-1", className)}
+      {...props}
+    >
       <div className="flex min-w-0 flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-[3_1_20rem]">
+        <div className="min-w-0 flex-[3_1_20rem] fluent:flex-auto">
           <h1 className="break-words text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
             {title}
           </h1>
@@ -36,7 +39,7 @@ export function PageHeader({
           ) : null}
         </div>
         {actions ? (
-          <div className="kq-fill-row max-w-full flex-[1_1_auto] sm:flex-initial sm:justify-end [&>span]:flex-none">
+          <div className="kq-fill-row max-w-full flex-[1_1_auto] sm:flex-initial sm:justify-end fluent:justify-end [&>span]:flex-none">
             {actions}
           </div>
         ) : null}

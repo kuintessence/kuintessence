@@ -208,6 +208,8 @@
     "theme": "主题",
     "themeLight": "浅色",
     "themeDark": "深色",
+    "appearance": "界面风格",
+    "classic": "经典",
     "themeSystem": "跟随系统",
     "backToParent": "返回上一层",
     "collapseSidebar": "收起侧边栏",

@@ -90,7 +90,7 @@ export function WorkspaceSidebar({
       data-testid="sidebar"
       data-expanded={expanded}
       className={cn(
-        "fixed inset-y-0 left-0 z-40 flex flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width,transform] duration-200",
+        "fixed inset-y-0 left-0 z-40 flex flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground motion-safe:transition-[width,transform] duration-200",
         expanded
           ? "w-64 translate-x-0 xl:w-72"
           : "invisible -translate-x-full lg:visible lg:w-16 lg:translate-x-0",
@@ -105,7 +105,7 @@ export function WorkspaceSidebar({
       <div className="flex h-14 w-full shrink-0 border-b border-sidebar-border">
         <div
           className={cn(
-            "flex w-16 shrink-0 items-center justify-center border-r border-sidebar-border bg-sidebar/95 transition-[width] duration-200",
+            "flex w-16 shrink-0 items-center justify-center border-r border-sidebar-border bg-sidebar/95 motion-safe:transition-[width] duration-200",
             expanded && "xl:w-24",
           )}
         >
@@ -128,7 +128,7 @@ export function WorkspaceSidebar({
       <div className="flex min-h-0 flex-1">
         <div
           className={cn(
-            "flex w-16 shrink-0 flex-col items-center border-r border-sidebar-border bg-sidebar/95 transition-[width] duration-200",
+            "flex w-16 shrink-0 flex-col items-center overflow-y-auto border-r border-sidebar-border bg-sidebar/95 motion-safe:transition-[width] duration-200",
             expanded && "xl:w-24",
           )}
         >
@@ -146,10 +146,9 @@ export function WorkspaceSidebar({
                   aria-current={active ? "page" : undefined}
                   title={label}
                   className={cn(
-                    "relative flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-all hover:bg-muted hover:text-foreground",
+                    "relative flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground motion-safe:transition-colors hover:bg-muted hover:text-foreground",
                     expanded && "xl:h-auto xl:min-h-16 xl:w-full xl:flex-col xl:gap-1 xl:py-2",
-                    active &&
-                      "bg-sidebar-active text-sidebar-active-foreground shadow-sm ring-1 ring-border",
+                    active && "bg-sidebar-active text-brand",
                   )}
                   onClick={() => onSelectDomain(domain.id)}
                 >
@@ -160,7 +159,10 @@ export function WorkspaceSidebar({
                     </span>
                   ) : null}
                   {active ? (
-                    <span className="absolute -left-2 h-5 w-0.5 rounded-r bg-brand" aria-hidden />
+                    <span
+                      className="absolute left-0 h-5 w-[3px] rounded-full bg-brand"
+                      aria-hidden
+                    />
                   ) : null}
                 </button>
               );
@@ -200,7 +202,7 @@ export function WorkspaceSidebar({
         </div>
 
         {expanded ? (
-          <div className="flex min-w-0 flex-1 flex-col bg-sidebar">
+          <div className="flex min-w-0 flex-1 flex-col">
             <div className="space-y-3 border-b border-sidebar-border p-3">
               {activeDomain ? (
                 <WorkspaceContextHeader
@@ -227,11 +229,8 @@ export function WorkspaceSidebar({
                 );
                 if (items.length === 0) return null;
                 return (
-                  <section
-                    key={`${identityId}:${section.labelKey}`}
-                    className="mb-3 border-b border-sidebar-border pb-3 last:mb-0 last:border-b-0 last:pb-0"
-                  >
-                    <h2 className="mb-1.5 px-2 text-[11px] font-medium tracking-wide text-muted-foreground">
+                  <section key={`${identityId}:${section.labelKey}`} className="mb-5 last:mb-0">
+                    <h2 className="mb-1.5 px-2 text-xs font-medium text-muted-foreground">
                       {t(section.labelKey)}
                     </h2>
                     <div className="space-y-1">
@@ -250,9 +249,9 @@ export function WorkspaceSidebar({
                               if (collapseOnNavigate) onNavigate();
                             }}
                             className={cn(
-                              "flex min-h-9 items-center gap-3 rounded-md px-2.5 py-2 text-sm transition-colors",
+                              "relative flex min-h-9 items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
                               active
-                                ? "bg-sidebar-active font-medium text-sidebar-active-foreground"
+                                ? "kq-nav-active bg-sidebar-active font-semibold text-sidebar-active-foreground"
                                 : "text-sidebar-foreground hover:bg-muted/65",
                             )}
                           >

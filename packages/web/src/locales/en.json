@@ -208,6 +208,8 @@
     "theme": "Theme",
     "themeLight": "Light",
     "themeDark": "Dark",
+    "appearance": "Interface style",
+    "classic": "Classic",
     "themeSystem": "System",
     "backToParent": "Back to parent",
     "collapseSidebar": "Collapse sidebar",

@@ -1,10 +1,10 @@
+import { Button } from "@fluentui/react-components";
 import type { PlatformBranding } from "@kuintessence/shared/browser";
 import { PLATFORM_BRANDING_ASSET_PATHS } from "@kuintessence/shared/browser";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AlertCircle, ChevronDown, Loader2, LogIn, ShieldCheck } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "../components/ui/button";
 import { Card, CardContent, CardFooter } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
@@ -131,10 +131,10 @@ export function Login({
 
   return (
     <main
-      className="flex min-h-screen items-center justify-center px-4 py-12"
+      className="kq-workspace flex min-h-screen items-center justify-center px-4 py-8"
       data-testid="login-page"
     >
-      <div className="w-full max-w-sm space-y-6">
+      <div className="kq-login w-full max-w-md space-y-5 rounded-xl bg-card p-5 sm:p-9">
         <div className="flex flex-col items-center gap-3">
           <img
             src={customLogo || PLATFORM_BRANDING_ASSET_PATHS.logo}
@@ -151,14 +151,15 @@ export function Login({
 
         {ssoState.status === "enabled" ? (
           <Card data-testid="sso-card">
-            <CardContent className="p-6 space-y-3">
+            <CardContent className="p-0 space-y-3">
               <Button
                 type="button"
+                appearance="primary"
+                icon={<ShieldCheck size={18} />}
                 onClick={onSsoClick}
                 className="w-full"
                 data-testid="sso-login-button"
               >
-                <ShieldCheck />
                 {t("login.signInWithSso", { provider: providerName })}
               </Button>
             </CardContent>
@@ -196,7 +197,12 @@ export function Login({
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-status-failed" />
               <span>{t("login.ssoConfigFailed")}</span>
             </div>
-            <Button type="button" variant="outline" size="sm" onClick={() => void loadSsoConfig()}>
+            <Button
+              type="button"
+              appearance="secondary"
+              size="small"
+              onClick={() => void loadSsoConfig()}
+            >
               {t("login.retry")}
             </Button>
           </div>
@@ -216,7 +222,7 @@ export function Login({
 
         {devLoginAvailable && showDevLogin ? (
           <Card>
-            <CardContent className="p-6">
+            <CardContent className="p-0">
               <form onSubmit={onSubmit} className="space-y-4" data-testid="login-form">
                 <div className="space-y-1.5">
                   <label
@@ -275,23 +281,23 @@ export function Login({
 
                 <Button
                   type="submit"
+                  appearance="primary"
+                  icon={
+                    loading ? (
+                      <Loader2 size={18} className="motion-safe:animate-spin" />
+                    ) : (
+                      <LogIn size={18} />
+                    )
+                  }
                   disabled={loading || email.length === 0}
                   className="w-full"
                   data-testid="login-submit"
                 >
-                  {loading ? (
-                    <>
-                      <Loader2 className="animate-spin" /> {t("login.signingIn")}
-                    </>
-                  ) : (
-                    <>
-                      <LogIn /> {t("login.signIn")}
-                    </>
-                  )}
+                  {loading ? t("login.signingIn") : t("login.signIn")}
                 </Button>
               </form>
             </CardContent>
-            <CardFooter className=" border-border px-6 py-3">
+            <CardFooter className="pt-3 pb-0">
               <p className="text-[11px] text-muted-foreground">{t("login.devModeNote")}</p>
             </CardFooter>
           </Card>

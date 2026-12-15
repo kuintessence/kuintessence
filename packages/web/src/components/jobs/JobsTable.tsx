@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { relativeFromNow, statusLabel, statusToBadgeVariant } from "../../lib/format";
 import { useCompactLayout } from "../../lib/use-compact-layout";
+import { useFluentAppearance } from "../ThemeProvider";
 import { Badge } from "../ui/badge";
 import type { DataTableColumn } from "../ui/data-table";
 import { DataTable } from "../ui/data-table";
@@ -15,7 +16,8 @@ export interface JobsTableProps {
 export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
   const { t, i18n } = useTranslation();
   const language = i18n?.resolvedLanguage ?? i18n?.language;
-  const [measure, narrow] = useCompactLayout(704);
+  const fluent = useFluentAppearance();
+  const [measure, narrow] = useCompactLayout(fluent ? 640 : 704);
   const columns = useMemo<DataTableColumn<JobRow>[]>(
     () => [
       {
@@ -25,7 +27,7 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
           <div className="flex min-w-0 max-w-[28rem] flex-col">
             <button
               type="button"
-              className="max-w-full whitespace-normal text-left [overflow-wrap:anywhere] font-medium text-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              className="max-w-full whitespace-normal text-left [overflow-wrap:anywhere] font-medium text-brand fluent:text-foreground fluent:hover:text-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
               title={row.original.name}
               onClick={(event) => {
                 event.stopPropagation();
@@ -52,7 +54,7 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
         header: t("jobs.overview.submitted"),
         cell: ({ row }) => (
           <span
-            className="whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums"
+            className="whitespace-nowrap font-mono text-[11px] fluent:font-sans fluent:text-xs text-muted-foreground tabular-nums"
             title={row.original.submittedAt}
           >
             {relativeFromNow(row.original.submittedAt, undefined, language)}
@@ -77,7 +79,7 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
               type="button"
               data-testid={`job-row-${job.id}`}
               onClick={() => onRowClick(job)}
-              className="flex w-full flex-col gap-3 border-border py-4 text-left transition-colors"
+              className="flex w-full flex-col gap-3 border-border py-4 text-left transition-colors hover:bg-muted/50"
             >
               <div className="min-w-0">
                 <div className="text-sm font-semibold [overflow-wrap:anywhere]" title={job.name}>
@@ -88,7 +90,7 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
                 <Badge className="whitespace-nowrap" variant={statusToBadgeVariant(job.status)}>
                   {statusLabel(job.status, language)}
                 </Badge>
-                <span className="whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums">
+                <span className="whitespace-nowrap font-mono text-[11px] fluent:font-sans fluent:text-xs text-muted-foreground tabular-nums">
                   {relativeFromNow(job.submittedAt, undefined, language)}
                 </span>
               </div>
@@ -105,6 +107,7 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
         manualPagination
         manualSorting
         hidePagination
+        hideResultCount={fluent}
         columns={columns}
         data={jobs}
         getRowId={(j) => j.id}

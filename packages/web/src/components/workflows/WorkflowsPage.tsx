@@ -11,10 +11,11 @@ import { Button } from "../ui/button";
 import { CardContent } from "../ui/card";
 import { ErrorState } from "../ui/content-state";
 import { ListToolbar } from "../ui/list-toolbar";
+import { NativeSelect } from "../ui/native-select";
 import { PageHeader, PageShell } from "../ui/page";
 import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
-import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
+import { statusFilterClasses, ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { DeleteWorkflowDraftDialog } from "./DeleteWorkflowDraftDialog";
 import { type WorkflowRunRow, WorkflowsTable } from "./WorkflowsTable";
 
@@ -138,6 +139,16 @@ export function WorkflowsPage() {
     FAILED: failed,
     CANCELLED: cancelled,
   };
+
+  function selectStatus(next: string) {
+    if (!next) return;
+    setStatus(next as WorkflowFilter);
+    setOffset(0);
+  }
+
+  function filterLabel(filter: WorkflowFilter) {
+    return filter === "ALL" ? t("common.all") : t(`workflows.filters.${filter.toLowerCase()}`);
+  }
 
   const deleteTargetVerified = Boolean(
     deletingDraft &&
@@ -309,7 +320,8 @@ export function WorkflowsPage() {
                 setOffset(0);
               },
               placeholder: t("workflows.searchPlaceholder"),
-              className: "h-10 rounded-lg bg-background",
+              className:
+                "h-10 rounded-lg bg-background fluent:h-9 fluent:rounded-md fluent:bg-card",
               "data-testid": "workflows-search",
             }}
             actions={
@@ -331,32 +343,42 @@ export function WorkflowsPage() {
               ) : null
             }
           >
+            <NativeSelect
+              aria-label={t("dashboard.status")}
+              className="hidden fluent:max-sm:block"
+              value={status}
+              onChange={(event) => selectStatus(event.target.value)}
+            >
+              {WORKFLOW_FILTERS.map((filter) => (
+                <option key={filter} value={filter}>
+                  {filterLabel(filter)}
+                  {filter !== "ALL" && !loadError ? ` (${statusCounts[filter]})` : ""}
+                </option>
+              ))}
+            </NativeSelect>
             <ToggleGroup
+              className="fluent:max-sm:hidden fluent:sm:basis-full"
               type="single"
               role="radiogroup"
               value={status}
-              onValueChange={(value) => {
-                if (!value) return;
-                setStatus(value as WorkflowFilter);
-                setOffset(0);
-              }}
+              onValueChange={selectStatus}
               aria-label={t("dashboard.status")}
               data-testid="workflows-status-filter"
             >
-              {WORKFLOW_FILTERS.map((s) => (
+              {WORKFLOW_FILTERS.map((filter) => (
                 <ToggleGroupItem
-                  key={s}
-                  value={s}
-                  data-testid={`workflows-chip-${s.toLowerCase()}`}
-                  className="text-xs"
+                  key={filter}
+                  value={filter}
+                  data-testid={`workflows-chip-${filter.toLowerCase()}`}
+                  className={statusFilterClasses}
                 >
-                  {s === "ALL" ? t("common.all") : t(`workflows.filters.${s.toLowerCase()}`)}
-                  {s !== "ALL" ? (
+                  {filterLabel(filter)}
+                  {filter !== "ALL" ? (
                     <span
                       className="tabular-nums"
-                      data-testid={`workflows-summary-${s.toLowerCase()}`}
+                      data-testid={`workflows-summary-${filter.toLowerCase()}`}
                     >
-                      {loadError ? "—" : statusCounts[s]}
+                      {loadError ? "—" : statusCounts[filter]}
                     </span>
                   ) : null}
                 </ToggleGroupItem>

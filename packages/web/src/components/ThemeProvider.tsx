@@ -1,9 +1,11 @@
+import { FluentProvider, webDarkTheme, webLightTheme } from "@fluentui/react-components";
 import {
   createContext,
   type ReactNode,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from "react";
@@ -11,19 +13,29 @@ import {
 export type ThemePreference = "light" | "dark" | "system";
 
 interface ThemeContextValue {
+  fluent: boolean;
+  setFluent: (enabled: boolean) => void;
   theme: ThemePreference;
   resolved: "light" | "dark";
   setTheme: (next: ThemePreference) => void;
 }
 
+const APPEARANCE_KEY = "kq.appearance";
 const STORAGE_KEY = "kq.theme";
 const DEFAULT_THEME: ThemePreference = "system";
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+function readPreference(key: string) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 function readStoredTheme(): ThemePreference {
-  if (typeof window === "undefined") return DEFAULT_THEME;
-  const stored = window.localStorage.getItem(STORAGE_KEY);
+  const stored = readPreference(STORAGE_KEY);
   if (stored === "light" || stored === "dark" || stored === "system") return stored;
   return DEFAULT_THEME;
 }
@@ -40,6 +52,7 @@ function applyClass(resolved: "light" | "dark") {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
+  const [fluent, setFluent] = useState(() => readPreference(APPEARANCE_KEY) !== "classic");
   const [theme, setThemeState] = useState<ThemePreference>(() => readStoredTheme());
   const [systemDark, setSystemDark] = useState<boolean>(() => systemPrefersDark());
 
@@ -55,9 +68,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return theme;
   }, [theme, systemDark]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     applyClass(resolved);
-  }, [resolved]);
+    document.documentElement.classList.toggle("kq-fluent", fluent);
+    return () => document.documentElement.classList.remove("kq-fluent");
+  }, [resolved, fluent]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(APPEARANCE_KEY, fluent ? "fluent" : "classic");
+    } catch {
+      // The appearance still applies for this session if storage is unavailable.
+    }
+  }, [fluent]);
 
   const setTheme = useCallback((next: ThemePreference) => {
     setThemeState(next);
@@ -69,15 +92,32 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<ThemeContextValue>(
-    () => ({ theme, resolved, setTheme }),
-    [theme, resolved, setTheme],
+    () => ({ theme, resolved, setTheme, fluent, setFluent }),
+    [theme, resolved, setTheme, fluent],
   );
 
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={value}>
+      <FluentProvider
+        style={{
+          fontFamily: "var(--font-sans)",
+          color: "var(--foreground)",
+          backgroundColor: "var(--background)",
+        }}
+        theme={resolved === "dark" ? webDarkTheme : webLightTheme}
+      >
+        {children}
+      </FluentProvider>
+    </ThemeContext.Provider>
+  );
 }
 
 export function useTheme(): ThemeContextValue {
   const ctx = useContext(ThemeContext);
   if (!ctx) throw new Error("useTheme must be used within ThemeProvider");
   return ctx;
+}
+
+export function useFluentAppearance() {
+  return useContext(ThemeContext)?.fluent ?? false;
 }

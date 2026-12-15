@@ -1,6 +1,8 @@
 # Web 组件库与接入约定
 
-Web 使用 Radix UI 交互基元、shadcn/ui 风格公共组件和 TanStack Table。
+Web 默认试用 Microsoft Fluent 2。顶栏主题菜单的「界面风格」可在 Fluent 2 与经典之间切换，当前浏览器通过 `kq.appearance` 记忆选择，明暗偏好单独保存。切换外观保留当前表单与列表筛选。
+
+`ThemeProvider` 接入 Fluent UI React v9 的 Web 主题，登录、作业提交和用户头像使用现成组件。已有交互继续使用 Radix UI、cmdk 和 TanStack Table。
 组件放在 `packages/web/src/components/ui/`，业务页面组合这些组件，颜色与明暗主题仍由 `app.css` 的语义 token 控制。
 
 ## 选型
@@ -106,7 +108,7 @@ bunx --no-install patchright test --config=e2e/ui-components.config.ts
 
 CI 的 Static checks 在每个 PR 上构建真实 Web 样式并执行 `e2e/ui-components.config.ts`。已有组件交互测试与关键页面截图一起执行；作业、软件、工作流页面覆盖 320 / 768 / 1280px 和明暗主题，算力中心运行环境摘要覆盖手机明暗主题。
 
-页面夹具挂载真实页面组件，查询缓存预填固定演示数据，不连接业务服务。左侧仅模拟导航占用的宽度，导航本身由预览运行检查覆盖。固定时间、时区和测试字体，本地截图基线保存在 `packages/web/e2e/snapshots/ui/`；字体约束只用于测试。CI 上传截图差异及失败 trace，保留 7 天。没有基线或像素差异超过 1% 时检查失败。
+页面夹具在应用外壳外挂载真实页面组件，覆盖经典外观。Fluent 2 需要另在完整应用中检查主题切换、窄屏导航、筛选与弹窗归焦。夹具查询缓存预填固定演示数据，不连接业务服务。左侧仅模拟导航占用的宽度，导航本身由预览运行检查覆盖。固定时间、时区和测试字体，本地截图基线保存在 `packages/web/e2e/snapshots/ui/`；字体约束只用于测试。CI 上传截图差异及失败 trace，保留 7 天。没有基线或像素差异超过 1% 时检查失败。
 
 CI 在独立检出中读取参考版本的基线；该版本无图片时，使用它的源码、样式和夹具生成。PR 使用目标提交，推送使用推送前提交，其他运行使用父提交。可用仓库变量 `KQ_UI_BASELINE_REF` 指定已审核的 40 位提交 SHA。
 
@@ -122,7 +124,7 @@ bunx --no-install patchright test --config=e2e/ui-components.config.ts ui-pages.
 
 ## 工作区与作业交互
 
-页面第一级采用无圆角卡片外壳的平面区域。算力中心及有运营权限的平台管理共用组织选择器，放在二级导航标题下；组织范围的权限和查询失效行为保持统一。
+经典外观保持平面区域。Fluent 2 在工作区外层增加单层表面，内部仍保持平面布局。算力中心及有运营权限的平台管理共用组织选择器，放在二级导航标题下；组织范围的权限和查询失效行为保持统一。
 
 `ResourceSelect` 在 Dialog/Sheet 中仍使用文档级 Portal，搜索框接收真实键盘输入，Escape 只关闭最上层。Popover 固定为与现有 Dialog/Menu 共用 focus-scope、dismissable-layer 的 1.1.15 版本；升级 Radix 时需要一起验证这些模块的版本及嵌套交互，避免多个独立焦点栈争夺焦点。
 

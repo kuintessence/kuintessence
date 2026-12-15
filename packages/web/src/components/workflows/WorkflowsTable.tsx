@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { compactUuid, relativeFromNow, statusLabel, statusToBadgeVariant } from "../../lib/format";
 import { useCompactLayout } from "../../lib/use-compact-layout";
+import { useFluentAppearance } from "../ThemeProvider";
 import { Badge } from "../ui/badge";
 import type { DataTableColumn } from "../ui/data-table";
 import { DataTable } from "../ui/data-table";
@@ -29,7 +30,8 @@ export function WorkflowsTable({
 }: WorkflowsTableProps) {
   const { t, i18n } = useTranslation();
   const language = i18n?.resolvedLanguage ?? i18n?.language;
-  const [measure, narrow] = useCompactLayout(704);
+  const fluent = useFluentAppearance();
+  const [measure, narrow] = useCompactLayout(fluent ? 640 : 704);
   const columns = useMemo<DataTableColumn<WorkflowRunRow>[]>(
     () => [
       {
@@ -39,7 +41,7 @@ export function WorkflowsTable({
           <div className="flex min-w-0 flex-col">
             <button
               type="button"
-              className="max-w-[28rem] whitespace-normal text-left [overflow-wrap:anywhere] font-medium text-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              className="max-w-[28rem] whitespace-normal text-left [overflow-wrap:anywhere] font-medium text-brand fluent:text-foreground fluent:hover:text-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
               title={row.original.name}
               onClick={(event) => {
                 event.stopPropagation();
@@ -128,6 +130,7 @@ export function WorkflowsTable({
         manualPagination
         manualSorting
         hidePagination
+        hideResultCount={fluent}
         columns={columns}
         data={runs}
         globalFilter={globalFilter}

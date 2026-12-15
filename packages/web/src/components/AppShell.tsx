@@ -1,7 +1,9 @@
+import { Avatar } from "@fluentui/react-components";
 import { PLATFORM_BRANDING_ASSET_PATHS } from "@kuintessence/shared/browser";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  Check,
   ChevronRight,
   GitBranch,
   ListTodo,
@@ -162,6 +164,10 @@ export function AppShell() {
     availableIdentities[0] ??
     getWorkspaceIdentity("consumer");
 
+  const activeSection = activeIdentity.sections.find((section) =>
+    section.items.some((item) => isWorkspaceNavItemActive(item, matchPath, matchHash)),
+  );
+
   useEffect(() => {
     persistExpanded(desktopExpanded);
   }, [desktopExpanded]);
@@ -224,7 +230,7 @@ export function AppShell() {
   };
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-background text-foreground">
+    <div className="kq-workspace min-h-screen overflow-x-clip text-foreground">
       <button
         type="button"
         className="sr-only focus:fixed focus:top-2 focus:left-4 focus:z-50 focus:not-sr-only focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-medium"
@@ -250,11 +256,12 @@ export function AppShell() {
 
       <div
         className={cn(
-          "flex min-h-screen flex-col transition-[padding] duration-200",
+          "flex min-h-screen flex-col motion-safe:transition-[padding] duration-200",
           expanded ? "lg:pl-64 xl:pl-72" : "lg:pl-16",
         )}
       >
         <Topbar
+          workspaceLabel={t(activeSection?.labelKey ?? activeIdentity.labelKey)}
           canCreateWorkflow={canCreateWorkflow(local, serverCapabilities)}
           canGoBack={parentDestination !== null}
           sidebarExpanded={expanded}
@@ -276,7 +283,7 @@ export function AppShell() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="kq-page-width flex flex-1 flex-col py-5 md:py-6"
+          className="kq-page-width kq-canvas flex flex-1 flex-col py-5 md:py-6 fluent:py-2"
         >
           <Outlet />
         </main>
@@ -295,6 +302,7 @@ export function AppShell() {
 }
 
 interface TopbarProps {
+  workspaceLabel: string;
   canCreateWorkflow: boolean;
   canGoBack: boolean;
   sidebarExpanded: boolean;
@@ -309,6 +317,7 @@ interface TopbarProps {
 }
 
 function Topbar({
+  workspaceLabel,
   canCreateWorkflow,
   canGoBack,
   sidebarExpanded,
@@ -323,8 +332,8 @@ function Topbar({
 }: TopbarProps) {
   const { t } = useTranslation();
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center border-b border-border bg-background/95">
-      <div className="kq-page-width flex items-center gap-3">
+    <header className="sticky top-0 z-20 flex h-14 items-center bg-background/90 backdrop-blur-md">
+      <div className="kq-page-width flex items-center gap-1 sm:gap-3">
         <Button
           variant="ghost"
           size="icon"
@@ -350,7 +359,10 @@ function Topbar({
           <Menu />
         </Button>
 
-        <div className="ml-auto flex items-center gap-2">
+        <span className="hidden truncate text-sm font-medium text-muted-foreground sm:block">
+          {workspaceLabel}
+        </span>
+        <div className="ml-auto flex items-center gap-1 sm:gap-2">
           {canCreateWorkflow ? <SubmitMenu /> : null}
           <ThemeMenu theme={theme} onThemeChange={onThemeChange} resolved={resolved} />
           <UserMenu auth={auth} onOpenPersonal={onOpenPersonal} onLogout={onLogout} />
@@ -370,11 +382,11 @@ function SubmitMenu() {
           variant="outline"
           aria-label={t("topbar.submit")}
           data-testid="submit-menu"
-          className="px-3 sm:px-4"
+          className="group px-3 sm:px-4"
         >
           <Plus />
           <span className="hidden sm:inline">{t("topbar.submit")}</span>
-          <ChevronRight className="hidden h-3 w-3 -rotate-90 opacity-70 sm:block" />
+          <ChevronRight className="hidden h-3 w-3 rotate-90 opacity-70 motion-safe:transition-transform group-data-[state=open]:-rotate-90 sm:block" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -405,6 +417,7 @@ interface ThemeMenuProps {
 
 function ThemeMenu({ theme, onThemeChange, resolved }: ThemeMenuProps) {
   const { t } = useTranslation();
+  const { fluent, setFluent } = useTheme();
   const Icon = resolved === "dark" ? Moon : Sun;
   return (
     <DropdownMenu>
@@ -425,6 +438,16 @@ function ThemeMenu({ theme, onThemeChange, resolved }: ThemeMenuProps) {
         <ThemeItem current={theme} value="system" onSelect={onThemeChange}>
           <Monitor /> <span>{t("topbar.themeSystem")}</span>
         </ThemeItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>{t("topbar.appearance")}</DropdownMenuLabel>
+        <DropdownMenuItem aria-current={fluent} onSelect={() => setFluent(true)}>
+          <Check className={fluent ? undefined : "invisible"} />
+          Fluent 2
+        </DropdownMenuItem>
+        <DropdownMenuItem aria-current={!fluent} onSelect={() => setFluent(false)}>
+          <Check className={fluent ? "invisible" : undefined} />
+          {t("topbar.classic")}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -482,9 +505,7 @@ function UserMenu({ auth, onOpenPersonal, onLogout }: UserMenuProps) {
           aria-label={t("topbar.accountMenu", { username })}
           className="gap-2"
         >
-          <span className="flex h-6 w-6 items-center justify-center text-xs font-semibold">
-            {initials}
-          </span>
+          <Avatar size={28} color="brand" name={username} initials={initials} aria-hidden />
           <span className="hidden max-w-40 truncate text-xs lg:block">{username}</span>
         </Button>
       </DropdownMenuTrigger>
