@@ -148,7 +148,7 @@ export function JobActions({
   const { t } = useTranslation();
   const fluent = useFluentAppearance();
   return (
-    <div className="contents fluent:flex fluent:items-center fluent:justify-end">
+    <>
       {fluent ? (
         <FluentButton
           appearance="primary"
@@ -196,6 +196,6 @@ export function JobActions({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </>
   );
 }

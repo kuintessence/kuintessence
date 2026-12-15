@@ -164,7 +164,15 @@ export function JobsPage({ agentId, onClearAgentFilter }: JobsPageProps = {}) {
           return false;
         }}
         title={t("jobs.title")}
-        actions={fluent ? <JobActions {...actions} /> : count}
+        actions={
+          fluent ? (
+            <div className="flex items-center justify-end">
+              <JobActions {...actions} />
+            </div>
+          ) : (
+            count
+          )
+        }
       />
       <div className="kq-list-surface space-y-5 fluent:space-y-2">
         <section className="py-3 sm:py-4 fluent:py-0">
