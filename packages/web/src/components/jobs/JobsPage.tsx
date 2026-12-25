@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
@@ -44,14 +44,31 @@ function isActiveStatus(status: string): boolean {
   return s === "PENDING" || s === "QUEUED" || s === "RUNNING";
 }
 
-export function jobsPath(input: {
+interface JobListFilters {
   pageIndex: number;
   search: string;
   status: StatusFilter;
   scope: AccessScopeFilter;
   jobView?: JobView;
   agentId?: string;
-}): string {
+}
+
+export function jobsListQuery(filters: JobListFilters, organizationId: string | null) {
+  const submissionScope = JSON.stringify([getAuthState().email, organizationId]);
+  const queryKey = [
+    "jobs-list",
+    filters.pageIndex,
+    filters.search,
+    filters.status,
+    filters.scope,
+    filters.agentId ?? null,
+    JSON.stringify(filters.jobView),
+    submissionScope,
+  ] as const;
+  return { queryKey, submissionScope };
+}
+
+export function jobsPath(input: JobListFilters): string {
   const params = new URLSearchParams({
     limit: String(PAGE_SIZE),
     offset: String(input.pageIndex * PAGE_SIZE),
@@ -155,7 +172,9 @@ export function JobsPage({
   const [scope, setScope] = useState<AccessScopeFilter>("all");
   const [submitOpen, setSubmitOpen] = useState(false);
   const organizationId = useActiveOrganizationId();
-  const submissionScope = JSON.stringify([getAuthState().email, organizationId]);
+  const [pageIndex, setPageIndex] = useState(0);
+  const filters = { pageIndex, search, status, scope, agentId, jobView };
+  const { queryKey, submissionScope } = jobsListQuery(filters, organizationId);
   const [retry, setRetry] = useState<{ scope: string; job: JobDetail } | null>(null);
   const [lastSubmission, setLastSubmission] = useState<{ scope: string; job: JobReceipt } | null>(
     null,
@@ -168,7 +187,6 @@ export function JobsPage({
   const [openUsecasePicker, setOpenUsecasePicker] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [pageIndex, setPageIndex] = useState(0);
   const originalOpener = useRef<HTMLElement | null>(null);
   const handleOpenJob = useCallback((job: Pick<JobRow, "id">) => {
     const active = document.activeElement;
@@ -178,30 +196,17 @@ export function JobsPage({
     setSheetOpen(true);
   }, []);
 
-  const queryPath = useMemo(
-    () => jobsPath({ pageIndex, search, status, scope, agentId, jobView }),
-    [agentId, pageIndex, search, status, scope, jobView],
-  );
-
   const jobsQ = useQuery({
-    queryKey: [
-      "jobs-list",
-      pageIndex,
-      search,
-      status,
-      scope,
-      agentId ?? null,
-      JSON.stringify(jobView),
-      submissionScope,
-    ],
-    queryFn: () => api.get<JobsResp>(queryPath),
+    queryKey,
+    queryFn: () => api.get<JobsResp>(jobsPath(filters)),
     // Keep the table mounted during filtering, never across access scopes or agents.
     placeholderData: (previous, previousQuery) => {
       if (!previousQuery) return undefined;
-      const [, previousPage, , , previousScope, previousAgent] = previousQuery.queryKey;
+      const [, previousPage, , , previousScope, previousAgent, previousView, previousOwner] =
+        previousQuery.queryKey;
       if (
-        previousQuery.queryKey[6] !== JSON.stringify(jobView) ||
-        previousQuery.queryKey[7] !== submissionScope ||
+        previousView !== JSON.stringify(jobView) ||
+        previousOwner !== submissionScope ||
         previousPage !== pageIndex ||
         previousScope !== scope ||
         previousAgent !== (agentId ?? null)

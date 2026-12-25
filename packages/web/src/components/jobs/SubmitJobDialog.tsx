@@ -132,8 +132,8 @@ export function SubmitJobDialog(props: SubmitJobDialogProps) {
   if (!props.open) return null;
   return (
     <SubmitJobForm
-      {...props}
       key={JSON.stringify([email, organizationId, props.requestedUsecaseId, props.sourceJob?.id])}
+      {...props}
       storageKey={storageKey}
       activeOrganizationId={organizationId}
     />
