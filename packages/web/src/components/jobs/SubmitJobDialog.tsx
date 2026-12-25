@@ -616,7 +616,7 @@ export function SubmitJobDialog({
         }}
       >
         <SheetHeader>
-          <SheetTitle className="fluent:text-xl">{t("jobs.submitJobTitle")}</SheetTitle>
+          <SheetTitle>{t("jobs.submitJobTitle")}</SheetTitle>
           <SheetDescription className="sr-only">{t("jobs.submitJobDesc")}</SheetDescription>
         </SheetHeader>
         <SheetBody className="fluent:pt-2">
@@ -682,7 +682,7 @@ export function SubmitJobDialog({
                             <div className="truncate text-sm font-semibold fluent:whitespace-normal fluent:text-base fluent:[overflow-wrap:anywhere]">
                               {selectedUsecase.name}
                             </div>
-                            <div className="truncate font-mono text-[11px] text-muted-foreground">
+                            <div className="truncate font-mono text-[11px] fluent:text-xs text-muted-foreground">
                               {softwareSummary(selectedUsecase)}
                             </div>
                           </div>
@@ -737,7 +737,7 @@ export function SubmitJobDialog({
                       </div>
                     </div>
                     {selectedUsecase?.description ? (
-                      <p className="mt-2 text-sm text-muted-foreground">
+                      <p className="kq-prose mt-2 text-sm text-muted-foreground">
                         {selectedUsecase.description}
                       </p>
                     ) : null}
@@ -1230,7 +1230,7 @@ export function SubmitJobDialog({
                     setInvalidQueueId(null);
                     setQueueSubmitError(null);
                   }}
-                  className="h-11 w-full sm:h-9"
+                  className="h-11 w-full sm:h-9 fluent:h-auto fluent:min-h-11 fluent:sm:min-h-9 fluent:[&>span:first-child]:whitespace-normal fluent:[&>span:first-child]:[overflow-wrap:anywhere]"
                   data-testid="submit-job-queue-select"
                 >
                   <option value="">

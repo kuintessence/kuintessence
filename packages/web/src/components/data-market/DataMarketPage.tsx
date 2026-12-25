@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Database, LockKeyhole, RefreshCw, Upload } from "lucide-react";
+import { ChevronDown, Database, LockKeyhole, RefreshCw, Upload } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import {
 } from "../../lib/data-market-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { ListPageHeader } from "../ListPageHeader";
+import { useFluentAppearance } from "../ThemeProvider";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -22,9 +23,10 @@ import { statusFilterClasses, ToggleGroup, ToggleGroupItem } from "../ui/toggle-
 export function DataMarketPage() {
   const { t } = useTranslation();
   const cache = useQueryClient();
+  const fluent = useFluentAppearance();
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<"catalog" | "private">("catalog");
-  const [selected, setSelected] = useState<DataAssetSummary | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [privateName, setPrivateName] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const [privateFile, setPrivateFile] = useState<File | null>(null);
@@ -103,6 +105,23 @@ export function DataMarketPage() {
     }
   }
 
+  const selected = assets.find((asset) => asset.id === selectedId);
+  const detail = selected ? (
+    <DataAssetDetail
+      key={selected.id}
+      asset={selected}
+      activeUse={myAccessRequests.data?.activeUseAssetIds.includes(selected.id) ?? false}
+      accessStateReady={myAccessRequests.isSuccess && !myAccessRequests.isFetching}
+      accessStateError={myAccessRequests.isError}
+      requesting={requestingAssetId === selected.id}
+      request={
+        myAccessRequests.data?.requests.find((candidate) => candidate.assetId === selected.id) ??
+        null
+      }
+      onRequest={(reason) => void requestAccess(selected, reason)}
+    />
+  ) : null;
+
   return (
     <PageShell className="kq-list-page" data-testid="data-market-page">
       <ListPageHeader
@@ -147,27 +166,46 @@ export function DataMarketPage() {
             />
           </CardHeader>
           <CardContent className="space-y-2">
-            {assets.map((asset) => (
-              <button
-                type="button"
-                key={asset.id}
-                data-testid={`data-asset-${asset.id}`}
-                className="w-full border-border p-3 text-left"
-                onClick={() => setSelected(asset)}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-medium">{asset.name}</span>
-                  <Badge variant="outline">
-                    {t(`dataMarket.visibility.${asset.visibility}`, {
-                      defaultValue: asset.visibility,
-                    })}
-                  </Badge>
+            {assets.map((asset) => {
+              const expanded = fluent && asset.id === selectedId;
+              const label = t(`dataMarket.visibility.${asset.visibility}`, {
+                defaultValue: asset.visibility,
+              });
+              return (
+                <div key={asset.id} className="kq-asset">
+                  <button
+                    type="button"
+                    data-testid={`data-asset-${asset.id}`}
+                    aria-expanded={fluent ? expanded : undefined}
+                    aria-controls={expanded ? "asset-details" : undefined}
+                    className="w-full border-border p-3 text-left fluent:rounded-md fluent:hover:bg-background"
+                    onClick={() => setSelectedId(expanded ? null : asset.id)}
+                  >
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="min-w-0 font-medium fluent:text-base fluent:font-semibold [overflow-wrap:anywhere]">
+                        {asset.name}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-2">
+                        <Badge variant="outline">{label}</Badge>
+                        {fluent && (
+                          <ChevronDown
+                            size={16}
+                            aria-hidden
+                            className={expanded ? "rotate-180" : undefined}
+                          />
+                        )}
+                      </span>
+                    </span>
+                    {!expanded && (
+                      <span className="kq-prose mt-1 line-clamp-2 text-sm text-muted-foreground">
+                        {asset.description ?? t("dataMarket.noDescription")}
+                      </span>
+                    )}
+                  </button>
+                  {expanded && detail}
                 </div>
-                <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
-                  {asset.description ?? t("dataMarket.noDescription")}
-                </p>
-              </button>
-            ))}
+              );
+            })}
             {!catalog.isLoading && assets.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">
                 {t("dataMarket.empty")}
@@ -178,10 +216,12 @@ export function DataMarketPage() {
         <div className="kq-list-surface min-w-0 space-y-5">
           <section>
             <CardHeader>
-              <CardTitle>{t("dataMarket.createPrivate")}</CardTitle>
+              <CardTitle className="kq-section-title">{t("dataMarket.createPrivate")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-xs text-muted-foreground">{t("dataMarket.privateRestriction")}</p>
+              <p className="kq-prose text-xs text-muted-foreground">
+                {t("dataMarket.privateRestriction")}
+              </p>
               <label htmlFor="private-data-name" className="grid gap-1 text-sm font-medium">
                 {t("dataMarket.name")}
                 <Input
@@ -256,22 +296,7 @@ export function DataMarketPage() {
               </Button>
             </CardContent>
           </section>
-          {selected ? (
-            <DataAssetDetail
-              key={selected.id}
-              asset={selected}
-              activeUse={myAccessRequests.data?.activeUseAssetIds.includes(selected.id) ?? false}
-              accessStateReady={myAccessRequests.isSuccess && !myAccessRequests.isFetching}
-              accessStateError={myAccessRequests.isError}
-              requesting={requestingAssetId === selected.id}
-              request={
-                myAccessRequests.data?.requests.find(
-                  (candidate) => candidate.assetId === selected.id,
-                ) ?? null
-              }
-              onRequest={(reason) => void requestAccess(selected, reason)}
-            />
-          ) : null}
+          {!fluent && detail}
         </div>
       </div>
     </PageShell>
@@ -296,6 +321,7 @@ function DataAssetDetail({
   onRequest: (reason?: string) => void;
 }) {
   const { t } = useTranslation();
+  const fluent = useFluentAppearance();
   const [entitlementReason, setEntitlementReason] = useState("");
   const privateOwnerAccess = asset.visibility === "private" && asset.kind !== "licensed-material";
   const ownerEntitlement = asset.visibility === "private" && asset.kind === "licensed-material";
@@ -306,25 +332,39 @@ function DataAssetDetail({
       ? "inactive"
       : request?.status;
   return (
-    <Card data-testid="data-asset-detail">
-      <CardHeader>
-        <CardTitle>{asset.name}</CardTitle>
-      </CardHeader>
+    <Card data-testid="data-asset-detail" id="asset-details" className="fluent:px-3">
+      {!fluent && (
+        <CardHeader>
+          <CardTitle>{asset.name}</CardTitle>
+        </CardHeader>
+      )}
       <CardContent className="space-y-3 text-sm">
-        <p>{asset.description ?? t("dataMarket.noDescription")}</p>
+        <p className="kq-prose fluent:whitespace-pre-line">
+          {asset.description ?? t("dataMarket.noDescription")}
+        </p>
         <div className="flex flex-wrap gap-2">
           <Badge variant="outline">
-            {t("dataMarket.lifecycle", { lifecycle: asset.lifecycle })}
+            {t("dataMarket.lifecycle", {
+              lifecycle: t(`dataMarket.lifecycleLabels.${asset.lifecycle}`, {
+                defaultValue: asset.lifecycle,
+              }),
+            })}
           </Badge>
-          <Badge variant="outline">{t("dataMarket.accessMode", { mode: asset.accessMode })}</Badge>
+          <Badge variant="outline">
+            {t("dataMarket.accessMode", {
+              mode: t(`dataMarket.accessLabels.${asset.accessMode}`, {
+                defaultValue: asset.accessMode,
+              }),
+            })}
+          </Badge>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Badge>
-            <Database />
+            <Database className="fluent:size-4" />
             {t("dataMarket.permission.view")}
           </Badge>
           <Badge variant="outline">
-            <LockKeyhole />
+            <LockKeyhole className="fluent:size-4" />
             {t("dataMarket.permission.useDownloadRequest")}
           </Badge>
         </div>

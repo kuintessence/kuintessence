@@ -474,7 +474,7 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
     <WorkflowPanel data-testid="rf-shell" className="kq-editor flex flex-col">
       <div className="flex flex-col gap-3 border-b border-border px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
-          <h3 className="text-base font-semibold">
+          <h3 className="kq-section-title text-base font-semibold">
             {t("workflow.editor.title", { defaultValue: "Workflow editor" })}
           </h3>
           <div role="status" aria-live="polite" aria-atomic="true">
@@ -617,6 +617,7 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
         />
         <div
           ref={canvasRef}
+          data-multinode={graph.nodes.length >= 3}
           className="kq-flow-canvas relative min-h-[420px] w-full overflow-hidden border-y border-border bg-background lg:h-full lg:min-h-0 lg:border-y-0"
         >
           {fluent && !graph.nodes.length ? (

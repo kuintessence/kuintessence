@@ -256,22 +256,22 @@ export function EventsList({ entries, forbidden, limit = 10 }: EventsListProps) 
         return (
           <li
             key={e.id}
-            className="grid grid-cols-[72px_minmax(0,1fr)] gap-3 px-2 py-1.5 text-sm "
+            className="grid grid-cols-[72px_minmax(0,1fr)] gap-3 px-2 py-1.5 text-sm fluent:sm:grid-cols-[7rem_minmax(0,1fr)] fluent:sm:items-baseline fluent:sm:px-0 fluent:sm:py-3"
             title={`${t(copy.labelKey, { defaultValue: copy.defaultLabel })}: ${copy.subject}`}
           >
             <span className="text-xs text-muted-foreground tabular-nums" title={e.createdAt}>
               {relative(e.createdAt, new Date(), i18n?.language)}
             </span>
-            <span className="min-w-0 space-y-0.5">
+            <span className="min-w-0 space-y-0.5 fluent:sm:grid fluent:sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] fluent:sm:gap-3 fluent:sm:space-y-0 fluent:sm:items-baseline">
               <span className="flex min-w-0 items-center gap-2">
                 <span className="truncate font-medium">
                   {t(copy.labelKey, { defaultValue: copy.defaultLabel })}
                 </span>
-                <span className=" border-border px-1.5 py-0.5 text-[11px] leading-none text-muted-foreground">
+                <span className=" border-border px-1.5 py-0.5 text-[11px] fluent:text-xs fluent:bg-background fluent:rounded leading-none text-muted-foreground">
                   {t(copy.categoryKey, { defaultValue: copy.defaultCategory })}
                 </span>
               </span>
-              <span className="block truncate text-xs text-muted-foreground">
+              <span className="block truncate text-xs fluent:text-sm text-muted-foreground">
                 {compactUuid(copy.subject)}
               </span>
             </span>

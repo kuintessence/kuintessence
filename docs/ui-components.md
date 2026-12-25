@@ -5,6 +5,8 @@ Web 默认试用 Microsoft Fluent 2。顶栏主题菜单的「界面风格」可
 `ThemeProvider` 接入 Fluent UI React v9 的 Web 主题，登录、作业提交、运行状态徽标和用户头像使用现成组件。已有交互继续使用 Radix UI、cmdk 和 TanStack Table。
 组件放在 `packages/web/src/components/ui/`，业务页面组合这些组件，颜色与明暗主题仍由 `app.css` 的语义 token 控制。
 
+Fluent 2 的字号、行高和字族集中在 `packages/web/src/styles/fluent-type.css`。页面、面板和分组标题分别用 `.kq-page-title`、`.kq-panel-title`、`.kq-section-title`，多行说明用 `.kq-prose`。用 `.kq-metric` 与 `.kq-metric-unit` 区分指标数值和单位。字体由本地依赖提供，许可附在 Web 的 `public/licenses/` 下。
+
 ### 三条核心流程
 
 - 工作流创建页使用步骤条切换编辑、输入、资源和预览。小屏可点选节点，再从画布的属性按钮进入编辑区，收起面板返回画布。改变屏幕尺寸时保留拖放坐标，使用格式美化可按当前屏宽重新布局。

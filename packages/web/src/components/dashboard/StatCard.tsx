@@ -29,13 +29,13 @@ export function StatCard({
 }: StatCardProps) {
   return (
     <Card data-testid={testId} className="flex min-w-0 flex-col">
-      <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 p-3 pb-1 sm:p-4 sm:pb-2">
+      <CardHeader className="flex flex-row items-start fluent:items-center justify-between gap-2 space-y-0 p-3 pb-1 sm:p-4 sm:pb-2">
         <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
-        <Icon className={cn("h-4 w-4 shrink-0", toneClasses[tone])} aria-hidden />
+        <Icon className={cn("h-4 w-4 shrink-0 fluent:size-5", toneClasses[tone])} aria-hidden />
       </CardHeader>
       <CardContent className="flex flex-1 flex-col justify-end p-3 pt-1 sm:p-4 sm:pt-2">
         <div
-          className="text-2xl font-semibold tracking-tight tabular-nums"
+          className="kq-metric text-2xl font-semibold tracking-tight tabular-nums"
           data-testid={testId ? `${testId}-value` : undefined}
         >
           {value}

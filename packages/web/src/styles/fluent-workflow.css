@@ -43,7 +43,8 @@
 
 .kq-fluent .kq-flow-heading h1 {
   flex-shrink: 0;
-  font-size: 1.25rem;
+  font-size: var(--type-title);
+  line-height: var(--leading-title);
 }
 
 .kq-fluent .kq-flow-heading label {
@@ -76,6 +77,10 @@
   background: var(--background);
 }
 
+.kq-fluent .kq-node-title > span {
+  max-width: 100%;
+}
+
 .kq-fluent .kq-flow-steps :where(button) > span:first-child {
   height: 1.5rem;
   width: 1.5rem;
@@ -89,7 +94,7 @@
 .kq-fluent .kq-flow-start h2 {
   margin-bottom: 1.5rem;
   text-align: center;
-  font-size: 1.375rem;
+  font-size: var(--type-title);
 }
 
 .kq-fluent .kq-flow-start button {
@@ -147,7 +152,7 @@
 }
 
 .kq-fluent .kq-editor-grid aside h3 {
-  font-size: 0.875rem;
+  font-size: var(--type-body);
   color: var(--foreground);
 }
 
@@ -193,12 +198,14 @@
 }
 
 .kq-fluent :where(button)[data-node-kind] span:first-child {
-  font-size: 0.8125rem;
+  font-size: var(--type-control);
   font-weight: 600;
 }
 
 .kq-fluent :where(button)[data-node-kind] span:nth-child(2) {
-  font-size: 0.6875rem;
+  font-size: var(--type-caption);
+  line-height: 1.35;
+  text-wrap: pretty;
 }
 
 .kq-fluent :where(button)[data-node-kind] :where(span:first-child) svg {
@@ -239,13 +246,15 @@
 
 .kq-fluent .kq-node-title {
   font-weight: 600;
-  font-size: 0.875rem;
+  font-size: var(--type-body);
+  line-height: 1.25;
 }
 
 .kq-fluent .kq-node-title > span:last-child {
   white-space: nowrap;
   color: var(--node-accent);
-  font-size: 0.6875rem;
+  font-size: var(--type-caption);
+  line-height: 1.35;
 }
 
 .kq-fluent .kq-node-title svg {
@@ -286,13 +295,15 @@
   .kq-fluent .kq-flow-canvas {
     min-height: clamp(20rem, 52dvh, 26rem);
   }
+}
 
+@container (width < 54rem) {
   .kq-fluent .kq-flow-heading > div:first-child {
     gap: 0.5rem;
   }
 
   .kq-fluent .kq-flow-heading h1 {
-    font-size: 1rem;
+    font-size: var(--type-section);
   }
 
   .kq-fluent .kq-flow-actions {
@@ -302,7 +313,16 @@
   .kq-fluent .kq-flow-actions > * {
     padding-inline: 0.5rem;
   }
+}
 
+@container (width < 22rem) {
+  .kq-fluent .kq-flow-heading > div:first-child {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (width < 640px) {
   .kq-fluent .kq-flow-steps {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -372,5 +392,30 @@
   .kq-fluent .kq-editor-tools button svg {
     width: 1rem;
     height: 1rem;
+  }
+}
+
+.kq-fluent .kq-editor-tools button {
+  font-size: var(--type-control);
+}
+
+.kq-fluent .kq-node-title:lang(en),
+.kq-fluent [data-vertical="true"] .kq-node-title {
+  flex-direction: column;
+  align-items: start;
+  gap: 0.125rem;
+}
+
+.kq-fluent [data-kq-workflow-node][data-vertical="true"] {
+  padding: 0.5rem;
+}
+
+.kq-fluent [data-vertical="true"] .kq-node-title > span:last-child {
+  white-space: normal;
+}
+
+@media (width < 640px) {
+  .kq-fluent .kq-flow-canvas[data-multinode="true"] {
+    min-height: clamp(29rem, 72svh, 39rem);
   }
 }

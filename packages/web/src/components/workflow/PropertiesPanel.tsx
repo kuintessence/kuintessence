@@ -92,9 +92,11 @@ interface FieldRowProps {
 function FieldRow({ label, testId, hint, children }: FieldRowProps) {
   return (
     <div className="flex flex-col gap-1" data-testid={testId}>
-      <Label className="text-xs font-medium text-muted-foreground">{label}</Label>
+      <Label className="text-xs font-medium text-muted-foreground fluent:text-sm">{label}</Label>
       {children}
-      {hint ? <span className="text-[10px] text-muted-foreground">{hint}</span> : null}
+      {hint ? (
+        <span className="text-[10px] fluent:text-xs text-muted-foreground">{hint}</span>
+      ) : null}
     </div>
   );
 }
@@ -643,8 +645,15 @@ function UsecaseFields({ id, raw, onPatch, usecases, catalogState }: UsecaseFiel
         <div className="flex flex-col gap-2">
           {REQUIREMENT_FIELDS.map((field) => (
             <div key={field} className="flex items-center gap-2">
-              <Label className="w-24 shrink-0 text-[11px] text-muted-foreground">{field}</Label>
+              <Label
+                htmlFor={`rf-requirement-${field}`}
+                className="w-24 shrink-0 text-[11px] fluent:text-xs fluent:w-20 text-muted-foreground"
+              >
+                {field}
+              </Label>
               <Input
+                id={`rf-requirement-${field}`}
+                className="fluent:px-1.5"
                 data-testid={`rf-prop-req-${field}`}
                 type="number"
                 step={1}

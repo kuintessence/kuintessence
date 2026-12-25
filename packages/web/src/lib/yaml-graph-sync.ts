@@ -93,10 +93,12 @@ export type YamlToGraphResult = YamlToGraphSuccess | YamlToGraphFailure;
 
 // ─── Layout ─────────────────────────────────────────────────────────────────
 
+export const VERTICAL_NODE_WIDTH = 148;
 const NODE_W = 220;
 const NODE_H = 90;
 const X_GAP = 80;
-const Y_GAP = 40;
+// Reserve a row above and below each node for its file port labels.
+const Y_GAP = 110;
 
 /**
  * BFS layered layout. Nodes with no incoming relation land in column 0; every
@@ -146,7 +148,7 @@ function autoLayout(
     positions.set(
       id,
       vertical
-        ? { x: (index + offset) * (NODE_W + 40), y: level * (NODE_H + 100) }
+        ? { x: (index + offset) * (VERTICAL_NODE_WIDTH + 20), y: level * (NODE_H + Y_GAP) }
         : { x: level * (NODE_W + X_GAP), y: index * (NODE_H + Y_GAP) },
     );
     colCounts.set(level, index + 1);

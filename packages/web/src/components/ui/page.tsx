@@ -28,12 +28,12 @@ export function PageHeader({
     >
       <div className="flex min-w-0 flex-wrap items-center gap-3">
         <div className="min-w-0 flex-[3_1_20rem] fluent:flex-auto">
-          <h1 className="break-words text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+          <h1 className="kq-page-title break-words text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
             {title}
           </h1>
           {meta ? <div className="mt-2 flex flex-wrap items-center gap-2">{meta}</div> : null}
           {subtitle ? (
-            <p className="mt-1 max-w-prose break-words [overflow-wrap:anywhere] text-sm leading-6 text-muted-foreground">
+            <p className="kq-prose mt-1 fluent:mt-2 max-w-prose break-words [overflow-wrap:anywhere] text-sm leading-6 text-muted-foreground">
               {subtitle}
             </p>
           ) : null}

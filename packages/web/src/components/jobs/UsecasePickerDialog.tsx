@@ -223,7 +223,7 @@ export function UsecasePickerDialog({
                     key={pkg.id}
                     type="button"
                     className={`kq-usecase-option grid min-h-36 min-w-0 content-between gap-3 p-3 text-left transition-colors ${
-                      selected ? "text-brand font-semibold" : ""
+                      selected ? "text-brand font-semibold fluent:font-normal" : ""
                     }`}
                     onClick={() => choose(pkg)}
                     data-testid={`submit-usecase-option-${pkg.id}`}
@@ -238,16 +238,16 @@ export function UsecasePickerDialog({
                           {pkg.spec.software.kind}
                         </Badge>
                       </div>
-                      <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground">
+                      <p className="mt-1 truncate font-mono text-[11px] fluent:text-xs text-muted-foreground">
                         {softwareSummary(pkg)}
                       </p>
-                      <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">
+                      <p className="kq-prose mt-2 line-clamp-2 fluent:line-clamp-3 text-xs text-muted-foreground">
                         {pkg.description ??
                           t("software.card.noDescription", {
                             defaultValue: "No description",
                           })}
                       </p>
-                      <div className="mt-2 flex flex-wrap gap-1">
+                      <div className="kq-usecase-facts mt-2 flex flex-wrap gap-1">
                         <Badge variant="outline">v{pkg.version}</Badge>
                         <Badge variant="outline">
                           {t("jobs.usecase.inputCount", {

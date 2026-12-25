@@ -133,7 +133,9 @@ export function WorkflowReviewStep({
       <WorkflowPanel className="rounded-md px-4 shadow-none">
         <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
           <div>
-            <CardTitle>{t("workflows.creation.review.title")}</CardTitle>
+            <CardTitle className="kq-section-title">
+              {t("workflows.creation.review.title")}
+            </CardTitle>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button
@@ -210,7 +212,9 @@ export function WorkflowReviewStep({
           ) : null}
           {model.values.length > 0 && (
             <section className="space-y-2" data-testid="workflow-review-parameters">
-              <h3 className="text-sm font-semibold">{t("workflows.creation.review.parameters")}</h3>
+              <h3 className="text-sm fluent:text-base font-semibold">
+                {t("workflows.creation.review.parameters")}
+              </h3>
               <dl className="divide-y divide-border">
                 {model.values.map((parameter) => (
                   <div
@@ -230,13 +234,17 @@ export function WorkflowReviewStep({
             </section>
           )}
           <section className="space-y-2">
-            <h3 className="text-sm font-semibold">{t("workflows.creation.review.graphTitle")}</h3>
+            <h3 className="text-sm fluent:text-base font-semibold">
+              {t("workflows.creation.review.graphTitle")}
+            </h3>
             <WorkflowReviewGraph yaml={yaml} mode="resizable" />
           </section>
-          <section className="space-y-2">
-            <h3 className="text-sm font-semibold">{t("workflows.creation.review.ioTitle")}</h3>
+          <section className="space-y-2 fluent:has-[.kq-io-list:empty]:hidden">
+            <h3 className="text-sm fluent:text-base font-semibold">
+              {t("workflows.creation.review.ioTitle")}
+            </h3>
             <div
-              className="grid gap-3 lg:grid-cols-2 fluent:[&>:only-child]:col-span-full"
+              className="kq-io-list grid gap-3 lg:grid-cols-2 fluent:[&>:only-child]:col-span-full"
               data-testid="workflow-review-io"
             >
               {parsedGraph.ok

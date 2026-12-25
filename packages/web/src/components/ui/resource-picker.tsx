@@ -423,7 +423,10 @@ export function ResourceSelect<T extends ResourceOption>({
           renderOption(option)
         ) : (
           <>
-            <span className="kq-name-fade" title={option.label}>
+            <span
+              className="kq-name-fade fluent:whitespace-normal fluent:pr-0 fluent:mask-none fluent:[overflow-wrap:anywhere]"
+              title={option.label}
+            >
               {option.label}
             </span>
             {option.description ? (

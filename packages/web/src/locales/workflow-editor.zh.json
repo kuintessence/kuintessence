@@ -96,11 +96,11 @@
         "usecase": "用例计算",
         "usecaseHint": "运行一个软件用例包",
         "script": "数据转换脚本",
-        "scriptHint": "从脚本库选择受管转换脚本",
+        "scriptHint": "选用受管转换脚本",
         "noAction": "空节点",
         "noActionHint": "透传 / 汇聚节点",
         "switch": "分支",
-        "switchHint": "基于 CEL 分支的多路选择",
+        "switchHint": "按 CEL 条件分流",
         "loop": "循环",
         "loopHint": "有界 While / ForEach 循环",
         "milestone": "里程碑",
@@ -109,7 +109,7 @@
         "subWorkflowHint": "内联或引用的子工作流",
         "releaseToAdd": "松开以添加“{{name}}”节点",
         "federation": "联邦委派",
-        "federationHint": "选择合同、材料与市场授权"
+        "federationHint": "指定合同、材料和授权"
       },
       "properties": {
         "title": "节点属性",

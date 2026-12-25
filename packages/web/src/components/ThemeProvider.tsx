@@ -20,6 +20,9 @@ interface ThemeContextValue {
   setTheme: (next: ThemePreference) => void;
 }
 
+const fluentLight = { ...webLightTheme, fontFamilyBase: "var(--font-sans)" };
+const fluentDark = { ...webDarkTheme, fontFamilyBase: "var(--font-sans)" };
+
 const APPEARANCE_KEY = "kq.appearance";
 const STORAGE_KEY = "kq.theme";
 const DEFAULT_THEME: ThemePreference = "system";
@@ -96,6 +99,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [theme, resolved, setTheme, fluent],
   );
 
+  const lightTheme = fluent ? fluentLight : webLightTheme;
+  const darkTheme = fluent ? fluentDark : webDarkTheme;
+
   return (
     <ThemeContext.Provider value={value}>
       <FluentProvider
@@ -104,7 +110,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           color: "var(--foreground)",
           backgroundColor: "var(--background)",
         }}
-        theme={resolved === "dark" ? webDarkTheme : webLightTheme}
+        theme={resolved === "dark" ? darkTheme : lightTheme}
       >
         {children}
       </FluentProvider>

@@ -253,14 +253,15 @@ function ManagedQueueTable({
 }: QueueActions & { readOnly: boolean; queues: QueueRegistryView[]; empty: string }) {
   const { t } = useTranslation();
   const organizationName = useOrganizationName(queues.length > 0);
-  const narrow = useMediaQuery("(max-width: 1023px)");
-  const stacked = useFluentAppearance() && narrow;
+  const fluent = useFluentAppearance();
+  const narrow = useMediaQuery("(max-width: 1391px)");
+  const stacked = fluent && narrow;
   const columns = useMemo<DataTableColumn<QueueRegistryView>[]>(
     () => [
       {
         accessorKey: "name",
         header: t("cp.queues.col.queue"),
-        size: 220,
+        size: fluent ? 136 : 220,
         cell: ({ row: { original: queue } }) => (
           <div title={queue.queueId}>
             <div className="font-medium">{queue.name}</div>
@@ -277,7 +278,7 @@ function ManagedQueueTable({
             ? t("cp.queues.targetDefault")
             : (queue.queueName ?? t("cp.queues.targetUnknown")),
         header: t("cp.queues.col.target"),
-        size: 150,
+        size: fluent ? 118 : 150,
         cell: ({ row: { original: queue }, getValue }) => (
           <>
             <span className={queueTargetMode(queue) === "named" ? "font-mono" : undefined}>
@@ -298,7 +299,7 @@ function ManagedQueueTable({
       {
         accessorKey: "agentId",
         header: t("cp.queues.col.agent"),
-        size: 155,
+        size: fluent ? 126 : 155,
         cell: ({ row: { original: queue } }) => (
           <>
             <div className="font-mono text-xs">{queue.agentId}</div>
@@ -317,7 +318,7 @@ function ManagedQueueTable({
         id: "observation",
         accessorFn: (queue) => queue.availability?.state ?? "",
         header: t("cp.queues.col.observation"),
-        size: 120,
+        size: fluent ? 128 : 120,
         cell: ({ row }) => <ObservationBadge queue={row.original} t={t} />,
       },
       {
@@ -325,23 +326,23 @@ function ManagedQueueTable({
         accessorFn: (queue) =>
           queue.visibleOrgIds.map(organizationName).join(", ") || t("cp.queues.allProviderUsers"),
         header: t("cp.queues.col.visibility"),
-        size: 175,
+        size: fluent ? 128 : 175,
       },
       {
         id: "policy",
         header: t("cp.queues.col.policy"),
-        size: 165,
+        size: fluent ? 104 : 165,
         cell: ({ row }) => <QueuePolicyTags queue={row.original} />,
       },
       {
         id: "actions",
         header: t("cp.queues.col.actions"),
-        size: 208,
+        size: fluent ? 196 : 208,
         enableResizing: false,
         cell: ManagedQueueActions,
       },
     ],
-    [organizationName, t],
+    [fluent, organizationName, t],
   );
   return (
     <QueueActionsContext.Provider value={actions}>
@@ -355,7 +356,7 @@ function ManagedQueueTable({
         rowDataTestId={(queue) => `cp-queue-row-${queue.queueId}`}
         scrollTestId="cp-queues-table-scroll"
         caption={t("cp.queues.managedTableCaption")}
-        pinnedEndColumn="actions"
+        pinnedEndColumn={stacked ? undefined : "actions"}
         resizable={!stacked}
       />
     </QueueActionsContext.Provider>
@@ -376,7 +377,7 @@ function ManagedQueueActions({
     queue.availability !== undefined &&
     queue.availability.state !== "available";
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2 fluent:gap-1">
       <Button
         type="button"
         variant="outline"
@@ -967,7 +968,10 @@ export function CpQueuesPage() {
 
           <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
             {view === "managed" && (
-              <label htmlFor="cp-queues-search" className="min-w-36 flex-[1_1_14rem]">
+              <label
+                htmlFor="cp-queues-search"
+                className="min-w-36 flex-[1_1_14rem] fluent:basis-36"
+              >
                 <span className="sr-only">{t("cp.queues.search")}</span>
                 <Input
                   id="cp-queues-search"
@@ -983,7 +987,7 @@ export function CpQueuesPage() {
               value={agentFilter}
               onChange={(event) => setAgentFilter(event.currentTarget.value)}
               aria-label={t("cp.queues.filterAgent")}
-              className="h-11 min-w-0 sm:h-9 sm:w-56"
+              className="h-11 min-w-0 sm:h-9 sm:w-56 fluent:lg:max-xl:w-44"
               data-testid="cp-queues-agent-filter"
             >
               <option value="">{t("cp.queues.allAgents")}</option>
@@ -1005,30 +1009,32 @@ export function CpQueuesPage() {
                 <option value="disabled">{t("cp.common.disabled")}</option>
               </NativeSelect>
             )}
-            <label className="flex min-h-9 items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={onlyAttention}
-                onChange={(event) => setOnlyAttention(event.currentTarget.checked)}
-              />
-              {t("cp.queues.onlyAttention")}
-            </label>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
-              onClick={reloadSnapshots}
-              aria-label={t("cp.queues.reloadSnapshots", {
-                defaultValue: "Reload Server queue snapshots",
-              })}
-              title={t("cp.queues.reloadSnapshotHint", {
-                defaultValue: "Reload Server queue snapshots",
-              })}
-              data-testid="cp-queues-reload"
-            >
-              <RefreshCw aria-hidden="true" />
-            </Button>
+            <div className="contents fluent:flex fluent:items-center fluent:gap-2">
+              <label className="flex min-h-9 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={onlyAttention}
+                  onChange={(event) => setOnlyAttention(event.currentTarget.checked)}
+                />
+                {t("cp.queues.onlyAttention")}
+              </label>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
+                onClick={reloadSnapshots}
+                aria-label={t("cp.queues.reloadSnapshots", {
+                  defaultValue: "Reload Server queue snapshots",
+                })}
+                title={t("cp.queues.reloadSnapshotHint", {
+                  defaultValue: "Reload Server queue snapshots",
+                })}
+                data-testid="cp-queues-reload"
+              >
+                <RefreshCw aria-hidden="true" />
+              </Button>
+            </div>
           </div>
           <TabsContent value="managed" forceMount className="min-w-0" hidden={view !== "managed"}>
             {query.isLoading ? (

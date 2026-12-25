@@ -112,7 +112,7 @@ export function Dashboard() {
   };
 
   return (
-    <PageShell className="kq-list-page space-y-6" data-testid="dashboard">
+    <PageShell className="kq-list-page kq-overview space-y-6" data-testid="dashboard">
       <PageHeader title={t("dashboard.title")} />
       <FunctionMaps
         ids={["D01"]}
@@ -136,7 +136,7 @@ export function Dashboard() {
         }
         dashboard={
           <div className="space-y-6">
-            <div className="kq-stats grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <div className="kq-stats grid grid-cols-2 gap-3 fluent:md:gap-4 xl:grid-cols-4">
               <StatCard
                 title={t("dashboard.activeJobs")}
                 icon={ListTodo}
@@ -182,13 +182,17 @@ export function Dashboard() {
             </div>
             <div
               className={
-                showThroughput ? "grid grid-cols-1 items-start gap-4 lg:grid-cols-3" : "space-y-4"
+                showThroughput
+                  ? "grid grid-cols-1 items-start fluent:items-stretch gap-4 lg:grid-cols-3"
+                  : "space-y-4"
               }
             >
               {showThroughput ? (
                 <section className="kq-list-surface lg:col-span-2" data-testid="throughput-card">
                   <CardHeader>
-                    <CardTitle>{t("dashboard.submissionsLast24h")}</CardTitle>
+                    <CardTitle className="kq-section-title">
+                      {t("dashboard.submissionsLast24h")}
+                    </CardTitle>
                   </CardHeader>
                   <CardContent>
                     {jobsQ.error ? (
@@ -204,7 +208,7 @@ export function Dashboard() {
 
               <section className="kq-list-surface fluent:self-stretch" data-testid="agents-card">
                 <CardHeader>
-                  <CardTitle>{t("dashboard.agents")}</CardTitle>
+                  <CardTitle className="kq-section-title">{t("dashboard.agents")}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   {agentsQ.error ? (
@@ -220,7 +224,9 @@ export function Dashboard() {
             {canViewAuditLog ? (
               <section className="kq-list-surface" data-testid="events-card">
                 <CardHeader>
-                  <CardTitle>{t("dashboard.recentActivity")}</CardTitle>
+                  <CardTitle className="kq-section-title">
+                    {t("dashboard.recentActivity")}
+                  </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <EventsList

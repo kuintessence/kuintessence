@@ -1,12 +1,10 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useMediaQuery } from "../../lib/use-media-query";
-import { yamlToGraph } from "../../lib/yaml-graph-sync";
+import { VERTICAL_NODE_WIDTH, yamlToGraph } from "../../lib/yaml-graph-sync";
 import { useFluentAppearance } from "../ThemeProvider";
 
-const NODE_WIDTH = 198;
 const NODE_HEIGHT = 69;
-const PADDING = 24;
 
 export function WorkflowReviewGraph({
   yaml,
@@ -31,10 +29,12 @@ export function WorkflowReviewGraph({
     );
   }
 
+  const nodeWidth = vertical ? VERTICAL_NODE_WIDTH : 198;
+  const padding = vertical ? 10 : 24;
   const nodes = parsed.graph.nodes;
   const nodeById = new Map(nodes.map((node) => [node.id, node]));
-  const width = Math.max(...nodes.map((node) => node.position.x + NODE_WIDTH)) + PADDING * 2;
-  const height = Math.max(...nodes.map((node) => node.position.y + NODE_HEIGHT)) + PADDING * 2;
+  const width = Math.max(...nodes.map((node) => node.position.x + nodeWidth)) + padding * 2;
+  const height = Math.max(...nodes.map((node) => node.position.y + NODE_HEIGHT)) + padding * 2;
 
   return (
     <div
@@ -55,7 +55,7 @@ export function WorkflowReviewGraph({
             ? {
                 height: "auto",
                 alignSelf: "start",
-                minWidth: width > 520 ? width : undefined,
+                minWidth: width > 360 ? width : undefined,
                 aspectRatio: `${width} / ${Math.max(height, 176)}`,
               }
             : undefined
@@ -82,10 +82,10 @@ export function WorkflowReviewGraph({
           const source = nodeById.get(edge.source);
           const target = nodeById.get(edge.target);
           if (!source || !target) return null;
-          const x1 = source.position.x + PADDING + (vertical ? NODE_WIDTH / 2 : NODE_WIDTH);
-          const y1 = source.position.y + PADDING + (vertical ? NODE_HEIGHT : NODE_HEIGHT / 2);
-          const x2 = target.position.x + PADDING + (vertical ? NODE_WIDTH / 2 : 0);
-          const y2 = target.position.y + PADDING + (vertical ? 0 : NODE_HEIGHT / 2);
+          const x1 = source.position.x + padding + (vertical ? nodeWidth / 2 : nodeWidth);
+          const y1 = source.position.y + padding + (vertical ? NODE_HEIGHT : NODE_HEIGHT / 2);
+          const x2 = target.position.x + padding + (vertical ? nodeWidth / 2 : 0);
+          const y2 = target.position.y + padding + (vertical ? 0 : NODE_HEIGHT / 2);
           const curve = Math.max(40, Math.abs(x2 - x1) / 2);
           return (
             <path
@@ -102,14 +102,14 @@ export function WorkflowReviewGraph({
           );
         })}
         {nodes.map((node) => {
-          const x = node.position.x + PADDING;
-          const y = node.position.y + PADDING;
+          const x = node.position.x + padding;
+          const y = node.position.y + padding;
           return (
             <g key={node.id} data-testid={`workflow-review-node-${node.id}`}>
               <rect
                 x={x}
                 y={y}
-                width={NODE_WIDTH}
+                width={nodeWidth}
                 height={NODE_HEIGHT}
                 rx="8"
                 className={
@@ -119,24 +119,29 @@ export function WorkflowReviewGraph({
                 }
                 strokeWidth={selectedNodeId === node.id ? "2" : "1.5"}
               />
-              <foreignObject x={x + 12} y={y + 7} width={NODE_WIDTH - 24} height={20}>
+              <foreignObject x={x + 12} y={y + 7} width={nodeWidth - 24} height={20}>
                 <div
                   title={node.data.name}
-                  className="truncate text-xs font-semibold text-foreground"
+                  className="truncate text-xs fluent:text-base/5 font-semibold text-foreground"
                 >
                   {node.data.name}
                 </div>
               </foreignObject>
-              <text x={x + 12} y={y + 43} className="fill-muted-foreground text-[10px]">
-                {t(`workflow.editor.nodeTypes.${node.data.kind}`, {
-                  defaultValue: node.data.kind,
-                })}
-              </text>
-              <text x={x + 12} y={y + 59} className="fill-muted-foreground font-mono text-[9px]">
-                {node.id.slice(0, 28)}
-              </text>
+              <foreignObject x={x + 12} y={y + 28} width={nodeWidth - 24} height={39}>
+                <div className="truncate text-[10px] leading-4 text-muted-foreground fluent:text-xs">
+                  {t(`workflow.editor.nodeTypes.${node.data.kind}`, {
+                    defaultValue: node.data.kind,
+                  })}
+                </div>
+                <div
+                  className="truncate font-mono text-[9px] leading-4 text-muted-foreground fluent:text-xs"
+                  title={node.id}
+                >
+                  {node.id}
+                </div>
+              </foreignObject>
               {onNodeSelect ? (
-                <foreignObject x={x} y={y} width={NODE_WIDTH} height={NODE_HEIGHT}>
+                <foreignObject x={x} y={y} width={nodeWidth} height={NODE_HEIGHT}>
                   <button
                     type="button"
                     className="h-full w-full cursor-pointer rounded-lg bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"

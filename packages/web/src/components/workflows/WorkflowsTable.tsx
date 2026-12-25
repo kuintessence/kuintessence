@@ -90,7 +90,7 @@ export function WorkflowsTable({
         cell: ({ row }) => (
           <div className="flex items-center justify-between gap-1">
             <span
-              className="font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-[13px]"
+              className="font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-sm"
               title={row.original.createdAt}
             >
               {relativeFromNow(row.original.createdAt, undefined, language)}
@@ -126,7 +126,10 @@ export function WorkflowsTable({
               className="flex w-full flex-col gap-3 fluent:gap-2 border-border py-4 text-left transition-colors"
             >
               <div className="min-w-0">
-                <div className="text-sm font-semibold [overflow-wrap:anywhere]" title={run.name}>
+                <div
+                  className="text-sm fluent:text-base font-semibold [overflow-wrap:anywhere]"
+                  title={run.name}
+                >
                   {run.name}
                 </div>
                 <div className="mt-1 font-mono text-[11px] text-muted-foreground [overflow-wrap:anywhere]">
@@ -135,7 +138,7 @@ export function WorkflowsTable({
               </div>
               <div className="flex items-center justify-between gap-3">
                 <RunStatusBadge status={run.status} language={language} />
-                <span className="font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-[13px]">
+                <span className="font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-sm">
                   {relativeFromNow(run.createdAt, undefined, language)}
                 </span>
               </div>

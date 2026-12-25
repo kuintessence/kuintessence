@@ -22,8 +22,13 @@ import {
 } from "lucide-react";
 import { createContext, memo, type ReactNode, useContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { compactUuid } from "../../lib/format";
 import { cn } from "../../lib/utils";
-import type { GraphNodeData, GraphNodeKind } from "../../lib/yaml-graph-sync";
+import {
+  type GraphNodeData,
+  type GraphNodeKind,
+  VERTICAL_NODE_WIDTH,
+} from "../../lib/yaml-graph-sync";
 import { useFluentAppearance } from "../ThemeProvider";
 import { workflowInputSlots, workflowOutputSlots } from "./WorkflowSlotMappingDialog";
 
@@ -217,6 +222,8 @@ function NodeShell({ data, selected }: NodeRenderProps) {
       data-selected={selected ? "true" : "false"}
       data-kq-workflow-node="true"
       data-node-kind={data.kind}
+      data-vertical={connectionAssist.vertical}
+      style={connectionAssist.vertical ? { width: VERTICAL_NODE_WIDTH, minWidth: 0 } : undefined}
       data-inspected={connectionAssist.inspectedNodeId === data.id}
       className={cn(baseClasses, desc.borderClass, selected ? "ring-2 ring-ring" : "")}
     >
@@ -233,7 +240,7 @@ function NodeShell({ data, selected }: NodeRenderProps) {
               <div
                 key={slot.descriptor}
                 className={cn(
-                  "pointer-events-auto absolute right-full z-20 mr-3 flex min-w-max items-center whitespace-nowrap rounded-md border border-brand/30 bg-card px-2.5 py-1.5 text-[10px] fluent:max-sm:text-xs/3.5 text-card-foreground opacity-0 transition-opacity group-hover:opacity-100",
+                  "pointer-events-auto absolute right-full z-20 mr-3 flex min-w-max items-center whitespace-nowrap rounded-md border border-brand/30 bg-card px-2.5 py-1.5 text-[10px] fluent:text-xs/4 text-card-foreground opacity-0 transition-opacity group-hover:opacity-100",
                   (keepInputSlotsVisible || revealed) && "opacity-100",
                   revealed && "text-brand font-semibold",
                 )}
@@ -269,12 +276,13 @@ function NodeShell({ data, selected }: NodeRenderProps) {
           {t(`workflow.editor.nodeTypes.${desc.badgeKey}`, { defaultValue: desc.badgeKey })}
         </span>
       </div>
-      <div className="mt-1 font-mono text-[10px] fluent:max-sm:text-xs/3.5 text-muted-foreground truncate">
+      <div className="mt-1 font-mono text-[10px] fluent:text-xs/4 text-muted-foreground truncate">
         {data.id}
       </div>
       {detail ? (
         <div
-          className="mt-1 text-[11px] fluent:max-sm:text-xs/4 text-muted-foreground line-clamp-2"
+          title={detail}
+          className="mt-1 text-[11px] fluent:text-xs/4 text-muted-foreground line-clamp-2"
           data-testid={`rf-node-${data.kind}-${data.id}-detail`}
         >
           {detail}
@@ -293,7 +301,7 @@ function NodeShell({ data, selected }: NodeRenderProps) {
               <div
                 key={slot.descriptor}
                 className={cn(
-                  "pointer-events-auto absolute left-full z-20 ml-3 flex min-w-max items-center whitespace-nowrap rounded-md border border-brand/30 bg-card px-2.5 py-1.5 text-[10px] fluent:max-sm:text-xs/3.5 text-card-foreground opacity-0 transition-opacity group-hover:opacity-100",
+                  "pointer-events-auto absolute left-full z-20 ml-3 flex min-w-max items-center whitespace-nowrap rounded-md border border-brand/30 bg-card px-2.5 py-1.5 text-[10px] fluent:text-xs/4 text-card-foreground opacity-0 transition-opacity group-hover:opacity-100",
                   (keepOutputSlotsVisible || revealed) && "opacity-100",
                   revealed && "text-brand font-semibold",
                 )}
@@ -333,7 +341,7 @@ function nodeDetail(
     const usecaseReference = raw.usecaseVersionId ?? raw.usecaseRef?.name;
     if (!usecaseReference) return undefined;
     return t("workflow.editor.nodeDetails.usecaseVersion", {
-      id: `${usecaseReference.slice(0, 8)}…`,
+      id: compactUuid(usecaseReference),
     });
   }
   if (raw.type === "Script") {

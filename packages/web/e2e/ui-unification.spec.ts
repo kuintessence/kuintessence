@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "patchright/test";
+import { serveWebFonts } from "./fixtures/web-fonts";
 
 const webRoot = resolve(import.meta.dirname, "..");
 const artifacts = resolve(webRoot, "../../artifacts/ui-unification-implemented");
@@ -50,6 +51,7 @@ for (const width of [320, 768, 1440])
           }
         });
         await page.goto(`https://kq-ui.invalid/?lang=${lang}`);
+        await serveWebFonts(page);
         await page.addScriptTag({
           content:
             'document.documentElement.dataset.kqUiErrors = "[]"; const record = (message) => { const errors = JSON.parse(document.documentElement.dataset.kqUiErrors); errors.push(message); document.documentElement.dataset.kqUiErrors = JSON.stringify(errors); }; addEventListener("error", (event) => record(event.message)); addEventListener("unhandledrejection", (event) => record(String(event.reason)));',

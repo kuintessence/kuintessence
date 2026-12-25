@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { expect, test } from "patchright/test";
 import { resources } from "./fixtures/interconnect-resources";
 import { overview } from "./fixtures/software-overview";
+import { serveWebFonts } from "./fixtures/web-fonts";
 
 const root = resolve(import.meta.dirname, "..");
 let javascript = "",
@@ -139,6 +140,7 @@ for (const width of [1161, 390]) {
         throw new Error(`Unexpected request: ${url.pathname}`);
       });
       await page.goto(`https://operations-ui.invalid/?scenario=${scenario}`);
+      await serveWebFonts(page);
       await page.addStyleTag({ content: css });
       await page.addScriptTag({ content: javascript });
       if (scenario === "dashboard") {

@@ -48,7 +48,12 @@ export function RunStatusBadge({ status, language }: { status: string; language?
   const variant = statusToBadgeVariant(status);
   const label = statusLabel(status, language);
   return fluent ? (
-    <FluentBadge appearance="tint" shape="rounded" color={runColors[variant]}>
+    <FluentBadge
+      className="kq-run-status"
+      appearance="tint"
+      shape="rounded"
+      color={runColors[variant]}
+    >
       {label}
     </FluentBadge>
   ) : (

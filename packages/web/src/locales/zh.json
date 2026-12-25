@@ -185,6 +185,18 @@
     "requestStatus": "访问申请状态：{{status}}",
     "lifecycle": "生命周期：{{lifecycle}}",
     "accessMode": "访问模式：{{mode}}",
+    "lifecycleLabels": {
+      "draft": "草稿",
+      "reviewing": "审核中",
+      "published": "已发布",
+      "deprecated": "已弃用",
+      "revoked": "已撤销"
+    },
+    "accessLabels": {
+      "open": "开放",
+      "request": "按需申请",
+      "entitlement": "授权使用"
+    },
     "reviewingRestriction": "该公共资产正在审核，审核通过前不可作为可运行的数据输入。",
     "failed": "数据市场操作失败",
     "centerRestriction": "CP-local 数据只能在其所属中心使用；跨中心副本与下载均受数据策略约束。",
@@ -496,7 +508,7 @@
       "chooseUsecase": "选择用例",
       "changeUsecase": "更换用例",
       "pickerTitle": "选择软件用例",
-      "pickerDescription": "按运行环境、输入类型和软件筛选可用的用例。",
+      "pickerDescription": "按环境、输入和软件筛选用例。",
       "runtimeFilter": "运行环境筛选",
       "inputFilter": "输入类型筛选",
       "softwareFilterPlaceholder": "软件，例如 gromacs",
@@ -1065,7 +1077,7 @@
     "spackEmptyDescription": "将软件加入清单，之后即可在软件用例和工作流中复用。",
     "spackEmptyAction": "新建 Spack 软件",
     "searchPlaceholder": "搜索名称、版本、tag、节点类型…",
-    "usecaseSearchPlaceholder": "搜索用例、命令、软件、编译器或 module…",
+    "usecaseSearchPlaceholder": "搜索用例、命令或软件…",
     "clearSearch": "清空搜索",
     "noMatches": "没有条目匹配当前筛选条件。",
     "clearFilters": "清空筛选",

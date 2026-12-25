@@ -1,6 +1,7 @@
 import ReactECharts from "echarts-for-react";
 import { useMemo } from "react";
 import type { ThroughputBucket } from "../../lib/dashboard-data";
+import { useMediaQuery } from "../../lib/use-media-query";
 import { useTheme } from "../ThemeProvider";
 
 export interface ThroughputChartProps {
@@ -16,6 +17,7 @@ function formatHour(iso: string): string {
 export function ThroughputChart({ data }: ThroughputChartProps) {
   const { resolved, fluent } = useTheme();
   const isDark = resolved === "dark";
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
   const option = useMemo(() => {
     const xLabels = data.map((b) => formatHour(b.hour));
@@ -25,6 +27,9 @@ export function ThroughputChart({ data }: ThroughputChartProps) {
     const textColor = isDark ? "#cdd1da" : "#4a5060";
 
     return {
+      backgroundColor: "transparent",
+      animation: !reducedMotion,
+      textStyle: fluent ? { fontFamily: '"Inter Variable", system-ui, sans-serif' } : undefined,
       grid: { left: 36, right: 16, top: 16, bottom: 28 },
       tooltip: {
         trigger: "axis" as const,
@@ -39,13 +44,13 @@ export function ThroughputChart({ data }: ThroughputChartProps) {
         type: "category" as const,
         data: xLabels,
         axisLine: { lineStyle: { color: grid } },
-        axisLabel: { color: textColor, fontSize: 11 },
+        axisLabel: { color: textColor, fontSize: fluent ? 13 : 11 },
       },
       yAxis: {
         type: "value" as const,
         minInterval: 1,
         splitLine: { lineStyle: { color: grid } },
-        axisLabel: { color: textColor, fontSize: 11 },
+        axisLabel: { color: textColor, fontSize: fluent ? 13 : 11 },
       },
       series: [
         {
@@ -71,13 +76,13 @@ export function ThroughputChart({ data }: ThroughputChartProps) {
         },
       ],
     };
-  }, [data, isDark, fluent]);
+  }, [data, isDark, fluent, reducedMotion]);
 
   return (
     <ReactECharts
       data-testid="throughput-chart"
       option={option}
-      style={{ height: 220, width: "100%" }}
+      style={{ height: fluent ? 248 : 220, width: "100%" }}
       notMerge
       lazyUpdate
       theme={isDark ? "dark" : undefined}

@@ -200,10 +200,10 @@ export function WorkflowTemplatePickerDialog({
                     >
                       <Star className={favoriteIds.includes(template.id) ? "fill-current" : ""} />
                     </button>
-                    <p className="pointer-events-none relative z-[1] mt-1 [overflow-wrap:anywhere] font-mono text-[11px] text-muted-foreground">
+                    <p className="pointer-events-none relative z-[1] mt-1 [overflow-wrap:anywhere] font-mono text-[11px] fluent:text-xs text-muted-foreground">
                       v{template.version}
                     </p>
-                    <p className="pointer-events-none relative z-[1] mt-3 line-clamp-3 text-xs leading-5 text-muted-foreground">
+                    <p className="pointer-events-none relative z-[1] kq-prose mt-3 line-clamp-3 text-xs leading-5 text-muted-foreground">
                       {template.description ?? t("software.card.noDescription")}
                     </p>
                     <div className="pointer-events-none relative z-[1] mt-3 flex flex-wrap gap-1 [&>span]:max-w-full [overflow-wrap:anywhere]">
@@ -418,7 +418,7 @@ export function WorkflowUsecasePickerDialog({
                         {t("workflow.editor.usecasePicker.invalidRevision")}
                       </p>
                     ) : null}
-                    <p className="mt-3 line-clamp-3 text-xs leading-5 text-muted-foreground">
+                    <p className="kq-prose mt-3 line-clamp-3 text-xs leading-5 text-muted-foreground">
                       {pkg.description ?? t("software.card.noDescription")}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-1 [&>span]:max-w-full [overflow-wrap:anywhere]">

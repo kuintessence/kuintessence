@@ -185,6 +185,18 @@
     "requestStatus": "Access request status: {{status}}",
     "lifecycle": "Lifecycle: {{lifecycle}}",
     "accessMode": "Access mode: {{mode}}",
+    "lifecycleLabels": {
+      "draft": "Draft",
+      "reviewing": "Under review",
+      "published": "Published",
+      "deprecated": "Deprecated",
+      "revoked": "Revoked"
+    },
+    "accessLabels": {
+      "open": "Open",
+      "request": "By request",
+      "entitlement": "By entitlement"
+    },
     "reviewingRestriction": "This public asset is under review and cannot run as a data input until approved.",
     "failed": "Data Market action failed",
     "centerRestriction": "CP-local data is usable only at its owning center; cross-center replicas and downloads remain policy controlled.",
@@ -1065,7 +1077,7 @@
     "spackEmptyDescription": "Add software to the catalog so it can be reused by software usecases and workflows.",
     "spackEmptyAction": "New Spack software",
     "searchPlaceholder": "Search name, version, tag, node type…",
-    "usecaseSearchPlaceholder": "Search usecase, command, software, compiler, or module…",
+    "usecaseSearchPlaceholder": "Search use cases…",
     "clearSearch": "Clear search",
     "noMatches": "No entries match the current filters.",
     "clearFilters": "Clear filters",
@@ -2887,7 +2899,7 @@
     "choose": "Choose an option",
     "name": "Name",
     "search": "Search options",
-    "searchPlaceholder": "Search name, ID or related information…",
+    "searchPlaceholder": "Search by name or ID…",
     "recent": "Recently selected",
     "allOptions": "All options",
     "noMatches": "No matching options. Try another search.",

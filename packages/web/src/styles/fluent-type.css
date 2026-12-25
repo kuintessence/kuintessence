@@ -1,0 +1,170 @@
+@import "@fontsource-variable/noto-sans-sc/index.css";
+
+@font-face {
+  font-family: "Inter Variable";
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-standard-normal.woff2") format("woff2");
+}
+
+/* Use the same scale in the app, Radix portals and the Fluent provider. */
+.kq-fluent {
+  --font-sans:
+    "Inter Variable", "Noto Sans SC Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei",
+    system-ui, sans-serif;
+  --type-caption: 0.8125rem;
+  --type-control: 0.875rem;
+  --type-body: 1rem;
+  --type-section: 1.25rem;
+  --type-title: 1.5625rem;
+  --type-page: 1.9375rem;
+  --type-metric: 2.4375rem;
+  --type-display: 3.0625rem;
+  --leading-title: 1.2;
+  --leading-body: 1.55;
+  --text-xs: var(--type-caption);
+  --text-xs--line-height: 1.385;
+  --text-sm: var(--type-control);
+  --text-sm--line-height: 1.43;
+  font-kerning: normal;
+  font-optical-sizing: auto;
+}
+
+.kq-fluent :is(.kq-page-title, .kq-panel-title, .kq-section-title, .kq-login h1) {
+  font-weight: 600;
+  line-height: var(--leading-title);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.kq-fluent .kq-page-title {
+  font-size: var(--type-page);
+}
+
+.kq-fluent .kq-panel-title {
+  font-size: var(--type-title);
+}
+
+.kq-fluent .kq-section-title {
+  font-size: var(--type-section);
+}
+
+.kq-fluent .kq-prose {
+  max-inline-size: 68ch;
+  font-size: var(--type-body);
+  font-weight: 400;
+  line-height: var(--leading-body);
+  text-align: start;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.kq-fluent :where(table, time, .tabular-nums, input[type="number"], .kq-metric) {
+  font-variant-numeric: tabular-nums;
+}
+
+.kq-fluent .kq-metric {
+  font-size: var(--type-page);
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+.kq-fluent .kq-metric-unit {
+  font-size: var(--type-body);
+  font-weight: 500;
+  color: var(--muted-foreground);
+  letter-spacing: normal;
+}
+
+.kq-fluent .kq-wordmark,
+.kq-fluent .kq-login h1 {
+  letter-spacing: -0.035em;
+  font-variation-settings: "opsz" 32;
+}
+
+.kq-fluent .kq-wordmark {
+  font-size: var(--type-section);
+  line-height: var(--leading-title);
+  color: var(--foreground);
+}
+
+.kq-fluent .kq-login h1 {
+  font-size: clamp(var(--type-title), 4vw, var(--type-metric));
+}
+
+.kq-fluent .kq-login h1 + p {
+  font-size: var(--type-body);
+  line-height: var(--leading-body);
+  margin-top: 0.5rem;
+}
+
+.kq-fluent .kq-login form {
+  padding-top: 0.5rem;
+}
+
+.kq-fluent .kq-login form :is(input, select, button) {
+  min-height: 2.75rem;
+  font-size: var(--type-body);
+}
+
+.kq-fluent .kq-login :is(label, p, button):not(h1 + p) {
+  font-size: var(--type-control);
+  line-height: 1.5;
+}
+
+.kq-fluent .kq-login label:lang(en) {
+  letter-spacing: 0.06em;
+}
+
+@media (width < 640px) {
+  .kq-fluent .kq-page-title {
+    font-size: var(--type-title);
+  }
+
+  .kq-fluent .kq-panel-title {
+    font-size: var(--type-section);
+  }
+
+  .kq-fluent .kq-metric {
+    font-size: var(--type-title);
+  }
+}
+
+.kq-fluent .kq-overview .kq-list-surface {
+  padding-block: 0.5rem;
+}
+
+.kq-fluent .kq-stats .kq-metric {
+  font-size: var(--type-metric);
+}
+
+.kq-fluent .kq-stats h3 {
+  color: var(--sidebar-foreground);
+  font-size: var(--type-body);
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.kq-fluent .kq-run-status {
+  font-size: var(--type-caption);
+  line-height: 1.4;
+  font-weight: 500;
+  border-color: transparent;
+  padding: 0.125rem 0.5rem;
+  height: auto;
+  white-space: normal;
+}
+
+@media (width < 640px) {
+  .kq-fluent .kq-stats h3 {
+    font-size: var(--type-control);
+  }
+
+  .kq-fluent .kq-stats .kq-metric {
+    font-size: var(--type-page);
+  }
+}

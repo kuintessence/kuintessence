@@ -59,8 +59,12 @@ export function AttentionOverviewCard({
           <div className="flex min-w-0 items-center gap-3">
             <Icon className="h-5 w-5 shrink-0 text-brand" />
             <div className="min-w-0">
-              <CardTitle className="text-base font-semibold text-foreground">{title}</CardTitle>
-              {!compact && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
+              <CardTitle className="kq-section-title text-base font-semibold text-foreground">
+                {title}
+              </CardTitle>
+              {!compact && (
+                <p className="mt-1 text-xs fluent:text-sm text-muted-foreground">{description}</p>
+              )}
             </div>
           </div>
           <Badge
@@ -78,7 +82,7 @@ export function AttentionOverviewCard({
             {emptyLabel}
           </div>
         ) : null}
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="kq-attention-links grid gap-2 sm:grid-cols-2">
           {items.map((item) => (
             <a
               key={item.key}

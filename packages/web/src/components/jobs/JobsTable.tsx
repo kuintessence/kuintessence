@@ -68,7 +68,7 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
         cell: ({ row }) => (
           <div className="flex items-center justify-between gap-1">
             <span
-              className="whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-[13px]"
+              className="whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-sm"
               title={row.original.submittedAt}
             >
               {relativeFromNow(row.original.submittedAt, undefined, language)}
@@ -104,13 +104,16 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
               className="flex w-full flex-col gap-3 fluent:gap-2 border-border py-4 text-left transition-colors hover:bg-muted/50"
             >
               <div className="min-w-0">
-                <div className="text-sm font-semibold [overflow-wrap:anywhere]" title={job.name}>
+                <div
+                  className="text-sm fluent:text-base font-semibold [overflow-wrap:anywhere]"
+                  title={job.name}
+                >
                   {job.name}
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <RunStatusBadge status={job.status} language={language} />
-                <span className="whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-[13px]">
+                <span className="whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-sm">
                   {relativeFromNow(job.submittedAt, undefined, language)}
                 </span>
               </div>
