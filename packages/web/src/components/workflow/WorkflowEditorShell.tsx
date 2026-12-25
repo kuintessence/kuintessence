@@ -707,6 +707,7 @@ export function WorkflowEditorShell({
               connectionAssist={connectionAssist}
               flowAnimationMode={flowAnimationMode}
               externalConnection={externalConnection}
+              onExternalConnectionHandled={() => setExternalConnection(null)}
               onConnectionPaletteHover={setConnectionDropKind}
             />
           </ReactFlowProvider>

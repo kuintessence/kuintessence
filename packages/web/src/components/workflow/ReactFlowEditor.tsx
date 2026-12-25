@@ -174,6 +174,7 @@ export interface ReactFlowEditorProps {
   onRequestCreate?: (request: NodeCreationRequest) => void;
   connectionAssist?: boolean;
   externalConnection?: { key: number; source: string; target: string } | null;
+  onExternalConnectionHandled?: () => void;
   onConnectionPaletteHover?: (kind: GraphNodeKind | null) => void;
   flowAnimationMode?: WorkflowFlowAnimationMode;
 }
@@ -252,10 +253,16 @@ export function createWorkflowNode(
   };
 }
 
-const canvasFitOptions = {
+const verticalFitOptions = {
   minZoom: 0.1,
   maxZoom: 1,
   padding: { x: 16, top: 52, bottom: 64 },
+};
+
+// The desktop zoom controls and minimap occupy the bottom corners.
+const desktopFitOptions = {
+  ...verticalFitOptions,
+  padding: { ...verticalFitOptions.padding, bottom: 148 },
 };
 
 export function ReactFlowEditor({
@@ -269,6 +276,7 @@ export function ReactFlowEditor({
   onRequestCreate,
   connectionAssist = false,
   externalConnection = null,
+  onExternalConnectionHandled,
   onConnectionPaletteHover,
   flowAnimationMode = "hover",
 }: ReactFlowEditorProps) {
@@ -292,9 +300,10 @@ export function ReactFlowEditor({
   const { screenToFlowPosition, fitView, getZoom } = useReactFlow();
   const nodesInitialized = useNodesInitialized();
   // Reserve space for the port labels, selection outline and bottom controls.
+  const canvasFitOptions = vertical ? verticalFitOptions : desktopFitOptions;
   const fitCanvas = useCallback(() => {
     void fitView(canvasFitOptions);
-  }, [fitView]);
+  }, [fitView, canvasFitOptions]);
   const fittedInitially = useRef(false);
   useEffect(() => {
     const canvas = wrapperRef.current;
@@ -330,10 +339,12 @@ export function ReactFlowEditor({
         rect.bottom > view.bottom
       ) {
         void fitView({ ...canvasFitOptions, nodes: [{ id: inspectedNodeId }], maxZoom: getZoom() });
+      } else if (rect.bottom > view.bottom - canvasFitOptions.padding.bottom) {
+        fitCanvas();
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [nodesInitialized, inspectedNodeId, fitView, getZoom]);
+  }, [nodesInitialized, inspectedNodeId, fitView, getZoom, canvasFitOptions, fitCanvas]);
   const handledExternalConnectionRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -347,7 +358,9 @@ export function ReactFlowEditor({
       edge: null,
       initialMappings: [],
     });
-  }, [externalConnection]);
+    // A breakpoint change remounts the canvas. Consume the event at its source.
+    onExternalConnectionHandled?.();
+  }, [externalConnection, onExternalConnectionHandled]);
 
   // React Flow's `Node<T>` constrains `T` to `Record<string, unknown>`, but
   // our `GraphNodeData` is a closed-shape interface. We bridge the two with a
