@@ -21,6 +21,7 @@ import { usePlatformCapability } from "../../lib/platform-capabilities";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { CardContent, CardHeader, CardTitle } from "../ui/card";
+import { LoadingState } from "../ui/content-state";
 import { PageHeader, PageShell } from "../ui/page";
 import { AgentsTable } from "./AgentsTable";
 import { EventsList } from "./EventsList";
@@ -122,7 +123,21 @@ export function Dashboard() {
     : null;
   const hourlyTotal = useMemo(() => buckets.reduce((acc, b) => acc + b.count, 0), [buckets]);
 
-  const bootstrap = totalJobs === 0 && totalRuns === 0;
+  // The map applies the default view once per visit. Wait for a real history
+  // result so a slow request is never treated as an empty workspace.
+  const noHistory = totalJobs === 0 && totalRuns === 0;
+  const waitingForHistory = jobsQ.isPending || workflowsQ.isPending;
+  const waitingForResources = !local && agentsQ.isPending;
+  if (noHistory && !dashboardError && (waitingForHistory || waitingForResources)) {
+    return (
+      <PageShell className="kq-list-page kq-overview space-y-6" data-testid="dashboard">
+        <PageHeader title={t("dashboard.title")} />
+        <LoadingState>{t("common.loading")}</LoadingState>
+      </PageShell>
+    );
+  }
+  const bootstrap = noHistory && jobs !== undefined && runs !== undefined;
+  const resourcesKnown = local || agentsQ.data !== undefined;
   const showThroughput =
     !partialJobs && (jobsQ.isPending || Boolean(jobsQ.error) || hourlyTotal > 0);
 
@@ -148,7 +163,7 @@ export function Dashboard() {
               </div>
             ) : null}
 
-            {!dashboardError && bootstrap && !jobsQ.isLoading && !workflowsQ.isLoading ? (
+            {bootstrap && resourcesKnown ? (
               <QuickStart
                 onSubmitted={refresh}
                 checkResources={!local && onlineAgentCount(agents) === 0}

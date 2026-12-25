@@ -20,6 +20,7 @@ import {
   getWorkflowTemplate,
   listWorkflowTemplatePage,
 } from "../../lib/software-client";
+import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { estimateWorkflow } from "../../lib/workflow-estimate";
 import {
@@ -245,13 +246,7 @@ export function NewWorkflowPage() {
   const [draftLoadError, setDraftLoadError] = useState<unknown>(null);
   const [savingDraft, setSavingDraft] = useState(false);
   const saveInFlight = useRef(false);
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const isCurrentView = useWorkspaceGuard();
   const [values, setValues] = useState<Record<string, string>>({});
   const [candidates, setCandidates] = useState<WorkflowFileCandidate[]>([]);
   const [bindings, setBindings] = useState<Record<string, WorkflowFileCandidate[]>>({});
@@ -559,19 +554,19 @@ export function NewWorkflowPage() {
         ? await api.put<WorkflowDraftResp>(`/workflows/drafts/${savedDraftId}`, payload)
         : await api.post<WorkflowDraftResp>("/workflows/drafts", payload);
       void queryClient.invalidateQueries({ queryKey: ["workflow-drafts"] });
-      if (!mounted.current) return false;
+      if (!isCurrentView()) return false;
       updateDraftLocation(saved.id);
       toast.success(t("workflows.creation.draftSaved"));
       return true;
     } catch (error) {
-      if (mounted.current) {
+      if (isCurrentView()) {
         setModified(true);
         toast.error(toUserFacingError(error, t("workflows.creation.draftSaveFailed")));
       }
       return false;
     } finally {
       saveInFlight.current = false;
-      if (mounted.current) setSavingDraft(false);
+      if (isCurrentView()) setSavingDraft(false);
     }
   }
   async function onSubmit() {
@@ -586,6 +581,7 @@ export function NewWorkflowPage() {
         budgetCap: budgetCap ? Number(budgetCap) : null,
         nodePlacementConstraints: placementDraft.nodeConstraints,
       });
+      if (!isCurrentView()) return;
       toast.success(
         t("workflows.started", {
           name: r.name ?? "workflow",
@@ -594,10 +590,11 @@ export function NewWorkflowPage() {
       );
       navigate({ to: "/workflows/$runId", params: { runId: r.runId } });
     } catch (err) {
+      if (!isCurrentView()) return;
       if (err instanceof ApiError) setSubmissionBlocks(workflowPrerequisiteBlocks(err));
       toast.error(toUserFacingError(err, t("workflows.submitFailed")));
     } finally {
-      setBusy(false);
+      if (isCurrentView()) setBusy(false);
     }
   }
 

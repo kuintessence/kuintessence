@@ -41,6 +41,7 @@ import {
   queueTargetMode,
 } from "../../lib/queue-selection";
 import { listUsecasePackages, type UsecasePackage } from "../../lib/software-client";
+import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { type PathPickerSelection, PathPickerSheet } from "../files/PathPickerSheet";
 import { fmtBytes } from "../files/path-picker-utils";
@@ -224,6 +225,7 @@ function SubmitJobForm({
   );
   const queryClient = useQueryClient();
   const draftCleared = useRef(false);
+  const isCurrentView = useWorkspaceGuard();
   const [draftRestored, setDraftRestored] = useState(Boolean(draft));
 
   const resetForm = useCallback(() => {
@@ -637,6 +639,7 @@ function SubmitJobForm({
         return;
       }
       const r = await api.post<JobReceipt>(mode === "usecase" ? "/jobs/usecase" : "/jobs", payload);
+      if (!isCurrentView()) return;
       if (!r) {
         toast.error(t("jobs.submitFailed"));
         return;
@@ -650,6 +653,7 @@ function SubmitJobForm({
       onOpenChange(false);
       resetForm();
     } catch (err) {
+      if (!isCurrentView()) return;
       const code = queueSubmissionErrorCode(err);
       if (code === "QUEUE_UNAVAILABLE") {
         setQueueSubmitError(
@@ -668,7 +672,7 @@ function SubmitJobForm({
         toast.error(toUserFacingError(err, t("jobs.submitFailed")), receipt);
       }
     } finally {
-      setBusy(false);
+      if (isCurrentView()) setBusy(false);
     }
   }
 

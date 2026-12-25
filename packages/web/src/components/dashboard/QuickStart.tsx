@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import quickStartYaml from "../../../../../examples/workflows/quick-start.yaml?raw";
 import { api } from "../../lib/api-client";
+import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -36,12 +37,15 @@ export interface QuickStartProps {
 export function QuickStart({ onSubmitted, checkResources = false }: QuickStartProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const isCurrentView = useWorkspaceGuard();
   const [busy, setBusy] = useState<"job" | "workflow" | null>(null);
 
   const [availability, setAvailability] = useState<
     "unknown" | "checking" | "ready" | "none" | "error"
   >("unknown");
-  const needsCheck = checkResources && availability !== "ready";
+  // Agent heartbeats cannot override a placement decision or a pending check.
+  const showAvailability = checkResources || availability !== "unknown";
+  const needsCheck = showAvailability && availability !== "ready";
   const checkButton = useRef<HTMLButtonElement>(null);
   const jobButton = useRef<HTMLButtonElement>(null);
   const focusSubmit = useRef(false);
@@ -57,11 +61,13 @@ export function QuickStart({ onSubmitted, checkResources = false }: QuickStartPr
     setAvailability("checking");
     try {
       const preview = await api.post<PlacementTrace>("/scheduler/preview-placement", DEMO_JOB_BODY);
+      if (!isCurrentView()) return;
       focusSubmit.current = Boolean(
         preview.finalDecision?.agentId && document.activeElement === checkButton.current,
       );
       setAvailability(preview.finalDecision?.agentId ? "ready" : "none");
     } catch (error) {
+      if (!isCurrentView()) return;
       setAvailability("error");
       toast.error(toUserFacingError(error, t("quickStart.checkFailed")), {
         id: "quick-start-preview",
@@ -73,13 +79,15 @@ export function QuickStart({ onSubmitted, checkResources = false }: QuickStartPr
     setBusy("job");
     try {
       const r = await api.post<JobResp>("/jobs", DEMO_JOB_BODY);
+      if (!isCurrentView()) return;
       toast.success(t("quickStart.submittedJob", { id: r.id.slice(0, 8) }));
       onSubmitted?.();
       void navigate({ to: "/jobs/$jobId", params: { jobId: r.id } });
     } catch (err) {
+      if (!isCurrentView()) return;
       toast.error(toUserFacingError(err, t("quickStart.failedJob")));
     } finally {
-      setBusy(null);
+      if (isCurrentView()) setBusy(null);
     }
   }
 
@@ -87,13 +95,15 @@ export function QuickStart({ onSubmitted, checkResources = false }: QuickStartPr
     setBusy("workflow");
     try {
       const r = await api.post<SubmitResp>("/workflows", { yaml: quickStartYaml });
+      if (!isCurrentView()) return;
       toast.success(t("quickStart.startedWorkflow", { id: r.runId.slice(0, 8), count: 2 }));
       onSubmitted?.();
       void navigate({ to: "/workflows/$runId", params: { runId: r.runId } });
     } catch (err) {
+      if (!isCurrentView()) return;
       toast.error(toUserFacingError(err, t("quickStart.failedWorkflow")));
     } finally {
-      setBusy(null);
+      if (isCurrentView()) setBusy(null);
     }
   }
 
@@ -107,7 +117,9 @@ export function QuickStart({ onSubmitted, checkResources = false }: QuickStartPr
           className="mb-4 max-w-prose text-sm text-muted-foreground fluent:text-base"
           role="status"
         >
-          {t(checkResources ? `quickStart.availability.${availability}` : "quickStart.description")}
+          {t(
+            showAvailability ? `quickStart.availability.${availability}` : "quickStart.description",
+          )}
         </p>
         <div className="flex flex-wrap gap-2">
           {!needsCheck && (
