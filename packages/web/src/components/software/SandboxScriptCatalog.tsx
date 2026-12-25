@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Braces, Code2, FileCode2, PackagePlus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatVersion } from "../../lib/format";
 import { listSandboxScripts } from "../../lib/sandbox-client";
 import { useSoftwarePublishingAccess } from "../../lib/software-publishing-access";
 import { toUserFacingError } from "../../lib/user-facing-error";
@@ -163,7 +164,7 @@ export function SandboxScriptCatalog({ embedded = false }: { embedded?: boolean 
                   </p>
                 </div>
                 <Badge variant="outline" className="shrink-0">
-                  v{script.version}
+                  {formatVersion(script.version)}
                 </Badge>
               </CardHeader>
               <CardContent

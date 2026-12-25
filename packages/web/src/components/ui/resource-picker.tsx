@@ -334,13 +334,13 @@ export interface ResourceSelectProps<T extends ResourceOption> {
 }
 
 export function ResourceSelect<T extends ResourceOption>({
-  options,
+  options: suppliedOptions,
   value,
   onValueChange,
   id,
   name,
   label,
-  placeholder,
+  placeholder: suppliedPlaceholder,
   disabled,
   required,
   className,
@@ -365,6 +365,14 @@ export function ResourceSelect<T extends ResourceOption>({
   ...aria
 }: ResourceSelectProps<T>) {
   const { t } = useTranslation();
+  // Native fields supply aria-required because the hidden select owns form validation.
+  const mustSelect = required || aria["aria-required"];
+  const options = mustSelect
+    ? suppliedOptions.filter((option) => option.value !== "")
+    : suppliedOptions;
+  const placeholder =
+    suppliedPlaceholder ??
+    (mustSelect ? suppliedOptions.find((option) => option.value === "")?.label : undefined);
   const userId = useSyncExternalStore(
     subscribeAuthState,
     () => getAuthState().email ?? "",
@@ -398,6 +406,7 @@ export function ResourceSelect<T extends ResourceOption>({
         )
       : [];
   const choose = (key: string) => {
+    if (mustSelect && !key) return;
     const option = options.find((candidate) => candidate.value === key);
     if (key && (!option || option.disabled)) return;
     if (recent && userId && key)
@@ -561,7 +570,7 @@ export function ResourceSelect<T extends ResourceOption>({
                     variant="ghost"
                     size="sm"
                     type="button"
-                    disabled={required || !value}
+                    disabled={mustSelect || !value}
                     onClick={() => choose("")}
                   >
                     <X className="h-4 w-4" />

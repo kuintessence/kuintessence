@@ -9,7 +9,7 @@ import type {
   SchedulerType,
 } from "@kuintessence/shared/browser";
 import { useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, Loader2, Pencil, Plus, Power, RefreshCw } from "lucide-react";
+import { CircleAlert, Link2, Loader2, Pencil, Plus, Power, RefreshCw } from "lucide-react";
 import {
   createContext,
   type FormEvent,
@@ -245,6 +245,51 @@ interface QueueActions {
 
 const QueueActionsContext = createContext<QueueActions | null>(null);
 
+function QueueLink({ queue }: { queue: QueueRegistryView }) {
+  const { t } = useTranslation();
+  const [fallback, setFallback] = useState("");
+  async function copyLink() {
+    const url = new URL("/cp/queues", window.location.origin);
+    url.searchParams.set("queueId", queue.queueId);
+    url.searchParams.set("provider", queue.providerOrgId ?? "unassigned");
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setFallback("");
+      toast.success(t("cp.queues.copied"));
+    } catch {
+      setFallback(url.href);
+    }
+  }
+  return (
+    <div>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="h-auto px-0 py-1 text-xs"
+        data-testid={`cp-queue-copy-${queue.queueId}`}
+        aria-label={t("cp.queues.copyNamed", { name: queue.name })}
+        onClick={(event) => {
+          event.stopPropagation();
+          void copyLink();
+        }}
+      >
+        <Link2 aria-hidden />
+        {t("cp.queues.copyLink")}
+      </Button>
+      {fallback && (
+        <Input
+          readOnly
+          aria-label={t("cp.queues.copyManually")}
+          value={fallback}
+          onFocus={(event) => event.currentTarget.select()}
+          onClick={(event) => event.stopPropagation()}
+        />
+      )}
+    </div>
+  );
+}
+
 function ManagedQueueTable({
   queues,
   readOnly,
@@ -268,6 +313,7 @@ function ManagedQueueTable({
             <div className="text-xs text-muted-foreground">
               {organizationName(queue.providerOrgId)}
             </div>
+            <QueueLink queue={queue} />
           </div>
         ),
       },
@@ -696,10 +742,16 @@ function QueueInventoryAgentSection({
   );
 }
 
-export function CpQueuesPage() {
+export function CpQueuesPage({
+  target,
+  onClearTarget,
+}: {
+  target?: { queueId: string; provider: string };
+  onClearTarget?: () => void;
+} = {}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const query = useCpQueues();
+  const query = useCpQueues(Boolean(target));
   const readOnly = useMobileMutationBlocked("/admin/queues");
   const createQueue = useCreateCpQueue();
   const updateQueue = useUpdateCpQueue();
@@ -739,6 +791,12 @@ export function CpQueuesPage() {
   const filteredQueues = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return queues.filter((queue) => {
+      if (
+        target &&
+        (queue.queueId !== target.queueId ||
+          (queue.providerOrgId ?? "unassigned") !== target.provider)
+      )
+        return false;
       if (agentFilter && queue.agentId !== agentFilter) return false;
       if (publication && (publication === "enabled") !== queue.enabled) return false;
       if (onlyAttention && queue.availability?.state === "available") return false;
@@ -748,7 +806,7 @@ export function CpQueuesPage() {
         .toLowerCase()
         .includes(needle);
     });
-  }, [agentFilter, onlyAttention, publication, queues, search]);
+  }, [agentFilter, onlyAttention, publication, queues, search, target]);
 
   const filteredAgents = useMemo(
     () => agents.filter((agent) => !agentFilter || agent.id === agentFilter),
@@ -966,83 +1024,101 @@ export function CpQueuesPage() {
             </TabsTrigger>
           </TabsList>
 
-          <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-            {view === "managed" && (
-              <label
-                htmlFor="cp-queues-search"
-                className="min-w-36 flex-[1_1_14rem] fluent:basis-36"
-              >
-                <span className="sr-only">{t("cp.queues.search")}</span>
-                <Input
-                  id="cp-queues-search"
-                  value={search}
-                  onChange={(event) => setSearch(event.currentTarget.value)}
-                  placeholder={t("cp.queues.search")}
-                  data-testid="cp-queues-search"
-                />
-              </label>
-            )}
-            <ResourceSelectField
-              resourceType="agents"
-              value={agentFilter}
-              onChange={(event) => setAgentFilter(event.currentTarget.value)}
-              aria-label={t("cp.queues.filterAgent")}
-              className="h-11 min-w-0 sm:h-9 sm:w-56 fluent:lg:max-xl:w-44"
-              data-testid="cp-queues-agent-filter"
-            >
-              <option value="">{t("cp.queues.allAgents")}</option>
-              {agents.map((agent) => (
-                <option key={agent.id} value={agent.id}>
-                  {agent.hostname}, {agent.id}
-                </option>
-              ))}
-            </ResourceSelectField>
-            {view === "managed" && (
-              <NativeSelect
-                aria-label={t("cp.queues.col.publication")}
-                value={publication}
-                onChange={(event) => setPublication(event.currentTarget.value)}
-                className="h-9"
-              >
-                <option value="">{t("cp.queues.allPublicationStates")}</option>
-                <option value="enabled">{t("cp.common.enabled")}</option>
-                <option value="disabled">{t("cp.common.disabled")}</option>
-              </NativeSelect>
-            )}
-            <div className="contents fluent:flex fluent:items-center fluent:gap-2">
-              <label className="flex min-h-9 items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={onlyAttention}
-                  onChange={(event) => setOnlyAttention(event.currentTarget.checked)}
-                />
-                {t("cp.queues.onlyAttention")}
-              </label>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
-                onClick={reloadSnapshots}
-                aria-label={t("cp.queues.reloadSnapshots", {
-                  defaultValue: "Reload Server queue snapshots",
-                })}
-                title={t("cp.queues.reloadSnapshotHint", {
-                  defaultValue: "Reload Server queue snapshots",
-                })}
-                data-testid="cp-queues-reload"
-              >
-                <RefreshCw aria-hidden="true" />
+          {target && view === "managed" && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-accent/50 px-4 py-3 text-sm">
+              <span role="status">
+                {t(
+                  query.isFetching
+                    ? "cp.common.loading"
+                    : filteredQueues.length
+                      ? "cp.queues.located"
+                      : "cp.queues.linkUnavailable",
+                )}
+              </span>
+              <Button variant="outline" size="sm" type="button" onClick={onClearTarget}>
+                {t("cp.queues.viewAll")}
               </Button>
             </div>
-          </div>
+          )}
+          {(!target || view !== "managed") && (
+            <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+              {view === "managed" && (
+                <label
+                  htmlFor="cp-queues-search"
+                  className="min-w-36 flex-[1_1_14rem] fluent:basis-36"
+                >
+                  <span className="sr-only">{t("cp.queues.search")}</span>
+                  <Input
+                    id="cp-queues-search"
+                    value={search}
+                    onChange={(event) => setSearch(event.currentTarget.value)}
+                    placeholder={t("cp.queues.search")}
+                    data-testid="cp-queues-search"
+                  />
+                </label>
+              )}
+              <ResourceSelectField
+                resourceType="agents"
+                value={agentFilter}
+                onChange={(event) => setAgentFilter(event.currentTarget.value)}
+                aria-label={t("cp.queues.filterAgent")}
+                className="h-11 min-w-0 sm:h-9 sm:w-56 fluent:lg:max-xl:w-44"
+                data-testid="cp-queues-agent-filter"
+              >
+                <option value="">{t("cp.queues.allAgents")}</option>
+                {agents.map((agent) => (
+                  <option key={agent.id} value={agent.id}>
+                    {agent.hostname}, {agent.id}
+                  </option>
+                ))}
+              </ResourceSelectField>
+              {view === "managed" && (
+                <NativeSelect
+                  aria-label={t("cp.queues.col.publication")}
+                  value={publication}
+                  onChange={(event) => setPublication(event.currentTarget.value)}
+                  className="h-9"
+                >
+                  <option value="">{t("cp.queues.allPublicationStates")}</option>
+                  <option value="enabled">{t("cp.common.enabled")}</option>
+                  <option value="disabled">{t("cp.common.disabled")}</option>
+                </NativeSelect>
+              )}
+              <div className="contents fluent:flex fluent:items-center fluent:gap-2">
+                <label className="flex min-h-9 items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={onlyAttention}
+                    onChange={(event) => setOnlyAttention(event.currentTarget.checked)}
+                  />
+                  {t("cp.queues.onlyAttention")}
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
+                  onClick={reloadSnapshots}
+                  aria-label={t("cp.queues.reloadSnapshots", {
+                    defaultValue: "Reload Server queue snapshots",
+                  })}
+                  title={t("cp.queues.reloadSnapshotHint", {
+                    defaultValue: "Reload Server queue snapshots",
+                  })}
+                  data-testid="cp-queues-reload"
+                >
+                  <RefreshCw aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+          )}
           <TabsContent value="managed" forceMount className="min-w-0" hidden={view !== "managed"}>
-            {query.isLoading ? (
+            {query.isLoading || (target && !query.isFetchedAfterMount && query.isFetching) ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 {t("cp.common.loading")}
               </div>
-            ) : (
+            ) : target && filteredQueues.length === 0 ? null : (
               <ManagedQueueTable
                 readOnly={readOnly}
                 queues={filteredQueues}

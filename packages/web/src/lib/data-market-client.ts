@@ -117,6 +117,11 @@ export interface DataAccessRequest {
   expiresAt: string | null;
 }
 
+export type MyDataAccessRequest = Pick<
+  DataAccessRequest,
+  "id" | "assetId" | "status" | "createdAt" | "decisionReason" | "expiresAt"
+>;
+
 export interface DataUploadSession {
   id: string;
   assetId: string;
@@ -226,7 +231,15 @@ export async function sha256File(file: File): Promise<string> {
 }
 
 export const dataMarketClient = {
-  catalog: (query: { limit?: number; offset?: number; query?: string; tag?: string } = {}) => {
+  catalog: (
+    query: {
+      limit?: number;
+      offset?: number;
+      query?: string;
+      tag?: string;
+      scope?: "catalog" | "private";
+    } = {},
+  ) => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(query)) {
       if (value !== undefined) params.set(key, String(value));
@@ -409,8 +422,9 @@ export const dataMarketClient = {
     ),
   myAccessRequests: (assetIds: string[]) =>
     request<{
-      requests: DataAccessRequest[];
+      requests: MyDataAccessRequest[];
       activeUseAssetIds: string[];
+      activeUseExpiresAt?: Record<string, string | null>;
     }>(`/data-market/access-requests/mine?assetIds=${assetIds.join(",")}`),
   requestOwnerEntitlement: (assetId: string, reason: string) =>
     request<DataAccessRequest>(

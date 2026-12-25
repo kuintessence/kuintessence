@@ -315,6 +315,13 @@
   }
 }
 
+@container (width < 30rem) {
+  .kq-fluent .kq-flow-actions:has(> button:nth-of-type(3)) > span {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}
+
 @container (width < 22rem) {
   .kq-fluent .kq-flow-heading > div:first-child {
     flex-direction: column;

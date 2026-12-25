@@ -217,6 +217,7 @@
           "description": "Recent failed jobs and unhealthy agents with direct paths to remediation.",
           "empty": "There are no active operational alerts.",
           "failedJobs": "Failed jobs in the last 24 hours",
+          "readOnly": "You can view cluster counts. Contact a compute center administrator to inspect affected clusters.",
           "sickAgents": "Sick agents",
           "offlineAgents": "Offline agents"
         }
@@ -248,6 +249,13 @@
       "filterAgent": "Filter by agent",
       "allAgents": "All agents",
       "onlyAttention": "Show attention items only",
+      "copyLink": "Copy link",
+      "copyNamed": "Copy queue link · {{name}}",
+      "copied": "Queue link copied. Open it on desktop to locate this queue.",
+      "copyManually": "Copy the queue link manually",
+      "located": "Showing the linked queue and its latest visible status.",
+      "linkUnavailable": "Queue not found in this organization or access unavailable. Check the organization and link.",
+      "viewAll": "View all queues",
       "managedTargets": "Managed targets",
       "schedulerInventory": "Scheduler observations",
       "targetDefault": "Scheduler default",
@@ -830,6 +838,10 @@
         "actions": "Actions"
       },
       "empty": "No agents registered in scope.",
+      "noSick": "No clusters match the unhealthy filter",
+      "noOffline": "No offline clusters",
+      "checked": "Last updated {{time}}",
+      "viewAll": "View all {{total}} clusters",
       "roots": {
         "button": "Roots",
         "title": "Cluster file roots",
@@ -973,6 +985,8 @@
       "noReason": "No reason provided",
       "requestSubject": "Request subject: {{subject}}",
       "requestDecision": "Review decision: {{decision}}",
+      "applicantReason": "Feedback for the applicant (optional, visible to them)",
+      "confirmReject": "Confirm rejection",
       "importUnavailable": "The import backend is currently unavailable; persistent upload or import status is retained for inspection.",
       "failed": "Data management action failed",
       "selectAssetForVersions": "Select a data asset to view versions and replicas.",

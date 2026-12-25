@@ -1,8 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { CheckCircle2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
+import { getAuthState } from "../../lib/auth";
+import { statusLabel } from "../../lib/format";
+import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { ListPageHeader } from "../ListPageHeader";
 import { useFluentAppearance } from "../ThemeProvider";
@@ -15,7 +19,14 @@ import { JobDetailSheet } from "./JobDetailSheet";
 import { JobsTable } from "./JobsTable";
 import { JobActions, JobsToolbar } from "./JobsToolbar";
 import { SubmitJobDialog } from "./SubmitJobDialog";
-import type { AccessScopeFilter, JobRow, StatusFilter } from "./types";
+import type {
+  AccessScopeFilter,
+  JobDetail,
+  JobReceipt,
+  JobRow,
+  JobView,
+  StatusFilter,
+} from "./types";
 
 interface JobsResp {
   jobs: JobRow[];
@@ -38,6 +49,7 @@ export function jobsPath(input: {
   search: string;
   status: StatusFilter;
   scope: AccessScopeFilter;
+  jobView?: JobView;
   agentId?: string;
 }): string {
   const params = new URLSearchParams({
@@ -48,47 +60,148 @@ export function jobsPath(input: {
   const query = input.search.trim();
   if (query.length > 0) params.set("q", query);
   if (input.status !== "ALL") params.set("status", input.status.toLowerCase());
+  if (input.jobView) {
+    const range = input.jobView;
+    params.set("view", range.view);
+    if (range.view !== "active") {
+      params.set("from", range.from);
+      params.set("to", range.to);
+      if (range.center) params.set("center", range.center);
+    }
+  }
   if (input.agentId) params.set("agentId", input.agentId);
   return `/jobs?${params.toString()}`;
 }
 
 export interface JobsPageProps {
+  jobView?: JobView;
+  initialFailed?: boolean;
+  onClearView?: () => void;
   agentId?: string;
+  usecaseId?: string;
+  onClearUsecase?: () => void;
   onClearAgentFilter?: () => void;
 }
 
-export function JobsPage({ agentId, onClearAgentFilter }: JobsPageProps = {}) {
-  const { t } = useTranslation();
+function JobViewBanner({ filter, clear }: { filter: JobView; clear: () => void }) {
+  const { t, i18n } = useTranslation();
+  const isFailure = filter.view === "failures";
+  const center = isFailure && filter.center !== "current" ? filter.center : null;
+  const resolveName = useOrganizationName(Boolean(center));
+  const formatter = new Intl.DateTimeFormat(i18n.resolvedLanguage || i18n.language, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+  return (
+    <section
+      className="flex flex-wrap items-center gap-3 rounded-md border border-brand/25 bg-accent/50 px-4 py-3 text-sm"
+      data-testid="jobs-drilldown"
+    >
+      <div className="min-w-0 flex-1 basis-full space-y-1 md:basis-56">
+        <p className="font-semibold [overflow-wrap:anywhere]">
+          {t(`jobs.fromDashboard.${filter.view}`)}
+          {center ? ` · ${resolveName(center)}` : null}
+        </p>
+        {filter.view !== "active" && (
+          <p className="tabular-nums text-muted-foreground">
+            {formatter.formatRange(new Date(filter.from), new Date(filter.to))} ·{" "}
+            {formatter.resolvedOptions().timeZone}
+          </p>
+        )}
+        {isFailure && <p className="text-muted-foreground">{t("jobs.fromDashboard.visibility")}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button asChild variant="outline" size="sm">
+          <a href={isFailure ? "/cp" : "/"}>{t("jobs.fromDashboard.back")}</a>
+        </Button>
+        <Button variant="ghost" size="sm" onClick={clear}>
+          <X />
+          {t("ui.clearFilters")}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+export function JobsPage({
+  jobView: sourceView,
+  initialFailed,
+  onClearView,
+  agentId,
+  onClearAgentFilter,
+  usecaseId,
+  onClearUsecase,
+}: JobsPageProps = {}) {
+  const { t, i18n } = useTranslation();
   const fluent = useFluentAppearance();
   const [search, setSearch] = useState<string>("");
   const [status, setStatus] = useState<StatusFilter>(() =>
-    new URLSearchParams(window.location.search).get("status") === "failed" ? "FAILED" : "ALL",
+    initialFailed ||
+    sourceView?.view === "failures" ||
+    new URLSearchParams(window.location.search).get("status") === "failed"
+      ? "FAILED"
+      : "ALL",
   );
+  // Changing a dashboard status exits its preset immediately, before navigation commits.
+  const jobView =
+    (sourceView?.view === "active" && status !== "ALL") ||
+    (sourceView?.view === "failures" && status !== "FAILED")
+      ? undefined
+      : sourceView;
   const [scope, setScope] = useState<AccessScopeFilter>("all");
   const [submitOpen, setSubmitOpen] = useState(false);
+  const organizationId = useActiveOrganizationId();
+  const submissionScope = JSON.stringify([getAuthState().email, organizationId]);
+  const [retry, setRetry] = useState<{ scope: string; job: JobDetail } | null>(null);
+  const [lastSubmission, setLastSubmission] = useState<{ scope: string; job: JobReceipt } | null>(
+    null,
+  );
+  const receipt = lastSubmission?.scope === submissionScope ? lastSubmission.job : null;
+  function rememberSubmission({ id, name, status }: JobReceipt) {
+    setLastSubmission({ scope: submissionScope, job: { id, name, status } });
+  }
   const [importOpen, setImportOpen] = useState(false);
   const [openUsecasePicker, setOpenUsecasePicker] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
-  const handleOpenJob = useCallback((job: JobRow) => {
+  const originalOpener = useRef<HTMLElement | null>(null);
+  const handleOpenJob = useCallback((job: Pick<JobRow, "id">) => {
+    const active = document.activeElement;
+    originalOpener.current =
+      active instanceof HTMLElement && active !== document.body ? active : null;
     setActiveId(job.id);
     setSheetOpen(true);
   }, []);
 
   const queryPath = useMemo(
-    () => jobsPath({ pageIndex, search, status, scope, agentId }),
-    [agentId, pageIndex, search, status, scope],
+    () => jobsPath({ pageIndex, search, status, scope, agentId, jobView }),
+    [agentId, pageIndex, search, status, scope, jobView],
   );
 
   const jobsQ = useQuery({
-    queryKey: ["jobs-list", pageIndex, search, status, scope, agentId ?? null],
+    queryKey: [
+      "jobs-list",
+      pageIndex,
+      search,
+      status,
+      scope,
+      agentId ?? null,
+      JSON.stringify(jobView),
+      submissionScope,
+    ],
     queryFn: () => api.get<JobsResp>(queryPath),
     // Keep the table mounted during filtering, never across access scopes or agents.
     placeholderData: (previous, previousQuery) => {
       if (!previousQuery) return undefined;
       const [, previousPage, , , previousScope, previousAgent] = previousQuery.queryKey;
       if (
+        previousQuery.queryKey[6] !== JSON.stringify(jobView) ||
+        previousQuery.queryKey[7] !== submissionScope ||
         previousPage !== pageIndex ||
         previousScope !== scope ||
         previousAgent !== (agentId ?? null)
@@ -176,6 +289,18 @@ export function JobsPage({ agentId, onClearAgentFilter }: JobsPageProps = {}) {
           )
         }
       />
+      {jobView && (
+        <JobViewBanner
+          filter={jobView}
+          clear={() => {
+            setPageIndex(0);
+            setStatus("ALL");
+            setScope("all");
+            setSearch("");
+            onClearView?.();
+          }}
+        />
+      )}
       <div className="kq-list-surface space-y-5 fluent:space-y-2">
         <section className="py-3 sm:py-4 fluent:py-0">
           <JobsToolbar
@@ -186,6 +311,8 @@ export function JobsPage({ agentId, onClearAgentFilter }: JobsPageProps = {}) {
             }}
             status={status}
             onStatusChange={(next) => {
+              if (jobView?.view === "active" || jobView?.view === "failures" || initialFailed)
+                onClearView?.();
               setStatus(next);
               setPageIndex(0);
             }}
@@ -197,6 +324,39 @@ export function JobsPage({ agentId, onClearAgentFilter }: JobsPageProps = {}) {
             {...actions}
           />
         </section>
+        {receipt ? (
+          <section
+            className="flex flex-wrap items-center gap-3 border-l-2 border-brand px-3 py-2 text-sm"
+            data-testid="jobs-latest-receipt"
+          >
+            <CheckCircle2 className="size-5 shrink-0 text-brand" aria-hidden />
+            <div className="min-w-0 flex-1 basis-44" role="status">
+              <p className="font-medium [overflow-wrap:anywhere]">
+                {t("jobs.receipt.latest", { name: receipt.name })}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t("jobs.receipt.state", {
+                  id: receipt.id.slice(0, 8),
+                  status: statusLabel(receipt.status, i18n?.resolvedLanguage ?? i18n?.language),
+                })}
+                {!jobsQ.isFetching && !loadError && !jobs.some((job) => job.id === receipt.id)
+                  ? ` · ${t("jobs.receipt.filtered")}`
+                  : null}
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => handleOpenJob(receipt)}>
+              {t("jobs.receipt.view")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("jobs.receipt.dismiss")}
+              onClick={() => setLastSubmission(null)}
+            >
+              <X />
+            </Button>
+          </section>
+        ) : null}
         {agentId ? (
           <div
             className="flex min-w-0 items-center justify-between gap-3 py-2 text-sm"
@@ -263,7 +423,11 @@ export function JobsPage({ agentId, onClearAgentFilter }: JobsPageProps = {}) {
               inert={jobsQ.isPlaceholderData}
               className="motion-safe:transition-opacity inert:opacity-50"
             >
-              <JobsTable jobs={jobs} onRowClick={handleOpenJob} />
+              <JobsTable
+                useCompletedTime={jobView?.view === "failures"}
+                jobs={jobs}
+                onRowClick={handleOpenJob}
+              />
             </div>
             {(!fluent || pageCount > 1) && (
               <div
@@ -316,6 +480,11 @@ export function JobsPage({ agentId, onClearAgentFilter }: JobsPageProps = {}) {
       </div>
       <JobDetailSheet
         jobId={activeId}
+        onReuse={(job) => {
+          setRetry({ scope: submissionScope, job });
+          setActiveId(null);
+          setSheetOpen(false);
+        }}
         open={sheetOpen}
         onOpenChange={(o) => {
           setSheetOpen(o);
@@ -323,12 +492,24 @@ export function JobsPage({ agentId, onClearAgentFilter }: JobsPageProps = {}) {
         }}
       />
 
-      <ImportJobJsonDialog open={importOpen} onOpenChange={setImportOpen} />
+      <ImportJobJsonDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onImported={rememberSubmission}
+      />
       <SubmitJobDialog
-        open={submitOpen}
+        open={submitOpen || Boolean(usecaseId) || retry?.scope === submissionScope}
+        returnFocus={retry ? originalOpener.current : null}
+        requestedUsecaseId={usecaseId}
+        sourceJob={retry?.scope === submissionScope ? retry.job : undefined}
+        onSubmitted={rememberSubmission}
         onOpenChange={(next) => {
           setSubmitOpen(next);
-          if (!next) setOpenUsecasePicker(false);
+          if (!next) {
+            setOpenUsecasePicker(false);
+            setRetry(null);
+            if (usecaseId) onClearUsecase?.();
+          }
         }}
         openUsecasePickerOnOpen={openUsecasePicker}
       />

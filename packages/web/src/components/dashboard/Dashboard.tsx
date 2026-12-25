@@ -11,9 +11,9 @@ import {
   activeJobCount,
   activeWorkflowCount,
   bucketHourly,
-  isPlatformBootstrap,
   type JobRow,
   onlineAgentCount,
+  type ThroughputBucket,
   type WorkflowRunRow,
 } from "../../lib/dashboard-data";
 import { isLocalMode, useLocalCapabilities } from "../../lib/local-mode";
@@ -32,9 +32,19 @@ const REFETCH_MS = 10_000;
 
 interface JobsResp {
   jobs: JobRow[];
+  total?: number;
+  summary?: {
+    active: number;
+    total: number;
+    from: string;
+    to: string;
+    buckets: ThroughputBucket[];
+  };
 }
 interface WorkflowsResp {
   runs: WorkflowRunRow[];
+  total?: number;
+  summary?: { active: number };
 }
 interface AgentsResp {
   agents: AgentRow[];
@@ -65,7 +75,7 @@ export function Dashboard() {
 
   const jobsQ = useQuery({
     queryKey: ["dashboard", "jobs"],
-    queryFn: () => api.get<JobsResp>("/jobs"),
+    queryFn: () => api.get<JobsResp>(local ? "/jobs" : "/jobs?summary=1"),
     refetchInterval: REFETCH_MS,
   });
   const workflowsQ = useQuery({
@@ -101,11 +111,20 @@ export function Dashboard() {
   const agents = agentsQ.data?.agents ?? [];
   const dashboardError = jobsQ.error ?? workflowsQ.error ?? agentsQ.error;
 
-  const buckets = useMemo(() => bucketHourly(jobs), [jobs]);
+  const summary = jobsQ.data?.summary;
+  const totalJobs = jobsQ.data?.total ?? jobs?.length ?? 0;
+  const totalRuns = workflowsQ.data?.total ?? runs?.length ?? 0;
+  const partialJobs = !summary && totalJobs > (jobs?.length ?? 0);
+  const partialRuns = !workflowsQ.data?.summary && totalRuns > (runs?.length ?? 0);
+  const buckets = useMemo(() => summary?.buckets ?? bucketHourly(jobs), [jobs, summary]);
+  const submissionSearch = summary
+    ? new URLSearchParams({ view: "submissions", from: summary.from, to: summary.to })
+    : null;
   const hourlyTotal = useMemo(() => buckets.reduce((acc, b) => acc + b.count, 0), [buckets]);
 
-  const bootstrap = isPlatformBootstrap(jobs, runs);
-  const showThroughput = jobsQ.isPending || Boolean(jobsQ.error) || hourlyTotal > 0;
+  const bootstrap = totalJobs === 0 && totalRuns === 0;
+  const showThroughput =
+    !partialJobs && (jobsQ.isPending || Boolean(jobsQ.error) || hourlyTotal > 0);
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["dashboard"] });
@@ -130,7 +149,10 @@ export function Dashboard() {
             ) : null}
 
             {!dashboardError && bootstrap && !jobsQ.isLoading && !workflowsQ.isLoading ? (
-              <QuickStart onSubmitted={refresh} />
+              <QuickStart
+                onSubmitted={refresh}
+                checkResources={!local && onlineAgentCount(agents) === 0}
+              />
             ) : null}
           </>
         }
@@ -141,11 +163,16 @@ export function Dashboard() {
                 title={t("dashboard.activeJobs")}
                 icon={ListTodo}
                 tone="running"
-                value={jobsQ.error ? "—" : activeJobCount(jobs)}
+                href={summary ? "/jobs?view=active" : undefined}
+                value={
+                  !jobsQ.isSuccess || partialJobs ? "—" : (summary?.active ?? activeJobCount(jobs))
+                }
                 hint={
-                  jobsQ.error
+                  !jobsQ.isSuccess
                     ? t("dashboard.unavailable")
-                    : t("common.total", { count: jobs?.length ?? 0 })
+                    : partialJobs
+                      ? t("dashboard.partial", { count: totalJobs })
+                      : t("common.total", { count: totalJobs })
                 }
                 testId="stat-active-jobs"
               />
@@ -153,11 +180,17 @@ export function Dashboard() {
                 title={t("dashboard.workflowsInFlight")}
                 icon={GitBranch}
                 tone="running"
-                value={workflowsQ.error ? "—" : activeWorkflowCount(runs)}
+                value={
+                  !workflowsQ.isSuccess || partialRuns
+                    ? "—"
+                    : (workflowsQ.data?.summary?.active ?? activeWorkflowCount(runs))
+                }
                 hint={
-                  workflowsQ.error
+                  !workflowsQ.isSuccess
                     ? t("dashboard.unavailable")
-                    : t("common.total", { count: runs?.length ?? 0 })
+                    : partialRuns
+                      ? t("dashboard.partial", { count: totalRuns })
+                      : t("common.total", { count: totalRuns })
                 }
                 testId="stat-active-workflows"
               />
@@ -175,8 +208,13 @@ export function Dashboard() {
               <StatCard
                 title={t("dashboard.submissions24h")}
                 icon={Activity}
-                value={jobsQ.error ? "—" : hourlyTotal}
-                hint={jobsQ.error ? t("dashboard.unavailable") : t("dashboard.hourlyBuckets")}
+                href={submissionSearch ? `/jobs?${submissionSearch}` : undefined}
+                value={!jobsQ.isSuccess || partialJobs ? "—" : hourlyTotal}
+                hint={
+                  !jobsQ.isSuccess || partialJobs
+                    ? t("dashboard.unavailable")
+                    : t("dashboard.hourlyBuckets")
+                }
                 testId="stat-throughput-total"
               />
             </div>

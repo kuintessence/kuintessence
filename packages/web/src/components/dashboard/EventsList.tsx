@@ -1,3 +1,4 @@
+import { auditSubjectGroups } from "@kuintessence/shared/browser";
 import { Activity } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AuditEntry } from "../../lib/dashboard-data";
@@ -35,18 +36,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function stringField(value: unknown, key: string): string | null {
-  if (!isRecord(value)) return null;
-  const field = value[key];
-  return typeof field === "string" && field.length > 0 ? field : null;
-}
-
-function filePath(entry: AuditEntry): string | null {
-  return (
-    stringField(entry.diff?.after, "path") ??
-    stringField(entry.diff?.before, "path") ??
-    readableTarget(entry.target)
-  );
+function subjectName(entry: AuditEntry): string | null {
+  const group = auditSubjectGroups.find(({ actions }) => actions.includes(entry.action));
+  for (const path of group?.paths ?? ["after.path", "before.path"]) {
+    let value: unknown = entry.diff;
+    for (const key of path.split(".")) {
+      value = isRecord(value) ? value[key] : undefined;
+    }
+    if (typeof value === "string" && value.length > 0) return value;
+  }
+  return null;
 }
 
 function readableTarget(target: string): string | null {
@@ -62,9 +61,9 @@ function actorLabel(actor: string): string | null {
 }
 
 export function describeEvent(entry: AuditEntry): EventCopy {
-  const path = filePath(entry);
+  const name = subjectName(entry);
   const actor = actorLabel(entry.actor);
-  const subject = path ?? actor ?? "平台记录";
+  const subject = name ?? readableTarget(entry.target) ?? actor ?? "平台记录";
   const resource =
     /^(compute-provider|interconnect\.(center|cluster|link))\.(create|update|delete)$/.exec(
       entry.action.replace(/\.delete\.update$/, ".delete"),
@@ -78,11 +77,6 @@ export function describeEvent(entry: AuditEntry): EventCopy {
       link: "互联链路",
     };
     const verbs: Record<string, string> = { create: "新增", update: "修改", delete: "删除" };
-    const name =
-      stringField(entry.diff?.after, "name") ??
-      stringField(entry.diff?.before, "name") ??
-      stringField(isRecord(entry.diff?.after) ? entry.diff.after.metadata : null, "name") ??
-      stringField(isRecord(entry.diff?.before) ? entry.diff.before.metadata : null, "name");
     return {
       labelKey: `dashboard.events.${kind}_${resource[3]}`,
       defaultLabel: `${verbs[resource[3] ?? ""]}${labels[kind ?? ""]}`,
@@ -103,10 +97,7 @@ export function describeEvent(entry: AuditEntry): EventCopy {
       defaultLabel: created ? "登记集群账号" : "修改账号队列授权",
       categoryKey: "dashboard.events.categoryAccess",
       defaultCategory: "访问",
-      subject:
-        stringField(entry.diff?.after, "displayName") ??
-        stringField(entry.diff?.before, "displayName") ??
-        entry.target,
+      subject: name ?? entry.target,
     };
   }
   switch (entry.action) {

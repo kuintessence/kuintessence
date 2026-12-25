@@ -1,14 +1,4 @@
-import {
-  Check,
-  CircleDollarSign,
-  Clock3,
-  Cloud,
-  Copy,
-  FileInput,
-  FileOutput,
-  Link2,
-  UploadCloud,
-} from "lucide-react";
+import { Check, Cloud, Copy, FileInput, FileOutput, Link2, UploadCloud } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -30,11 +20,12 @@ import {
   workflowOutputSlots,
 } from "../workflow/WorkflowSlotMappingDialog";
 import { WorkflowPanel } from "./WorkflowCreationLayout";
-import { formatCost, formatDuration } from "./WorkflowResourcesStep";
+import { WorkflowCostSummary } from "./WorkflowResourcesStep";
 import { WorkflowReviewGraph } from "./WorkflowReviewGraph";
 
 export function WorkflowReviewStep({
   bindings,
+  budgetCap,
   datasetBindings,
   datasetValidity,
   edgeCount,
@@ -42,10 +33,10 @@ export function WorkflowReviewStep({
   model,
   nodeCount,
   prerequisites = [],
-  values,
   yaml,
 }: {
   bindings: Record<string, WorkflowFileCandidate[]>;
+  budgetCap: string;
   datasetBindings: Record<string, WorkflowDatasetCandidate | null>;
   datasetValidity: Record<string, boolean>;
   edgeCount: number;
@@ -53,7 +44,6 @@ export function WorkflowReviewStep({
   model: WorkflowInputModel;
   nodeCount: number;
   prerequisites?: Array<{ code: string; message: string; remediation?: string }>;
-  values: Record<string, string>;
   yaml: string;
 }) {
   const { t } = useTranslation();
@@ -65,7 +55,7 @@ export function WorkflowReviewStep({
       (bindings[requirement.key]?.length ?? requirement.bound.length) === 0,
   );
   const missingValues = model.values.filter(
-    (requirement) => requirement.required && !(values[requirement.key] ?? "").trim(),
+    (requirement) => requirement.required && !requirement.initialValue.trim(),
   );
   const invalidDatasets = model.datasets.filter((requirement) => {
     const selected = resolveWorkflowDatasetBinding(
@@ -153,17 +143,8 @@ export function WorkflowReviewStep({
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2" data-testid="workflow-review-estimate">
-            <ReviewEstimate
-              icon={Clock3}
-              label={t("workflows.creation.resources.estimatedDuration")}
-              value={formatDuration(estimate.durationSec, t)}
-            />
-            <ReviewEstimate
-              icon={CircleDollarSign}
-              label={t("workflows.creation.resources.estimatedCost")}
-              value={formatCost(estimate.minCost, estimate.maxCost, t)}
-            />
+          <div data-testid="workflow-review-estimate">
+            <WorkflowCostSummary budgetCap={budgetCap} estimate={estimate} />
           </div>
           <dl className="flex flex-wrap gap-x-6 gap-y-2 border-y border-border py-3">
             <Summary label={t("workflows.creation.review.nodes")} value={nodeCount} />
@@ -225,8 +206,7 @@ export function WorkflowReviewStep({
                       {parameter.name}
                     </dt>
                     <dd className="max-h-48 overflow-auto whitespace-pre-wrap font-mono text-xs [overflow-wrap:anywhere]">
-                      {(values[parameter.key] ?? parameter.initialValue) ||
-                        t("workflows.creation.inputs.notSet")}
+                      {parameter.initialValue || t("workflows.creation.inputs.notSet")}
                     </dd>
                   </div>
                 ))}
@@ -285,7 +265,6 @@ export function WorkflowReviewStep({
                                 bindings,
                                 datasetBindings,
                                 datasetValidity,
-                                values,
                                 parsedGraph.graph.nodes,
                                 parsedGraph.graph.edges,
                                 slot.optional
@@ -324,28 +303,6 @@ export function WorkflowReviewStep({
   );
 }
 
-function ReviewEstimate({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof Clock3;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="flex items-center gap-3 py-2">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand">
-        <Icon className="h-4 w-4" />
-      </span>
-      <div className="min-w-0">
-        <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="truncate text-base font-semibold tabular-nums">{value}</p>
-      </div>
-    </div>
-  );
-}
-
 type InputState = "configured" | "connected" | "missing";
 
 function configuredInput(
@@ -355,7 +312,6 @@ function configuredInput(
   bindings: Record<string, WorkflowFileCandidate[]>,
   datasetBindings: Record<string, WorkflowDatasetCandidate | null>,
   datasetValidity: Record<string, boolean>,
-  values: Record<string, string>,
   nodes: GraphNode[],
   edges: GraphEdge[],
   fallback: string,
@@ -404,7 +360,7 @@ function configuredInput(
   const valueRequirement = model.values.find(
     (requirement) => requirement.nodeId === nodeId && requirement.descriptor === descriptor,
   );
-  const value = values[valueRequirement?.key ?? key];
+  const value = valueRequirement?.initialValue;
   return value?.trim() ? { state: "configured", value } : { state: "missing", value: fallback };
 }
 

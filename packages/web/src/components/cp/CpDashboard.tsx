@@ -57,6 +57,8 @@ export function CpDashboard() {
               </p>
             ) : null}
             <CpAttentionCards
+              windowFrom={metrics?.windowFrom}
+              windowTo={metrics?.windowTo}
               failedJobs={isLoading ? null : metrics.jobsFailed}
               sickAgents={isLoading ? null : metrics.agentsSick}
               offlineAgents={isLoading ? null : metrics.agentsOffline}

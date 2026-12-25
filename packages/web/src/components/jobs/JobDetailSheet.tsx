@@ -31,13 +31,14 @@ export interface JobDetailSheetProps {
   jobId: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onReuse?: (job: JobDetail) => void;
 }
 
 /**
  * Slide-in job detail panel shared by the Jobs page and workflow job links.
  * Open/close is controlled by the caller.
  */
-export function JobDetailSheet({ jobId, open, onOpenChange }: JobDetailSheetProps) {
+export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetailSheetProps) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const detailQ = useQuery({
@@ -210,6 +211,7 @@ export function JobDetailSheet({ jobId, open, onOpenChange }: JobDetailSheetProp
               <TabsContent value="overview">
                 <JobOverviewTab
                   job={detailQ.data}
+                  onReuse={onReuse}
                   loading={detailQ.isLoading}
                   placement={traceQ.isSuccess ? traceQ.data : undefined}
                 />

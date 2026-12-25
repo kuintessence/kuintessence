@@ -6,7 +6,7 @@ export interface AttentionOverviewItem {
   key: string;
   label: string;
   count: number | null;
-  href: string;
+  href?: string;
   external?: boolean;
 }
 
@@ -21,6 +21,7 @@ interface AttentionOverviewCardProps {
   tone: "pending" | "failed";
   testId: string;
   compact?: boolean;
+  note?: string;
 }
 
 export function AttentionOverviewCard({
@@ -34,6 +35,7 @@ export function AttentionOverviewCard({
   tone,
   testId,
   compact = false,
+  note,
 }: AttentionOverviewCardProps) {
   const knownCounts = items.flatMap((item) => (item.count == null ? [] : [item.count]));
   const total = knownCounts.reduce((sum, count) => sum + count, 0);
@@ -83,25 +85,37 @@ export function AttentionOverviewCard({
           </div>
         ) : null}
         <div className="kq-attention-links grid gap-2 sm:grid-cols-2">
-          {items.map((item) => (
-            <a
-              key={item.key}
-              href={item.href}
-              target={item.external ? "_blank" : undefined}
-              rel={item.external ? "noreferrer" : undefined}
-              className="group flex min-w-0 items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2 transition-colors hover:border-brand/45 hover:bg-muted/35"
-              data-testid={`${testId}-${item.key}`}
-            >
-              <span className="truncate text-xs text-muted-foreground group-hover:text-foreground">
-                {item.label}
-              </span>
-              <span className="flex shrink-0 items-center gap-2">
-                <span className="text-sm font-semibold tabular-nums">{item.count ?? "—"}</span>
-                <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground" />
-              </span>
-            </a>
-          ))}
+          {items.map((item) =>
+            item.href ? (
+              <a
+                key={item.key}
+                href={item.href}
+                target={item.external ? "_blank" : undefined}
+                rel={item.external ? "noreferrer" : undefined}
+                className="group flex min-w-0 items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2 transition-colors hover:border-brand/45 hover:bg-muted/35"
+                data-testid={`${testId}-${item.key}`}
+              >
+                <span className="truncate text-xs text-muted-foreground group-hover:text-foreground">
+                  {item.label}
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="text-sm font-semibold tabular-nums">{item.count ?? "—"}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground" />
+                </span>
+              </a>
+            ) : (
+              <div
+                key={item.key}
+                data-testid={`${testId}-${item.key}`}
+                className="flex min-w-0 items-center justify-between gap-2 px-3 py-2 text-sm"
+              >
+                <span className="text-muted-foreground">{item.label}</span>
+                <span className="font-semibold tabular-nums">{item.count ?? "—"}</span>
+              </div>
+            ),
+          )}
         </div>
+        {note && <p className="text-xs text-muted-foreground fluent:text-sm">{note}</p>}
         {partialFailure ? (
           <p className="text-xs text-[var(--status-failed)]">{partialFailureLabel}</p>
         ) : null}

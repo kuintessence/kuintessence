@@ -6,8 +6,7 @@ import { WorkflowPanel } from "../workflows/WorkflowCreationLayout";
  * Three-pane visual editor shell that owns graph<->YAML synchronization.
  *
  * Sync model:
- *   - graph -> YAML: synchronous, every onChange from <ReactFlowEditor> flows
- *     through `graphToYaml` and the parent receives the regenerated string.
+ *   - graph -> YAML: only changes to the workflow definition leave the editor.
  *   - imported YAML -> graph: validated before it replaces the visual graph.
  */
 
@@ -22,6 +21,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -44,6 +44,7 @@ import {
   type GraphNode,
   type GraphNodeData,
   graphToYaml,
+  nextNodePosition,
   yamlToGraph,
 } from "../../lib/yaml-graph-sync";
 import { Button } from "../ui/button";
@@ -75,6 +76,8 @@ function initialFlowAnimationMode(): WorkflowFlowAnimationMode {
 
 export interface WorkflowEditorShellProps {
   actions?: ReactNode;
+  getExportYaml?: () => string | null;
+  onImport?: (yaml: string, name: string) => void;
   /** Source YAML — flows in from the page. */
   value: string;
   /** Emit a fresh YAML string to the parent (page form, etc). */
@@ -118,12 +121,21 @@ function initialState(
   };
 }
 
-export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditorShellProps) {
+export function WorkflowEditorShell({
+  actions,
+  value,
+  onChange,
+  getExportYaml,
+  onImport,
+}: WorkflowEditorShellProps) {
   const { t } = useTranslation();
   const fluent = useFluentAppearance();
   const compact = useMediaQuery("(max-width: 1199px)") && fluent;
   const narrow = useMediaQuery("(max-width: 639px)") && fluent;
-  // Keep the orientation of an edited graph stable while the window resizes.
+  // Cache the other orientation so a round trip keeps manually placed nodes.
+  const alternateLayout = useRef<{ yaml: string; vertical: boolean; graph: GraphState } | null>(
+    null,
+  );
   const [vertical, setVertical] = useState(narrow);
   const [{ graph, error }, setState] = useState(() => initialState(value, vertical));
   const [toolFeedback, setToolFeedback] = useState<{
@@ -195,11 +207,21 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
     retry: false,
   });
 
-  // Sync from external value (template picks, parent reset). When the parent
-  // hands us a new YAML that we haven't seen before, re-parse the graph and
-  // resync the YAML draft.
+  // Only a new source or a breakpoint change may replace the canvas. Reading
+  // the current layout here must not reset local edits while the parent catches up.
+  const currentLayout = useEffectEvent(() => ({ graph, vertical }));
   useEffect(() => {
-    if (value === lastEmittedRef.current) return;
+    const layout = currentLayout();
+    const changed = value !== lastEmittedRef.current;
+    if (!changed && narrow === layout.vertical) return;
+    const previous = alternateLayout.current;
+    alternateLayout.current = changed ? null : { yaml: value, ...layout };
+    if (!changed && previous?.yaml === value && previous.vertical === narrow) {
+      setVertical(narrow);
+      setState({ graph: previous.graph, error: null });
+      setLoadedGraphRevision((revision) => revision + 1);
+      return;
+    }
     lastEmittedRef.current = value;
     setToolFeedback(null);
     const parsed = yamlToGraph(value, narrow);
@@ -226,17 +248,28 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
     window.localStorage.setItem(FLOW_ANIMATION_STORAGE_KEY, flowAnimationMode);
   }, [flowAnimationMode]);
 
-  // graph -> YAML emission. Synchronous: every canvas edit produces a fresh
-  // string for the parent to persist on submit.
-  function handleGraphChange(nextNodes: GraphNode[], nextEdges: GraphEdge[]) {
-    setToolFeedback(null);
+  const graphYaml = useMemo(() => graphToYaml(graph.header, graph.nodes, graph.edges), [graph]);
+  const graphValidation = useMemo(() => parseWorkflowYaml(graphYaml), [graphYaml]);
+
+  function handleGraphChange(
+    nextNodes: GraphNode[],
+    nextEdges: GraphEdge[],
+    origin: "canvas" | "format" = "canvas",
+  ) {
     const nextGraph: GraphState = {
       header: graph.header,
       nodes: nextNodes,
       edges: nextEdges,
     };
-    setState({ graph: nextGraph, error: null });
     const yaml = graphToYaml(nextGraph.header, nextNodes, nextEdges);
+    // React Flow also reports measurements, selection and layout changes on load.
+    // Keep that view state without overwriting source YAML or marking the draft dirty.
+    if (origin === "canvas" && yaml === graphYaml) {
+      setState({ graph: nextGraph, error });
+      return;
+    }
+    setToolFeedback(null);
+    setState({ graph: nextGraph, error: null });
     lastEmittedRef.current = yaml;
     onChange(yaml);
   }
@@ -301,11 +334,6 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
     });
   }
 
-  const graphValidation = useMemo(
-    () => parseWorkflowYaml(graphToYaml(graph.header, graph.nodes, graph.edges)),
-    [graph],
-  );
-
   function handleEdgePatch(edgeId: string, patch: Partial<GraphEdge>) {
     const nextEdges = graph.edges.map((edge) =>
       edge.id === edgeId ? { ...edge, ...patch, id: edge.id } : edge,
@@ -314,20 +342,22 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
   }
 
   function formatWorkflow() {
-    const normalized = yamlToGraph(graphToYaml(graph.header, graph.nodes, graph.edges), narrow);
+    const normalized = yamlToGraph(graphYaml, narrow);
     if (!normalized.ok) {
       setToolFeedback({ key: "workflow.editor.formatFailed", failed: true });
       return;
     }
     setVertical(narrow);
     setLoadedGraphRevision((revision) => revision + 1);
-    handleGraphChange(normalized.graph.nodes, normalized.graph.edges);
+    handleGraphChange(normalized.graph.nodes, normalized.graph.edges, "format");
     setToolFeedback({ key: "workflow.editor.formatted" });
   }
 
   async function copyYaml() {
     try {
-      await navigator.clipboard.writeText(value);
+      const exportYaml = getExportYaml ? getExportYaml() : value;
+      if (exportYaml === null) return;
+      await navigator.clipboard.writeText(exportYaml);
       setToolFeedback({ key: "workflow.editor.yamlCopied" });
     } catch {
       setToolFeedback({ key: "workflow.editor.yamlCopyFailed", failed: true });
@@ -340,6 +370,10 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
     const parsed = yamlToGraph(imported, narrow);
     if (!parsed.ok) {
       setToolFeedback({ key: "workflow.editor.yamlImportFailed", failed: true });
+      return;
+    }
+    if (onImport) {
+      onImport(imported, parsed.graph.header.name);
       return;
     }
     setVertical(narrow);
@@ -597,12 +631,7 @@ export function WorkflowEditorShell({ actions, value, onChange }: WorkflowEditor
           onAdd={(kind) =>
             requestNodeCreation({
               kind,
-              position: vertical
-                ? { x: 0, y: Math.max(-190, ...graph.nodes.map((node) => node.position.y)) + 190 }
-                : {
-                    x: 80 + (graph.nodes.length % 3) * 240,
-                    y: 80 + Math.floor(graph.nodes.length / 3) * 140,
-                  },
+              position: nextNodePosition(graph.nodes, vertical),
             })
           }
         />

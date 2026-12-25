@@ -382,7 +382,7 @@ function WorkspaceContextHeader({
 
   if (domain.id === "platform") {
     return (
-      <div className="flex w-full items-center gap-2.5 px-2 py-1">
+      <div className="flex w-full items-center gap-2.5 px-2 py-1 fluent:gap-1.5 fluent:px-0">
         {content}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

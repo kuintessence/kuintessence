@@ -19,7 +19,6 @@ import {
   consumePendingTemplate,
   getWorkflowTemplate,
   listWorkflowTemplatePage,
-  type WorkflowTemplate,
 } from "../../lib/software-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { estimateWorkflow } from "../../lib/workflow-estimate";
@@ -30,6 +29,7 @@ import {
   resolveWorkflowInputModel,
   type WorkflowDatasetCandidate,
   type WorkflowFileCandidate,
+  workflowValueIssues,
 } from "../../lib/workflow-input-config";
 import { parseWorkflowYaml } from "../../lib/workflow-parser";
 import { graphToYaml, yamlToGraph } from "../../lib/yaml-graph-sync";
@@ -50,12 +50,18 @@ import { WorkflowEditorShell } from "../workflow/WorkflowEditorShell";
 import { WorkflowCreationLayout } from "./WorkflowCreationLayout";
 import { type WorkflowCreationStep, WorkflowCreationStepper } from "./WorkflowCreationStepper";
 import { WorkflowInputsStep, type WorkflowInputsStepHandle } from "./WorkflowInputsStep";
-import { WorkflowTemplatePickerDialog } from "./WorkflowPickerDialogs";
+import {
+  type WorkflowSource,
+  WorkflowTemplateDecision,
+  WorkflowTemplatePickerDialog,
+} from "./WorkflowPickerDialogs";
 import {
   isWorkflowBudgetValid,
+  WorkflowCostSummary,
   type WorkflowPlacementDraft,
   type WorkflowQueueOption,
   WorkflowResourcesStep,
+  workflowBudgetWarning,
 } from "./WorkflowResourcesStep";
 import { WorkflowReviewStep } from "./WorkflowReviewStep";
 import { WorkflowStartOverlay } from "./WorkflowStartOverlay";
@@ -218,7 +224,16 @@ export function NewWorkflowPage() {
     setTemplateTag(next.tag);
   }, []);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
-  const [fileDraftId] = useState(() => crypto.randomUUID());
+  const [pendingTemplate, setPendingTemplate] = useState<WorkflowSource | null>(null);
+  const [modified, setModified] = useState(!initialDraft.showStart);
+  const [fileDraftId, setFileDraftId] = useState(() => crypto.randomUUID());
+  const [showMissingValues, setShowMissingValues] = useState(false);
+  const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusTarget) return;
+    document.getElementById(focusTarget)?.focus();
+    setFocusTarget(null);
+  }, [focusTarget]);
   const [draftRequest, setDraftRequest] = useState(() => ({
     id:
       typeof window === "undefined"
@@ -258,6 +273,7 @@ export function NewWorkflowPage() {
 
   const patchDatasetBinding = useCallback(
     (key: string, binding: WorkflowDatasetCandidate | null) => {
+      setModified(true);
       setDatasetBindings((current) => ({ ...current, [key]: binding }));
     },
     [],
@@ -312,9 +328,10 @@ export function NewWorkflowPage() {
       ),
     );
   }, [inputModel]);
+  const documentName = parsed.ok ? parsed.workflow.name : null;
   useEffect(() => {
-    if (parsed.ok) setWorkflowName(parsed.workflow.name);
-  }, [parsed]);
+    if (documentName !== null) setWorkflowName(documentName);
+  }, [documentName]);
 
   useEffect(() => {
     if (!draftRequest.id) return;
@@ -326,6 +343,7 @@ export function NewWorkflowPage() {
       .then((draft) => {
         if (cancelled) return;
         setYaml(draft.yaml);
+        setModified(false);
         setWorkflowName(draft.name);
         setPlacementDraft({
           plannerMode: draft.placementConfig.plannerMode ?? "Global",
@@ -353,22 +371,20 @@ export function NewWorkflowPage() {
     setYaml(graphToYaml({ ...graph.graph.header, name }, graph.graph.nodes, graph.graph.edges));
   }
 
-  function yamlWithCurrentName(): string {
-    const name = workflowName.trim();
-    const graph = yamlToGraph(yaml);
-    if (!name || !graph.ok || graph.graph.header.name === name) return yaml;
-    return graphToYaml({ ...graph.graph.header, name }, graph.graph.nodes, graph.graph.edges);
-  }
   const queueReferences = useMemo(
     () => (parsed.ok ? collectQueueReferencesFromSpec(parsed.workflow.spec) : []),
     [parsed],
   );
+  const needsQueuePricing = placementDraft.budgetCap.trim() !== "";
   const queuesQ = useQuery({
     queryKey: ["queues-visible"],
     queryFn: loadVisibleQueues,
     enabled:
       parsed.ok &&
-      (activeStep === "resources" || activeStep === "review" || queueReferences.length > 0),
+      (needsQueuePricing ||
+        activeStep === "resources" ||
+        activeStep === "review" ||
+        queueReferences.length > 0),
     retry: false,
   });
   const templatesQ = useQuery({
@@ -399,9 +415,9 @@ export function NewWorkflowPage() {
       !requirement.optional &&
       (bindings[requirement.key]?.length ?? requirement.bound.length) === 0,
   );
-  const missingRequiredValues = inputModel.values.filter(
-    (requirement) => requirement.required && !(values[requirement.key] ?? "").trim(),
-  );
+  const valueIssues = useMemo(() => workflowValueIssues(inputModel, values), [inputModel, values]);
+  const invalidValues = Object.keys(valueIssues);
+  const malformedValues = invalidValues.filter((key) => valueIssues[key] !== "required");
   const invalidDatasetBindings = inputModel.datasets.filter((requirement) => {
     const selected = resolveWorkflowDatasetBinding(
       datasetBindings,
@@ -413,94 +429,120 @@ export function NewWorkflowPage() {
     return datasetValidity[requirement.key] !== true;
   });
   const unresolvedSubworkflowRefs = inputModel.unresolvedSubworkflowRefs;
-  const queueReferencesReady =
-    queueReferences.length === 0 ||
-    (!queuesQ.isLoading && !queuesQ.error && hiddenQueueRefs.length === 0);
   const budgetValid = isWorkflowBudgetValid(placementDraft.budgetCap);
-  const workflowReady =
-    !draftLoading &&
-    !draftLoadError &&
-    Boolean(workflowName.trim()) &&
-    budgetValid &&
-    parsed.ok &&
-    parsedNodeCount > 0 &&
-    missingRequiredFiles.length === 0 &&
-    missingRequiredValues.length === 0 &&
-    invalidDatasetBindings.length === 0 &&
-    unresolvedSubworkflowRefs.length === 0 &&
-    !byVersionInputsQ.isLoading &&
-    !byVersionInputsQ.error &&
-    (inputModel.files.length === 0 || inputsConfirmed) &&
-    queueReferencesReady;
+  const warnAboutBudget =
+    !queuesQ.isLoading &&
+    workflowBudgetWarning(workflowEstimate, placementDraft.budgetCap) !== null;
+  const checkingInputs =
+    byVersionInputsQ.isLoading ||
+    ((needsQueuePricing || queueReferences.length > 0) && queuesQ.isLoading);
+  function submissionBlocker() {
+    if (draftLoading || draftLoadError || checkingInputs)
+      return t("workflows.creation.readinessChecking");
+    if (!workflowName.trim()) return t("workflows.creation.nameRequired");
+    if (!budgetValid) return t("workflows.creation.resources.invalidBudget");
+    if (!parsed.ok) return t("workflows.creation.readiness.fixYaml");
+    if (parsedNodeCount === 0) return t("workflows.creation.readiness.addNode");
+    if (malformedValues.length) {
+      return t("workflows.creation.readiness.invalidParameters", { count: invalidValues.length });
+    }
+    if (invalidValues.length) {
+      return t("workflows.creation.readiness.fillParameters", { count: invalidValues.length });
+    }
+    if (missingRequiredFiles.length) {
+      return t("workflows.creation.readiness.matchFiles", { count: missingRequiredFiles.length });
+    }
+    if (inputModel.files.length && !inputsConfirmed)
+      return t("workflows.creation.readiness.confirmFiles");
+    if (invalidDatasetBindings.length) {
+      return t("workflows.creation.readiness.chooseDatasets", {
+        count: invalidDatasetBindings.length,
+      });
+    }
+    if (byVersionInputsQ.error) {
+      return toUserFacingError(
+        byVersionInputsQ.error,
+        t("workflows.creation.readiness.loadSubworkflowInputs"),
+      );
+    }
+    if (unresolvedSubworkflowRefs.length) {
+      return t("workflows.creation.readiness.resolveSubworkflows", {
+        count: unresolvedSubworkflowRefs.length,
+        versions: unresolvedSubworkflowRefs.map((block) => block.workflowVersionId).join(", "),
+      });
+    }
+    if (queueReferences.length && queuesQ.error)
+      return t("workflows.creation.readiness.loadQueues");
+    if (hiddenQueueRefs.length) {
+      return t("workflows.creation.readiness.chooseQueue", { count: hiddenQueueRefs.length });
+    }
+    return null;
+  }
+  const readinessMessage = submissionBlocker();
+  const workflowReady = readinessMessage === null;
 
-  const readinessMessage = !workflowName.trim()
-    ? t("workflows.creation.nameRequired")
-    : !budgetValid
-      ? t("workflows.creation.resources.invalidBudget")
-      : !parsed.ok
-        ? t("workflows.creation.readiness.fixYaml")
-        : parsedNodeCount === 0
-          ? t("workflows.creation.readiness.addNode")
-          : missingRequiredValues.length > 0
-            ? t("workflows.creation.readiness.fillParameters", {
-                count: missingRequiredValues.length,
-              })
-            : missingRequiredFiles.length > 0
-              ? t("workflows.creation.readiness.matchFiles", { count: missingRequiredFiles.length })
-              : inputModel.files.length > 0 && !inputsConfirmed
-                ? t("workflows.creation.readiness.confirmFiles")
-                : invalidDatasetBindings.length > 0
-                  ? t("workflows.creation.readiness.chooseDatasets", {
-                      count: invalidDatasetBindings.length,
-                    })
-                  : unresolvedSubworkflowRefs.length > 0
-                    ? t("workflows.creation.readiness.resolveSubworkflows", {
-                        count: unresolvedSubworkflowRefs.length,
-                        versions: unresolvedSubworkflowRefs
-                          .map((block) => block.workflowVersionId)
-                          .join(", "),
-                      })
-                    : byVersionInputsQ.error
-                      ? toUserFacingError(
-                          byVersionInputsQ.error,
-                          t("workflows.creation.readiness.loadSubworkflowInputs"),
-                        )
-                      : byVersionInputsQ.isLoading
-                        ? t("workflows.creation.readinessChecking")
-                        : queueReferences.length > 0 && queuesQ.isLoading
-                          ? t("workflows.creation.readinessChecking")
-                          : queuesQ.error
-                            ? t("workflows.creation.readiness.loadQueues")
-                            : hiddenQueueRefs.length > 0
-                              ? t("workflows.creation.readiness.chooseQueue", {
-                                  count: hiddenQueueRefs.length,
-                                })
-                              : t("workflows.creation.readyToSubmit");
-
-  async function saveDraft() {
-    if (
-      saveInFlight.current ||
-      draftLoading ||
-      draftLoadError ||
-      !workflowName.trim() ||
-      !budgetValid
-    )
-      return;
-    let nextYaml: string;
+  // A draft can be incomplete. Never serialize a malformed value or a pending upload.
+  function configuredYaml(
+    nextBindings: Record<string, WorkflowFileCandidate[]> = bindings,
+    allowIncomplete = false,
+  ): string | null {
+    const firstIssue = allowIncomplete ? malformedValues[0] : invalidValues[0];
+    if (firstIssue) {
+      setPendingTemplate(null);
+      setShowMissingValues(true);
+      setActiveStep("inputs");
+      setFocusTarget(`workflow-value-${firstIssue}`);
+      return null;
+    }
+    if (Object.values(nextBindings).some((files) => files.some((file) => !file.sha256))) {
+      setPendingTemplate(null);
+      setActiveStep("inputs");
+      toast.error(t("workflows.creation.inputs.confirmBeforeReview"));
+      return null;
+    }
+    const hasInputs =
+      inputModel.values.length || inputModel.files.length || inputModel.datasets.length;
+    if (!hasInputs && documentName === workflowName.trim()) return yaml;
     try {
-      nextYaml = applyWorkflowInputConfiguration(
-        yamlWithCurrentName(),
+      return applyWorkflowInputConfiguration(
+        yaml,
         inputModel,
         values,
-        bindings,
+        nextBindings,
         datasetBindings,
+        workflowName,
       );
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("workflows.validationFailed"));
-      return;
+      toast.error(toUserFacingError(error, t("workflows.validationFailed")));
+      return null;
     }
+  }
+
+  function updateDraftLocation(id: string | null) {
+    setSavedDraftId(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("draftId", id);
+    else url.searchParams.delete("draftId");
+    window.history.replaceState(window.history.state, "", url);
+  }
+
+  async function saveDraft() {
+    if (saveInFlight.current || draftLoading || draftLoadError) return false;
+    if (!workflowName.trim() || !budgetValid) {
+      setPendingTemplate(null);
+      if (!workflowName.trim()) {
+        setFocusTarget("workflow-name");
+      } else {
+        setActiveStep("resources");
+        setFocusTarget("workflow-placement-budget");
+      }
+      return false;
+    }
+    const nextYaml = activeStep === "review" ? yaml : configuredYaml(bindings, true);
+    if (nextYaml === null) return false;
     saveInFlight.current = true;
     setSavingDraft(true);
+    setModified(false);
     setYaml(nextYaml);
     try {
       const budgetCap = placementDraft.budgetCap.trim();
@@ -517,47 +559,29 @@ export function NewWorkflowPage() {
         ? await api.put<WorkflowDraftResp>(`/workflows/drafts/${savedDraftId}`, payload)
         : await api.post<WorkflowDraftResp>("/workflows/drafts", payload);
       void queryClient.invalidateQueries({ queryKey: ["workflow-drafts"] });
-      if (!mounted.current) return;
-      setSavedDraftId(saved.id);
-      const search = new URLSearchParams(window.location.search);
-      search.set("draftId", saved.id);
-      window.history.replaceState({}, "", `${window.location.pathname}?${search.toString()}`);
+      if (!mounted.current) return false;
+      updateDraftLocation(saved.id);
       toast.success(t("workflows.creation.draftSaved"));
+      return true;
     } catch (error) {
-      if (mounted.current)
+      if (mounted.current) {
+        setModified(true);
         toast.error(toUserFacingError(error, t("workflows.creation.draftSaveFailed")));
+      }
+      return false;
     } finally {
       saveInFlight.current = false;
       if (mounted.current) setSavingDraft(false);
     }
   }
   async function onSubmit() {
-    if (busy || !workflowReady) return;
-    let submissionYaml: string;
-    try {
-      submissionYaml = applyWorkflowInputConfiguration(
-        yamlWithCurrentName(),
-        inputModel,
-        values,
-        bindings,
-        datasetBindings,
-      );
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("workflows.validationFailed"));
-      return;
-    }
-    const submission = parseWorkflowYaml(submissionYaml);
-    if (!submission.ok) {
-      toast.error(submission.message);
-      return;
-    }
-    setYaml(submissionYaml);
+    if (busy || !workflowReady || activeStep !== "review") return;
     setSubmissionBlocks([]);
     setBusy(true);
     try {
       const budgetCap = placementDraft.budgetCap.trim();
       const r = await api.post<SubmitResp>("/workflows", {
-        yaml: submissionYaml,
+        yaml,
         plannerMode: placementDraft.plannerMode,
         budgetCap: budgetCap ? Number(budgetCap) : null,
         nodePlacementConstraints: placementDraft.nodeConstraints,
@@ -577,42 +601,60 @@ export function NewWorkflowPage() {
     }
   }
 
-  function applyTemplate(template: WorkflowTemplate) {
-    setYaml(template.yamlContent);
-    setSelectedTemplateId(template.id);
-    setTemplatePickerOpen(false);
-    setStartOverlayOpen(false);
-    setActiveStep("edit");
+  function resetInputs(nextYaml: string) {
+    const model = extractWorkflowInputModel(nextYaml);
+    setFileDraftId(crypto.randomUUID());
     setCandidates([]);
-    setValues({});
-    setBindings({});
-    setDatasetBindings({});
+    setValues(Object.fromEntries(model.values.map((field) => [field.key, field.initialValue])));
+    setBindings(Object.fromEntries(model.files.map((field) => [field.key, field.bound])));
+    setDatasetBindings(Object.fromEntries(model.datasets.map((field) => [field.key, field.bound])));
     setDatasetValidity({});
+    setShowMissingValues(false);
     setInputsConfirmed(false);
+    setSubmissionBlocks([]);
     setPlacementDraft({ plannerMode: "Global", budgetCap: "", nodeConstraints: {} });
   }
 
-  function commitInputConfiguration(
-    nextBindings: Record<string, WorkflowFileCandidate[]> = bindings,
-  ): string | null {
-    try {
-      const nextYaml = applyWorkflowInputConfiguration(
-        yaml,
-        inputModel,
-        values,
-        nextBindings,
-        datasetBindings,
-      );
-      setYaml(nextYaml);
-      return nextYaml;
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("workflows.validationFailed"));
-      return null;
+  function applyTemplate(template: WorkflowSource, asCopy: boolean) {
+    if (asCopy) updateDraftLocation(null);
+    setPendingTemplate(null);
+    setSelectedTemplateId(template.id ?? null);
+    setWorkflowName(template.name);
+    setStartOverlayOpen(false);
+    setActiveStep("edit");
+    setYaml(template.yamlContent);
+    resetInputs(template.yamlContent);
+    setModified(true);
+    setFocusTarget("workflow-name");
+  }
+
+  function chooseTemplate(template: WorkflowSource) {
+    setTemplatePickerOpen(false);
+    if (savedDraftId || modified || parsedNodeCount > 0) {
+      setPendingTemplate(template);
+    } else {
+      applyTemplate(template, true);
     }
   }
 
-  async function goToStep(step: WorkflowCreationStep) {
-    if (startOverlayOpen) return;
+  function enterConfiguredStep(
+    step: WorkflowCreationStep,
+    nextBindings: Record<string, WorkflowFileCandidate[]> = bindings,
+  ) {
+    const nextYaml = configuredYaml(nextBindings);
+    if (nextYaml === null) return;
+    const result = parseWorkflowYaml(nextYaml);
+    if (!result.ok) {
+      toast.error(result.message);
+      return;
+    }
+    // The review, clipboard, and run request all read this validated snapshot.
+    setYaml(nextYaml);
+    setActiveStep(step);
+  }
+
+  function goToStep(step: WorkflowCreationStep) {
+    if (startOverlayOpen || step === activeStep) return;
     if (step === "edit") {
       setActiveStep(step);
       return;
@@ -621,9 +663,13 @@ export function NewWorkflowPage() {
       toast.error(parsed.message);
       return;
     }
+    if (step === "inputs") {
+      setActiveStep(step);
+      return;
+    }
     if (
       activeStep === "inputs" &&
-      step !== "inputs" &&
+      invalidValues.length === 0 &&
       inputModel.files.length > 0 &&
       !inputsConfirmed
     ) {
@@ -631,17 +677,16 @@ export function NewWorkflowPage() {
       setAssociationPromptOpen(true);
       return;
     }
-    if (activeStep === "inputs" && commitInputConfiguration() === null) return;
-    setActiveStep(step);
+    enterConfiguredStep(step);
   }
 
   async function confirmAssociationsAndContinue() {
     if (!pendingStep || missingRequiredFiles.length > 0) return;
     setAssociationPromptOpen(false);
     const confirmedBindings = await inputsStepRef.current?.confirmAssociations();
-    if (!confirmedBindings || commitInputConfiguration(confirmedBindings) === null) return;
+    if (!confirmedBindings) return;
     setBindings(confirmedBindings);
-    setActiveStep(pendingStep);
+    enterConfiguredStep(pendingStep, confirmedBindings);
     setPendingStep(null);
   }
 
@@ -695,7 +740,10 @@ export function NewWorkflowPage() {
               id="workflow-name"
               className="w-full sm:max-w-80"
               value={workflowName}
-              onChange={(event) => setWorkflowName(event.target.value)}
+              onChange={(event) => {
+                setWorkflowName(event.target.value);
+                setModified(true);
+              }}
               onBlur={commitWorkflowName}
               onKeyDown={(event) => {
                 if (event.key === "Enter") event.currentTarget.blur();
@@ -709,12 +757,15 @@ export function NewWorkflowPage() {
           >
             {(!startOverlayOpen || !workflowName.trim()) && (
               <SubmissionReadinessStatus
-                blocking={!parsed.ok || Boolean(queuesQ.error) || Boolean(byVersionInputsQ.error)}
-                loading={
-                  byVersionInputsQ.isLoading || (queueReferences.length > 0 && queuesQ.isLoading)
+                blocking={
+                  !parsed.ok ||
+                  malformedValues.length > 0 ||
+                  Boolean(queuesQ.error) ||
+                  Boolean(byVersionInputsQ.error)
                 }
-                message={readinessMessage}
-                ready={workflowReady}
+                loading={checkingInputs}
+                message={readinessMessage ?? t("workflows.creation.resources.checkBudget")}
+                ready={workflowReady && !warnAboutBudget}
                 t={t}
               />
             )}
@@ -828,7 +879,7 @@ export function NewWorkflowPage() {
         onRetry={() => void templatesQ.refetch()}
         hasNext={templatesQ.data?.hasNext ?? false}
         loading={templatesQ.isLoading}
-        onApply={applyTemplate}
+        onApply={chooseTemplate}
         onFiltersChange={updateTemplateFilters}
         onOpenChange={setTemplatePickerOpen}
         onPageChange={setTemplatePage}
@@ -840,6 +891,25 @@ export function NewWorkflowPage() {
         total={templatesQ.data?.total ?? 0}
       />
 
+      {pendingTemplate ? (
+        <WorkflowTemplateDecision
+          template={pendingTemplate}
+          currentName={workflowName || t("workflows.creation.templateDecision.current")}
+          currentNodes={parsedNodeCount}
+          budgetCap={placementDraft.budgetCap}
+          saved={Boolean(savedDraftId)}
+          dirty={modified}
+          saving={savingDraft}
+          onCancel={() => {
+            setPendingTemplate(null);
+            setFocusTarget("workflow-template-picker-open");
+          }}
+          onApply={(asCopy) => applyTemplate(pendingTemplate, asCopy)}
+          onSaveAndCopy={async () => {
+            if (await saveDraft()) applyTemplate(pendingTemplate, true);
+          }}
+        />
+      ) : null}
       <Dialog open={associationPromptOpen} onOpenChange={setAssociationPromptOpen}>
         <DialogContent
           data-testid="workflow-association-confirm-dialog"
@@ -888,12 +958,26 @@ export function NewWorkflowPage() {
               })}
             </DialogDescription>
           </DialogHeader>
-          <DialogBody>
+          <DialogBody className="space-y-4">
+            <WorkflowCostSummary estimate={workflowEstimate} budgetCap={placementDraft.budgetCap} />
             <p className="text-sm text-muted-foreground">
               {t("workflows.creation.review.submitConfirmHint")}
             </p>
           </DialogBody>
-          <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <DialogFooter className="flex flex-wrap gap-2 sm:justify-end">
+            <Button
+              type="button"
+              variant="ghost"
+              className="sm:mr-auto"
+              data-testid="workflow-adjust-budget"
+              onClick={() => {
+                setSubmitConfirmOpen(false);
+                setActiveStep("resources");
+                setFocusTarget("workflow-placement-budget");
+              }}
+            >
+              {t("workflows.creation.resources.adjustBudget")}
+            </Button>
             <Button type="button" variant="outline" onClick={() => setSubmitConfirmOpen(false)}>
               {t("common.cancel")}
             </Button>
@@ -907,7 +991,9 @@ export function NewWorkflowPage() {
               data-testid="workflow-submit-confirm"
             >
               <Send />
-              {t("common.confirm")}
+              {warnAboutBudget
+                ? t("workflows.creation.resources.continueSubmit")
+                : t("common.confirm")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -919,8 +1005,11 @@ export function NewWorkflowPage() {
             {!startOverlayOpen ? (
               <WorkflowEditorShell
                 value={yaml}
+                getExportYaml={() => configuredYaml()}
+                onImport={(yamlContent, name) => chooseTemplate({ yamlContent, name })}
                 onChange={(nextYaml) => {
                   setYaml(nextYaml);
+                  setModified(true);
                   setInputsConfirmed(false);
                   setSubmissionBlocks([]);
                 }}
@@ -929,6 +1018,8 @@ export function NewWorkflowPage() {
                     type="button"
                     variant="outline"
                     size="sm"
+                    id="workflow-template-picker-open"
+                    disabled={savingDraft}
                     onClick={() => setTemplatePickerOpen(true)}
                     data-testid="workflow-template-picker-open"
                   >
@@ -954,6 +1045,8 @@ export function NewWorkflowPage() {
       {activeStep === "inputs" ? (
         <WorkflowInputsStep
           ref={inputsStepRef}
+          valueIssues={valueIssues}
+          showMissingValues={showMissingValues}
           bindings={bindings}
           candidates={candidates}
           confirmed={inputsConfirmed}
@@ -962,10 +1055,12 @@ export function NewWorkflowPage() {
           model={inputModel}
           onBindingsChange={(nextBindings) => {
             setBindings(nextBindings);
+            setModified(true);
             setInputsConfirmed(false);
           }}
           onCandidatesChange={(nextCandidates) => {
             setCandidates(nextCandidates);
+            setModified(true);
             setInputsConfirmed(false);
           }}
           onConfirmedChange={setInputsConfirmed}
@@ -973,7 +1068,7 @@ export function NewWorkflowPage() {
           onDatasetValidityChange={patchDatasetValidity}
           onValuesChange={(nextValues) => {
             setValues(nextValues);
-            setInputsConfirmed(false);
+            setModified(true);
           }}
           values={values}
         />
@@ -989,15 +1084,22 @@ export function NewWorkflowPage() {
           model={inputModel}
           nodeCount={parsedNodeCount}
           prerequisites={submissionBlocks}
-          values={values}
+          budgetCap={placementDraft.budgetCap}
           yaml={yaml}
         />
       ) : null}
       {activeStep === "resources" ? (
         <WorkflowResourcesStep
           draft={placementDraft}
-          onDraftChange={setPlacementDraft}
-          onYamlChange={setYaml}
+          estimate={workflowEstimate}
+          onDraftChange={(draft) => {
+            setPlacementDraft(draft);
+            setModified(true);
+          }}
+          onYamlChange={(nextYaml) => {
+            setYaml(nextYaml);
+            setModified(true);
+          }}
           queues={queuesQ.data?.queues ?? []}
           queuesLoading={queuesQ.isLoading}
           yaml={yaml}

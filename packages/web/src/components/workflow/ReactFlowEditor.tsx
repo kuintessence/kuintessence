@@ -35,7 +35,12 @@ import {
 import "@xyflow/react/dist/style.css";
 import type { workflowDsl } from "@kuintessence/shared/browser";
 import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { GraphEdge, GraphNode, GraphNodeKind } from "../../lib/yaml-graph-sync";
+import {
+  type GraphEdge,
+  type GraphNode,
+  type GraphNodeKind,
+  nextNodePosition,
+} from "../../lib/yaml-graph-sync";
 import { useTheme } from "../ThemeProvider";
 import { EDGE_TYPE_MAP, type WorkflowEdgeVisualData } from "./EdgeTypes";
 import { PALETTE_DRAG_MIME } from "./NodePalette";
@@ -614,13 +619,10 @@ export function ReactFlowEditor({
       onRequestCreate({
         kind,
         connectFrom: connectionState.fromNode?.id,
-        position: {
-          x: (sourceNode?.position.x ?? 0) + 300,
-          y: sourceNode?.position.y ?? 0,
-        },
+        position: nextNodePosition(nodes, vertical, sourceNode?.position),
       });
     },
-    [nodes, onConnectionPaletteHover, onRequestCreate],
+    [nodes, vertical, onConnectionPaletteHover, onRequestCreate],
   );
 
   const onEdgeDoubleClick = useCallback<EdgeMouseHandler<Edge>>(

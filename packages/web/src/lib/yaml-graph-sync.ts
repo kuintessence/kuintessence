@@ -100,6 +100,34 @@ const X_GAP = 80;
 // Reserve a row above and below each node for its file port labels.
 const Y_GAP = 110;
 
+// Palette clicks and connections use the same spacing as automatic layout.
+// A deliberate canvas drop keeps the coordinates the user chose.
+export function nextNodePosition(
+  nodes: readonly GraphNode[],
+  vertical: boolean,
+  source?: GraphNodePosition,
+): GraphNodePosition {
+  const columnWidth = NODE_W + X_GAP;
+  const rowHeight = NODE_H + Y_GAP;
+  if (vertical) {
+    const lastRow = Math.max(-rowHeight, ...nodes.map((node) => node.position.y));
+    return { x: source?.x ?? 0, y: lastRow + rowHeight };
+  }
+
+  const columns = source ? 1 : 3;
+  const startX = source ? source.x + columnWidth : 0;
+  const startY = source?.y ?? 0;
+  for (let index = 0; ; index += 1) {
+    const x = startX + (index % columns) * columnWidth;
+    const y = startY + Math.floor(index / columns) * rowHeight;
+    const occupied = nodes.some(
+      ({ position }) =>
+        Math.abs(position.x - x) < columnWidth && Math.abs(position.y - y) < rowHeight,
+    );
+    if (!occupied) return { x, y };
+  }
+}
+
 /**
  * BFS layered layout. Nodes with no incoming relation land in column 0; every
  * other node lands one column past the max column of its upstream nodes. Within

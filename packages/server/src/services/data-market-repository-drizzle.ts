@@ -61,14 +61,30 @@ export class PgDataMarketRepository implements DataMarketRepository {
   ) {}
 
   async listCatalogCandidates(
-    query: Pick<DataAssetListQuery, "query" | "tag">,
+    query: Pick<DataAssetListQuery, "query" | "tag"> & { privateOwnerId?: string },
   ): Promise<DataAsset[]> {
-    const searchFilter = query.query ? ilike(dataAssets.name, `%${query.query}%`) : undefined;
+    const pattern = query.query ? `%${query.query.replace(/[\\%_]/g, "\\$&")}%` : undefined;
+    const searchFilter = pattern
+      ? or(
+          ilike(dataAssets.name, pattern),
+          sql`exists (
+            select 1 from jsonb_array_elements(
+              case when jsonb_typeof(${dataAssets.metadata}->'tags') = 'array'
+                then ${dataAssets.metadata}->'tags' else '[]'::jsonb end
+            ) as tags(tag)
+            where jsonb_typeof(tag) = 'string' and tag #>> '{}' ilike ${pattern}
+          )`,
+        )
+      : undefined;
     const tagFilter = query.tag
       ? sql`${dataAssets.metadata} @> ${JSON.stringify({ tags: [query.tag] })}::jsonb`
       : undefined;
-    const filter =
-      searchFilter && tagFilter ? and(searchFilter, tagFilter) : (searchFilter ?? tagFilter);
+    const filter = and(
+      query.privateOwnerId ? eq(dataAssets.visibility, "private") : undefined,
+      query.privateOwnerId ? eq(dataAssets.ownerUserId, query.privateOwnerId) : undefined,
+      searchFilter,
+      tagFilter,
+    );
     const rows = await this.db
       .select()
       .from(dataAssets)
@@ -267,15 +283,27 @@ export class PgDataMarketRepository implements DataMarketRepository {
     );
     const [requestRows, grants, policies] = await Promise.all([
       this.db
-        .selectDistinctOn([dataAccessRequests.dataAssetId])
+        .selectDistinctOn([dataAccessRequests.dataAssetId], {
+          row: dataAccessRequests,
+          visibility: dataAssets.visibility,
+        })
         .from(dataAccessRequests)
+        .innerJoin(dataAssets, eq(dataAccessRequests.dataAssetId, dataAssets.id))
         .where(
           and(
             eq(dataAccessRequests.requesterUserId, input.requesterUserId),
+            eq(dataAccessRequests.subjectKind, "user"),
+            eq(dataAccessRequests.subjectId, input.requesterUserId),
+            eq(dataAccessRequests.capability, "use"),
+            isNull(dataAccessRequests.dataAssetVersionId),
             inArray(dataAccessRequests.dataAssetId, input.assetIds),
           ),
         )
-        .orderBy(dataAccessRequests.dataAssetId, desc(dataAccessRequests.createdAt)),
+        .orderBy(
+          dataAccessRequests.dataAssetId,
+          desc(dataAccessRequests.createdAt),
+          desc(dataAccessRequests.id),
+        ),
       this.db
         .select()
         .from(dataGrants)
@@ -300,6 +328,7 @@ export class PgDataMarketRepository implements DataMarketRepository {
         ),
     ]);
     const now = new Date();
+    const activeUseExpiresAt: Record<string, Date | null> = {};
     const activeUseAssetIds = input.assetIds.filter((assetId) => {
       const currentPolicies = policies.filter(
         (policy) =>
@@ -308,20 +337,40 @@ export class PgDataMarketRepository implements DataMarketRepository {
           allowsUse(policy.capabilities),
       );
       if (currentPolicies.some((policy) => policy.effect === "deny")) return false;
-      return (
-        currentPolicies.some((policy) => policy.effect === "allow") ||
-        grants.some(
-          (grant) =>
-            grant.dataAssetId === assetId &&
-            grant.startsAt <= now &&
-            (grant.expiresAt === null || grant.expiresAt > now) &&
-            allowsUse(grant.capabilities),
-        )
+      const currentGrants = grants.filter(
+        (grant) =>
+          grant.dataAssetId === assetId &&
+          grant.startsAt <= now &&
+          (grant.expiresAt === null || grant.expiresAt > now) &&
+          allowsUse(grant.capabilities),
       );
+      const sources = [
+        ...currentPolicies.filter((policy) => policy.effect === "allow"),
+        ...currentGrants,
+      ];
+      if (!sources.length) return false;
+      // An organization and a personal grant can overlap. The latest request
+      // alone does not determine the end of the user's effective access.
+      let latest = 0;
+      for (const source of sources) {
+        if (!source.expiresAt) {
+          activeUseExpiresAt[assetId] = null;
+          return true;
+        }
+        latest = Math.max(latest, source.expiresAt.getTime());
+      }
+      activeUseExpiresAt[assetId] = new Date(latest);
+      return true;
     });
     return {
-      requests: requestRows.map(toAccessRequest),
+      requests: requestRows.map(({ row, visibility }) => {
+        const request = toAccessRequest(row);
+        // Private licensing decisions carry internal platform review notes.
+        if (visibility === "private") request.decisionReason = null;
+        return request;
+      }),
       activeUseAssetIds,
+      activeUseExpiresAt,
     };
   }
 
@@ -1049,26 +1098,52 @@ export class PgDataMarketRepository implements DataMarketRepository {
     requesterOrgId: string | null;
     reason: string | null;
   }): Promise<DataAccessRequest> {
-    const [row] = await this.db
-      .insert(dataAccessRequests)
-      .values({
-        dataAssetId: input.assetId,
-        dataAssetVersionId: null,
-        capability: "use",
-        requesterUserId: input.requesterUserId,
-        requesterOrgId: input.requesterOrgId,
-        subjectKind: "user",
-        subjectId: input.requesterUserId,
-        reason: input.reason,
-      })
-      .returning();
-    if (!row)
-      throw new AppError(
-        ErrorCode.INTERNAL_ERROR,
-        "Data access request insert returned no row",
-        500,
-      );
-    return toAccessRequest(row);
+    return this.db.transaction(async (tx) => {
+      // Serialize concurrent submissions for this asset, including different tabs
+      // using distinct idempotency keys. Reuse a pending request without editing it.
+      await tx
+        .select({ id: dataAssets.id })
+        .from(dataAssets)
+        .where(eq(dataAssets.id, input.assetId))
+        .for("update");
+      const [pending] = await tx
+        .select()
+        .from(dataAccessRequests)
+        .where(
+          and(
+            eq(dataAccessRequests.dataAssetId, input.assetId),
+            isNull(dataAccessRequests.dataAssetVersionId),
+            eq(dataAccessRequests.requesterUserId, input.requesterUserId),
+            eq(dataAccessRequests.subjectKind, "user"),
+            eq(dataAccessRequests.subjectId, input.requesterUserId),
+            eq(dataAccessRequests.capability, "use"),
+            eq(dataAccessRequests.status, "pending"),
+          ),
+        )
+        .orderBy(desc(dataAccessRequests.createdAt))
+        .limit(1);
+      if (pending) return toAccessRequest(pending);
+      const [row] = await tx
+        .insert(dataAccessRequests)
+        .values({
+          dataAssetId: input.assetId,
+          dataAssetVersionId: null,
+          capability: "use",
+          requesterUserId: input.requesterUserId,
+          requesterOrgId: input.requesterOrgId,
+          subjectKind: "user",
+          subjectId: input.requesterUserId,
+          reason: input.reason,
+        })
+        .returning();
+      if (!row)
+        throw new AppError(
+          ErrorCode.INTERNAL_ERROR,
+          "Data access request insert returned no row",
+          500,
+        );
+      return toAccessRequest(row);
+    });
   }
 
   runIdempotent<T>(input: { scope: string; key: string; create: () => Promise<T> }): Promise<T> {

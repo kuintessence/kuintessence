@@ -1,6 +1,7 @@
+import type { PlacementTrace } from "@kuintessence/shared/browser";
 import { useNavigate } from "@tanstack/react-router";
 import { GitBranch, ListTodo, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import quickStartYaml from "../../../../../examples/workflows/quick-start.yaml?raw";
@@ -29,12 +30,44 @@ const DEMO_JOB_BODY = {
 
 export interface QuickStartProps {
   onSubmitted?: () => void;
+  checkResources?: boolean;
 }
 
-export function QuickStart({ onSubmitted }: QuickStartProps) {
+export function QuickStart({ onSubmitted, checkResources = false }: QuickStartProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [busy, setBusy] = useState<"job" | "workflow" | null>(null);
+
+  const [availability, setAvailability] = useState<
+    "unknown" | "checking" | "ready" | "none" | "error"
+  >("unknown");
+  const needsCheck = checkResources && availability !== "ready";
+  const checkButton = useRef<HTMLButtonElement>(null);
+  const jobButton = useRef<HTMLButtonElement>(null);
+  const focusSubmit = useRef(false);
+  useEffect(() => {
+    if (availability === "ready" && focusSubmit.current) {
+      jobButton.current?.focus({ preventScroll: true });
+      focusSubmit.current = false;
+    }
+  }, [availability]);
+  async function previewJob() {
+    if (availability === "checking") return;
+    toast.dismiss("quick-start-preview");
+    setAvailability("checking");
+    try {
+      const preview = await api.post<PlacementTrace>("/scheduler/preview-placement", DEMO_JOB_BODY);
+      focusSubmit.current = Boolean(
+        preview.finalDecision?.agentId && document.activeElement === checkButton.current,
+      );
+      setAvailability(preview.finalDecision?.agentId ? "ready" : "none");
+    } catch (error) {
+      setAvailability("error");
+      toast.error(toUserFacingError(error, t("quickStart.checkFailed")), {
+        id: "quick-start-preview",
+      });
+    }
+  }
 
   async function submitJob() {
     setBusy("job");
@@ -70,21 +103,46 @@ export function QuickStart({ onSubmitted }: QuickStartProps) {
         <CardTitle>{t("quickStart.title")}</CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="mb-4 text-sm text-muted-foreground">{t("quickStart.description")}</p>
+        <p
+          className="mb-4 max-w-prose text-sm text-muted-foreground fluent:text-base"
+          role="status"
+        >
+          {t(checkResources ? `quickStart.availability.${availability}` : "quickStart.description")}
+        </p>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={submitJob} disabled={busy !== null} data-testid="quick-start-submit-job">
-            {busy === "job" ? <Loader2 className="animate-spin" /> : <ListTodo />}
-            {t("quickStart.submitDemoJob")}
-          </Button>
+          {!needsCheck && (
+            <Button
+              ref={jobButton}
+              onClick={submitJob}
+              disabled={busy !== null}
+              data-testid="quick-start-submit-job"
+            >
+              {busy === "job" ? <Loader2 className="animate-spin" /> : <ListTodo />}
+              {t("quickStart.submitDemoJob")}
+            </Button>
+          )}
           <Button
             onClick={submitWorkflow}
-            variant="outline"
+            variant={needsCheck ? "default" : "outline"}
             disabled={busy !== null}
             data-testid="quick-start-submit-workflow"
           >
             {busy === "workflow" ? <Loader2 className="animate-spin" /> : <GitBranch />}
             {t("quickStart.runHelloWorld")}
           </Button>
+          {needsCheck && (
+            <Button
+              variant="outline"
+              ref={checkButton}
+              onClick={previewJob}
+              disabled={busy !== null}
+              aria-disabled={availability === "checking"}
+              aria-busy={availability === "checking"}
+            >
+              {availability === "checking" ? <Loader2 className="animate-spin" /> : <ListTodo />}
+              {t("quickStart.checkResources")}
+            </Button>
+          )}
         </div>
       </CardContent>
     </Card>

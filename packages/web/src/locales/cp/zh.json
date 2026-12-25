@@ -217,6 +217,7 @@
           "description": "集中查看最近失败作业和集群异常，便于快速进入处置页面。",
           "empty": "当前没有需要处理的运行告警。",
           "failedJobs": "最近 24 小时失败作业",
+          "readOnly": "当前仅可查看集群数量。请联系算力中心管理员查看明细并排查异常。",
           "sickAgents": "异常集群",
           "offlineAgents": "离线集群"
         }
@@ -248,6 +249,13 @@
       "filterAgent": "按 Agent 筛选",
       "allAgents": "全部 Agent",
       "onlyAttention": "只看需关注项",
+      "copyLink": "复制链接",
+      "copyNamed": "复制队列链接 · {{name}}",
+      "copied": "已复制队列链接，在电脑端打开即可定位",
+      "copyManually": "请手动复制队列链接",
+      "located": "已定位到链接中的队列，当前显示最新可见状态。",
+      "linkUnavailable": "当前机构下找不到该队列，或你没有查看权限。请核对机构和链接。",
+      "viewAll": "查看全部队列",
       "managedTargets": "已纳管目标",
       "schedulerInventory": "调度器观测",
       "targetDefault": "调度器默认",
@@ -829,6 +837,10 @@
         "actions": "操作"
       },
       "empty": "范围内暂无注册集群。",
+      "noSick": "当前没有异常集群",
+      "noOffline": "当前没有离线集群",
+      "checked": "最近更新 {{time}}",
+      "viewAll": "查看全部 {{total}} 个集群",
       "roots": {
         "button": "根目录",
         "title": "集群文件根目录",
@@ -972,6 +984,8 @@
       "noReason": "未填写理由",
       "requestSubject": "申请主体：{{subject}}",
       "requestDecision": "审核结论：{{decision}}",
+      "applicantReason": "给申请人的退回说明（选填，申请人可见）",
+      "confirmReject": "确认退回",
       "importUnavailable": "导入后端当前不可用；已保留可查询的持久化上传或导入状态。",
       "failed": "数据管理操作失败",
       "selectAssetForVersions": "选择数据资产后查看版本和副本。",

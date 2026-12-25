@@ -18,7 +18,7 @@ import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { CardContent, CardHeader, CardTitle } from "../ui/card";
-import { Input } from "../ui/input";
+import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { PageHeader, PageShell } from "../ui/page";
 import { RefreshButton } from "../ui/refresh-button";
@@ -271,12 +271,19 @@ export function CpDataPage() {
     }
   }
 
-  async function review(request: DataAccessRequest, decision: "approve" | "reject"): Promise<void> {
+  async function review(
+    request: DataAccessRequest,
+    decision: "approve" | "reject",
+    reason?: string,
+  ): Promise<void> {
     if (!activeOrganizationId || accessRequests.isError || reviewingRequestId) return;
     const operationOrganizationId = activeOrganizationId;
     setReviewingRequestId(request.id);
     try {
-      await dataMarketClient.reviewCpAccessRequest(request.id, { decision });
+      await dataMarketClient.reviewCpAccessRequest(request.id, {
+        decision,
+        ...(decision === "reject" && reason ? { reason } : {}),
+      });
       await refreshOrganization(operationOrganizationId);
       if (activeOrganizationIdRef.current !== operationOrganizationId) return;
       await cache.invalidateQueries({
@@ -534,6 +541,7 @@ export function CpDataPage() {
             <p className="text-xs text-muted-foreground">{t("cp.data.permissionHint")}</p>
             {!accessRequests.isError ? (
               <AccessRequestList
+                key={activeOrganizationId}
                 requests={accessRequests.data?.requests ?? []}
                 onReview={review}
                 reviewDisabled={!activeOrganizationId || accessRequests.isError}
@@ -846,12 +854,13 @@ function AccessRequestList({
   onSelect,
 }: {
   requests: DataAccessRequest[];
-  onReview: (request: DataAccessRequest, decision: "approve" | "reject") => void;
+  onReview: (request: DataAccessRequest, decision: "approve" | "reject", reason?: string) => void;
   reviewDisabled: boolean;
   reviewingRequestId: string | null;
   onSelect: (requestId: string) => void;
 }) {
   const { t } = useTranslation();
+  const [rejection, setRejection] = useState<{ id: string; reason: string } | null>(null);
   return (
     <div className="space-y-2">
       {requests.map((request) => (
@@ -862,7 +871,36 @@ function AccessRequestList({
             </p>
             <p className="text-muted-foreground">{request.reason ?? t("cp.data.noReason")}</p>
           </button>
-          {request.status === "pending" ? (
+          {request.status === "pending" && rejection?.id === request.id ? (
+            <div className="mt-2 space-y-2">
+              <label className="grid gap-1.5 text-sm font-medium">
+                {t("cp.data.applicantReason")}
+                <Textarea
+                  maxLength={2000}
+                  value={rejection.reason}
+                  disabled={reviewDisabled || reviewingRequestId !== null}
+                  onChange={(event) => setRejection({ id: request.id, reason: event.target.value })}
+                />
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  disabled={reviewDisabled || reviewingRequestId !== null}
+                  onClick={() => onReview(request, "reject", rejection.reason.trim())}
+                >
+                  {t("cp.data.confirmReject")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={reviewingRequestId !== null}
+                  onClick={() => setRejection(null)}
+                >
+                  {t("common.cancel")}
+                </Button>
+              </div>
+            </div>
+          ) : request.status === "pending" ? (
             <div className="mt-2 flex gap-2">
               <Button
                 disabled={reviewDisabled || reviewingRequestId !== null}
@@ -873,7 +911,7 @@ function AccessRequestList({
               </Button>
               <Button
                 disabled={reviewDisabled || reviewingRequestId !== null}
-                onClick={() => onReview(request, "reject")}
+                onClick={() => setRejection({ id: request.id, reason: "" })}
                 size="sm"
                 variant="outline"
               >

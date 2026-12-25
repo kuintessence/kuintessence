@@ -43,11 +43,12 @@ export async function updateCpQueue(
   return api.patch<QueueRegistryView>(`/admin/queues/${encodeURIComponent(queueId)}`, patch);
 }
 
-export function useCpQueues() {
+export function useCpQueues(refreshTarget = false) {
   const activeOrganizationId = useActiveOrganizationId();
   return useQuery({
     queryKey: [...queueKey, activeOrganizationId ?? "all"],
     queryFn: listCpQueues,
+    refetchOnMount: refreshTarget ? "always" : true,
   });
 }
 

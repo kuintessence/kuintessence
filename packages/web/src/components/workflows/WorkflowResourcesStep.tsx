@@ -1,9 +1,9 @@
 import type { workflowDsl } from "@kuintessence/shared/browser";
-import { CircleDollarSign, Clock3, Cpu, Route } from "lucide-react";
+import { AlertTriangle, CircleDollarSign, Clock3, Route, Wallet } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { queueDisplayName } from "../../lib/queue-selection";
-import { estimateWorkflow } from "../../lib/workflow-estimate";
+import type { WorkflowEstimate } from "../../lib/workflow-estimate";
 import { graphToYaml, yamlToGraph } from "../../lib/yaml-graph-sync";
 import { Badge } from "../ui/badge";
 import { CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -45,6 +45,7 @@ export function isWorkflowQueueUuid(queueId: string): boolean {
 
 export function WorkflowResourcesStep({
   draft,
+  estimate,
   onDraftChange,
   onYamlChange,
   queues,
@@ -52,6 +53,7 @@ export function WorkflowResourcesStep({
   yaml,
 }: {
   draft: WorkflowPlacementDraft;
+  estimate: WorkflowEstimate;
   onDraftChange: (draft: WorkflowPlacementDraft) => void;
   onYamlChange: (yaml: string) => void;
   queues: WorkflowQueueOption[];
@@ -60,7 +62,6 @@ export function WorkflowResourcesStep({
 }) {
   const { t } = useTranslation();
   const parsed = useMemo(() => yamlToGraph(yaml), [yaml]);
-  const estimate = useMemo(() => estimateWorkflow(yaml, queues), [queues, yaml]);
   const selectableQueues = useMemo(
     () => queues.filter((queue) => isWorkflowQueueUuid(queue.queueId)),
     [queues],
@@ -208,7 +209,7 @@ export function WorkflowResourcesStep({
                 htmlFor="workflow-placement-budget"
                 className="flex items-center gap-2 text-sm font-medium"
               >
-                <Cpu className="h-4 w-4 text-brand" />
+                <Wallet className="h-4 w-4 text-brand" />
                 {t("workflows.creation.resources.budgetCap")}
               </label>
               <Input
@@ -250,6 +251,7 @@ export function WorkflowResourcesStep({
               })}
             />
           </div>
+          <WorkflowBudgetNotice estimate={estimate} budgetCap={draft.budgetCap} />
         </CardContent>
       </WorkflowPanel>
 
@@ -345,6 +347,82 @@ export function WorkflowResourcesStep({
           </section>
         </CardContent>
       </WorkflowPanel>
+    </div>
+  );
+}
+
+export function workflowBudgetWarning(estimate: WorkflowEstimate, budgetCap: string) {
+  if (!budgetCap.trim() || !isWorkflowBudgetValid(budgetCap)) return null;
+  const limit = Number(budgetCap);
+  if (estimate.minCost !== null && estimate.minCost > limit) return "over";
+  if (estimate.maxCost !== null && estimate.maxCost > limit) return "crossing";
+  if (estimate.unpricedNodeCount > 0) return "unknown";
+  return null;
+}
+
+interface WorkflowBudgetProps {
+  budgetCap: string;
+  estimate: WorkflowEstimate;
+}
+
+function WorkflowBudgetNotice({ estimate, budgetCap }: WorkflowBudgetProps) {
+  const { t } = useTranslation();
+  const warning = workflowBudgetWarning(estimate, budgetCap);
+  if (!warning) return null;
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm leading-5"
+    >
+      <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span>{t(`workflows.creation.resources.budgetWarnings.${warning}`)}</span>
+    </div>
+  );
+}
+
+export function WorkflowCostSummary({ estimate, budgetCap }: WorkflowBudgetProps) {
+  const { t } = useTranslation();
+  const limit = isWorkflowBudgetValid(budgetCap)
+    ? budgetCap.trim()
+      ? t("workflows.creation.resources.costValue", { value: budgetCap.trim() })
+      : t("workflows.creation.resources.noBudgetCap")
+    : t("workflows.creation.resources.invalidBudget");
+  const metrics = [
+    {
+      icon: Clock3,
+      label: t("workflows.creation.resources.estimatedDuration"),
+      value: formatDuration(estimate.durationSec, t),
+    },
+    {
+      icon: CircleDollarSign,
+      label: t("workflows.creation.resources.estimatedCost"),
+      value: formatCost(estimate.minCost, estimate.maxCost, t),
+    },
+    { icon: Wallet, label: t("workflows.creation.resources.budgetCap"), value: limit },
+  ];
+  return (
+    <div className="space-y-3" data-testid="workflow-cost-summary">
+      <dl className="grid gap-3 sm:grid-cols-3">
+        {metrics.map(({ icon: Icon, label, value }) => (
+          <div key={label} className="relative min-w-0 pl-12">
+            <dt className="text-xs text-muted-foreground">
+              <span className="absolute left-0 top-0 flex size-9 items-center justify-center rounded-md bg-brand-soft text-brand">
+                <Icon className="h-4 w-4" aria-hidden />
+              </span>
+              {label}
+            </dt>
+            <dd className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {estimate.unpricedNodeCount > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {t("workflows.creation.resources.unpriced", { count: estimate.unpricedNodeCount })}
+        </p>
+      ) : null}
+      <WorkflowBudgetNotice estimate={estimate} budgetCap={budgetCap} />
     </div>
   );
 }

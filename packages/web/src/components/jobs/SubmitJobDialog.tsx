@@ -9,18 +9,29 @@ import {
   TerminalSquare,
   X,
 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
-import { getAuthState } from "../../lib/auth";
+import { getAuthState, subscribeAuthState } from "../../lib/auth";
+import { formatVersion } from "../../lib/format";
 import {
   clearJobSubmitDraft,
   jobSubmitDraftStorageKey,
   loadJobSubmitDraft,
   saveJobSubmitDraft,
+  type UsecaseDraft,
 } from "../../lib/job-submit-draft";
+import { listAllNetDriveFiles } from "../../lib/netdrive-client";
 import {
   buildSchedulingStrategy,
   type PlacementSelection,
@@ -29,13 +40,22 @@ import {
   queueEligibility,
   queueTargetMode,
 } from "../../lib/queue-selection";
-import { listUsecasePackages } from "../../lib/software-client";
+import { listUsecasePackages, type UsecasePackage } from "../../lib/software-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { type PathPickerSelection, PathPickerSheet } from "../files/PathPickerSheet";
 import { fmtBytes } from "../files/path-picker-utils";
 import { PlacementPreviewPanel } from "../scheduler";
+import { softwareSummary } from "../software/spack-spec";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
 import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { ResourceSelectField } from "../ui/resource-select-field";
@@ -59,10 +79,10 @@ import { asDatasetInput, DatasetInputPicker } from "./DatasetInputPicker";
 import {
   datasetInputs,
   hasUnboundInputs,
+  initialUsecaseInputs,
   isBatchFileSlot,
   isDomainUsecase,
   isStdinTextSlot,
-  softwareSummary,
   type UsecaseInputs,
   usecaseFieldId,
   usecaseInputCount,
@@ -70,18 +90,17 @@ import {
   validTextInput,
   visibleInputSlots,
 } from "./job-usecase-inputs";
+import type { JobDetail, JobReceipt } from "./types";
 import { UsecasePickerDialog } from "./UsecasePickerDialog";
-
-interface JobResp {
-  id: string;
-  name: string;
-  status: string;
-}
 
 export interface SubmitJobDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   openUsecasePickerOnOpen?: boolean;
+  requestedUsecaseId?: string;
+  returnFocus?: HTMLElement | null;
+  sourceJob?: JobDetail;
+  onSubmitted?: (job: JobReceipt) => void;
 }
 
 type SubmitMode = "command" | "usecase";
@@ -106,26 +125,63 @@ function commandInputStaging(
   }));
 }
 
-export function SubmitJobDialog({
+export function SubmitJobDialog(props: SubmitJobDialogProps) {
+  const organizationId = useActiveOrganizationId();
+  const email = useSyncExternalStore(subscribeAuthState, () => getAuthState().email);
+  const storageKey = jobSubmitDraftStorageKey({ email, organizationId });
+  if (!props.open) return null;
+  return (
+    <SubmitJobForm
+      {...props}
+      key={JSON.stringify([email, organizationId, props.requestedUsecaseId, props.sourceJob?.id])}
+      storageKey={storageKey}
+      activeOrganizationId={organizationId}
+    />
+  );
+}
+
+function SubmitJobForm({
   open,
   onOpenChange,
   openUsecasePickerOnOpen = false,
-}: SubmitJobDialogProps) {
+  requestedUsecaseId,
+  returnFocus,
+  sourceJob,
+  onSubmitted,
+  storageKey,
+  activeOrganizationId,
+}: SubmitJobDialogProps & { storageKey: string | null; activeOrganizationId: string | null }) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<SubmitMode>("usecase");
-  const [name, setName] = useState("");
-  const [command, setCommand] = useState(DEFAULT_COMMAND);
-  const [cpuInput, setCpuInput] = useState("1");
-  const [memoryInput, setMemoryInput] = useState("1024");
+  const [storedDraft] = useState(() => loadJobSubmitDraft(storageKey));
+  const incoming = Boolean(requestedUsecaseId || sourceJob);
+  const [confirmSeparate, setConfirmSeparate] = useState(Boolean(incoming && storedDraft));
+  const draft = incoming ? null : storedDraft;
+  // A standalone submission must never overwrite or clear the user's previous work.
+  const draftStorageKey = sourceJob || (incoming && storedDraft) ? null : storageKey;
+  const commandCopy = sourceJob && !sourceJob.usecasePackageId;
+  const [mode, setMode] = useState<SubmitMode>(
+    draft?.mode ?? (commandCopy ? "command" : "usecase"),
+  );
+  const [name, setName] = useState(draft?.name ?? sourceJob?.name ?? "");
+  const [command, setCommand] = useState(draft?.command ?? (commandCopy ? "" : DEFAULT_COMMAND));
+  const [cpuInput, setCpuInput] = useState(String(draft?.cpus ?? sourceJob?.resources?.cpus ?? 1));
+  const [memoryInput, setMemoryInput] = useState(
+    String(draft?.memMb ?? sourceJob?.resources?.memoryMb ?? 1024),
+  );
   const cpus = Number(cpuInput);
   const memMb = Number(memoryInput);
   const validResources =
     Number.isSafeInteger(cpus) && cpus >= 1 && Number.isSafeInteger(memMb) && memMb >= 64;
-  const [placementSelection, setPlacementSelection] = useState<PlacementSelection>({
-    mode: "auto",
+  const [placementSelection, setPlacementSelection] = useState<PlacementSelection>(
+    draft?.placementSelection ?? {
+      mode: "auto",
+    },
+  );
+  const [recentQueueIds, setRecentQueueIds] = useState({
+    default: placementSelection.mode === "default" ? placementSelection.queueId : "",
+    named: placementSelection.mode === "named" ? placementSelection.queueId : "",
   });
-  const [recentQueueIds, setRecentQueueIds] = useState({ default: "", named: "" });
-  const [legacyQueueId, setLegacyQueueId] = useState<string | null>(null);
+  const [legacyQueueId, setLegacyQueueId] = useState<string | null>(draft?.legacyQueueId ?? null);
   const [invalidQueueId, setInvalidQueueId] = useState<string | null>(null);
   const [queueSubmitError, setQueueSubmitError] = useState<string | null>(null);
   const queueErrorRef = useRef<HTMLParagraphElement>(null);
@@ -133,34 +189,42 @@ export function SubmitJobDialog({
     if (queueSubmitError) queueErrorRef.current?.focus();
   }, [queueSubmitError]);
   const [nativeSelection, setNativeSelection] = useState<{ queue: string; job: string } | null>(
-    null,
+    draft?.nativeProfileJobId && placementSelection.mode !== "auto"
+      ? { queue: placementSelection.queueId, job: draft.nativeProfileJobId }
+      : null,
   );
   const [busy, setBusy] = useState(false);
   const usecaseButton = useRef<HTMLButtonElement>(null);
   const [usecasePickerOpen, setUsecasePickerOpen] = useState(false);
-  const [selectedUsecaseId, setSelectedUsecaseId] = useState<string | null>(null);
-  const [usecaseInputs, setUsecaseInputs] = useState<UsecaseInputs>({});
-  const [usecaseDataInputs, setUsecaseDataInputs] = useState<JobDataInputs>({});
+  const [selectedUsecaseId, setSelectedUsecaseId] = useState(
+    requestedUsecaseId ?? sourceJob?.usecasePackageId ?? draft?.selectedUsecaseId ?? null,
+  );
+  const [selectedVersion, setSelectedVersion] = useState(
+    sourceJob?.usecasePackageVersion ?? draft?.selectedUsecaseVersion,
+  );
+  const [otherUsecases, setOtherUsecases] = useState<UsecaseDraft[]>(draft?.otherUsecases ?? []);
+  const [inputsReady, setInputsReady] = useState(Boolean(draft?.selectedUsecaseId));
+  const [usecaseInputs, setUsecaseInputs] = useState<UsecaseInputs>(draft?.usecaseInputs ?? {});
+  const [usecaseDataInputs, setUsecaseDataInputs] = useState<JobDataInputs>(
+    draft?.usecaseDataInputs ?? {},
+  );
   const [usecaseDataInputValidity, setUsecaseDataInputValidity] = useState<Record<string, boolean>>(
     {},
   );
   const [pickerSlot, setPickerSlot] = useState<string | null>(null);
   const [commandWorkdirOpen, setCommandWorkdirOpen] = useState(false);
-  const [commandWorkdirEntries, setCommandWorkdirEntries] = useState<CommandWorkdirEntry[]>([]);
-  const [commandWorkdirFolders, setCommandWorkdirFolders] = useState<string[]>([]);
+  const [commandWorkdirEntries, setCommandWorkdirEntries] = useState<CommandWorkdirEntry[]>(
+    draft?.commandWorkdirEntries ?? [],
+  );
+  const [commandWorkdirFolders, setCommandWorkdirFolders] = useState<string[]>(
+    draft?.commandWorkdirFolders ?? [],
+  );
   const [commandDraftId] = useState(
     () => `draft-${Date.now()}-${Math.random().toString(16).slice(2)}`,
   );
   const queryClient = useQueryClient();
-  const activeOrganizationId = useActiveOrganizationId();
-  const restoredDraftForUsecase = useRef<string | null>(null);
   const draftCleared = useRef(false);
-  const [draftHydratedForKey, setDraftHydratedForKey] = useState<string | null>(null);
-  const [draftRestored, setDraftRestored] = useState(false);
-  const draftStorageKey = jobSubmitDraftStorageKey({
-    email: getAuthState().email,
-    organizationId: activeOrganizationId,
-  });
+  const [draftRestored, setDraftRestored] = useState(Boolean(draft));
 
   const resetForm = useCallback(() => {
     setNativeSelection(null);
@@ -175,66 +239,25 @@ export function SubmitJobDialog({
     setInvalidQueueId(null);
     setQueueSubmitError(null);
     setSelectedUsecaseId(null);
+    setSelectedVersion(undefined);
+    setOtherUsecases([]);
+    setInputsReady(false);
     setUsecaseInputs({});
     setUsecaseDataInputs({});
     setUsecaseDataInputValidity({});
     setPickerSlot(null);
     setCommandWorkdirEntries([]);
     setCommandWorkdirFolders([]);
-    restoredDraftForUsecase.current = null;
   }, []);
 
-  useEffect(() => {
-    if (!open) {
-      setDraftHydratedForKey(null);
-      draftCleared.current = false;
-      setDraftRestored(false);
-      return;
-    }
-    setNativeSelection(null);
-    setDraftHydratedForKey(null);
-    const draft = loadJobSubmitDraft(draftStorageKey);
-    if (draft) {
-      setMode(draft.mode);
-      setName(draft.name);
-      setCommand(draft.command);
-      setCpuInput(String(draft.cpus));
-      setMemoryInput(String(draft.memMb));
-      const draftPlacement = draft.placementSelection;
-      setPlacementSelection(draftPlacement);
-      if (draft.nativeProfileJobId && draftPlacement.mode !== "auto")
-        setNativeSelection({ queue: draftPlacement.queueId, job: draft.nativeProfileJobId });
-      if (draftPlacement.mode !== "auto") {
-        setRecentQueueIds((current) => ({
-          ...current,
-          [draftPlacement.mode]: draftPlacement.queueId,
-        }));
-      }
-      setLegacyQueueId(draft.legacyQueueId ?? null);
-      setInvalidQueueId(null);
-      setQueueSubmitError(null);
-      setSelectedUsecaseId(draft.selectedUsecaseId);
-      restoredDraftForUsecase.current = draft.selectedUsecaseId;
-      setUsecaseInputs(draft.usecaseInputs);
-      setUsecaseDataInputs(draft.usecaseDataInputs);
-      setCommandWorkdirEntries(draft.commandWorkdirEntries);
-      setCommandWorkdirFolders(draft.commandWorkdirFolders);
-      setDraftRestored(true);
-    } else {
-      resetForm();
-      setDraftRestored(false);
-    }
-    setDraftHydratedForKey(draftStorageKey);
-  }, [draftStorageKey, open, resetForm]);
-
   const usecasesQ = useQuery({
-    queryKey: ["software-usecases", activeOrganizationId],
+    queryKey: ["software-usecases", activeOrganizationId, getAuthState().email],
     queryFn: () => listUsecasePackages(),
     enabled: open,
     retry: false,
   });
   const queuesQ = useQuery({
-    queryKey: ["queues-visible", activeOrganizationId],
+    queryKey: ["queues-visible", activeOrganizationId, getAuthState().email],
     queryFn: async () => parseVisibleQueues(await api.get<unknown>("/queues/visible")),
     enabled: open,
     retry: false,
@@ -289,11 +312,49 @@ export function SubmitJobDialog({
     () => queues.filter((queue) => queueTargetMode(queue) === "named"),
     [queues],
   );
-  const selectedUsecase = selectableUsecases.find((pkg) => pkg.id === selectedUsecaseId) ?? null;
-  const selectedUsecaseName = selectedUsecase?.name;
-  const selectedUsecaseSignature = selectedUsecase
-    ? `${selectedUsecase.id}:${selectedUsecase.name}`
-    : "";
+  const selectedUsecase =
+    selectableUsecases.find(
+      (pkg) =>
+        pkg.id === selectedUsecaseId && (!selectedVersion || pkg.version === selectedVersion),
+    ) ?? null;
+  const unavailableUsecase = Boolean(
+    selectedUsecaseId && !selectedUsecase && usecasesQ.isSuccess && !usecasesQ.isFetching,
+  );
+  const referencedFiles = useMemo(
+    () =>
+      Object.entries(usecaseInputs).flatMap(([descriptor, value]) => {
+        if (typeof value === "string") return [];
+        return (Array.isArray(value) ? value : [value]).map((file) => ({
+          descriptor,
+          id: file.fileMetadataId,
+        }));
+      }),
+    [usecaseInputs],
+  );
+  const fileAccess = useQuery({
+    queryKey: [
+      "job-input-access",
+      storageKey,
+      activeOrganizationId,
+      selectedUsecaseId,
+      selectedVersion,
+      referencedFiles,
+    ],
+    queryFn: listAllNetDriveFiles,
+    enabled: mode === "usecase" && referencedFiles.length > 0 && Boolean(selectedUsecase),
+    retry: false,
+    refetchOnMount: "always",
+  });
+  const invalidFileSlots = new Set(
+    referencedFiles
+      .filter(
+        ({ id }) => !fileAccess.data?.data.files.some((file) => file.id === id && file.canUse),
+      )
+      .map(({ descriptor }) => descriptor),
+  );
+  const filesVerified =
+    !referencedFiles.length ||
+    (!fileAccess.isFetching && fileAccess.isSuccess && invalidFileSlots.size === 0);
   const usecaseAutoNames = useMemo(
     () => new Set(usecases.map((pkg) => `${pkg.name}-run`)),
     [usecases],
@@ -301,6 +362,10 @@ export function SubmitJobDialog({
   const canSubmitCommand = mode === "command" && !!name.trim() && !!command.trim();
   const canSubmitUsecase =
     mode === "usecase" &&
+    inputsReady &&
+    filesVerified &&
+    usecasesQ.isSuccess &&
+    !usecasesQ.isFetching &&
     !!name.trim() &&
     usecaseReady(selectedUsecase, usecaseInputs, usecaseDataInputs, usecaseDataInputValidity);
   const canPreview =
@@ -322,46 +387,55 @@ export function SubmitJobDialog({
   }, [open, openUsecasePickerOnOpen]);
 
   useEffect(() => {
-    if (!selectedUsecaseId && selectableUsecases[0]) {
-      setSelectedUsecaseId(selectableUsecases[0].id);
-    } else if (
-      selectedUsecaseId &&
-      !selectableUsecases.some((pkg) => pkg.id === selectedUsecaseId)
-    ) {
-      setSelectedUsecaseId(selectableUsecases[0]?.id ?? null);
-    }
-  }, [selectableUsecases, selectedUsecaseId]);
-
-  useEffect(() => {
-    if (!selectedUsecaseSignature || !selectedUsecaseName) return;
-    if (restoredDraftForUsecase.current === selectedUsecaseId) {
-      restoredDraftForUsecase.current = null;
-      return;
-    }
-    const nextAutoName = `${selectedUsecaseName}-run`;
-    setName((current) => {
-      if (!current.trim() || usecaseAutoNames.has(current)) return nextAutoName;
-      return current;
-    });
-    const pkg = selectableUsecases.find((item) => item.id === selectedUsecaseId);
-    const defaults: UsecaseInputs = {};
-    for (const input of pkg?.spec.inputs ?? []) {
-      if (
-        ["string", "number", "boolean"].includes(typeof input.default) &&
-        !["File", "FileBatch", "Dataset"].includes(input.type)
-      )
-        defaults[input.descriptor] = String(input.default);
-    }
-    setUsecaseInputs(defaults);
-    setUsecaseDataInputs({});
-    setUsecaseDataInputValidity({});
+    if (!usecasesQ.isSuccess || usecasesQ.isFetching) return;
+    const initial = selectedUsecaseId ? selectedUsecase : selectableUsecases[0];
+    if (!initial) return;
+    if (!selectedUsecaseId) setSelectedUsecaseId(initial.id);
+    if (!selectedVersion) setSelectedVersion(initial.version);
+    if (inputsReady) return;
+    const previousInputs =
+      initial.id === sourceJob?.usecasePackageId ? (sourceJob.usecaseInputs ?? null) : undefined;
+    setUsecaseInputs(initialUsecaseInputs(initial, previousInputs));
+    setName((current) => current || (mode === "usecase" ? `${initial.name}-run` : ""));
+    setInputsReady(true);
   }, [
-    selectableUsecases,
+    inputsReady,
+    selectedUsecase,
     selectedUsecaseId,
-    selectedUsecaseName,
-    selectedUsecaseSignature,
-    usecaseAutoNames,
+    selectedVersion,
+    selectableUsecases,
+    sourceJob,
+    mode,
+    usecasesQ.isSuccess,
+    usecasesQ.isFetching,
   ]);
+
+  function selectUsecase(next: UsecasePackage) {
+    if (next.id === selectedUsecase?.id && next.version === selectedUsecase.version) return;
+    const saved = otherUsecases.find(
+      (item) => item.id === next.id && item.version === next.version,
+    );
+    const remaining = otherUsecases.filter((item) => item !== saved);
+    if (selectedUsecaseId && selectedVersion && inputsReady) {
+      remaining.push({
+        id: selectedUsecaseId,
+        version: selectedVersion,
+        inputs: usecaseInputs,
+        dataInputs: usecaseDataInputs,
+      });
+    }
+    setOtherUsecases(remaining);
+    setSelectedUsecaseId(next.id);
+    setSelectedVersion(next.version);
+    setName((current) =>
+      !current.trim() || usecaseAutoNames.has(current) ? `${next.name}-run` : current,
+    );
+    setUsecaseInputs(saved?.inputs ?? initialUsecaseInputs(next));
+    setUsecaseDataInputs(saved?.dataInputs ?? {});
+    setUsecaseDataInputValidity({});
+    setInputsReady(true);
+    setPickerSlot(null);
+  }
 
   useEffect(() => {
     if (!open || queuesQ.isLoading || queuesQ.error) return;
@@ -389,7 +463,7 @@ export function SubmitJobDialog({
   }, [legacyQueueId, open, placementSelection, queues, queuesQ.error, queuesQ.isLoading]);
 
   useEffect(() => {
-    if (!open || busy || !draftStorageKey || draftHydratedForKey !== draftStorageKey) return;
+    if (!open || busy || !draftStorageKey || (mode === "usecase" && !inputsReady)) return;
     if (draftCleared.current || !validResources) return;
     saveJobSubmitDraft(draftStorageKey, {
       mode,
@@ -400,6 +474,8 @@ export function SubmitJobDialog({
       placementSelection,
       nativeProfileJobId: nativeJobId,
       selectedUsecaseId,
+      selectedUsecaseVersion: selectedVersion,
+      otherUsecases,
       usecaseInputs,
       usecaseDataInputs,
       commandWorkdirEntries,
@@ -413,7 +489,9 @@ export function SubmitJobDialog({
     commandWorkdirFolders,
     cpus,
     draftStorageKey,
-    draftHydratedForKey,
+    inputsReady,
+    selectedVersion,
+    otherUsecases,
     memMb,
     mode,
     name,
@@ -446,6 +524,11 @@ export function SubmitJobDialog({
     ) {
       return null;
     }
+    const dataInputs: JobDataInputs = {};
+    for (const { descriptor } of datasetInputs(selectedUsecase)) {
+      const input = usecaseDataInputs[descriptor];
+      if (input && usecaseDataInputValidity[descriptor]) dataInputs[descriptor] = input;
+    }
     return {
       name: name.trim(),
       usecasePackageId: selectedUsecase.id,
@@ -455,7 +538,7 @@ export function SubmitJobDialog({
           usecaseInputs[slot.descriptor] ?? "",
         ]),
       ),
-      ...(Object.keys(usecaseDataInputs).length > 0 ? { dataInputs: usecaseDataInputs } : {}),
+      ...(Object.keys(dataInputs).length > 0 ? { dataInputs } : {}),
       resources: { cpus, memoryMb: memMb },
       ...(schedulingStrategy ? { schedulingStrategy } : {}),
     };
@@ -523,7 +606,7 @@ export function SubmitJobDialog({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!validResources) return;
+    if (busy || !validResources) return;
     if (!name.trim()) {
       toast.error(t("jobs.nameRequired"));
       return;
@@ -548,19 +631,18 @@ export function SubmitJobDialog({
     setBusy(true);
     const receipt = { id: `submit-job-${draftStorageKey ?? "local"}` };
     try {
-      const payload = usecasePayload();
-      const commandPayload = getCommandJobSpec();
-      const r =
-        mode === "usecase" && payload
-          ? await api.post<JobResp>("/jobs/usecase", payload)
-          : commandPayload
-            ? await api.post<JobResp>("/jobs", commandPayload)
-            : null;
+      const payload = mode === "usecase" ? usecasePayload() : getCommandJobSpec();
+      if (!payload) {
+        toast.error(t("jobs.submitFailed"));
+        return;
+      }
+      const r = await api.post<JobReceipt>(mode === "usecase" ? "/jobs/usecase" : "/jobs", payload);
       if (!r) {
         toast.error(t("jobs.submitFailed"));
         return;
       }
       toast.success(t("jobs.submitted", { name: r.name, id: r.id.slice(0, 8) }), receipt);
+      onSubmitted?.(r);
       queryClient.invalidateQueries({ queryKey: ["jobs-list"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       draftCleared.current = true;
@@ -590,10 +672,53 @@ export function SubmitJobDialog({
     }
   }
 
+  function restoreOriginalOpener(event: Event) {
+    if (!returnFocus?.isConnected) return;
+    const active = document.activeElement;
+    if (
+      active &&
+      active !== document.body &&
+      active.closest('[role="dialog"]') &&
+      active.closest('[role="dialog"]') !== event.currentTarget
+    )
+      return;
+    returnFocus.focus({ preventScroll: true });
+    if (document.activeElement === returnFocus) event.preventDefault();
+  }
+  if (confirmSeparate && storedDraft) {
+    return (
+      <Dialog open onOpenChange={onOpenChange}>
+        <DialogContent
+          className="max-w-md"
+          data-testid="submit-job-draft-conflict"
+          onCloseAutoFocus={restoreOriginalOpener}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("jobs.separateDraft.title")}</DialogTitle>
+            <DialogDescription className="mt-2 text-sm [overflow-wrap:anywhere]">
+              {t("jobs.separateDraft.description", {
+                name: storedDraft.name || t("jobs.submitJobTitle"),
+              })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button onClick={() => setConfirmSeparate(false)}>
+              {t("jobs.separateDraft.start")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         data-testid="submit-job-dialog"
+        onCloseAutoFocus={restoreOriginalOpener}
         width="max-w-4xl fluent:max-w-[36rem]"
         className="kq-submit-sheet fluent:bg-card"
         onEscapeKeyDown={(event) => {
@@ -621,6 +746,26 @@ export function SubmitJobDialog({
         </SheetHeader>
         <SheetBody className="fluent:pt-2">
           <form id="submit-job-form" onSubmit={onSubmit} className="space-y-4">
+            {sourceJob ? (
+              <div
+                className="space-y-1 border-l-2 border-brand px-3 py-2 text-sm"
+                data-testid="submit-job-source"
+              >
+                <p className="font-medium tabular-nums [overflow-wrap:anywhere]">
+                  {t("jobs.reuse.original", {
+                    name: sourceJob.name,
+                    cpus: sourceJob.resources?.cpus ?? "—",
+                    memory: sourceJob.resources?.memoryMb ?? "—",
+                  })}
+                </p>
+                <p className="text-pretty text-muted-foreground">
+                  {t(commandCopy ? "jobs.reuse.commandHint" : "jobs.reuse.hint")}
+                </p>
+              </div>
+            ) : null}
+            {incoming && storedDraft ? (
+              <p className="text-sm text-muted-foreground">{t("jobs.separateDraft.retained")}</p>
+            ) : null}
             {draftRestored ? (
               <div
                 className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
@@ -667,6 +812,24 @@ export function SubmitJobDialog({
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="usecase" className="space-y-4 pt-3">
+                {unavailableUsecase ? (
+                  <p
+                    role="alert"
+                    className="text-sm text-status-failed"
+                    data-testid="submit-usecase-unavailable"
+                  >
+                    {t("jobs.usecaseUnavailable")}
+                  </p>
+                ) : usecasesQ.isError ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void usecasesQ.refetch()}
+                  >
+                    {t("common.retry")}
+                  </Button>
+                ) : null}
                 <div className="space-y-3">
                   <section
                     className="border-border p-3 fluent:px-0 fluent:py-1"
@@ -702,7 +865,9 @@ export function SubmitJobDialog({
                         {selectedUsecase ? (
                           <div className="contents fluent:col-span-full fluent:flex fluent:flex-wrap fluent:gap-2">
                             <Badge variant="brand">{selectedUsecase.spec.software.kind}</Badge>
-                            <Badge variant="outline">v{selectedUsecase.version}</Badge>
+                            <Badge variant="outline">
+                              {formatVersion(selectedUsecase.version)}
+                            </Badge>
                             <Badge variant="outline">
                               {t("jobs.usecase.inputCount", {
                                 count: usecaseInputCount(selectedUsecase),
@@ -741,8 +906,30 @@ export function SubmitJobDialog({
                         {selectedUsecase.description}
                       </p>
                     ) : null}
-                    {selectedUsecase ? (
+                    {selectedUsecase && inputsReady ? (
                       <div className="mt-4 grid gap-3 border-t border-border pt-4 fluent:sm:grid-cols-2">
+                        {referencedFiles.length > 0 && !filesVerified ? (
+                          <div
+                            role="status"
+                            className="flex flex-wrap items-center gap-2 text-sm fluent:col-span-full"
+                          >
+                            {fileAccess.isFetching
+                              ? t("jobs.checkingFiles")
+                              : t("jobs.invalidFiles", {
+                                  fields: [...invalidFileSlots].join(", "),
+                                })}
+                            {!fileAccess.isFetching ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void fileAccess.refetch()}
+                              >
+                                {t("common.retry")}
+                              </Button>
+                            ) : null}
+                          </div>
+                        ) : null}
                         {visibleInputSlots(selectedUsecase).map((slot) => {
                           const value = usecaseInputs[slot.descriptor];
                           const batch = isBatchFileSlot(selectedUsecase, slot.descriptor);
@@ -941,7 +1128,13 @@ export function SubmitJobDialog({
                               ) : null}
                             </div>
                             <DatasetInputPicker
+                              key={JSON.stringify([
+                                selectedUsecase.id,
+                                selectedUsecase.version,
+                                input.descriptor,
+                              ])}
                               descriptor={input.descriptor}
+                              required={input.required}
                               onChange={(next) =>
                                 setUsecaseDataInputs((current) => {
                                   if (next) return { ...current, [input.descriptor]: next };
@@ -975,10 +1168,13 @@ export function SubmitJobDialog({
                     event.preventDefault();
                     usecaseButton.current.focus();
                   }}
-                  onSelect={setSelectedUsecaseId}
+                  onSelect={(id) => {
+                    const next = selectableUsecases.find((pkg) => pkg.id === id);
+                    if (next) selectUsecase(next);
+                  }}
                   open={usecasePickerOpen}
                   packages={selectableUsecases}
-                  selectedId={selectedUsecaseId}
+                  selectedId={selectedUsecase?.id ?? null}
                 />
               </TabsContent>
               <TabsContent value="command" className="space-y-4 pt-3">
@@ -1218,6 +1414,8 @@ export function SubmitJobDialog({
               ) : (
                 <ResourceSelectField
                   resourceType="agents"
+                  required
+                  aria-label={t("jobs.queueChoose")}
                   recent
                   expandable
                   id="submit-job-queue-select"
@@ -1243,16 +1441,23 @@ export function SubmitJobDialog({
                         eligibility.state === "ready"
                           ? ""
                           : `, ${eligibility.state}${eligibility.reason ? `: ${eligibility.reason}` : ""}`;
-                      const targetDescription =
+                      const targetName =
                         queueTargetMode(queue) === "default"
-                          ? `${queue.agentId}, ${queue.schedulerType}, ${queue.resolvedQueueName ?? t("jobs.queueUnresolved", { defaultValue: "unresolved" })}`
-                          : `${queue.agentId}, ${queue.schedulerType}, ${queue.queueName ?? ""}${queue.qos ? ` / ${queue.qos}` : ""}`;
+                          ? (queue.resolvedQueueName ??
+                            t("jobs.queueUnresolved", { defaultValue: "unresolved" }))
+                          : queue.queueName;
+                      const labels = queue.federation
+                        ? [queueDisplayName(queue)]
+                        : [queueDisplayName(queue), queue.agentId, queue.schedulerType];
+                      if (targetName && targetName !== queue.name) labels.push(targetName);
+                      if (!queue.federation && queue.qos) labels.push(queue.qos);
                       return (
-                        <option key={queue.queueId} value={queue.queueId}>
-                          {queueDisplayName(queue)}
-                          {queue.federation
-                            ? `, ${queue.queueName ?? ""}`
-                            : `, ${targetDescription}`}
+                        <option
+                          key={queue.queueId}
+                          value={queue.queueId}
+                          disabled={eligibility.state === "blocked"}
+                        >
+                          {labels.join(", ")}
                           {status}
                         </option>
                       );
@@ -1350,7 +1555,11 @@ export function SubmitJobDialog({
               ) : null}
             </fieldset>
             <div className="border-t border-border pt-3">
-              <PlacementPreviewPanel getJobSpec={getJobSpec} canPreview={canPreview} />
+              <PlacementPreviewPanel
+                key={JSON.stringify([mode, selectedUsecaseId, selectedVersion, filesVerified])}
+                getJobSpec={getJobSpec}
+                canPreview={canPreview}
+              />
             </div>
           </form>
           <PathPickerSheet
@@ -1382,6 +1591,7 @@ export function SubmitJobDialog({
           <Button
             type="button"
             variant="ghost"
+            hidden={!draftStorageKey && incoming}
             onClick={() => {
               draftCleared.current = true;
               clearJobSubmitDraft(draftStorageKey);
@@ -1402,7 +1612,7 @@ export function SubmitJobDialog({
             data-testid="submit-job-confirm"
           >
             {busy ? <Loader2 className="animate-spin" /> : null}
-            {t("common.submit")}
+            {t(sourceJob ? "jobs.reuse.submit" : "common.submit")}
           </Button>
         </SheetFooter>
       </SheetContent>

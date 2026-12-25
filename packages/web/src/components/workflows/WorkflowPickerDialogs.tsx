@@ -1,9 +1,11 @@
 import { Check, Star } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatVersion } from "../../lib/format";
 import type { UsecasePackage, WorkflowTemplate } from "../../lib/software-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { parsePublishedWorkflowTemplate } from "../../lib/workflow-parser";
+import { softwareSummary } from "../software/spack-spec";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -201,7 +203,7 @@ export function WorkflowTemplatePickerDialog({
                       <Star className={favoriteIds.includes(template.id) ? "fill-current" : ""} />
                     </button>
                     <p className="pointer-events-none relative z-[1] mt-1 [overflow-wrap:anywhere] font-mono text-[11px] fluent:text-xs text-muted-foreground">
-                      v{template.version}
+                      {formatVersion(template.version)}
                     </p>
                     <p className="pointer-events-none relative z-[1] kq-prose mt-3 line-clamp-3 text-xs leading-5 text-muted-foreground">
                       {template.description ?? t("software.card.noDescription")}
@@ -267,13 +269,165 @@ export function WorkflowTemplatePickerDialog({
   );
 }
 
-function softwareSummary(pkg: UsecasePackage): string {
-  const software = pkg.spec.software;
-  if (software.kind === "Spack") {
-    return `${software.name}${software.version ? `@${software.version}` : ""}`;
-  }
-  if (software.kind === "Singularity") return `${software.image}:${software.tag}`;
-  return "Bare";
+export interface WorkflowSource {
+  id?: string;
+  name: string;
+  yamlContent: string;
+}
+
+export function WorkflowTemplateDecision({
+  template,
+  currentName,
+  currentNodes,
+  budgetCap,
+  dirty,
+  saved,
+  saving,
+  onCancel,
+  onApply,
+  onSaveAndCopy,
+}: {
+  template: WorkflowSource;
+  currentName: string;
+  currentNodes: number;
+  budgetCap: string;
+  dirty: boolean;
+  saved: boolean;
+  saving: boolean;
+  onCancel: () => void;
+  onApply: (asCopy: boolean) => void;
+  onSaveAndCopy: () => void;
+}) {
+  const { t } = useTranslation();
+  const [decision, setDecision] = useState<"choose" | "replace" | "unsaved">("choose");
+  const parsed = useMemo(() => parsePublishedWorkflowTemplate(template.yamlContent), [template]);
+  const replacing = decision === "replace";
+  const title = t(`workflows.creation.templateDecision.${decision}`);
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (decision !== "choose") cancel.current?.focus();
+  }, [decision]);
+  const description = replacing
+    ? t("workflows.creation.templateDecision.replaceWarning", { name: currentName })
+    : decision === "unsaved"
+      ? t("workflows.creation.templateDecision.unsavedWarning")
+      : t("workflows.creation.templateDecision.copyHint");
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !saving) onCancel();
+      }}
+    >
+      <DialogContent
+        data-testid="workflow-template-decision"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          cancel.current?.focus();
+        }}
+        outsideDismissPolicy="never"
+        dismissible={!saving}
+      >
+        <DialogHeader>
+          <DialogTitle aria-live="polite">{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="min-w-0 border-l-2 border-border py-2 pl-3">
+              <p className="text-xs text-muted-foreground">
+                {t("workflows.creation.templateDecision.current")}
+              </p>
+              <p className="my-1 text-base font-semibold [overflow-wrap:anywhere]">{currentName}</p>
+              <p className="text-sm tabular-nums">
+                {t("workflows.creation.templateDecision.contents", {
+                  count: currentNodes,
+                  budget: budgetCap.trim() || t("workflows.creation.resources.noBudgetCap"),
+                })}
+              </p>
+            </div>
+            <div className="min-w-0 border-l-2 border-brand py-2 pl-3">
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  template.id
+                    ? "workflows.creation.templateDecision.template"
+                    : "workflows.creation.templateDecision.file",
+                )}
+              </p>
+              <p className="my-1 text-base font-semibold [overflow-wrap:anywhere]">
+                {template.name}
+              </p>
+              <p className="text-sm tabular-nums">
+                {t("workflows.creation.templateDecision.contents", {
+                  count: parsed.ok ? parsed.workflow.spec.nodeDrafts.length : 0,
+                  budget: t("workflows.creation.resources.noBudgetCap"),
+                })}
+              </p>
+            </div>
+          </div>
+          {dirty && decision === "choose" ? (
+            <p className="text-sm text-muted-foreground">
+              {t("workflows.creation.templateDecision.modified")}
+            </p>
+          ) : null}
+        </DialogBody>
+        <DialogFooter className="flex flex-wrap justify-end gap-2">
+          {decision === "choose" && saved ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="text-status-failed sm:mr-auto"
+              data-testid="workflow-template-replace"
+              onClick={() => setDecision("replace")}
+            >
+              {t("workflows.creation.templateDecision.replaceAction")}
+            </Button>
+          ) : null}
+          <Button ref={cancel} type="button" variant="outline" disabled={saving} onClick={onCancel}>
+            {t("common.cancel")}
+          </Button>
+          {decision === "choose" ? (
+            <Button
+              type="button"
+              data-testid="workflow-template-copy"
+              onClick={() => (dirty ? setDecision("unsaved") : onApply(true))}
+            >
+              {t("workflows.creation.templateDecision.copy")}
+            </Button>
+          ) : replacing ? (
+            <Button
+              type="button"
+              variant="destructive"
+              data-testid="workflow-template-confirm-replace"
+              onClick={() => onApply(false)}
+            >
+              {t("workflows.creation.templateDecision.confirmReplace")}
+            </Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                data-testid="workflow-template-discard"
+                onClick={() => onApply(true)}
+              >
+                {t("workflows.creation.templateDecision.discard")}
+              </Button>
+              <Button
+                type="button"
+                disabled={saving}
+                data-testid="workflow-template-save-copy"
+                onClick={onSaveAndCopy}
+              >
+                {t("workflows.creation.templateDecision.saveAndCopy")}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 function usecaseMatches(
@@ -422,7 +576,7 @@ export function WorkflowUsecasePickerDialog({
                       {pkg.description ?? t("software.card.noDescription")}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-1 [&>span]:max-w-full [overflow-wrap:anywhere]">
-                      <Badge variant="outline">v{pkg.version}</Badge>
+                      <Badge variant="outline">{formatVersion(pkg.version)}</Badge>
                       <Badge variant="outline">
                         {t("jobs.usecase.inputCount", {
                           count: pkg.spec.usecase.inputSlots.length,

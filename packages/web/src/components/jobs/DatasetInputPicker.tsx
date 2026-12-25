@@ -1,9 +1,10 @@
 import type { JobDataInputs } from "@kuintessence/shared/browser";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Loader2, RefreshCw, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api-client";
+import { getAuthState } from "../../lib/auth";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { fmtBytes } from "../files/path-picker-utils";
 import { Badge } from "../ui/badge";
@@ -43,6 +44,7 @@ interface DatasetOptionsResp {
 export function DatasetInputPicker({
   activeOrganizationId,
   descriptor,
+  required,
   onChange,
   onValidityChange,
   usecaseId,
@@ -50,6 +52,7 @@ export function DatasetInputPicker({
 }: {
   activeOrganizationId: string | null;
   descriptor: string;
+  required?: boolean;
   onChange: (value: DatasetInputValue | undefined) => void;
   onValidityChange: (valid: boolean) => void;
   usecaseId: string;
@@ -58,8 +61,36 @@ export function DatasetInputPicker({
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [selectionVerified, setSelectionVerified] = useState(value === undefined);
+  const [restored, setRestored] = useState(value !== undefined);
+  const account = getAuthState().email;
+  // The saved version can be outside the first page of the current search.
+  const restoredAccess = useQuery({
+    queryKey: [
+      "usecase-dataset-access",
+      activeOrganizationId,
+      account,
+      usecaseId,
+      descriptor,
+      value,
+    ],
+    queryFn: () =>
+      api.post<{ valid: boolean }>(
+        `/jobs/usecase/${encodeURIComponent(usecaseId)}/dataset-options/validate`,
+        { descriptor, input: value },
+      ),
+    enabled: restored && Boolean(value),
+    retry: false,
+    refetchOnMount: "always",
+  });
   const optionsQ = useInfiniteQuery({
-    queryKey: ["usecase-dataset-options", activeOrganizationId, usecaseId, descriptor, query],
+    queryKey: [
+      "usecase-dataset-options",
+      activeOrganizationId,
+      usecaseId,
+      descriptor,
+      query,
+      account,
+    ],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams({
@@ -86,15 +117,34 @@ export function DatasetInputPicker({
     if (value === undefined) {
       setSelectionVerified(true);
       onValidityChange(true);
+    } else if (restored) {
+      const valid =
+        restoredAccess.isSuccess &&
+        !restoredAccess.isFetching &&
+        restoredAccess.data.valid === true;
+      setSelectionVerified(valid);
+      onValidityChange(valid);
     } else if (optionsQ.isError) {
       setSelectionVerified(false);
       onValidityChange(false);
     } else if (!optionsQ.isFetching && query.trim().length === 0) {
-      const valid = selected !== undefined;
+      const valid =
+        selected?.manifestDigest === value.manifestDigest && selected?.assetId === value.assetId;
       setSelectionVerified(valid);
       onValidityChange(valid);
     }
-  }, [onValidityChange, optionsQ.isError, optionsQ.isFetching, query, selected, value]);
+  }, [
+    onValidityChange,
+    optionsQ.isError,
+    optionsQ.isFetching,
+    query,
+    selected,
+    value,
+    restored,
+    restoredAccess.data,
+    restoredAccess.isFetching,
+    restoredAccess.isSuccess,
+  ]);
 
   const displayedOptions =
     value && !selected
@@ -129,6 +179,8 @@ export function DatasetInputPicker({
       />
       <div className="flex items-center gap-2">
         <ResourceSelectField
+          required={required}
+          aria-label={descriptor}
           searchable={false}
           resourceType="dataset-versions"
           recent
@@ -137,6 +189,7 @@ export function DatasetInputPicker({
           disabled={optionsQ.isLoading || optionsQ.isError || displayedOptions.length === 0}
           onChange={(event) => {
             const option = options.find((candidate) => candidate.versionId === event.target.value);
+            setRestored(false);
             setSelectionVerified(option !== undefined);
             onValidityChange(option !== undefined);
             onChange(option?.input);
@@ -162,7 +215,10 @@ export function DatasetInputPicker({
           aria-label={t("jobs.usecase.refreshDatasets")}
           data-testid={`submit-usecase-dataset-refresh-${descriptor}`}
           disabled={optionsQ.isFetching}
-          onClick={() => optionsQ.refetch()}
+          onClick={() => {
+            void optionsQ.refetch();
+            if (restored && value) void restoredAccess.refetch();
+          }}
           size="icon"
           type="button"
           variant="ghost"
@@ -187,9 +243,13 @@ export function DatasetInputPicker({
           {toUserFacingError(optionsQ.error, t("jobs.usecase.datasetLoadFailed"))}
         </p>
       ) : null}
-      {value && !selectionValid ? (
+      {restored && restoredAccess.isFetching ? (
+        <p className="text-xs text-muted-foreground" role="status">
+          {t("common.loading")}
+        </p>
+      ) : value && !selectionValid ? (
         <p className="text-xs text-status-failed" role="alert">
-          {optionsQ.isError
+          {optionsQ.isError || restoredAccess.isError
             ? t("jobs.usecase.datasetSelectionUnverified")
             : t("jobs.usecase.datasetSelectionUnavailable")}
         </p>

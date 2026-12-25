@@ -1,12 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Database, LockKeyhole, RefreshCw, Upload } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { useActiveOrganizationId } from "../../lib/active-organization";
+import { getAuthState } from "../../lib/auth";
 import {
-  type DataAccessRequest,
   type DataAssetSummary,
   dataMarketClient,
+  type MyDataAccessRequest,
 } from "../../lib/data-market-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { ListPageHeader } from "../ListPageHeader";
@@ -14,17 +16,25 @@ import { useFluentAppearance } from "../ThemeProvider";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
-import { Input } from "../ui/input";
+import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { PageShell } from "../ui/page";
+import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
 import { statusFilterClasses, ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 
+const PAGE_SIZE = 25;
+
 export function DataMarketPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const cache = useQueryClient();
   const fluent = useFluentAppearance();
+  const organizationId = useActiveOrganizationId();
+  const revision = getAuthState().revision;
+  const searchInput = useRef<HTMLInputElement>(null);
+  const catalogStatus = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
   const [scope, setScope] = useState<"catalog" | "private">("catalog");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [privateName, setPrivateName] = useState("");
@@ -36,26 +46,54 @@ export function DataMarketPage() {
   );
   const [privateElements, setPrivateElements] = useState("");
   const [requestingAssetId, setRequestingAssetId] = useState<string | null>(null);
+  const search = query.trim();
   const catalog = useQuery({
-    queryKey: ["data-market", "catalog", query],
-    queryFn: () => dataMarketClient.catalog({ query: query || undefined }),
+    queryKey: ["data-market", "catalog", revision, organizationId, scope, search, page],
+    queryFn: () =>
+      dataMarketClient.catalog({
+        scope,
+        query: search || undefined,
+        limit: PAGE_SIZE,
+        offset: page * PAGE_SIZE,
+      }),
+    retry: false,
   });
-  const assets = useMemo(
-    () =>
-      (catalog.data?.assets ?? []).filter(
-        (asset) => scope === "catalog" || asset.visibility === "private",
-      ),
-    [catalog.data?.assets, scope],
-  );
+  const assets = catalog.data?.assets ?? [];
   const catalogAssetIds = useMemo(
     () => (catalog.data?.assets ?? []).map((asset) => asset.id),
     [catalog.data?.assets],
   );
   const myAccessRequests = useQuery({
     enabled: catalogAssetIds.length > 0,
-    queryKey: ["data-market", "access-requests", "mine", catalogAssetIds],
+    queryKey: ["data-market", "access-requests", "mine", revision, organizationId, catalogAssetIds],
     queryFn: () => dataMarketClient.myAccessRequests(catalogAssetIds),
   });
+
+  function showPage(next: number) {
+    catalogStatus.current?.focus();
+    setSelectedId(null);
+    setPage(next);
+  }
+
+  function resetPage() {
+    setSelectedId(null);
+    setPage(0);
+  }
+
+  function searchCatalog(value: string) {
+    setQuery(value);
+    resetPage();
+  }
+
+  async function refresh() {
+    catalogStatus.current?.focus();
+    const result = await catalog.refetch();
+    if (result.isSuccess) {
+      await cache.invalidateQueries({
+        queryKey: ["data-market", "access-requests", "mine", revision, organizationId],
+      });
+    }
+  }
 
   async function createPrivate(): Promise<void> {
     if (!privateName.trim() || !privateFile || !privateVersion.trim()) return;
@@ -87,17 +125,25 @@ export function DataMarketPage() {
     }
   }
 
-  async function requestAccess(asset: DataAssetSummary, reason?: string): Promise<void> {
+  async function requestAccess(asset: DataAssetSummary, reason: string): Promise<void> {
+    if (
+      requestingAssetId ||
+      catalog.isError ||
+      !myAccessRequests.isSuccess ||
+      myAccessRequests.isFetching
+    )
+      return;
     setRequestingAssetId(asset.id);
     try {
       if (asset.visibility === "private" && asset.kind === "licensed-material") {
-        await dataMarketClient.requestOwnerEntitlement(asset.id, reason ?? "");
+        await dataMarketClient.requestOwnerEntitlement(asset.id, reason);
       } else {
-        await dataMarketClient.requestAccess(asset.id, null);
+        await dataMarketClient.requestAccess(asset.id, reason || null);
       }
-      const refreshed = await myAccessRequests.refetch();
-      if (refreshed.error) throw refreshed.error;
       toast.success(t("dataMarket.requestCreated"));
+      await cache.invalidateQueries({
+        queryKey: ["data-market", "access-requests", "mine", revision, organizationId],
+      });
     } catch (error) {
       toast.error(toUserFacingError(error, t("dataMarket.failed")));
     } finally {
@@ -108,12 +154,15 @@ export function DataMarketPage() {
   const selected = assets.find((asset) => asset.id === selectedId);
   const detail = selected ? (
     <DataAssetDetail
-      key={selected.id}
+      key={`${revision}:${organizationId}:${selected.id}`}
       asset={selected}
       activeUse={myAccessRequests.data?.activeUseAssetIds.includes(selected.id) ?? false}
-      accessStateReady={myAccessRequests.isSuccess && !myAccessRequests.isFetching}
-      accessStateError={myAccessRequests.isError}
-      requesting={requestingAssetId === selected.id}
+      activeUntil={myAccessRequests.data?.activeUseExpiresAt?.[selected.id]}
+      accessStateReady={
+        !catalog.isError && myAccessRequests.isSuccess && !myAccessRequests.isFetching
+      }
+      accessStateError={catalog.isError || myAccessRequests.isError}
+      requesting={requestingAssetId !== null}
       request={
         myAccessRequests.data?.requests.find((candidate) => candidate.assetId === selected.id) ??
         null
@@ -132,7 +181,8 @@ export function DataMarketPage() {
         actions={
           <RefreshButton
             variant="outline"
-            onClick={() => void Promise.all([catalog.refetch(), myAccessRequests.refetch()])}
+            onClick={() => void refresh()}
+            disabled={catalog.isFetching}
             label={t("common.refresh")}
           >
             <RefreshCw />
@@ -148,7 +198,10 @@ export function DataMarketPage() {
               aria-label={t("dataMarket.catalog")}
               value={scope}
               onValueChange={(value) => {
-                if (value === "catalog" || value === "private") setScope(value);
+                if (value === "catalog" || value === "private") {
+                  setScope(value);
+                  resetPage();
+                }
               }}
             >
               <ToggleGroupItem value="catalog" className={statusFilterClasses}>
@@ -159,13 +212,53 @@ export function DataMarketPage() {
               </ToggleGroupItem>
             </ToggleGroup>
             <Input
+              ref={searchInput}
+              type="search"
+              maxLength={200}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => searchCatalog(event.target.value)}
               placeholder={t("dataMarket.search")}
               aria-label={t("dataMarket.search")}
             />
           </CardHeader>
           <CardContent className="space-y-2">
+            <div
+              ref={catalogStatus}
+              tabIndex={-1}
+              role="status"
+              className="text-sm text-muted-foreground tabular-nums focus-visible:outline-ring"
+            >
+              {catalog.isFetching
+                ? t("common.loading")
+                : catalog.isSuccess
+                  ? t("dataMarket.total", { count: catalog.data.total })
+                  : null}
+            </div>
+            {catalog.isError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 border-l-2 border-status-failed py-2 pl-3 text-sm"
+              >
+                <div>
+                  <p className="font-medium text-status-failed">{t("dataMarket.catalogFailed")}</p>
+                  {catalog.data && (
+                    <p className="mt-1 text-muted-foreground">
+                      {t("dataMarket.staleCatalog", {
+                        time: new Date(catalog.dataUpdatedAt).toLocaleString(i18n?.language),
+                      })}
+                    </p>
+                  )}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={catalog.isFetching}
+                  onClick={() => void refresh()}
+                >
+                  <RefreshCw /> {t("common.retry")}
+                </Button>
+              </div>
+            )}
             {assets.map((asset) => {
               const expanded = fluent && asset.id === selectedId;
               const label = t(`dataMarket.visibility.${asset.visibility}`, {
@@ -201,16 +294,70 @@ export function DataMarketPage() {
                         {asset.description ?? t("dataMarket.noDescription")}
                       </span>
                     )}
+                    {asset.tags?.length > 0 && (
+                      <span className="mt-2 flex flex-wrap gap-1.5">
+                        {asset.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="max-w-full rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </span>
+                    )}
                   </button>
                   {expanded && detail}
                 </div>
               );
             })}
-            {!catalog.isLoading && assets.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                {t("dataMarket.empty")}
-              </p>
-            ) : null}
+            {catalog.isSuccess && !catalog.isFetching && assets.length === 0 && (
+              <div className="space-y-3 py-8 text-center text-sm text-muted-foreground">
+                <p>
+                  {page > 0
+                    ? t("dataMarket.emptyPage")
+                    : search
+                      ? t("dataMarket.noMatches")
+                      : scope === "private"
+                        ? t("dataMarket.emptyPrivate")
+                        : t("dataMarket.empty")}
+                </p>
+                {page > 0 ? (
+                  <Button variant="outline" size="sm" onClick={() => showPage(0)}>
+                    {t("dataMarket.firstPage")}
+                  </Button>
+                ) : search ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      searchCatalog("");
+                      searchInput.current?.focus();
+                    }}
+                  >
+                    {t("dataMarket.clearSearch")}
+                  </Button>
+                ) : null}
+              </div>
+            )}
+            {catalog.data && (page > 0 || catalog.data.total > PAGE_SIZE) && (
+              <PaginationControls
+                className="mt-4 border-t border-border pt-4"
+                previous={{
+                  disabled: !page || catalog.isFetching,
+                  onClick: () => showPage(page - 1),
+                }}
+                next={{
+                  disabled: (page + 1) * PAGE_SIZE >= catalog.data.total || catalog.isFetching,
+                  onClick: () => showPage(page + 1),
+                }}
+              >
+                {t("dataMarket.page", {
+                  page: page + 1,
+                  pages: Math.ceil(catalog.data.total / PAGE_SIZE),
+                })}
+              </PaginationControls>
+            )}
           </CardContent>
         </section>
         <div className="kq-list-surface min-w-0 space-y-5">
@@ -306,6 +453,7 @@ export function DataMarketPage() {
 function DataAssetDetail({
   asset,
   activeUse,
+  activeUntil,
   accessStateReady,
   accessStateError,
   requesting,
@@ -314,18 +462,37 @@ function DataAssetDetail({
 }: {
   asset: DataAssetSummary;
   activeUse: boolean;
+  activeUntil?: string | null;
   accessStateReady: boolean;
   accessStateError: boolean;
   requesting: boolean;
-  request: DataAccessRequest | null;
-  onRequest: (reason?: string) => void;
+  request: MyDataAccessRequest | null;
+  onRequest: (reason: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const fluent = useFluentAppearance();
-  const [entitlementReason, setEntitlementReason] = useState("");
+  const [reason, setReason] = useState("");
+  const requestFeedback = useRef<HTMLDivElement>(null);
+  const submittedHere = useRef(false);
+
+  function submitRequest() {
+    submittedHere.current = true;
+    onRequest(reason.trim());
+  }
+
+  useEffect(() => {
+    if (!submittedHere.current || requesting) return;
+    submittedHere.current = false;
+    // Do not steal focus if the applicant moved on while the request was in flight.
+    if (document.activeElement === document.body) requestFeedback.current?.focus();
+  }, [requesting]);
+
   const privateOwnerAccess = asset.visibility === "private" && asset.kind !== "licensed-material";
   const ownerEntitlement = asset.visibility === "private" && asset.kind === "licensed-material";
   const requestPending = request?.status === "pending";
+  const rejected = request?.status === "rejected";
+  const expiresAt =
+    activeUntil === undefined && request?.status === "approved" ? request.expiresAt : activeUntil;
   const entitlementStatus = activeUse
     ? "active"
     : request?.status === "approved"
@@ -373,41 +540,97 @@ function DataAssetDetail({
             ? t("dataMarket.reviewingRestriction")
             : t("dataMarket.centerRestriction")}
         </p>
-        {entitlementStatus ? (
-          <p data-testid="data-access-request-status">
-            {t("dataMarket.requestStatus", { status: entitlementStatus })}
-          </p>
-        ) : null}
+        {accessStateReady && entitlementStatus && (
+          <div
+            ref={requestFeedback}
+            tabIndex={-1}
+            role="status"
+            className="space-y-1 border-l-2 border-brand py-1 pl-3 focus-visible:outline-ring"
+          >
+            <p className="font-semibold" data-testid="data-access-request-status">
+              {t("dataMarket.requestStatus", {
+                context: entitlementStatus,
+                status: entitlementStatus,
+              })}
+            </p>
+            {activeUse ? (
+              <>
+                <p>
+                  {expiresAt && Number.isFinite(Date.parse(expiresAt))
+                    ? t("dataMarket.expiresAt", {
+                        time: new Date(expiresAt).toLocaleString(i18n?.language),
+                      })
+                    : expiresAt === null
+                      ? t("dataMarket.noExpiry")
+                      : t("dataMarket.unknownExpiry")}
+                </p>
+                <p>{t("dataMarket.useInJob")}</p>
+              </>
+            ) : (
+              rejected && (
+                <p className="whitespace-pre-line [overflow-wrap:anywhere]">
+                  {!ownerEntitlement && request.decisionReason?.trim()
+                    ? t("dataMarket.returnReason", { reason: request.decisionReason.trim() })
+                    : t("dataMarket.noReturnReason")}
+                </p>
+              )
+            )}
+          </div>
+        )}
         {!accessStateReady ? (
-          <p className="text-xs text-status-failed" data-testid="data-access-state-unavailable">
+          <div
+            ref={requestFeedback}
+            tabIndex={-1}
+            role="status"
+            className={
+              accessStateError ? "text-sm text-status-failed" : "text-sm text-muted-foreground"
+            }
+            data-testid="data-access-state-unavailable"
+          >
             {accessStateError
               ? t("dataMarket.accessStateUnavailable")
               : t("dataMarket.accessStateLoading")}
-          </p>
+          </div>
         ) : activeUse || requestPending ? null : privateOwnerAccess ? (
           <p data-testid="data-private-owner-access">{t("dataMarket.privateOwnerAccess")}</p>
         ) : ownerEntitlement ? (
           <div className="space-y-2">
             <Input
-              value={entitlementReason}
-              onChange={(event) => setEntitlementReason(event.target.value)}
+              value={reason}
+              maxLength={2000}
+              onChange={(event) => setReason(event.target.value)}
               placeholder={t("dataMarket.ownerEntitlementReason")}
               aria-label={t("dataMarket.ownerEntitlementReason")}
             />
-            <Button
-              size="sm"
-              disabled={!entitlementReason.trim() || requesting}
-              onClick={() => onRequest(entitlementReason.trim())}
-            >
+            <Button size="sm" disabled={!reason.trim() || requesting} onClick={submitRequest}>
               {requesting
                 ? t("dataMarket.requestSubmitting")
                 : t("dataMarket.requestOwnerEntitlement")}
             </Button>
           </div>
         ) : (
-          <Button size="sm" disabled={requesting} onClick={() => onRequest()}>
-            {requesting ? t("dataMarket.requestSubmitting") : t("dataMarket.requestAccess")}
-          </Button>
+          <div className="space-y-2">
+            <label className="grid gap-1.5 font-medium">
+              {rejected ? t("dataMarket.supplementReason") : t("dataMarket.accessReason")}
+              <Textarea
+                required={rejected}
+                value={reason}
+                maxLength={2000}
+                disabled={requesting}
+                onChange={(event) => setReason(event.target.value)}
+                placeholder={t("dataMarket.reasonHint")}
+              />
+            </label>
+            <Button
+              size="sm"
+              disabled={requesting || (rejected && !reason.trim())}
+              onClick={submitRequest}
+            >
+              {requesting
+                ? t("dataMarket.requestSubmitting")
+                : t("dataMarket.requestAccess", { context: rejected ? "retry" : undefined })}
+            </Button>
+          </div>
         )}
       </CardContent>
     </Card>

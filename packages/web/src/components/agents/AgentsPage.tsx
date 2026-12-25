@@ -47,6 +47,7 @@ export function AgentsPage() {
         <CollectionView
           errorTestId="agents-list-error"
           emptyTestId="agents-empty"
+          emptyDescription={t("quickStart.noAgents")}
           data={agents}
           columns={[{ accessorKey: "siteName", header: t("ui.name") }]}
           table={{ pageSize: 10 }}

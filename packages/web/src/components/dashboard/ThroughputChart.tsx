@@ -11,7 +11,7 @@ export interface ThroughputChartProps {
 function formatHour(iso: string): string {
   const d = new Date(iso);
   const hh = `${d.getHours()}`.padStart(2, "0");
-  return `${hh}:00`;
+  return `${hh}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 export function ThroughputChart({ data }: ThroughputChartProps) {

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { BellRing, ClipboardCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useActiveOrganizationId } from "../../lib/active-organization";
 import { getSoftwareOverview } from "../../lib/cp-client";
 import { usePlatformCapability } from "../../lib/platform-capabilities";
 import { listSandboxMappingReviewQueue } from "../../lib/sandbox-client";
@@ -10,6 +11,8 @@ import {
 } from "../dashboard/AttentionOverviewCard";
 
 interface CpAttentionCardsProps {
+  windowFrom?: string;
+  windowTo?: string;
   failedJobs: number | null;
   sickAgents: number | null;
   offlineAgents: number | null;
@@ -45,7 +48,13 @@ async function getCpApprovalSnapshot(): Promise<CpApprovalSnapshot> {
   };
 }
 
-export function CpAttentionCards({ failedJobs, sickAgents, offlineAgents }: CpAttentionCardsProps) {
+export function CpAttentionCards({
+  windowFrom,
+  windowTo,
+  failedJobs,
+  sickAgents,
+  offlineAgents,
+}: CpAttentionCardsProps) {
   const { t } = useTranslation();
   const management = usePlatformCapability("workspace.provider.manage");
   const query = useQuery({
@@ -70,31 +79,42 @@ export function CpAttentionCards({ failedJobs, sickAgents, offlineAgents }: CpAt
       href: "/cp/software",
     },
   ];
+  const center = useActiveOrganizationId() ?? "current";
+  const failures =
+    windowFrom && windowTo
+      ? new URLSearchParams({
+          status: "failed",
+          view: "failures",
+          center,
+          from: windowFrom,
+          to: windowTo,
+        })
+      : null;
   const alerts: AttentionOverviewItem[] = [
     {
       key: "failedJobs",
       label: t("cp.dashboard.attention.alerts.failedJobs"),
       count: failedJobs,
-      href: "/jobs?status=failed",
+      href: failures ? `/jobs?${failures}` : undefined,
     },
     {
       key: "sickAgents",
       label: t("cp.dashboard.attention.alerts.sickAgents"),
       count: sickAgents,
-      href: management.allowed ? "/cp/agents?status=sick" : "/cp",
+      href: management.allowed ? "/cp/agents?status=sick" : undefined,
     },
     {
       key: "offlineAgents",
       label: t("cp.dashboard.attention.alerts.offlineAgents"),
       count: offlineAgents,
-      href: management.allowed ? "/cp/agents?status=offline" : "/cp",
+      href: management.allowed ? "/cp/agents?status=offline" : undefined,
     },
   ];
   const partialFailure = Boolean(query.error) || Boolean(snapshot?.partialFailure);
 
   return (
     <section
-      className="kq-ops-alerts grid items-start gap-3 xl:grid-cols-2"
+      className={`kq-ops-alerts grid items-start gap-3 ${management.allowed ? "xl:grid-cols-2" : ""}`}
       aria-label={t("cp.dashboard.attention.label")}
     >
       {management.allowed ? (
@@ -115,6 +135,11 @@ export function CpAttentionCards({ failedJobs, sickAgents, offlineAgents }: CpAt
         description={t("cp.dashboard.attention.alerts.description")}
         icon={BellRing}
         items={alerts}
+        note={
+          !management.allowed && management.ready
+            ? t("cp.dashboard.attention.alerts.readOnly")
+            : undefined
+        }
         emptyLabel={t("cp.dashboard.attention.alerts.empty")}
         partialFailureLabel={t("cp.dashboard.attention.partialFailure")}
         partialFailure={false}

@@ -142,11 +142,11 @@ function makeOrganizationsPort(deps: CpBindingsDeps): OrganizationDirectoryPort 
 function makeJobsPort(deps: CpBindingsDeps): JobsServicePort {
   const { db } = deps;
   return {
-    async countCompletedSince(orgIds, since) {
-      return countJobsByStatus(db, orgIds, since, "completed");
+    async countCompletedSince(orgIds, since, until) {
+      return countJobsByStatus(db, orgIds, since, until, "completed");
     },
-    async countFailedSince(orgIds, since) {
-      return countJobsByStatus(db, orgIds, since, "failed");
+    async countFailedSince(orgIds, since, until) {
+      return countJobsByStatus(db, orgIds, since, until, "failed");
     },
     async topUsersByJobs(orgIds, since, limit) {
       // Migration 0013 — `jobs.org_id` is the authoritative scope column;
@@ -201,9 +201,11 @@ async function countJobsByStatus(
   db: PgDb,
   orgIds: string[],
   since: Date,
+  until: Date | undefined,
   status: "completed" | "failed",
 ): Promise<number> {
   const filters = [eq(jobs.status, status), gte(jobs.completedAt, since)];
+  if (until) filters.push(lte(jobs.completedAt, until));
   const orgCond = orgScopeOnJobs(orgIds);
   if (orgCond) filters.push(orgCond);
   const rows = await db

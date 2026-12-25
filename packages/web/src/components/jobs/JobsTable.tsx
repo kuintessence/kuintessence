@@ -11,14 +11,28 @@ import type { JobRow } from "./types";
 
 export interface JobsTableProps {
   jobs: JobRow[];
+  useCompletedTime?: boolean;
   onRowClick: (job: JobRow) => void;
 }
 
-export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
+function completionTime(job: JobRow, language?: string) {
+  if (!job.completedAt || !Number.isFinite(Date.parse(job.completedAt))) return "—";
+  return new Date(job.completedAt).toLocaleString(language, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+}
+
+export function JobsTable({ useCompletedTime = false, jobs, onRowClick }: JobsTableProps) {
   const { t, i18n } = useTranslation();
   const language = i18n?.resolvedLanguage ?? i18n?.language;
   const fluent = useFluentAppearance();
   const [measure, narrow] = useCompactLayout(fluent ? 640 : 704);
+  const timestamp = useCompletedTime ? "completedAt" : "submittedAt";
   const columns = useMemo<DataTableColumn<JobRow>[]>(
     () => [
       {
@@ -63,15 +77,19 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
           ]
         : []),
       {
-        accessorKey: "submittedAt",
-        header: t("jobs.overview.submitted"),
+        accessorKey: timestamp,
+        header: t(
+          useCompletedTime ? "jobs.fromDashboard.completedTime" : "jobs.overview.submitted",
+        ),
         cell: ({ row }) => (
           <div className="flex items-center justify-between gap-1">
             <span
               className="whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-sm"
-              title={row.original.submittedAt}
+              title={row.original[timestamp] ?? undefined}
             >
-              {relativeFromNow(row.original.submittedAt, undefined, language)}
+              {useCompletedTime
+                ? completionTime(row.original, language)
+                : relativeFromNow(row.original.submittedAt, undefined, language)}
             </span>
             {fluent && (
               <ChevronRight
@@ -84,7 +102,7 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
         ),
       },
     ],
-    [t, language, onRowClick, fluent],
+    [t, language, onRowClick, fluent, timestamp, useCompletedTime],
   );
 
   if (narrow) {
@@ -114,7 +132,9 @@ export function JobsTable({ jobs, onRowClick }: JobsTableProps) {
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <RunStatusBadge status={job.status} language={language} />
                 <span className="whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-sm">
-                  {relativeFromNow(job.submittedAt, undefined, language)}
+                  {useCompletedTime
+                    ? `${t("jobs.fromDashboard.completedTime")} ${completionTime(job, language)}`
+                    : relativeFromNow(job.submittedAt, undefined, language)}
                 </span>
               </div>
             </button>

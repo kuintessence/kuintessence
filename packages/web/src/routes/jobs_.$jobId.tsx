@@ -2,12 +2,14 @@ import type { PlacementTrace } from "@kuintessence/shared/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { AlertCircle, CircleStop, RefreshCw } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { JobFilesTab } from "../components/jobs/JobFilesTab";
 import { JobLogsTab } from "../components/jobs/JobLogsTab";
 import { JobOverviewTab } from "../components/jobs/JobOverviewTab";
 import { JobResourcesTab } from "../components/jobs/JobResourcesTab";
+import { SubmitJobDialog } from "../components/jobs/SubmitJobDialog";
 import type { JobDetail } from "../components/jobs/types";
 import { ProtectedRoute } from "../components/ProtectedRoute";
 import { PlacementPipelineView } from "../components/scheduler";
@@ -22,8 +24,15 @@ import { toUserFacingError } from "../lib/user-facing-error";
 
 const REFRESH_MS = 5_000;
 
-export function JobDetailPage({ jobId }: { jobId: string }) {
+export function JobDetailPage({
+  jobId,
+  onCreated,
+}: {
+  jobId: string;
+  onCreated?: (id: string) => void;
+}) {
   const { t, i18n } = useTranslation();
+  const [creatingCopy, setCreatingCopy] = useState(false);
   const queryClient = useQueryClient();
   const detailQ = useQuery({
     queryKey: ["job-detail", jobId],
@@ -127,6 +136,7 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
         <TabsContent value="overview">
           <JobOverviewTab
             job={job}
+            onReuse={() => setCreatingCopy(true)}
             loading={false}
             placement={traceQ.isSuccess ? traceQ.data : undefined}
           />
@@ -148,6 +158,14 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
           </TabsContent>
         ) : null}
       </Tabs>
+      {creatingCopy ? (
+        <SubmitJobDialog
+          open
+          onOpenChange={setCreatingCopy}
+          sourceJob={job}
+          onSubmitted={(created) => onCreated?.(created.id)}
+        />
+      ) : null}
     </PageShell>
   );
 }
@@ -195,7 +213,14 @@ function JobDetailError({
 
 function JobDetailRoutePage() {
   const { jobId } = Route.useParams();
-  return <JobDetailPage jobId={jobId} />;
+  const navigate = Route.useNavigate();
+  return (
+    <JobDetailPage
+      key={jobId}
+      jobId={jobId}
+      onCreated={(id) => navigate({ to: "/jobs/$jobId", params: { jobId: id } })}
+    />
+  );
 }
 
 export const Route = createFileRoute("/jobs_/$jobId")({

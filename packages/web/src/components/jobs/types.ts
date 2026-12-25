@@ -2,13 +2,20 @@
  * Job-related types shared by the Jobs page, JobDetailSheet, and workflow run view.
  */
 
+export type JobView =
+  | { view: "active" }
+  | { view: "submissions" | "failures"; from: string; to: string; center?: string };
+
 export interface JobRow {
   id: string;
   name: string;
   status: string;
   submittedAt: string;
+  completedAt?: string | null;
   accessScope?: JobAccessScope;
 }
+
+export type JobReceipt = Pick<JobRow, "id" | "name" | "status">;
 
 export interface JobDetail extends JobRow {
   federationRunId?: string | null;
@@ -23,7 +30,6 @@ export interface JobDetail extends JobRow {
   reason?: string | null;
   workingDir?: string | null;
   startedAt?: string | null;
-  completedAt?: string | null;
   exitCode?: number | null;
   errorMessage?: string | null;
   resources?: { cpus?: number; memoryMb?: number; gpus?: number; wallTimeSec?: number } | null;

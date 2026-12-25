@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Box, CalendarClock, CircleAlert, Edit3, Eye, GitBranch, Star } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { formatVersion } from "../../lib/format";
 import { stashPendingTemplate, type WorkflowTemplate } from "../../lib/software-client";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -85,7 +86,7 @@ export function SoftwareCard({
             </Button>
           ) : null}
           <Badge variant="outline" className="font-mono">
-            v{template.version}
+            {formatVersion(template.version)}
           </Badge>
         </div>
       </CardHeader>
@@ -188,7 +189,10 @@ export function UseWorkflowTemplateButton({
         if (!valid) return;
         stashPendingTemplate({ yaml: template.yamlContent, source: template.name });
         toast.success(
-          t("software.card.loaded", { name: template.name, version: template.version }),
+          t("software.card.loaded", {
+            name: template.name,
+            version: formatVersion(template.version),
+          }),
         );
         navigate({ to: "/workflows/new" });
       }}

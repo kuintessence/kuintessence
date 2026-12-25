@@ -44,6 +44,12 @@ export function CpAgentsTable({ embedded = false }: { embedded?: boolean }) {
     const status = agent.status.toLowerCase();
     return status === alert || (alert === "sick" && status === "unhealthy");
   });
+  function clearFilter() {
+    setAlert(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("status");
+    window.history.replaceState(window.history.state, "", url);
+  }
   const [certAgentId, setCertAgentId] = useState<string | null>(null);
   const [rootsAgentId, setRootsAgentId] = useState<string | null>(null);
 
@@ -71,23 +77,14 @@ export function CpAgentsTable({ embedded = false }: { embedded?: boolean }) {
         {t("cp.agents.title")}
       </Heading>
       {alert && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setAlert(null);
-            const url = new URL(window.location.href);
-            url.searchParams.delete("status");
-            window.history.replaceState(window.history.state, "", url);
-          }}
-        >
+        <Button type="button" variant="outline" onClick={clearFilter}>
           {t(`cp.common.agentStatus.${alert}`)}
           <X aria-label={t("interconnect.clearFilters")} />
         </Button>
       )}
 
       {q.error ? (
-        <div className=" p-3 text-sm" data-testid="cp-agents-error">
+        <div role="alert" className=" p-3 text-sm" data-testid="cp-agents-error">
           {toUserFacingError(q.error, t("cp.dashboard.loadFailed"))}
           <RefreshButton
             variant="outline"
@@ -102,10 +99,27 @@ export function CpAgentsTable({ embedded = false }: { embedded?: boolean }) {
         <div className="text-sm text-muted-foreground">{t("cp.common.loading")}</div>
       ) : items.length === 0 ? (
         <div
-          className="flex h-32 items-center justify-center border-border text-sm text-muted-foreground"
+          className="flex min-h-40 flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground"
           data-testid="cp-agents-empty"
+          role="status"
         >
-          {t("cp.agents.empty")}
+          {alert && q.data?.length ? (
+            <>
+              <p className="text-base font-medium text-foreground">
+                {t(alert === "sick" ? "cp.agents.noSick" : "cp.agents.noOffline")}
+              </p>
+              {q.dataUpdatedAt > 0 && (
+                <span>
+                  {t("cp.agents.checked", { time: new Date(q.dataUpdatedAt).toLocaleTimeString() })}
+                </span>
+              )}
+              <Button type="button" variant="outline" onClick={clearFilter}>
+                {t("cp.agents.viewAll", { total: q.data.length })}
+              </Button>
+            </>
+          ) : (
+            t("cp.agents.empty")
+          )}
         </div>
       ) : (
         <div
