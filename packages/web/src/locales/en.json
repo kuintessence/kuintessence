@@ -258,7 +258,8 @@
     "subtitle": "Federated HPC console",
     "emailLabel": "Email",
     "emailPlaceholder": "you@example.com",
-    "roleLabel": "Role",
+    "roleLabel": "Development role",
+    "chooseRole": "Choose a role",
     "ssoProvider": "Single sign-on",
     "signInWithSso": "Sign in with {{provider}}",
     "ssoNote": "Use your organization account",
@@ -270,7 +271,7 @@
     "platformWelcome": "Welcome to the Kuintessence computing network platform",
     "signingIn": "Signing in…",
     "signIn": "Sign in",
-    "devModeNote": "Use an email and role to sign in to this development environment.",
+    "devModeNote": "A new email creates an account. For an existing account, this changes its role.",
     "failed": "Login failed"
   },
   "dashboard": {

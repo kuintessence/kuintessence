@@ -257,7 +257,8 @@
     "subtitle": "联邦 HPC 控制台",
     "emailLabel": "邮箱",
     "emailPlaceholder": "you@example.com",
-    "roleLabel": "角色",
+    "roleLabel": "开发环境角色",
+    "chooseRole": "请选择角色",
     "ssoProvider": "统一身份认证",
     "signInWithSso": "使用 {{provider}} 登录",
     "ssoNote": "使用机构账号登录",
@@ -269,7 +270,7 @@
     "platformWelcome": "欢迎使用 Kuintessence 算力网络平台",
     "signingIn": "登录中…",
     "signIn": "登录",
-    "devModeNote": "开发环境可用邮箱和角色登录。",
+    "devModeNote": "新邮箱将创建账号，已有账号将改为所选角色。",
     "failed": "登录失败"
   },
   "dashboard": {

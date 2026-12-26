@@ -5,7 +5,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AlertCircle, ChevronDown, Loader2, LogIn, ShieldCheck } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Card, CardContent, CardFooter } from "../components/ui/card";
+import { Card, CardContent } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { api } from "../lib/api-client";
@@ -56,21 +56,20 @@ export function Login({
   const { i18n, t } = useTranslation();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<DevLoginRole>("platform_admin");
+  const [role, setRole] = useState<DevLoginRole | "">("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [ssoState, setSsoState] = useState<SsoState>({ status: "loading" });
-  const [showDevLogin, setShowDevLogin] = useState(devLoginAvailable);
+  const [devLoginExpanded, setDevLoginExpanded] = useState(false);
+  const showDevLogin = devLoginAvailable && (ssoState.status === "disabled" || devLoginExpanded);
   const redirect = readLoginRedirect();
 
   const loadSsoConfig = useCallback(async () => {
+    setDevLoginExpanded(false);
     setSsoState({ status: "loading" });
     try {
       const config = await api.get<SsoPublicConfig>("/auth/oidc/config-public");
       setSsoState({ status: config.enabled ? "enabled" : "disabled", config });
-      if (config.enabled) {
-        setShowDevLogin(false);
-      }
     } catch {
       setSsoState({ status: "error" });
     }
@@ -88,6 +87,7 @@ export function Login({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!showDevLogin || !role || !email.trim() || loading) return;
     setError(null);
     setLoading(true);
     try {
@@ -166,7 +166,7 @@ export function Login({
           </Card>
         ) : null}
 
-        {!devLoginAvailable && ssoState.status === "loading" ? (
+        {ssoState.status === "loading" ? (
           <div
             role="status"
             className="flex items-center justify-center gap-2 text-sm text-muted-foreground"
@@ -187,7 +187,7 @@ export function Login({
           </div>
         ) : null}
 
-        {!devLoginAvailable && ssoState.status === "error" ? (
+        {ssoState.status === "error" ? (
           <div
             role="alert"
             data-testid="sso-config-error"
@@ -208,11 +208,11 @@ export function Login({
           </div>
         ) : null}
 
-        {devLoginAvailable && ssoState.status === "enabled" && !showDevLogin ? (
+        {devLoginAvailable && ssoState.status !== "loading" && !showDevLogin ? (
           <button
             type="button"
             data-testid="dev-login-toggle"
-            onClick={() => setShowDevLogin(true)}
+            onClick={() => setDevLoginExpanded(true)}
             className="flex w-full items-center justify-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
           >
             <ChevronDown className="h-3 w-3" />
@@ -220,7 +220,7 @@ export function Login({
           </button>
         ) : null}
 
-        {devLoginAvailable && showDevLogin ? (
+        {showDevLogin ? (
           <Card>
             <CardContent className="p-0">
               <form onSubmit={onSubmit} className="space-y-4" data-testid="login-form">
@@ -254,18 +254,26 @@ export function Login({
                   </label>
                   <NativeSelect
                     id="login-role"
+                    required
+                    aria-describedby="login-role-note"
                     value={role}
-                    onChange={(e) => setRole(e.target.value as DevLoginRole)}
+                    onChange={(event) => setRole(event.target.value as DevLoginRole | "")}
                     disabled={loading}
                     data-testid="login-role"
                     className="flex w-full shadow-xs transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                   >
-                    {DEV_LOGIN_ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
+                    <option value="" disabled>
+                      {t("login.chooseRole")}
+                    </option>
+                    {DEV_LOGIN_ROLES.map((roleName) => (
+                      <option key={roleName} value={roleName}>
+                        {t(`cp.users.roles.${roleName}`)}
                       </option>
                     ))}
                   </NativeSelect>
+                  <p id="login-role-note" className="text-sm text-muted-foreground">
+                    {t("login.devModeNote")}
+                  </p>
                 </div>
 
                 {error ? (
@@ -289,7 +297,7 @@ export function Login({
                       <LogIn size={18} />
                     )
                   }
-                  disabled={loading || email.length === 0}
+                  disabled={loading || !email.trim() || !role}
                   className="w-full"
                   data-testid="login-submit"
                 >
@@ -297,9 +305,6 @@ export function Login({
                 </Button>
               </form>
             </CardContent>
-            <CardFooter className="pt-3 pb-0">
-              <p className="text-[11px] text-muted-foreground">{t("login.devModeNote")}</p>
-            </CardFooter>
           </Card>
         ) : null}
 
