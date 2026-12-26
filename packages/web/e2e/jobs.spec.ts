@@ -187,12 +187,15 @@ test.describe("Jobs page", () => {
     await expect(page.getByTestId("jobs-count")).toHaveText("3/3 visible");
 
     await page.getByTestId("jobs-submit-button").click();
-    await expect(page.getByTestId("submit-job-dialog")).toBeVisible();
+    await expect(page.getByTestId("submit-job-page")).toBeVisible();
+    await expect(page).toHaveURL(/\/jobs\/new/);
+    await page.getByTestId("submit-mode-command").click();
     await page.getByTestId("submit-job-name").fill("e2e-fresh");
+    await page.getByTestId("submit-job-command").fill("pwd");
     await page.getByTestId("submit-job-confirm").click();
 
-    // Dialog closes, list invalidates → count goes from 3 to 4.
-    await expect(page.getByTestId("submit-job-dialog")).not.toBeVisible({ timeout: 7_000 });
+    // Return to the list → count goes from 3 to 4.
+    await expect(page.getByTestId("submit-job-page")).not.toBeVisible({ timeout: 7_000 });
     await expect(page.getByTestId("jobs-count")).toHaveText("4/4 visible", {
       timeout: 10_000,
     });

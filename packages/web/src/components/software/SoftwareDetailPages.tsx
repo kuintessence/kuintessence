@@ -598,7 +598,11 @@ export function SoftwareUsecaseDetailPage({ usecaseId }: { usecaseId: string }) 
       action={
         pkg && (submit.allowed || isLocalMode()) ? (
           <Button asChild size="sm">
-            <Link to="/jobs" search={{ usecaseId: pkg.id }} data-testid="submit-usecase-version">
+            <Link
+              to="/jobs/new"
+              search={{ usecaseId: pkg.id }}
+              data-testid="submit-usecase-version"
+            >
               <Play />
               {t("software.manage.submitVersion", { version: formatVersion(pkg.version) })}
             </Link>

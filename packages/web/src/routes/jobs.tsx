@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect, useMatch } from "@tanstack/react-router";
 import { JobsPage } from "../components/jobs/JobsPage";
 import type { JobView } from "../components/jobs/types";
 import { ProtectedRoute } from "../components/ProtectedRoute";
@@ -35,7 +35,8 @@ function parseJobsSearch(search: Record<string, unknown>): JobsSearch {
 }
 
 function JobsRoutePage() {
-  const { agentId, usecaseId, submit, view, from, to, center, status } = Route.useSearch();
+  const { agentId, view, from, to, center, status } = Route.useSearch();
+  const submitting = useMatch({ from: "/jobs/new", shouldThrow: false });
   const jobView: JobView | undefined =
     view === "active" ? { view } : view && from && to ? { view, from, to, center } : undefined;
   const navigate = Route.useNavigate();
@@ -46,15 +47,14 @@ function JobsRoutePage() {
         agentId={agentId}
         jobView={jobView}
         initialFailed={status === "failed"}
-        onClearView={() => navigate({ search: { agentId, usecaseId }, replace: true })}
-        usecaseId={usecaseId}
-        submitRequested={submit}
-        onClearSubmitRequest={() =>
+        onClearView={() => navigate({ search: { agentId }, replace: true })}
+        onStartSubmission={(options) =>
           navigate({
-            search: (current) => ({ ...current, usecaseId: undefined, submit: undefined }),
-            replace: true,
+            to: "/jobs/new",
+            search: (current) => ({ ...current, ...options }),
           })
         }
+        submission={submitting ? <Outlet /> : null}
         onClearAgentFilter={() => navigate({ search: {}, replace: true })}
       />
     </ProtectedRoute>
@@ -63,5 +63,10 @@ function JobsRoutePage() {
 
 export const Route = createFileRoute("/jobs")({
   validateSearch: parseJobsSearch,
+  beforeLoad: ({ location, search }) => {
+    if (location.pathname === "/jobs" && (search.submit || search.usecaseId)) {
+      throw redirect({ to: "/jobs/new", search: { ...search, submit: undefined }, replace: true });
+    }
+  },
   component: JobsRoutePage,
 });

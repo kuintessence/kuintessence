@@ -53,6 +53,14 @@ export interface JobDetail extends JobRow, RequestedResources {
   stdinText?: string | null;
 }
 
+export function canReuseJob(job: JobDetail): boolean {
+  return (
+    job.status.toLowerCase() === "failed" &&
+    !job.federationRunId &&
+    (!job.accessScope || job.accessScope === "owner")
+  );
+}
+
 // Stored jobs expose these columns directly. Submission payloads nest them under resources.
 export function requestedResources(job: JobDetail): RequestedResources {
   return job.resources ?? job;

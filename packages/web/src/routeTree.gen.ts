@@ -36,6 +36,7 @@ import { Route as CpProfileRouteImport } from './routes/cp.profile'
 import { Route as CpQueuesRouteImport } from './routes/cp.queues'
 import { Route as CpSoftwareRouteImport } from './routes/cp.software'
 import { Route as CpUsersRouteImport } from './routes/cp.users'
+import { Route as JobsNewRouteImport } from './routes/jobs.new'
 import { Route as JobsJobIdRouteImport } from './routes/jobs_.$jobId'
 import { Route as SoftwareScriptsRouteImport } from './routes/software.scripts'
 import { Route as WorkflowsIndexRouteImport } from './routes/workflows/index'
@@ -187,6 +188,11 @@ const CpUsersRoute = CpUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => CpRoute,
 } as any)
+const JobsNewRoute = JobsNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => JobsRoute,
+} as any)
 const JobsJobIdRoute = JobsJobIdRouteImport.update({
   id: '/jobs_/$jobId',
   path: '/jobs/$jobId',
@@ -274,7 +280,7 @@ export interface FileRoutesByFullPath {
   '/federation': typeof FederationRoute
   '/files': typeof FilesRoute
   '/interconnect': typeof InterconnectRoute
-  '/jobs': typeof JobsRoute
+  '/jobs': typeof JobsRouteWithChildren
   '/login': typeof LoginRoute
   '/operations': typeof OperationsRoute
   '/providers': typeof ProvidersRoute
@@ -293,6 +299,7 @@ export interface FileRoutesByFullPath {
   '/cp/queues': typeof CpQueuesRoute
   '/cp/software': typeof CpSoftwareRoute
   '/cp/users': typeof CpUsersRoute
+  '/jobs/new': typeof JobsNewRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/software/scripts': typeof SoftwareScriptsRouteWithChildren
   '/workflows/$runId': typeof WorkflowsRunIdRoute
@@ -317,7 +324,7 @@ export interface FileRoutesByTo {
   '/federation': typeof FederationRoute
   '/files': typeof FilesRoute
   '/interconnect': typeof InterconnectRoute
-  '/jobs': typeof JobsRoute
+  '/jobs': typeof JobsRouteWithChildren
   '/login': typeof LoginRoute
   '/operations': typeof OperationsRoute
   '/providers': typeof ProvidersRoute
@@ -336,6 +343,7 @@ export interface FileRoutesByTo {
   '/cp/queues': typeof CpQueuesRoute
   '/cp/software': typeof CpSoftwareRoute
   '/cp/users': typeof CpUsersRoute
+  '/jobs/new': typeof JobsNewRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/software/scripts': typeof SoftwareScriptsRouteWithChildren
   '/workflows/$runId': typeof WorkflowsRunIdRoute
@@ -362,7 +370,7 @@ export interface FileRoutesById {
   '/federation': typeof FederationRoute
   '/files': typeof FilesRoute
   '/interconnect': typeof InterconnectRoute
-  '/jobs': typeof JobsRoute
+  '/jobs': typeof JobsRouteWithChildren
   '/login': typeof LoginRoute
   '/operations': typeof OperationsRoute
   '/providers': typeof ProvidersRoute
@@ -381,6 +389,7 @@ export interface FileRoutesById {
   '/cp/queues': typeof CpQueuesRoute
   '/cp/software': typeof CpSoftwareRoute
   '/cp/users': typeof CpUsersRoute
+  '/jobs/new': typeof JobsNewRoute
   '/jobs_/$jobId': typeof JobsJobIdRoute
   '/software/scripts': typeof SoftwareScriptsRouteWithChildren
   '/workflows/$runId': typeof WorkflowsRunIdRoute
@@ -427,6 +436,7 @@ export interface FileRouteTypes {
     | '/cp/queues'
     | '/cp/software'
     | '/cp/users'
+    | '/jobs/new'
     | '/jobs/$jobId'
     | '/software/scripts'
     | '/workflows/$runId'
@@ -470,6 +480,7 @@ export interface FileRouteTypes {
     | '/cp/queues'
     | '/cp/software'
     | '/cp/users'
+    | '/jobs/new'
     | '/jobs/$jobId'
     | '/software/scripts'
     | '/workflows/$runId'
@@ -514,6 +525,7 @@ export interface FileRouteTypes {
     | '/cp/queues'
     | '/cp/software'
     | '/cp/users'
+    | '/jobs/new'
     | '/jobs_/$jobId'
     | '/software/scripts'
     | '/workflows/$runId'
@@ -540,7 +552,7 @@ export interface RootRouteChildren {
   FederationRoute: typeof FederationRoute
   FilesRoute: typeof FilesRoute
   InterconnectRoute: typeof InterconnectRoute
-  JobsRoute: typeof JobsRoute
+  JobsRoute: typeof JobsRouteWithChildren
   LoginRoute: typeof LoginRoute
   OperationsRoute: typeof OperationsRoute
   ProvidersRoute: typeof ProvidersRoute
@@ -744,6 +756,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CpUsersRouteImport
       parentRoute: typeof CpRoute
     }
+    '/jobs/new': {
+      id: '/jobs/new'
+      path: '/new'
+      fullPath: '/jobs/new'
+      preLoaderRoute: typeof JobsNewRouteImport
+      parentRoute: typeof JobsRoute
+    }
     '/jobs_/$jobId': {
       id: '/jobs_/$jobId'
       path: '/jobs/$jobId'
@@ -899,6 +918,16 @@ const CpRouteChildren: CpRouteChildren = {
 
 const CpRouteWithChildren = CpRoute._addFileChildren(CpRouteChildren)
 
+interface JobsRouteChildren {
+  JobsNewRoute: typeof JobsNewRoute
+}
+
+const JobsRouteChildren: JobsRouteChildren = {
+  JobsNewRoute: JobsNewRoute,
+}
+
+const JobsRouteWithChildren = JobsRoute._addFileChildren(JobsRouteChildren)
+
 interface SoftwareScriptsRouteChildren {
   SoftwareScriptsScriptIdRoute: typeof SoftwareScriptsScriptIdRoute
   SoftwareScriptsNewRoute: typeof SoftwareScriptsNewRoute
@@ -946,7 +975,7 @@ const rootRouteChildren: RootRouteChildren = {
   FederationRoute: FederationRoute,
   FilesRoute: FilesRoute,
   InterconnectRoute: InterconnectRoute,
-  JobsRoute: JobsRoute,
+  JobsRoute: JobsRouteWithChildren,
   LoginRoute: LoginRoute,
   OperationsRoute: OperationsRoute,
   ProvidersRoute: ProvidersRoute,

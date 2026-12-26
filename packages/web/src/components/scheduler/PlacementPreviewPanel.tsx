@@ -11,7 +11,7 @@ import { PlacementPipelineView } from "./PlacementPipelineView";
  * pre-submit placement preview panel.
  *
  * Wraps the `usePlacementPreview` mutation and the `PlacementPipelineView`
- * stepper. Callers (the SubmitJobDialog) pass the latest user-edited job
+ * stepper. Callers (the SubmitJobPage) pass the latest user-edited job
  * spec via `getJobSpec`, plus a flag controlling whether the panel is
  * allowed to fire (e.g. don't preview an obviously-empty form).
  *

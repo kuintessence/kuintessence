@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { JobsPage, jobsPath } from "./JobsPage";
 
 const jobDetailSheetMock = vi.hoisted(() => vi.fn());
-const submitJobDialogMock = vi.hoisted(() => vi.fn());
+const startSubmission = vi.hoisted(() => vi.fn());
 const importJobJsonDialogMock = vi.hoisted(() => vi.fn());
 
 vi.mock("react-i18next", () => ({
@@ -28,16 +28,6 @@ vi.mock("./JobDetailSheet", () => ({
   JobDetailSheet: (props: { jobId: string | null; open: boolean }) => {
     jobDetailSheetMock(props);
     return props.open ? <div data-testid="mock-job-detail-sheet">{props.jobId}</div> : null;
-  },
-}));
-vi.mock("./SubmitJobDialog", () => ({
-  SubmitJobDialog: (props: { open: boolean; openUsecasePickerOnOpen?: boolean }) => {
-    submitJobDialogMock(props);
-    return props.open ? (
-      <div data-testid="mock-submit-job-dialog">
-        {props.openUsecasePickerOnOpen ? "usecase-picker" : "default"}
-      </div>
-    ) : null;
   },
 }));
 vi.mock("./ImportJobJsonDialog", () => ({
@@ -74,7 +64,7 @@ function job(id: number) {
 afterEach(() => {
   vi.unstubAllGlobals();
   jobDetailSheetMock.mockClear();
-  submitJobDialogMock.mockClear();
+  startSubmission.mockClear();
   importJobJsonDialogMock.mockClear();
 });
 
@@ -149,13 +139,13 @@ describe("JobsPage pagination", () => {
         ),
       ),
     );
-    render(<JobsPage />, { wrapper: makeWrapper() });
+    render(<JobsPage onStartSubmission={startSubmission} />, { wrapper: makeWrapper() });
 
     await openSubmitMenu();
     fireEvent.click(await screen.findByTestId("jobs-submit-upload"));
 
     expect(await screen.findByTestId("mock-import-job-json-dialog")).toBeTruthy();
-    expect(screen.queryByTestId("mock-submit-job-dialog")).toBeNull();
+    expect(startSubmission).not.toHaveBeenCalled();
   });
 
   test("opens the existing software usecase picker from the secondary action", async () => {
@@ -169,15 +159,12 @@ describe("JobsPage pagination", () => {
         ),
       ),
     );
-    render(<JobsPage />, { wrapper: makeWrapper() });
+    render(<JobsPage onStartSubmission={startSubmission} />, { wrapper: makeWrapper() });
 
     await openSubmitMenu();
     fireEvent.click(await screen.findByTestId("jobs-submit-template"));
 
-    expect(await screen.findByTestId("mock-submit-job-dialog")).toHaveProperty(
-      "textContent",
-      "usecase-picker",
-    );
+    expect(startSubmission).toHaveBeenCalledWith({ picker: true });
     expect(screen.queryByTestId("mock-import-job-json-dialog")).toBeNull();
   });
 
@@ -349,14 +336,16 @@ vi.mock("../function-maps/FunctionMaps", () => ({
   ),
 }));
 
-test("the map opens the existing job dialog with the current Agent filter and performs no submission", async () => {
+test("the map opens the job submission page with the current Agent filter and performs no submission", async () => {
   const fetchMock = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) =>
     Promise.resolve(Response.json({ jobs: [], total: 0, limit: 25, offset: 0 })),
   );
   vi.stubGlobal("fetch", fetchMock);
-  render(<JobsPage agentId="agent-a/b" />, { wrapper: makeWrapper() });
+  render(<JobsPage agentId="agent-a/b" onStartSubmission={startSubmission} />, {
+    wrapper: makeWrapper(),
+  });
   fireEvent.click(screen.getByRole("button", { name: "Map resource selection" }));
-  expect(await screen.findByTestId("mock-submit-job-dialog")).toBeTruthy();
+  expect(startSubmission).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId("jobs-agent-filter").textContent).toContain("agent-a/b");
   expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(
     true,

@@ -34,8 +34,11 @@ export interface JobSubmitDraft {
   mode: JobSubmitDraftMode;
   name: string;
   command: string;
-  cpus: number;
-  memMb: number;
+  cpus: number | string;
+  memMb: number | string;
+  gpus?: number | string;
+  nodeCount?: number | string;
+  wallTimeSec?: number | string;
   placementSelection: PlacementSelection;
   legacyQueueId?: string;
   nativeProfileJobId?: string;
@@ -76,8 +79,9 @@ export function sensitiveJobInput(descriptor: string, value: unknown): boolean {
 
 function hasSensitiveDraftValue(draft: JobSubmitDraft): boolean {
   if (containsPersistableSecret(draft.command)) return true;
-  return Object.entries(draft.usecaseInputs).some(([descriptor, value]) =>
-    sensitiveJobInput(descriptor, value),
+  const inputs = [draft.usecaseInputs, ...(draft.otherUsecases ?? []).map((item) => item.inputs)];
+  return inputs.some((values) =>
+    Object.entries(values).some(([descriptor, value]) => sensitiveJobInput(descriptor, value)),
   );
 }
 
@@ -105,6 +109,9 @@ export function loadJobSubmitDraft(key: string | null): JobSubmitDraft | null {
       command: stored.command,
       cpus: stored.cpus,
       memMb: stored.memMb,
+      gpus: stored.gpus,
+      nodeCount: stored.nodeCount,
+      wallTimeSec: stored.wallTimeSec,
       placementSelection: stored.placementSelection,
       ...(stored.nativeProfileJobId ? { nativeProfileJobId: stored.nativeProfileJobId } : {}),
       ...(stored.legacyQueueId ? { legacyQueueId: stored.legacyQueueId } : {}),
@@ -122,12 +129,12 @@ export function loadJobSubmitDraft(key: string | null): JobSubmitDraft | null {
   }
 }
 
-export function saveJobSubmitDraft(key: string | null, draft: JobSubmitDraft): void {
-  if (!key || typeof sessionStorage === "undefined") return;
+export function saveJobSubmitDraft(key: string | null, draft: JobSubmitDraft): boolean {
+  if (!key || typeof sessionStorage === "undefined") return false;
   const parsed = parseDraft(draft);
   if (!parsed || hasSensitiveDraftValue(parsed)) {
     sessionStorage.removeItem(key);
-    return;
+    return false;
   }
   const stored: StoredJobSubmitDraft = {
     ...parsed,
@@ -136,8 +143,9 @@ export function saveJobSubmitDraft(key: string | null, draft: JobSubmitDraft): v
   };
   try {
     sessionStorage.setItem(key, JSON.stringify(stored));
+    return true;
   } catch {
-    // Draft recovery is optional when browser storage is unavailable or full.
+    return false;
   }
 }
 
@@ -165,8 +173,11 @@ function parseDraft(value: unknown): JobSubmitDraft | null {
     (value.mode !== "command" && value.mode !== "usecase") ||
     !isStringWithin(value.name, 255) ||
     !isStringWithin(value.command, 100_000) ||
-    !isPositiveInteger(value.cpus) ||
-    !isPositiveInteger(value.memMb) ||
+    !isResourceInput(value.cpus) ||
+    !isResourceInput(value.memMb) ||
+    (value.gpus !== undefined && !isResourceInput(value.gpus)) ||
+    (value.nodeCount !== undefined && !isResourceInput(value.nodeCount)) ||
+    (value.wallTimeSec !== undefined && !isResourceInput(value.wallTimeSec)) ||
     !isPlacementSelection(value.placementSelection) ||
     !(value.selectedUsecaseId === null || isStringWithin(value.selectedUsecaseId, 255)) ||
     !Array.isArray(value.commandWorkdirEntries) ||
@@ -185,6 +196,9 @@ function parseDraft(value: unknown): JobSubmitDraft | null {
     command: value.command,
     cpus: value.cpus,
     memMb: value.memMb,
+    gpus: value.gpus,
+    nodeCount: value.nodeCount,
+    wallTimeSec: value.wallTimeSec,
     placementSelection: value.placementSelection,
     ...(typeof value.nativeProfileJobId === "string" &&
     /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(value.nativeProfileJobId) &&
@@ -240,8 +254,9 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function isPositiveInteger(value: unknown): value is number {
-  return isFiniteNumber(value) && Number.isInteger(value) && value > 0;
+// Keep partially edited numeric fields in drafts. Submission validates the actual limits.
+function isResourceInput(value: unknown): value is number | string {
+  return isFiniteNumber(value) || (typeof value === "string" && /^[0-9eE.+-]{0,64}$/.test(value));
 }
 
 function isStringWithin(value: unknown, max: number): value is string {

@@ -1,5 +1,5 @@
 import type { PlacementStageResult, PlacementTrace } from "@kuintessence/shared/browser";
-import { ChevronDown, ChevronRight, Trophy, XCircle } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleCheck, Trophy, XCircle } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../lib/utils";
@@ -102,6 +102,11 @@ export function PlacementPipelineView({
           <summary className="cursor-pointer py-1 text-sm font-medium text-brand">
             {t("scheduler.placement.checks")}
           </summary>
+          {!onAgentPick && typeof trace.finalDecision.score === "number" && (
+            <p className="mb-2 text-sm text-muted-foreground">
+              {t("scheduler.placement.score")} {trace.finalDecision.score.toFixed(0)}
+            </p>
+          )}
           {stages}
         </details>
       ) : (
@@ -139,6 +144,26 @@ function FinalDecisionBanner({
     );
   }
   const id = trace.finalDecision.agentId;
+  if (trace.preview && !onAgentPick) {
+    const site = trace.finalDecision.siteName;
+    return (
+      <div
+        className="kq-placement-result flex items-start gap-2 p-3 text-sm"
+        data-testid="placement-final-decision"
+      >
+        <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <div className="min-w-0">
+          <div>{t("scheduler.placement.finalDecision.preview")}</div>
+          <div className="mt-1 font-semibold [overflow-wrap:anywhere]">{site || id}</div>
+          {site && site !== id && (
+            <div className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
+              {id}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <button
       type="button"

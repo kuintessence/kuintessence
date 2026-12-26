@@ -2,14 +2,12 @@ import type { PlacementTrace } from "@kuintessence/shared/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { AlertCircle, CircleStop, RefreshCw } from "lucide-react";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { JobFilesTab } from "../components/jobs/JobFilesTab";
 import { JobLogsTab } from "../components/jobs/JobLogsTab";
 import { JobOverviewTab } from "../components/jobs/JobOverviewTab";
 import { JobResourcesTab } from "../components/jobs/JobResourcesTab";
-import { SubmitJobDialog } from "../components/jobs/SubmitJobDialog";
 import type { JobDetail } from "../components/jobs/types";
 import { ProtectedRoute } from "../components/ProtectedRoute";
 import { PlacementPipelineView } from "../components/scheduler";
@@ -26,13 +24,12 @@ const REFRESH_MS = 5_000;
 
 export function JobDetailPage({
   jobId,
-  onCreated,
+  onReuse,
 }: {
   jobId: string;
-  onCreated?: (id: string) => void;
+  onReuse?: (job: JobDetail) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [creatingCopy, setCreatingCopy] = useState(false);
   const queryClient = useQueryClient();
   const detailQ = useQuery({
     queryKey: ["job-detail", jobId],
@@ -136,7 +133,7 @@ export function JobDetailPage({
         <TabsContent value="overview">
           <JobOverviewTab
             job={job}
-            onReuse={() => setCreatingCopy(true)}
+            onReuse={onReuse}
             loading={false}
             placement={traceQ.isSuccess ? traceQ.data : undefined}
           />
@@ -158,14 +155,6 @@ export function JobDetailPage({
           </TabsContent>
         ) : null}
       </Tabs>
-      {creatingCopy ? (
-        <SubmitJobDialog
-          open
-          onOpenChange={setCreatingCopy}
-          sourceJob={job}
-          onSubmitted={(created) => onCreated?.(created.id)}
-        />
-      ) : null}
     </PageShell>
   );
 }
@@ -218,7 +207,7 @@ function JobDetailRoutePage() {
     <JobDetailPage
       key={jobId}
       jobId={jobId}
-      onCreated={(id) => navigate({ to: "/jobs/$jobId", params: { jobId: id } })}
+      onReuse={() => navigate({ to: "/jobs/new", search: { retryId: jobId, fromDetail: true } })}
     />
   );
 }

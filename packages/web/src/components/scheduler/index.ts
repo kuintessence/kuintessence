@@ -2,7 +2,7 @@
  * barrel for placement-pipeline UI components.
  *
  * Consumed by:
- *  - SubmitJobDialog (PlacementPreviewPanel — pre-submit explainability)
+ *  - SubmitJobPage (PlacementPreviewPanel — pre-submit explainability)
  *  - JobDetailSheet  (PlacementPipelineView — post-decision audit tab)
  */
 

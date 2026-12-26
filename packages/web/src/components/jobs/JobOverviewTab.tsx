@@ -6,7 +6,7 @@ import { relativeFromNow } from "../../lib/format";
 import { toUserFacingExecutionFailure } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import { JobResourceMap } from "./JobResourceMap";
-import type { JobDetail } from "./types";
+import { canReuseJob, type JobDetail } from "./types";
 
 interface JobOverviewTabProps {
   job: JobDetail | undefined;
@@ -90,7 +90,7 @@ export function JobOverviewTab({ job, loading, placement, onReuse }: JobOverview
               <p>{t("jobs.overview.exitCode", { value: job.exitCode })}</p>
             ) : null}
           </details>
-          {onReuse && !job.federationRunId && (!job.accessScope || job.accessScope === "owner") ? (
+          {onReuse && canReuseJob(job) ? (
             <Button type="button" size="sm" onClick={() => onReuse(job)} data-testid="job-reuse">
               <CopyPlus />
               {t("jobs.reuse.action")}

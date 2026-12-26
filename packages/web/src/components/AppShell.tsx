@@ -150,7 +150,8 @@ export function AppShell() {
   const matchHash = location.hash ?? "";
   const listPage =
     fluent && ["/jobs", "/workflows", "/files", "/agents", "/data-market"].includes(matchPath);
-  const parentDestination = getParentDestination(matchPath);
+  const parentDestination =
+    fluent && matchPath === "/jobs/new" ? null : getParentDestination(matchPath);
   const local = isLocalMode();
   const capabilities = useLocalCapabilities();
   const branding = usePlatformBranding(auth.isAuthenticated && !local && matchPath !== "/login");
@@ -279,7 +280,7 @@ export function AppShell() {
           workspaceLabel={t(activeSection?.labelKey ?? activeIdentity.labelKey)}
           canCreateWorkflow={
             canCreateWorkflow(local, serverCapabilities) &&
-            !(fluent && ["/jobs", "/workflows", "/workflows/new"].includes(matchPath))
+            !(fluent && ["/jobs", "/jobs/new", "/workflows", "/workflows/new"].includes(matchPath))
           }
           canGoBack={parentDestination !== null}
           sidebarExpanded={expanded}
@@ -467,7 +468,7 @@ function SubmitMenu() {
         <DropdownMenuLabel>{t("topbar.new")}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link to="/jobs" search={{ submit: true }}>
+          <Link to="/jobs/new">
             <ListTodo />
             <span>{t("topbar.job")}</span>
           </Link>

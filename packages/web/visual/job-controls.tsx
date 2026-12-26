@@ -3,7 +3,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { CloudPane } from "../src/components/files/CloudPane";
 import { JobResourceMap } from "../src/components/jobs/JobResourceMap";
-import { SubmitJobDialog } from "../src/components/jobs/SubmitJobDialog";
+import { SubmitJobPage } from "../src/components/jobs/SubmitJobPage";
 import { Button } from "../src/components/ui/button";
 import {
   Dialog,
@@ -97,6 +97,13 @@ function Preview() {
   const [open, setOpen] = useState(false);
   const [submitOpen, setSubmitOpen] = useState(false);
   const [value, setValue] = useState("");
+  if (submitOpen) {
+    return (
+      <main className="mx-auto max-w-5xl p-4">
+        <SubmitJobPage onClose={() => setSubmitOpen(false)} />
+      </main>
+    );
+  }
   const picker = (
     <ResourceSelect
       label="队列"
@@ -199,7 +206,6 @@ function Preview() {
           </SheetContent>
         </Sheet>
       )}
-      <SubmitJobDialog open={submitOpen} onOpenChange={setSubmitOpen} />
     </main>
   );
 }

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { jobSubmitDraftStorageKey } from "../../lib/job-submit-draft";
 import type { UsecasePackage } from "../../lib/software-client";
 import { nativeControl } from "../../lib/test-resource-field";
-import { SubmitJobDialog } from "./SubmitJobDialog";
+import { SubmitJobPage } from "./SubmitJobPage";
 
 const softwareClient = vi.hoisted(() => ({
   listUsecasePackages: vi.fn(),
@@ -292,11 +292,11 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-describe("SubmitJobDialog command workdir", () => {
+describe("SubmitJobPage command workdir", () => {
   test("restores an in-progress command job after refresh and discards it on request", async () => {
     localStorage.setItem("kq_email", "scientist@example.test");
     sessionStorage.clear();
-    const first = render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, {
+    const first = render(<SubmitJobPage onClose={() => {}} />, {
       wrapper: wrapper(),
     });
 
@@ -320,7 +320,7 @@ describe("SubmitJobDialog command workdir", () => {
     first.unmount();
 
     let closed = false;
-    render(<SubmitJobDialog open={true} onOpenChange={(open) => (closed = !open)} />, {
+    render(<SubmitJobPage onClose={() => (closed = true)} />, {
       wrapper: wrapper(),
     });
 
@@ -353,7 +353,7 @@ describe("SubmitJobDialog command workdir", () => {
       email: "scientist@example.test",
       organizationId: "org-b",
     });
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     const commandTab = await screen.findByTestId("submit-mode-command");
     fireEvent.pointerDown(commandTab, { button: 0, ctrlKey: false });
@@ -378,14 +378,14 @@ describe("SubmitJobDialog command workdir", () => {
       );
     });
     await waitFor(() => {
-      const stored = scopeBKey ? sessionStorage.getItem(scopeBKey) : null;
+      const stored = (scopeBKey ? sessionStorage.getItem(scopeBKey) : null) ?? "";
       expect(stored).not.toContain("organization-a-only");
       expect(stored).not.toContain("python private-a.py");
     });
   });
 
   test("explains when no enabled visible queues are available", async () => {
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     expect(await screen.findByTestId("submit-job-queue-empty")).toBeTruthy();
     expect(screen.getByTestId("submit-job-queue-empty").textContent).toContain(
@@ -400,7 +400,7 @@ describe("SubmitJobDialog command workdir", () => {
       throw new Error(`unexpected GET ${path}`);
     });
 
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     expect(await screen.findByTestId("submit-job-queue-error")).toBeTruthy();
     expect(screen.getByTestId("submit-job-queue-error").textContent).toContain(
@@ -416,7 +416,7 @@ describe("SubmitJobDialog command workdir", () => {
   });
 
   test("keeps empty workdir folders in the preview without submitting fake staged files", async () => {
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     const commandTab = screen.getByTestId("submit-mode-command");
     fireEvent.pointerDown(commandTab, { button: 0, ctrlKey: false });
@@ -424,6 +424,9 @@ describe("SubmitJobDialog command workdir", () => {
     await screen.findByTestId("submit-job-command");
     fireEvent.change(nativeControl(screen.getByTestId("submit-job-name")), {
       target: { value: "command-empty-folder" },
+    });
+    fireEvent.change(nativeControl(screen.getByTestId("submit-job-command")), {
+      target: { value: "ls inputs" },
     });
 
     fireEvent.click(await screen.findByTestId("submit-command-workdir-open"));
@@ -456,13 +459,13 @@ describe("SubmitJobDialog command workdir", () => {
     );
     expect(apiClient.api.post).toHaveBeenCalledWith("/jobs", {
       name: "command-empty-folder",
-      command: 'echo "hello from kq"',
+      command: "ls inputs",
       resources: { cpus: 1, memoryMb: 1024 },
     });
   });
 
   test("submits command jobs with staged NetDrive files", async () => {
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     const commandTab = screen.getByTestId("submit-mode-command");
     fireEvent.pointerDown(commandTab, { button: 0, ctrlKey: false });
@@ -504,12 +507,12 @@ describe("SubmitJobDialog command workdir", () => {
   });
 });
 
-describe("SubmitJobDialog queue placement", () => {
+describe("SubmitJobPage queue placement", () => {
   test("omits schedulingStrategy for Auto placement", async () => {
     apiClient.api.get.mockResolvedValue({
       queues: [visibleQueue({ queueId: "queue-default", targetMode: "default" })],
     });
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     await prepareCommandJob("auto-placement");
     fireEvent.click(screen.getByTestId("submit-job-confirm"));
@@ -545,7 +548,7 @@ describe("SubmitJobDialog queue placement", () => {
         throw new Error(`unexpected POST ${path}`);
       },
     );
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     await prepareCommandJob("named-placement");
     fireEvent.click(screen.getByTestId("submit-job-placement-named"));
@@ -576,7 +579,7 @@ describe("SubmitJobDialog queue placement", () => {
         }),
       ],
     });
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     await prepareCommandJob();
     fireEvent.click(screen.getByTestId("submit-job-placement-default"));
@@ -603,7 +606,7 @@ describe("SubmitJobDialog queue placement", () => {
       queues: [visibleQueue({ queueId: "queue-named", targetMode: "named" })],
     });
     apiClient.api.post.mockRejectedValueOnce(Object.assign(new Error(code), { code }));
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     await prepareCommandJob("retry-named-placement");
     fireEvent.click(screen.getByTestId("submit-job-placement-named"));
@@ -622,9 +625,9 @@ describe("SubmitJobDialog queue placement", () => {
   });
 });
 
-describe("SubmitJobDialog usecase picker", () => {
+describe("SubmitJobPage usecase picker", () => {
   test("opens the software usecase catalog for the shortcut launch", async () => {
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} openUsecasePickerOnOpen={true} />, {
+    render(<SubmitJobPage onClose={() => {}} openUsecasePickerOnOpen={true} />, {
       wrapper: wrapper(),
     });
 
@@ -633,7 +636,7 @@ describe("SubmitJobDialog usecase picker", () => {
   });
 
   test("keeps the picker dialog height fixed and scrolls the catalog", async () => {
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     fireEvent.click(await screen.findByTestId("submit-usecase-picker-open"));
 
@@ -644,7 +647,7 @@ describe("SubmitJobDialog usecase picker", () => {
   });
 
   test("uses a popup catalog and hides legacy script-style usecases", async () => {
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     const steps = await screen.findByTestId("submit-usecase-input-steps");
     expect(steps).toBeTruthy();
@@ -664,7 +667,7 @@ describe("SubmitJobDialog usecase picker", () => {
   });
 
   test("filters the popup catalog by runtime, input shape, and software", async () => {
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     fireEvent.click(await screen.findByTestId("submit-usecase-picker-open"));
     const dialog = await screen.findByTestId("submit-usecase-picker-dialog");
@@ -694,7 +697,7 @@ describe("SubmitJobDialog usecase picker", () => {
   test("searches and filters governed Dataset inputs in the usecase catalog", async () => {
     softwareClient.listUsecasePackages.mockResolvedValue([datasetUsecase(), bareUsecase()]);
 
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     fireEvent.click(await screen.findByTestId("submit-usecase-picker-open"));
     const dialog = await screen.findByTestId("submit-usecase-picker-dialog");
@@ -751,7 +754,7 @@ describe("SubmitJobDialog usecase picker", () => {
       },
     );
 
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     const select = await screen.findByTestId("submit-usecase-dataset-select-trajectoryDataset");
     expect(screen.getByTestId("submit-job-confirm").hasAttribute("disabled")).toBe(true);
@@ -771,9 +774,11 @@ describe("SubmitJobDialog usecase picker", () => {
         expect.objectContaining({ dataInputs }),
       ),
     );
-    expect(apiClient.api.post).toHaveBeenCalledWith(
-      "/scheduler/preview-placement",
-      expect.objectContaining({ dataInputs }),
+    await waitFor(() =>
+      expect(apiClient.api.post).toHaveBeenCalledWith(
+        "/scheduler/preview-placement",
+        expect.objectContaining({ dataInputs }),
+      ),
     );
 
     fireEvent.click(screen.getByTestId("submit-job-confirm"));
@@ -822,7 +827,7 @@ describe("SubmitJobDialog usecase picker", () => {
       throw new Error(`unexpected GET ${path}`);
     });
 
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     const select = await screen.findByTestId("submit-usecase-dataset-select-trajectoryDataset");
     await waitFor(() => expect((select as HTMLSelectElement).disabled).toBe(false));
@@ -860,7 +865,7 @@ describe("SubmitJobDialog usecase picker", () => {
       throw new Error(`unexpected GET ${path}`);
     });
 
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     const select = await screen.findByTestId("submit-usecase-dataset-select-trajectoryDataset");
     await waitFor(() => expect((select as HTMLSelectElement).disabled).toBe(false));
@@ -891,7 +896,7 @@ describe("SubmitJobDialog usecase picker", () => {
       throw new Error(`unexpected GET ${path}`);
     });
 
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     const select = await screen.findByTestId("submit-usecase-dataset-select-trajectoryDataset");
     await waitFor(() => expect((select as HTMLSelectElement).disabled).toBe(false));
@@ -916,7 +921,7 @@ describe("SubmitJobDialog usecase picker", () => {
       throw new Error(`unexpected GET ${path}`);
     });
 
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     const select = await screen.findByTestId("submit-usecase-dataset-select-trajectoryDataset");
     await waitFor(() => expect((select as HTMLSelectElement).disabled).toBe(false));
@@ -960,7 +965,7 @@ describe("SubmitJobDialog usecase picker", () => {
       throw new Error(`unexpected GET ${path}`);
     });
 
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     const select = await screen.findByTestId("submit-usecase-dataset-select-trajectoryDataset");
     expect((select as HTMLSelectElement).disabled).toBe(true);
@@ -983,7 +988,7 @@ describe("SubmitJobDialog usecase picker", () => {
       throw new Error(`unexpected GET ${path}`);
     });
 
-    render(<SubmitJobDialog open={true} onOpenChange={() => {}} />, { wrapper: wrapper() });
+    render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
 
     expect((await screen.findAllByText("jobs.usecase.datasetLoadFailed")).length).toBeGreaterThan(
       0,
@@ -1035,7 +1040,7 @@ test("renders declared parameter types, defaults and constraints alongside file 
     },
   );
   softwareClient.listUsecasePackages.mockResolvedValue([pkg]);
-  render(<SubmitJobDialog open onOpenChange={() => {}} />, { wrapper: wrapper() });
+  render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
   const steps = (await screen.findByTestId("submit-usecase-input-steps")) as HTMLInputElement;
   await waitFor(() => expect(steps.value).toBe("10"));
   expect(steps.type).toBe("number");
@@ -1058,12 +1063,12 @@ test("explains packages without inputs and blocks unbound typed fields", async (
   const pkg = datasetUsecase(false);
   pkg.spec.inputs = [];
   softwareClient.listUsecasePackages.mockResolvedValue([pkg]);
-  const view = render(<SubmitJobDialog open onOpenChange={() => {}} />, { wrapper: wrapper() });
+  const view = render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
   expect(await screen.findByTestId("submit-usecase-no-inputs")).toBeTruthy();
   view.unmount();
   pkg.spec.inputs = [{ descriptor: "iterations", type: "Integer", required: true }];
   softwareClient.listUsecasePackages.mockResolvedValue([pkg]);
-  render(<SubmitJobDialog open onOpenChange={() => {}} />, { wrapper: wrapper() });
+  render(<SubmitJobPage onClose={() => {}} />, { wrapper: wrapper() });
   expect(await screen.findByTestId("submit-usecase-input-iterations")).toBeTruthy();
   expect(screen.getByText("jobs.usecase.unboundInputs")).toBeTruthy();
   expect(screen.getByTestId("submit-job-confirm").hasAttribute("disabled")).toBe(true);

@@ -1,6 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
@@ -18,15 +26,7 @@ import { ImportJobJsonDialog } from "./ImportJobJsonDialog";
 import { JobDetailSheet } from "./JobDetailSheet";
 import { JobsTable } from "./JobsTable";
 import { JobActions, JobsToolbar } from "./JobsToolbar";
-import { SubmitJobDialog } from "./SubmitJobDialog";
-import type {
-  AccessScopeFilter,
-  JobDetail,
-  JobReceipt,
-  JobRow,
-  JobView,
-  StatusFilter,
-} from "./types";
+import type { AccessScopeFilter, JobReceipt, JobRow, JobView, StatusFilter } from "./types";
 
 interface JobsResp {
   jobs: JobRow[];
@@ -90,14 +90,15 @@ export function jobsPath(input: JobListFilters): string {
   return `/jobs?${params.toString()}`;
 }
 
+export const JobSubmissionReceipt = createContext<((job: JobReceipt) => void) | null>(null);
+
 export interface JobsPageProps {
   jobView?: JobView;
   initialFailed?: boolean;
   onClearView?: () => void;
   agentId?: string;
-  usecaseId?: string;
-  submitRequested?: boolean;
-  onClearSubmitRequest?: () => void;
+  submission?: ReactNode;
+  onStartSubmission?: (options?: { picker?: true; retryId?: string }) => void;
   onClearAgentFilter?: () => void;
 }
 
@@ -151,9 +152,8 @@ export function JobsPage({
   onClearView,
   agentId,
   onClearAgentFilter,
-  usecaseId,
-  submitRequested = false,
-  onClearSubmitRequest,
+  submission,
+  onStartSubmission,
 }: JobsPageProps = {}) {
   const { t, i18n } = useTranslation();
   const fluent = useFluentAppearance();
@@ -172,35 +172,31 @@ export function JobsPage({
       ? undefined
       : sourceView;
   const [scope, setScope] = useState<AccessScopeFilter>("all");
-  const [submitOpen, setSubmitOpen] = useState(false);
   const organizationId = useActiveOrganizationId();
   const [pageIndex, setPageIndex] = useState(0);
   const filters = { pageIndex, search, status, scope, agentId, jobView };
   const { queryKey, submissionScope } = jobsListQuery(filters, organizationId);
-  const [retry, setRetry] = useState<{ scope: string; job: JobDetail } | null>(null);
   const [lastSubmission, setLastSubmission] = useState<{ scope: string; job: JobReceipt } | null>(
     null,
   );
   const receipt = lastSubmission?.scope === submissionScope ? lastSubmission.job : null;
-  const openFromLink = submitRequested || Boolean(usecaseId);
   function rememberSubmission({ id, name, status }: JobReceipt) {
+    if (submission) listScroll.current = { scrollTop: 0, showReceipt: true };
     setLastSubmission({ scope: submissionScope, job: { id, name, status } });
   }
   const [importOpen, setImportOpen] = useState(false);
-  const [openUsecasePicker, setOpenUsecasePicker] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const submitButton = useRef<HTMLButtonElement>(null);
-  const originalOpener = useRef<HTMLElement | null>(null);
+  const listScroll = useRef<{ scrollTop: number; showReceipt: boolean } | null>(null);
+  const receiptButton = useRef<HTMLButtonElement>(null);
   const handleOpenJob = useCallback((job: Pick<JobRow, "id">) => {
-    const active = document.activeElement;
-    originalOpener.current =
-      active instanceof HTMLElement && active !== document.body ? active : null;
     setActiveId(job.id);
     setSheetOpen(true);
   }, []);
 
   const jobsQ = useQuery({
+    enabled: !submission,
     queryKey,
     queryFn: () => api.get<JobsResp>(jobsPath(filters)),
     // Keep the table mounted during filtering, never across access scopes or agents.
@@ -249,12 +245,38 @@ export function JobsPage({
     setSheetOpen(false);
   }, [loadError]);
 
+  const submitting = Boolean(submission);
+  useLayoutEffect(() => {
+    if (submitting || listScroll.current === null) return;
+    const { scrollTop, showReceipt } = listScroll.current;
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo({ top: scrollTop, behavior: "instant" });
+      if (showReceipt) receiptButton.current?.focus();
+      else submitButton.current?.focus({ preventScroll: true });
+      listScroll.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [submitting]);
+
+  // Keep filters and pagination in this route while its child owns the full page.
+  if (submission) {
+    return (
+      <JobSubmissionReceipt.Provider value={rememberSubmission}>
+        {submission}
+      </JobSubmissionReceipt.Provider>
+    );
+  }
+
+  function startSubmission(options?: { picker?: true; retryId?: string }) {
+    listScroll.current = { scrollTop: window.scrollY, showReceipt: false };
+    onStartSubmission?.(options);
+  }
+
   const actions = {
     submitButtonRef: submitButton,
     onSubmitJob: () => {
       if (loadError) return;
-      setOpenUsecasePicker(false);
-      setSubmitOpen(true);
+      startSubmission();
     },
     onImportJson: () => {
       if (loadError) return;
@@ -262,8 +284,7 @@ export function JobsPage({
     },
     onCreateFromUsecase: () => {
       if (loadError) return;
-      setOpenUsecasePicker(true);
-      setSubmitOpen(true);
+      startSubmission({ picker: true });
     },
     actionsDisabled: Boolean(loadError),
   };
@@ -284,7 +305,7 @@ export function JobsPage({
         mapId="G01"
         onOpen={(node) => {
           if (node.id === "g01.n2" || node.id === "g01.n3") {
-            setSubmitOpen(true);
+            startSubmission();
             return true;
           }
           return false;
@@ -355,7 +376,12 @@ export function JobsPage({
                   : null}
               </p>
             </div>
-            <Button variant="outline" size="sm" onClick={() => handleOpenJob(receipt)}>
+            <Button
+              ref={receiptButton}
+              variant="outline"
+              size="sm"
+              onClick={() => handleOpenJob(receipt)}
+            >
               {t("jobs.receipt.view")}
             </Button>
             <Button
@@ -495,7 +521,7 @@ export function JobsPage({
       <JobDetailSheet
         jobId={activeId}
         onReuse={(job) => {
-          setRetry({ scope: submissionScope, job });
+          startSubmission({ retryId: job.id });
           setActiveId(null);
           setSheetOpen(false);
         }}
@@ -510,22 +536,6 @@ export function JobsPage({
         open={importOpen}
         onOpenChange={setImportOpen}
         onImported={rememberSubmission}
-      />
-      <SubmitJobDialog
-        open={submitOpen || openFromLink || retry?.scope === submissionScope}
-        returnFocus={retry ? originalOpener.current : openFromLink ? submitButton.current : null}
-        requestedUsecaseId={usecaseId}
-        sourceJob={retry?.scope === submissionScope ? retry.job : undefined}
-        onSubmitted={rememberSubmission}
-        onOpenChange={(next) => {
-          setSubmitOpen(next);
-          if (!next) {
-            setOpenUsecasePicker(false);
-            setRetry(null);
-            if (openFromLink) onClearSubmitRequest?.();
-          }
-        }}
-        openUsecasePickerOnOpen={openUsecasePicker}
       />
     </PageShell>
   );
