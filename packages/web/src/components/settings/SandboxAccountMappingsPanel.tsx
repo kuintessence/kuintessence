@@ -112,7 +112,7 @@ export function SandboxAccountMappingsPanel() {
             </option>
             {candidates.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
-                {candidate.siteName} · {candidate.displayName}
+                {candidate.siteName}, {candidate.displayName}, {candidate.schedulerType}
               </option>
             ))}
           </ResourceSelectField>
