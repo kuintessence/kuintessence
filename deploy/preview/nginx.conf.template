@@ -8,6 +8,13 @@ map $http_authorization $preview_authorization {
     ~*^Basic "";
 }
 
+# Only carry Web page destinations. API requests and login callbacks keep the plain challenge.
+map "$request_method:$uri" $preview_unlock_url {
+    default /__preview/unlock;
+    ~^GET:/software/api(/|$) /__preview/unlock;
+    ~^GET:/(workflows|jobs|operations|cp|software|settings|files)(/|$) /__preview/unlock?$request_uri;
+}
+
 map $http_upgrade $preview_connection {
     default upgrade;
     "" close;
@@ -119,7 +126,7 @@ server {
 
     location / {
         if ($preview_allowed = 0) {
-            return 302 /__preview/unlock;
+            return 302 $preview_unlock_url;
         }
         proxy_pass http://web:80;
         proxy_http_version 1.1;

@@ -28,6 +28,7 @@ spec:
         app.kubernetes.io/component: gateway
       annotations:
         checksum/nginx: {{ tpl (.Files.Get "files/preview-nginx.conf.template") . | sha256sum }}
+        checksum/unlock: {{ .Files.Get "files/unlock.html" | sha256sum }}
         kq.io/preview-credentials-revision: {{ .Values.preview.credentialsRevision | quote }}
     spec:
       {{- include "kq.podPlacement" . | nindent 6 }}
