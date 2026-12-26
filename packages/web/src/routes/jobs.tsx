@@ -4,6 +4,7 @@ import type { JobView } from "../components/jobs/types";
 import { ProtectedRoute } from "../components/ProtectedRoute";
 
 export interface JobsSearch {
+  submit?: true;
   agentId?: string;
   usecaseId?: string;
   view?: JobView["view"];
@@ -24,6 +25,7 @@ function parseJobsSearch(search: Record<string, unknown>): JobsSearch {
     typeof to === "string" &&
     Date.parse(from) < Date.parse(to);
   return {
+    ...(search.submit === true ? { submit: true as const } : {}),
     ...(search.status === "failed" ? { status: "failed" } : {}),
     ...(view === "active" ? { view } : {}),
     ...(range ? { view, from, to, ...(typeof center === "string" ? { center } : {}) } : {}),
@@ -33,7 +35,7 @@ function parseJobsSearch(search: Record<string, unknown>): JobsSearch {
 }
 
 function JobsRoutePage() {
-  const { agentId, usecaseId, view, from, to, center, status } = Route.useSearch();
+  const { agentId, usecaseId, submit, view, from, to, center, status } = Route.useSearch();
   const jobView: JobView | undefined =
     view === "active" ? { view } : view && from && to ? { view, from, to, center } : undefined;
   const navigate = Route.useNavigate();
@@ -46,8 +48,12 @@ function JobsRoutePage() {
         initialFailed={status === "failed"}
         onClearView={() => navigate({ search: { agentId, usecaseId }, replace: true })}
         usecaseId={usecaseId}
-        onClearUsecase={() =>
-          navigate({ search: (current) => ({ ...current, usecaseId: undefined }), replace: true })
+        submitRequested={submit}
+        onClearSubmitRequest={() =>
+          navigate({
+            search: (current) => ({ ...current, usecaseId: undefined, submit: undefined }),
+            replace: true,
+          })
         }
         onClearAgentFilter={() => navigate({ search: {}, replace: true })}
       />

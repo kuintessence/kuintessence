@@ -248,6 +248,7 @@
       "filterAgent": "按 Agent 筛选",
       "allAgents": "全部 Agent",
       "onlyAttention": "只看需关注项",
+      "noInventoryAttention": "当前范围内没有需要关注的队列。",
       "copyLink": "复制链接",
       "copyNamed": "复制队列链接 · {{name}}",
       "copied": "已复制队列链接，在电脑端打开即可定位",
@@ -809,7 +810,19 @@
       "detailsTitle": "Diff（已做前端敏感字段遮蔽）",
       "quickFilterAction": "按该动作过滤",
       "quickFilterTarget": "按该目标过滤",
+      "accountActions": {
+        "create": "登记执行账号",
+        "status": "更新账号状态",
+        "queues": "修改队列授权",
+        "request": "申请账号映射",
+        "approved": "批准账号映射",
+        "rejected": "拒绝账号映射",
+        "revoked": "撤销账号映射",
+        "default": "设为默认执行账号",
+        "delegation": "更新账号审批委托"
+      },
       "category": {
+        "account": "集群账号",
         "agent": "接入代理",
         "security": "安全",
         "software": "软件",

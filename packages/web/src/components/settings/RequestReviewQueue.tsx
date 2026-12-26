@@ -35,6 +35,8 @@ interface ReviewRequest {
 interface RequestReviewQueueProps {
   title: string;
   requests: ReviewRequest[];
+  searchPlaceholder?: string;
+  showIdentifiersInList?: boolean;
   loading: boolean;
   failed: boolean;
   readOnly?: boolean;
@@ -48,6 +50,8 @@ const PAGE_SIZE = 8;
 export function RequestReviewQueue({
   title,
   requests,
+  searchPlaceholder,
+  showIdentifiersInList = false,
   loading,
   failed,
   readOnly,
@@ -64,6 +68,7 @@ export function RequestReviewQueue({
   const [note, setNote] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const filter = search.trim().toLowerCase();
+  const filtering = filter.length > 0 && requests.length > 0;
   const matches = requests.filter((item) =>
     [item.id, item.title, item.requester, item.target, item.reason, ...item.identifiers]
       .join(" ")
@@ -77,17 +82,18 @@ export function RequestReviewQueue({
     (request) => request.id === selected?.id && request.createdAt === selected.createdAt,
   );
   const review = useMutation({
-    mutationFn: (decision: "approved" | "rejected") => {
+    mutationFn: async (decision: "approved" | "rejected") => {
       if (!active || failed || readOnly || active.reviewBlocked) {
         throw new Error(t("settings.review.unavailable"));
       }
       if (decision === "approved" && active.approvalBlocked)
         throw new Error(active.approvalBlocked);
-      return decide(active.id, decision, note.trim());
+      await decide(active.id, decision, note.trim());
+      return active.title;
     },
-    onSuccess: () => {
+    onSuccess: (requestTitle, decision) => {
       if (!isCurrentView()) return;
-      toast.success(t("settings.review.done"));
+      toast.success(t(`settings.review.${decision}`, { title: requestTitle }));
       setSelected(null);
     },
     onSettled: () => {
@@ -103,8 +109,20 @@ export function RequestReviewQueue({
     failed ||
     review.isPending ||
     (noteMode === "required" && !note.trim());
-  const searchLabel = t("settings.review.search");
+  const searchLabel = searchPlaceholder ?? t("settings.review.search");
   const reviewLabel = t("settings.review.open");
+
+  function renderRequestTime(createdAt: string) {
+    return (
+      <time dateTime={createdAt} className="block text-muted-foreground tabular-nums">
+        {t("settings.review.createdAt")}{" "}
+        {new Date(createdAt).toLocaleString(i18n?.language, {
+          dateStyle: "medium",
+          timeStyle: "medium",
+        })}
+      </time>
+    );
+  }
 
   return (
     <section className="@container min-w-0 space-y-3" data-testid="request-review-queue">
@@ -118,7 +136,7 @@ export function RequestReviewQueue({
         </h2>
         {!failed && !loading && (
           <Badge variant="outline" className="tabular-nums">
-            {filter ? `${matches.length} / ${requests.length}` : requests.length}
+            {filtering ? `${matches.length} / ${requests.length}` : requests.length}
           </Badge>
         )}
         <div className="ml-auto flex w-full min-w-0 gap-2 sm:w-auto">
@@ -145,7 +163,7 @@ export function RequestReviewQueue({
         <p role="status" className="text-sm text-muted-foreground">
           {loading
             ? t("common.loading")
-            : filter
+            : filtering
               ? t("settings.review.noMatches")
               : t("settings.review.empty")}
         </p>
@@ -160,17 +178,15 @@ export function RequestReviewQueue({
                 </div>
                 <div className="space-y-1">
                   <p>{request.requester}</p>
-                  <time
-                    dateTime={request.createdAt}
-                    className="block text-muted-foreground tabular-nums"
-                  >
-                    {new Date(request.createdAt).toLocaleString(i18n?.language, {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
-                  </time>
+                  {renderRequestTime(request.createdAt)}
                 </div>
-                <div>
+                <div className="space-y-1">
+                  {showIdentifiersInList &&
+                    request.identifiers.map((line) => (
+                      <p key={line} className="line-clamp-2">
+                        {line}
+                      </p>
+                    ))}
                   {request.reason && <p className="line-clamp-2">{request.reason}</p>}
                   {(request.reviewBlocked || request.approvalBlocked) && (
                     <p className="text-status-failed">
@@ -230,10 +246,11 @@ export function RequestReviewQueue({
               </DialogDescription>
             </DialogHeader>
             <DialogBody className="space-y-4 text-sm [overflow-wrap:anywhere]">
-              <div>
+              <div className="space-y-1">
                 <p className="font-medium">{selected.requester}</p>
+                {renderRequestTime(selected.createdAt)}
                 {selected.identifiers.map((line) => (
-                  <p className="text-xs text-muted-foreground" key={line}>
+                  <p key={line} className="text-sm">
                     {line}
                   </p>
                 ))}

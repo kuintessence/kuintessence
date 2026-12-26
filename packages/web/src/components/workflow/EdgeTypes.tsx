@@ -28,6 +28,7 @@ function FlowEdgeImpl({
   targetPosition,
   markerEnd,
   data,
+  selected,
 }: EdgeProps<WorkflowVisualEdge>) {
   const [path] = getBezierPath({
     sourceX,
@@ -38,6 +39,7 @@ function FlowEdgeImpl({
     targetPosition,
   });
   const active = data?.active ?? false;
+  const highlighted = active || selected;
   const hidden = data?.hidden ?? false;
   return (
     <g
@@ -54,9 +56,9 @@ function FlowEdgeImpl({
           filter: active
             ? "drop-shadow(0 0 3px color-mix(in oklab, var(--brand) 55%, transparent))"
             : undefined,
-          stroke: active ? "var(--brand)" : "var(--muted-foreground)",
+          stroke: highlighted ? "var(--brand)" : "var(--muted-foreground)",
         }}
-        strokeWidth={active ? 2 : 1.5}
+        strokeWidth={highlighted ? 2 : 1.5}
         strokeDasharray={active ? "8 6" : data?.branch ? "5 4" : undefined}
         fill="none"
         markerEnd={markerEnd}

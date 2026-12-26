@@ -80,20 +80,33 @@ export function PlacementPipelineView({
     return aIdx - bIdx;
   });
 
+  const stages = (
+    <ol className="space-y-2" data-testid="placement-stages">
+      {ordered.map((stage, idx) => (
+        <StageRow
+          key={stage.name}
+          index={idx + 1}
+          stage={stage}
+          onAgentPick={onAgentPick}
+          highlightAgentId={trace.finalDecision?.agentId ?? null}
+        />
+      ))}
+    </ol>
+  );
+
   return (
     <div className="space-y-3" data-testid="placement-pipeline">
       <FinalDecisionBanner trace={trace} onAgentPick={onAgentPick} />
-      <ol className="space-y-2" data-testid="placement-stages">
-        {ordered.map((stage, idx) => (
-          <StageRow
-            key={stage.name}
-            index={idx + 1}
-            stage={stage}
-            onAgentPick={onAgentPick}
-            highlightAgentId={trace.finalDecision?.agentId ?? null}
-          />
-        ))}
-      </ol>
+      {trace.preview && trace.finalDecision && ordered.length > 0 ? (
+        <details>
+          <summary className="cursor-pointer py-1 text-sm font-medium text-brand">
+            {t("scheduler.placement.checks")}
+          </summary>
+          {stages}
+        </details>
+      ) : (
+        stages
+      )}
     </div>
   );
 }
@@ -140,7 +153,9 @@ function FinalDecisionBanner({
       <Trophy className="h-4 w-4 shrink-0 text-status-succeeded" />
       <div className="min-w-0 flex-1">
         <div className="font-medium">
-          {t("scheduler.placement.finalDecision.label", { defaultValue: "Final decision" })}:{" "}
+          {trace.preview
+            ? t("scheduler.placement.finalDecision.preview")
+            : t("scheduler.placement.finalDecision.label")}{" "}
           <span className="block font-mono [overflow-wrap:anywhere] sm:inline">{id}</span>
         </div>
         {trace.finalDecision.siteName ? (

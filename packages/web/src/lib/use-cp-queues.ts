@@ -11,6 +11,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useActiveOrganizationId } from "./active-organization";
 import { api } from "./api-client";
+import type { ProviderOrganizationContext } from "./cp-client";
 
 const queueKey = ["cp", "queues"] as const;
 const inventoryKey = ["cp", "queue-inventory"] as const;
@@ -28,7 +29,7 @@ export async function listCpQueues(): Promise<QueueRegistryView[]> {
 
 export async function getCpQueueInventory(agentId: string): Promise<QueueInventoryAdminView> {
   return QueueInventoryAdminViewSchema.parse(
-    await api.get<unknown>(`/admin/agents/${encodeURIComponent(agentId)}/queue-inventory`),
+    await api.get<unknown>(`/admin/queues/agents/${encodeURIComponent(agentId)}/inventory`),
   );
 }
 
@@ -49,6 +50,14 @@ export function useCpQueues(refreshTarget = false) {
     queryKey: [...queueKey, activeOrganizationId ?? "all"],
     queryFn: listCpQueues,
     refetchOnMount: refreshTarget ? "always" : true,
+  });
+}
+
+export function useCpQueueContext() {
+  const activeOrganizationId = useActiveOrganizationId();
+  return useQuery({
+    queryKey: ["cp", "queue-context", activeOrganizationId ?? "all"],
+    queryFn: () => api.get<ProviderOrganizationContext>("/cp/queue-context"),
   });
 }
 

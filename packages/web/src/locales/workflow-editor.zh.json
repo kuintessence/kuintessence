@@ -89,7 +89,9 @@
         "invalidMappings": "部分端口已失效或类型不匹配，请重新关联。",
         "dependencyOnly": "请至少添加一条兼容的输入输出插槽映射。",
         "create": "创建连线",
-        "save": "保存关联"
+        "save": "保存关联",
+        "dependencyTitle": "设置执行顺序",
+        "dependencyHint": "上游节点完成后，下游节点才能运行。此连线不传递数据。"
       },
       "palette": {
         "title": "节点面板",
@@ -118,7 +120,7 @@
         "edgeSource": "起始节点",
         "edgeTarget": "目标节点",
         "slotMappings": "输入输出插槽关联",
-        "noSlotMappings": "这条连线尚未配置插槽关联。",
+        "noSlotMappings": "此连线只控制执行顺序，不传递数据。",
         "id": "节点 ID",
         "type": "节点类型",
         "name": "显示名",

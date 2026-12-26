@@ -737,7 +737,8 @@ export function WorkflowEditorShell({
               nodes={graph.nodes}
               edges={graph.edges}
               onChange={handleGraphChange}
-              inspectedNodeId={selectedId}
+              inspectedNodeId={selectedNode?.id}
+              inspectedEdgeId={selectedEdge?.id}
               onSelectionChange={(nodeId) => {
                 if (nodeId && compact) setPaletteCollapsed(true);
                 setSelectedId(nodeId);

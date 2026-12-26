@@ -107,19 +107,7 @@ export interface SandboxAccountMappingView {
     requestedAt: string;
     expiresAt: string | null;
   };
-  account: {
-    id: string;
-    providerOrgId: string;
-    agentId: string;
-    displayName: string;
-    backendType: "unix" | "kubernetes";
-    username: string | null;
-    schedulerAccount: string | null;
-    allowedQueues: string[];
-    namespace: string | null;
-    serviceAccount: string | null;
-    enabled: boolean;
-  };
+  account: SandboxExecutionAccount;
 }
 
 export interface SandboxAgentSecurityView {

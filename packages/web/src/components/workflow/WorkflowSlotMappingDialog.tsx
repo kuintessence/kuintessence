@@ -194,6 +194,13 @@ export function WorkflowSlotMappingDialog({
   const canAdd =
     compatibleTargets.some((slot) => slot.descriptor === toSlot) &&
     sources.some((slot) => slot.descriptor === fromSlot);
+  const hasSlots = sources.length > 0 && targets.length > 0;
+  const canConfirm =
+    source !== null &&
+    target !== null &&
+    source.id !== target.id &&
+    validMappings &&
+    (!hasSlots || mappings.length > 0);
 
   const dirty = JSON.stringify(mappings) !== JSON.stringify(edge?.slotRelations ?? initialMappings);
 
@@ -206,8 +213,16 @@ export function WorkflowSlotMappingDialog({
         outsideDismissPolicy="never"
       >
         <DialogHeader>
-          <DialogTitle>{t("workflow.editor.slotMapping.title")}</DialogTitle>
-          <DialogDescription>{t("workflow.editor.slotMapping.description")}</DialogDescription>
+          <DialogTitle>
+            {hasSlots
+              ? t("workflow.editor.slotMapping.title")
+              : t("workflow.editor.slotMapping.dependencyTitle")}
+          </DialogTitle>
+          <DialogDescription>
+            {hasSlots
+              ? t("workflow.editor.slotMapping.description")
+              : t("workflow.editor.slotMapping.dependencyHint")}
+          </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4">
           <div className="grid gap-1 p-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-3">
@@ -226,19 +241,17 @@ export function WorkflowSlotMappingDialog({
             </div>
           </div>
 
-          <Tabs value={mode} onValueChange={(value) => setMode(value as typeof mode)}>
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="visual">
-                {t("workflow.editor.slotMapping.visualMode")}
-              </TabsTrigger>
-              <TabsTrigger value="standard">
-                {t("workflow.editor.slotMapping.standardMode")}
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent value="visual">
-              {sources.length === 0 || targets.length === 0 ? (
-                <EmptySlots text={t("workflow.editor.slotMapping.noSlots")} />
-              ) : (
+          {hasSlots && (
+            <Tabs value={mode} onValueChange={(value) => setMode(value as typeof mode)}>
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="visual">
+                  {t("workflow.editor.slotMapping.visualMode")}
+                </TabsTrigger>
+                <TabsTrigger value="standard">
+                  {t("workflow.editor.slotMapping.standardMode")}
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="visual">
                 <div className="grid gap-3 border-border p-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
                   <SlotColumn
                     active={activeOutput}
@@ -268,12 +281,8 @@ export function WorkflowSlotMappingDialog({
                     slots={targets}
                   />
                 </div>
-              )}
-            </TabsContent>
-            <TabsContent value="standard">
-              {sources.length === 0 || targets.length === 0 ? (
-                <EmptySlots text={t("workflow.editor.slotMapping.noSlots")} />
-              ) : (
+              </TabsContent>
+              <TabsContent value="standard">
                 <div className="grid gap-2 border-border p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_140px_auto]">
                   <label className="space-y-1 text-xs text-muted-foreground">
                     {t("workflow.editor.slotMapping.output")}
@@ -345,11 +354,11 @@ export function WorkflowSlotMappingDialog({
                     {t("workflow.editor.slotMapping.add")}
                   </Button>
                 </div>
-              )}
-            </TabsContent>
-          </Tabs>
+              </TabsContent>
+            </Tabs>
+          )}
 
-          <div className="space-y-2">
+          <div className="space-y-2" hidden={!hasSlots && mappings.length === 0}>
             {!validMappings && (
               <p role="alert" className="text-sm text-destructive">
                 {t("workflow.editor.slotMapping.invalidMappings")}
@@ -359,11 +368,9 @@ export function WorkflowSlotMappingDialog({
               {t("workflow.editor.slotMapping.configured", { count: mappings.length })}
             </p>
             {mappings.length === 0 ? (
-              sources.length && targets.length ? (
-                <p className=" p-3 text-xs text-muted-foreground">
-                  {t("workflow.editor.slotMapping.dependencyOnly")}
-                </p>
-              ) : null
+              <p className="p-3 text-xs text-muted-foreground">
+                {t("workflow.editor.slotMapping.dependencyOnly")}
+              </p>
             ) : (
               mappings.map((mapping) => (
                 <div
@@ -405,9 +412,9 @@ export function WorkflowSlotMappingDialog({
           <Button
             type="button"
             onClick={() => {
-              if (validMappings && mappings.length > 0) onConfirm(mappings);
+              if (canConfirm) onConfirm(mappings);
             }}
-            disabled={mappings.length === 0 || !validMappings}
+            disabled={!canConfirm}
             data-testid="workflow-slot-mapping-confirm"
           >
             {edge ? t("workflow.editor.slotMapping.save") : t("workflow.editor.slotMapping.create")}
@@ -416,10 +423,6 @@ export function WorkflowSlotMappingDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-function EmptySlots({ text }: { text: string }) {
-  return <div className=" border-border p-5 text-center text-sm text-muted-foreground">{text}</div>;
 }
 
 function SlotColumn({

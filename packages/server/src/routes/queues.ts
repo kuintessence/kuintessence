@@ -137,12 +137,15 @@ export function createQueueRoutes(
     return c.json({ queues });
   });
 
-  routes.get("/admin/agents/:agentId/queue-inventory", async (c) => {
-    const ctx = await resolveQueueAdminContext(c, options);
-    const agentId = QueueIdSchema.parse(c.req.param("agentId"));
-    const inventory = await service.getAgentInventoryForAdmin(agentId, ctx);
-    return c.json(inventory);
-  });
+  async function readQueueInventory(context: Context) {
+    const access = await resolveQueueAdminContext(context, options);
+    const agentId = QueueIdSchema.parse(context.req.param("agentId"));
+    const inventory = await service.getAgentInventoryForAdmin(agentId, access);
+    return context.json(inventory);
+  }
+
+  routes.get("/admin/queues/agents/:agentId/inventory", readQueueInventory);
+  routes.get("/admin/agents/:agentId/queue-inventory", readQueueInventory);
 
   routes.post(
     "/admin/queues",

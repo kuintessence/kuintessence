@@ -467,7 +467,7 @@ function SubmitMenu() {
         <DropdownMenuLabel>{t("topbar.new")}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link to="/jobs">
+          <Link to="/jobs" search={{ submit: true }}>
             <ListTodo />
             <span>{t("topbar.job")}</span>
           </Link>

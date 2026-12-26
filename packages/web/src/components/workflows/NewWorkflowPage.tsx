@@ -161,13 +161,7 @@ function workflowDateStamp(now = new Date()): string {
 }
 
 function emptyWorkflowYaml(name: string): string {
-  return `name: ${name}
-description: ""
-parameters: []
-spec:
-  nodeDrafts: []
-  nodeRelations: []
-`;
+  return graphToYaml({ name, description: "", parameters: [] }, [], [], { headerComment: false });
 }
 
 export function NewWorkflowPage() {
@@ -1073,7 +1067,11 @@ export function NewWorkflowPage() {
             {startOverlayOpen ? (
               <WorkflowStartOverlay
                 onScratch={() => {
-                  setYaml(emptyWorkflowYaml(workflowName));
+                  if (!workflowName.trim()) {
+                    setFocusTarget("workflow-name");
+                    return;
+                  }
+                  setYaml(emptyWorkflowYaml(workflowName.trim()));
                   setStartOverlayOpen(false);
                 }}
                 onTemplate={() => setTemplatePickerOpen(true)}

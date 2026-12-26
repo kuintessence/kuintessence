@@ -7,7 +7,11 @@ import {
 } from "../../lib/sandbox-client";
 import { RequestReviewQueue } from "../settings/RequestReviewQueue";
 
-export function SandboxMappingReviewPanel() {
+interface SandboxMappingReviewPanelProps {
+  organizationName?: (organizationId: string) => string;
+}
+
+export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingReviewPanelProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const organizationId = useActiveOrganizationId();
@@ -30,22 +34,32 @@ export function SandboxMappingReviewPanel() {
     <RequestReviewQueue
       key={organizationId ?? "all"}
       title={t("sandbox.accounts.reviewTitle")}
+      searchPlaceholder={t("sandbox.accounts.reviewSearch")}
+      showIdentifiersInList
       loading={queueQuery.isPending}
       failed={queueQuery.isError}
       noteMode="hidden"
       requests={rows.map(({ account, mapping, applicant, canReview }) => {
         const name = applicant?.displayName || applicant?.email || mapping.userId;
+        const provider = organizationName?.(account.providerOrgId) ?? account.providerOrgId;
         const identity =
           account.backendType === "unix"
-            ? account.username
-            : [account.namespace, account.serviceAccount].filter(Boolean).join("/");
+            ? `${account.username ?? "—"} (UID ${account.uid ?? "—"}, GID ${account.gid ?? "—"})`
+            : `${account.namespace ?? "—"}/${account.serviceAccount ?? "—"}`;
+        const queues =
+          account.backendType === "unix"
+            ? account.allowedQueues?.join(", ") || t("cp.accounts.noQueues")
+            : t("cp.accounts.queuesNotApplicable");
         return {
           id: mapping.id,
           title: account.displayName,
-          target: [account.agentId, identity || account.backendType].join(" · "),
+          target: [provider, account.agentId].filter(Boolean).join(" · "),
           requester:
             applicant?.displayName && applicant.email ? `${name} · ${applicant.email}` : name,
-          identifiers: account.allowedQueues ?? [],
+          identifiers: [
+            `${t("cp.accounts.identity")} · ${identity}`,
+            `${t("cp.accounts.queues")} · ${queues}`,
+          ],
           createdAt: mapping.requestedAt,
           reason: null,
           reviewBlocked: canReview ? undefined : t("sandbox.accounts.delegationRequired"),

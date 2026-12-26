@@ -89,7 +89,9 @@
         "invalidMappings": "Reconnect missing or incompatible ports.",
         "dependencyOnly": "Add at least one compatible input-output slot mapping.",
         "create": "Create edge",
-        "save": "Save mapping"
+        "save": "Save mapping",
+        "dependencyTitle": "Set execution order",
+        "dependencyHint": "The downstream node waits for the upstream node to finish. No data is transferred."
       },
       "palette": {
         "title": "Node palette",
@@ -118,7 +120,7 @@
         "edgeSource": "Source node",
         "edgeTarget": "Target node",
         "slotMappings": "Input/output slot mappings",
-        "noSlotMappings": "This edge has no slot mappings yet.",
+        "noSlotMappings": "This connection controls execution order only. No data is transferred.",
         "id": "Node id",
         "type": "Node type",
         "name": "Display name",

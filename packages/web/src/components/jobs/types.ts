@@ -17,7 +17,14 @@ export interface JobRow {
 
 export type JobReceipt = Pick<JobRow, "id" | "name" | "status">;
 
-export interface JobDetail extends JobRow {
+interface RequestedResources {
+  cpus?: number;
+  memoryMb?: number;
+  gpus?: number;
+  wallTimeSec?: number | null;
+}
+
+export interface JobDetail extends JobRow, RequestedResources {
   federationRunId?: string | null;
   federationOutputs?: Record<
     string,
@@ -32,7 +39,7 @@ export interface JobDetail extends JobRow {
   startedAt?: string | null;
   exitCode?: number | null;
   errorMessage?: string | null;
-  resources?: { cpus?: number; memoryMb?: number; gpus?: number; wallTimeSec?: number } | null;
+  resources?: RequestedResources | null;
   appTemplateKey?: string | null;
   softwareRequirements?: Array<{ name: string; version?: string; installable?: boolean }> | null;
   usecasePackageId?: string | null;
@@ -44,6 +51,11 @@ export interface JobDetail extends JobRow {
   fileOutputDescriptors?: string[] | null;
   collectedOutputs?: Record<string, string> | null;
   stdinText?: string | null;
+}
+
+// Stored jobs expose these columns directly. Submission payloads nest them under resources.
+export function requestedResources(job: JobDetail): RequestedResources {
+  return job.resources ?? job;
 }
 
 export const STATUS_FILTERS = [

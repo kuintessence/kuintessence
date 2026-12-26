@@ -341,7 +341,7 @@
     "title": "Get started",
     "description": "The sample job requests 1 CPU core and 1 GiB of memory. The sample workflow runs without a cluster.",
     "availability": {
-      "unknown": "No clusters are online. The sample workflow runs without a cluster.",
+      "unknown": "The sample job needs 1 CPU core and 1 GiB of memory. Check availability before running it.",
       "checking": "Checking available resources…",
       "ready": "Resources available. Job requests 1 CPU core and 1 GiB of memory.",
       "none": "No eligible resources. Check your organization and compute account.",
@@ -426,7 +426,6 @@
     "submitJobTitle": "Submit job",
     "receipt": {
       "latest": "Latest submission · {{name}}",
-      "state": "{{id}} · Status at submission {{status}}",
       "filtered": "Not on this page",
       "view": "View submitted job",
       "dismiss": "Dismiss submission receipt"
@@ -1698,38 +1697,21 @@
       "revision": "Revision {{count}}"
     },
     "accounts": {
-      "title": "Sandbox execution account mappings",
-      "subtitle": "Inline scripts, drafts, and test runs require an approved cluster account. Configure accounts by cluster and select a default.",
+      "title": "Cluster account requests",
+      "subtitle": "Request an account on the target cluster to run inline scripts or test drafts.",
       "candidate": "Execution account candidate",
-      "selectCandidate": "Select a compute center cluster account",
+      "selectCandidate": "Select a cluster and account",
       "request": "Request mapping",
-      "requested": "Account mapping request submitted",
+      "requested": "Account request submitted",
       "loadingCandidates": "Loading execution account candidates…",
       "candidateLoadFailed": "Could not load execution account candidates",
       "requestFailed": "Could not submit the account mapping request. Try again shortly.",
       "defaultFailed": "Could not update the default execution account. Try again shortly.",
       "mappingLoadFailed": "Account mappings could not be loaded. Try again shortly.",
-      "noPublishedTitle": "No requestable accounts have been published",
-      "noPublishedDescription": "The provider has not published any cluster accounts for requests.",
+      "noPublishedTitle": "Ask your compute center administrator to publish an execution account.",
       "manageCatalog": "Manage account catalog",
-      "noMoreCandidates": "All published accounts are active or pending approval. You can reapply after rejection, revocation, or expiry.",
-      "lifecycle": {
-        "title": "Execution account request flow",
-        "publish": {
-          "title": "Compute Center publishes",
-          "description": "Registers requestable accounts"
-        },
-        "request": {
-          "title": "User requests",
-          "description": "Selects a site and mapping"
-        },
-        "approve": {
-          "title": "Compute Center approves",
-          "description": "Enables job execution"
-        }
-      },
+      "noMoreCandidates": "No other accounts available",
       "defaultUpdated": "Default execution account updated",
-      "empty": "No account mappings yet. Select a compute center cluster account to request one.",
       "default": "Default",
       "setDefault": "Set as default",
       "delegationRequired": "You do not have approval access for this compute center",
@@ -1741,7 +1723,8 @@
         "expired": "Expired"
       },
       "reviewTitle": "Execution account requests",
-      "disabledAccount": "This account is disabled. Approval is unavailable."
+      "disabledAccount": "This account is disabled. Approval is unavailable.",
+      "reviewSearch": "Search applicants, accounts or providers"
     },
     "security": {
       "title": "Sandbox platform security ceiling",
@@ -2283,7 +2266,10 @@
       "operation": "Operation",
       "removeGrant": "Remove access",
       "addGrant": "Grant access",
-      "done": "Decision saved"
+      "done": "Decision saved",
+      "approved": "Approved {{title}}",
+      "rejected": "Rejected {{title}}",
+      "createdAt": "Requested at"
     }
   },
   "terminal": {
@@ -2642,7 +2628,8 @@
         "skipped": "No candidates entered this stage."
       },
       "finalDecision": {
-        "label": "Final decision"
+        "label": "Final decision",
+        "preview": "Predicted cluster"
       },
       "noDecision": {
         "title": "No agent passed the placement pipeline",
@@ -2656,7 +2643,8 @@
         "composite": "Composite ranking",
         "workflow-plan": "Workflow priority",
         "preferred-queue": "Queue preference"
-      }
+      },
+      "checks": "View placement checks"
     }
   },
   "providers": {

@@ -111,7 +111,7 @@ export function CpAccountsPage() {
   const columns: DataTableColumn<SandboxExecutionAccount>[] = [
     {
       accessorKey: "displayName",
-      header: t("cp.accounts.summary.accounts"),
+      header: t("cp.accounts.registration.displayName"),
       size: 205,
       cell: ({ row: { original } }) => (
         <div title={original.id}>
@@ -285,7 +285,7 @@ export function CpAccountsPage() {
           )}
         </TabsContent>
         <TabsContent value="requests">
-          <SandboxMappingReviewPanel />
+          <SandboxMappingReviewPanel organizationName={organizationName} />
         </TabsContent>
       </Tabs>
       <Dialog

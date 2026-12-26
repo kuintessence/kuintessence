@@ -96,7 +96,8 @@ export interface JobsPageProps {
   onClearView?: () => void;
   agentId?: string;
   usecaseId?: string;
-  onClearUsecase?: () => void;
+  submitRequested?: boolean;
+  onClearSubmitRequest?: () => void;
   onClearAgentFilter?: () => void;
 }
 
@@ -151,7 +152,8 @@ export function JobsPage({
   agentId,
   onClearAgentFilter,
   usecaseId,
-  onClearUsecase,
+  submitRequested = false,
+  onClearSubmitRequest,
 }: JobsPageProps = {}) {
   const { t, i18n } = useTranslation();
   const fluent = useFluentAppearance();
@@ -180,6 +182,7 @@ export function JobsPage({
     null,
   );
   const receipt = lastSubmission?.scope === submissionScope ? lastSubmission.job : null;
+  const openFromLink = submitRequested || Boolean(usecaseId);
   function rememberSubmission({ id, name, status }: JobReceipt) {
     setLastSubmission({ scope: submissionScope, job: { id, name, status } });
   }
@@ -225,6 +228,7 @@ export function JobsPage({
 
   const loadError = jobsQ.error as Error | null;
   const jobs = loadError ? [] : (jobsQ.data?.jobs ?? []);
+  const submittedJob = receipt ? jobs.find((job) => job.id === receipt.id) : undefined;
   const total = loadError ? 0 : (jobsQ.data?.total ?? jobs.length);
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const pageStart = total === 0 ? 0 : pageIndex * PAGE_SIZE + 1;
@@ -342,11 +346,11 @@ export function JobsPage({
                 {t("jobs.receipt.latest", { name: receipt.name })}
               </p>
               <p className="text-xs text-muted-foreground">
-                {t("jobs.receipt.state", {
-                  id: receipt.id.slice(0, 8),
-                  status: statusLabel(receipt.status, i18n?.resolvedLanguage ?? i18n?.language),
-                })}
-                {!jobsQ.isFetching && !loadError && !jobs.some((job) => job.id === receipt.id)
+                {receipt.id.slice(0, 8)}
+                {submittedJob
+                  ? ` · ${statusLabel(submittedJob.status, i18n?.resolvedLanguage ?? i18n?.language)}`
+                  : null}
+                {!submittedJob && !jobsQ.isFetching && !loadError
                   ? ` · ${t("jobs.receipt.filtered")}`
                   : null}
               </p>
@@ -508,8 +512,8 @@ export function JobsPage({
         onImported={rememberSubmission}
       />
       <SubmitJobDialog
-        open={submitOpen || Boolean(usecaseId) || retry?.scope === submissionScope}
-        returnFocus={retry ? originalOpener.current : usecaseId ? submitButton.current : null}
+        open={submitOpen || openFromLink || retry?.scope === submissionScope}
+        returnFocus={retry ? originalOpener.current : openFromLink ? submitButton.current : null}
         requestedUsecaseId={usecaseId}
         sourceJob={retry?.scope === submissionScope ? retry.job : undefined}
         onSubmitted={rememberSubmission}
@@ -518,7 +522,7 @@ export function JobsPage({
           if (!next) {
             setOpenUsecasePicker(false);
             setRetry(null);
-            if (usecaseId) onClearUsecase?.();
+            if (openFromLink) onClearSubmitRequest?.();
           }
         }}
         openUsecasePickerOnOpen={openUsecasePicker}

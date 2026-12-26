@@ -22,9 +22,9 @@ import {
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { queueTargetMode } from "../../lib/queue-selection";
-import { useAgentRegistrationContext } from "../../lib/use-cp-agent-registration";
 import { useCpAgents } from "../../lib/use-cp-agents";
 import {
+  useCpQueueContext,
   useCpQueueInventory,
   useCpQueues,
   useCreateCpQueue,
@@ -528,7 +528,15 @@ function QueueInventoryAgentSection({
   }
   if (!inventory) return null;
   const attention =
-    inventory.status !== "available" || inventory.queues.some((fact) => !fact.managed);
+    inventory.status !== "available" ||
+    inventory.managedTargets.some((target) => !target.available) ||
+    inventory.queues.some(
+      (fact) =>
+        !fact.managed ||
+        fact.state !== "up" ||
+        !fact.acceptsSubmissions ||
+        fact.hasComputeTargets === false,
+    );
   if (onlyAttention && !attention) return null;
   const statusReason = queueReason(t, inventory.reason);
   const canManageFacts = inventory.status === "available";
@@ -758,7 +766,7 @@ export function CpQueuesPage({
   const createQueue = useCreateCpQueue();
   const updateQueue = useUpdateCpQueue();
   const agentsQuery = useCpAgents();
-  const registrationContext = useAgentRegistrationContext();
+  const queueContext = useCpQueueContext();
   const loadError = query.error as Error | null;
   const queues = useMemo(() => (loadError ? [] : (query.data ?? [])), [loadError, query.data]);
   const [view, setView] = useState<QueueView>("managed");
@@ -774,7 +782,7 @@ export function CpQueuesPage({
   useEffect(() => {
     if (readOnly) setDialogMode(null);
   }, [readOnly]);
-  const providerOrgs = registrationContext.data?.providerOrgs ?? [];
+  const providerOrgs = queueContext.data?.providerOrgs ?? [];
   const agents = agentsQuery.data ?? [];
   const formAgents = agentsQuery.isError
     ? []
@@ -787,7 +795,17 @@ export function CpQueuesPage({
         )
       : undefined;
   const selectedInventoryQuery = useCpQueueInventory(form.agentId || null, dialogMode !== null);
-  const selectedInventory = selectedInventoryQuery.data;
+  const selectedInventory = selectedInventoryQuery.isError
+    ? undefined
+    : selectedInventoryQuery.data;
+  let formLoadError: string | null = null;
+  if (queueContext.isError) {
+    formLoadError = t("cp.organizationSelector.loadFailed");
+  } else if (agentsQuery.isError) {
+    formLoadError = t("cp.accounts.registration.agentsFailed");
+  } else if (selectedInventoryQuery.isError) {
+    formLoadError = t("cp.queues.inventoryLoadFailed");
+  }
   const schedulerType = selectedInventory?.schedulerType ?? form.schedulerType;
   const staleNamedPrebuild =
     dialogMode === "create" && form.targetMode === "named" && selectedInventory?.status === "stale";
@@ -872,6 +890,12 @@ export function CpQueuesPage({
     setFormErrors({});
   }
 
+  function retryFormSources() {
+    if (queueContext.isError) void queueContext.refetch();
+    if (agentsQuery.isError) void agentsQuery.refetch();
+    if (selectedInventoryQuery.isError) void selectedInventoryQuery.refetch();
+  }
+
   function openCreate() {
     if (loadError) return;
     setEditingQueueId(null);
@@ -927,12 +951,14 @@ export function CpQueuesPage({
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loadError) return;
+    if (loadError || formLoadError || pending) return;
     const nextErrors: Record<string, string> = {};
     const discovered = selectedInventory?.queues.map((fact) => fact.queueName) ?? [];
-    if (!formAgents.some((agent) => agent.id === form.agentId))
+    if (!formAgents.some((agent) => agent.id === form.agentId)) {
       nextErrors.agentId = t("cp.queues.validation.agentRequired");
-    if (!selectedInventory) nextErrors.agentId = t("cp.queues.validation.inventoryRequired");
+    } else if (!selectedInventory) {
+      nextErrors.agentId = t("cp.queues.validation.inventoryRequired");
+    }
     const staleNamedFact =
       dialogMode === "create" &&
       form.targetMode === "named" &&
@@ -1175,19 +1201,36 @@ export function CpQueuesPage({
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 {t("cp.common.loading")}
               </div>
+            ) : agentsQuery.isError ? (
+              <div className="flex items-center gap-3 px-3 py-4 text-sm" role="alert">
+                {t("cp.accounts.registration.agentsFailed")}
+                <Button variant="outline" size="sm" onClick={() => void agentsQuery.refetch()}>
+                  {t("cp.common.retry")}
+                </Button>
+              </div>
             ) : filteredAgents.length === 0 ? (
               <div className="px-3 py-6 text-sm text-muted-foreground">
                 {t("cp.queues.noAgents")}
               </div>
             ) : (
-              filteredAgents.map((agent) => (
-                <QueueInventoryAgentSection
-                  key={agent.id}
-                  agent={agent}
-                  onlyAttention={onlyAttention}
-                  onManage={readOnly ? undefined : openManageFact}
-                />
-              ))
+              <>
+                {onlyAttention && (
+                  <p
+                    className="hidden px-3 py-6 text-sm text-muted-foreground only:block"
+                    role="status"
+                  >
+                    {t("cp.queues.noInventoryAttention")}
+                  </p>
+                )}
+                {filteredAgents.map((agent) => (
+                  <QueueInventoryAgentSection
+                    key={agent.id}
+                    agent={agent}
+                    onlyAttention={onlyAttention}
+                    onManage={readOnly ? undefined : openManageFact}
+                  />
+                ))}
+              </>
             )}
           </TabsContent>
         </Tabs>
@@ -1205,6 +1248,14 @@ export function CpQueuesPage({
               <DialogDescription>{t("cp.queues.dialog.description")}</DialogDescription>
             </DialogHeader>
             <DialogBody className="grid gap-4 sm:grid-cols-2">
+              {formLoadError && (
+                <div className="flex items-center gap-3 text-sm sm:col-span-2" role="alert">
+                  <span className="text-status-failed">{formLoadError}</span>
+                  <Button type="button" variant="outline" size="sm" onClick={retryFormSources}>
+                    {t("cp.common.retry")}
+                  </Button>
+                </div>
+              )}
               <Field htmlFor="cp-queue-field-queue-id" label={t("cp.queues.field.queueId")}>
                 <Input
                   id="cp-queue-field-queue-id"
@@ -1224,7 +1275,7 @@ export function CpQueuesPage({
                   data-testid="cp-queue-field-name"
                 />
               </Field>
-              {registrationContext.data?.isPlatformWide && providerOrgs.length > 1 ? (
+              {queueContext.data?.isPlatformWide && providerOrgs.length > 1 ? (
                 <Field
                   htmlFor="cp-queue-field-provider-org-id"
                   label={t("cp.queues.field.providerOrgId")}
@@ -1289,9 +1340,11 @@ export function CpQueuesPage({
                   className="flex min-h-11 items-center px-3 font-mono text-sm sm:min-h-9"
                   data-testid="cp-queue-field-scheduler-type"
                 >
-                  {selectedInventoryQuery.isLoading && form.agentId
-                    ? t("cp.common.loading")
-                    : schedulerType}
+                  {formLoadError
+                    ? "—"
+                    : selectedInventoryQuery.isLoading && form.agentId
+                      ? t("cp.common.loading")
+                      : schedulerType}
                 </output>
               </Field>
               <fieldset
@@ -1356,7 +1409,7 @@ export function CpQueuesPage({
                     id="cp-queue-field-queue-name"
                     value={form.queueName}
                     required
-                    disabled={!form.agentId || selectedInventoryQuery.isLoading}
+                    disabled={!form.agentId || !selectedInventory}
                     aria-invalid={Boolean(formErrors.queueName)}
                     aria-describedby={formErrors.queueName ? "cp-queue-name-error" : undefined}
                     onChange={(event) => {
@@ -1479,7 +1532,13 @@ export function CpQueuesPage({
               </Button>
               <Button
                 type="submit"
-                disabled={pending || Boolean(loadError) || selectedInventoryQuery.isLoading}
+                disabled={
+                  pending ||
+                  Boolean(loadError || formLoadError) ||
+                  queueContext.isLoading ||
+                  agentsQuery.isLoading ||
+                  selectedInventoryQuery.isLoading
+                }
                 data-testid="cp-queue-submit"
               >
                 {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}

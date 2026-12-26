@@ -32,6 +32,17 @@ function defaultRange(): { from: string; to: string } {
 }
 
 const PAGE_SIZE = 50;
+const accountActions = new Map([
+  ["sandbox.execution-account.create", "cp.audit.accountActions.create"],
+  ["sandbox.execution-account.status", "cp.audit.accountActions.status"],
+  ["sandbox.execution-account.allowed-queues.update", "cp.audit.accountActions.queues"],
+  ["sandbox.account-mapping.request", "cp.audit.accountActions.request"],
+  ["sandbox.account-mapping.approved", "cp.audit.accountActions.approved"],
+  ["sandbox.account-mapping.rejected", "cp.audit.accountActions.rejected"],
+  ["sandbox.account-mapping.revoked", "cp.audit.accountActions.revoked"],
+  ["sandbox.account-mapping.default", "cp.audit.accountActions.default"],
+  ["sandbox.account-delegation.update", "cp.audit.accountActions.delegation"],
+]);
 const SENSITIVE_FIELD =
   /secret|token|password|credential|private.?key|api.?key|access.?key|authorization|bearer|passphrase|pem/i;
 const INTERNAL_DIAGNOSTIC_FIELD =
@@ -97,7 +108,8 @@ function auditDiffText(row: AuditEntry): string {
 
 function actionCategory(
   action: string,
-): "agent" | "security" | "software" | "job" | "workflow" | "other" {
+): "agent" | "security" | "software" | "job" | "workflow" | "account" | "other" {
+  if (accountActions.has(action)) return "account";
   if (action.includes("cert") || action.includes("ssh") || action.includes("auth")) {
     return "security";
   }
@@ -120,7 +132,11 @@ function categoryVariant(
 }
 
 export function AuditSearchPanel() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const eventTime = new Intl.DateTimeFormat(i18n?.language, {
+    dateStyle: "short",
+    timeStyle: "medium",
+  });
   const initial = defaultRange();
   const [from, setFrom] = useState<string>(initial.from);
   const [to, setTo] = useState<string>(initial.to);
@@ -294,7 +310,11 @@ export function AuditSearchPanel() {
                 const id = String(row.id ?? idx);
                 const action = String(row.action ?? "");
                 const target = String(row.target ?? "");
-                const summary = auditSummary(row, t);
+                const accountAction = accountActions.get(action);
+                const summary = [accountAction && t(accountAction), auditSummary(row, t)]
+                  .filter(Boolean)
+                  .join(" · ");
+                const timestamp = Date.parse(row.createdAt ?? "");
                 const expanded = expandedId === id;
                 const category = actionCategory(action);
                 return (
@@ -303,8 +323,14 @@ export function AuditSearchPanel() {
                       data-testid={`cp-audit-row-${id}`}
                       className=" border-border last:border-b-0"
                     >
-                      <TableCell className="px-3 py-2 font-mono text-xs tabular-nums">
-                        {String(row.createdAt ?? "")}
+                      <TableCell className="px-3 py-2 text-xs tabular-nums">
+                        {Number.isFinite(timestamp) ? (
+                          <time dateTime={row.createdAt} title={row.createdAt}>
+                            {eventTime.format(timestamp)}
+                          </time>
+                        ) : (
+                          row.createdAt || "—"
+                        )}
                       </TableCell>
                       <TableCell className="px-3 py-2 text-xs" title={String(row.actor ?? "")}>
                         {String(row.actorName || row.actorEmail || row.actor || "")}

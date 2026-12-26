@@ -340,7 +340,7 @@
     "title": "快速开始",
     "description": "示例作业申请 1 核 CPU 和 1 GiB 内存。示例工作流无需集群。",
     "availability": {
-      "unknown": "未发现在线集群。示例工作流无需集群。",
+      "unknown": "示例作业需要 1 核 CPU 和 1 GiB 内存。运行前先检查资源。",
       "checking": "正在检查可用资源…",
       "ready": "资源可用。作业申请 1 核 CPU、1 GiB 内存。",
       "none": "暂无可调度资源。请核对所在机构和算力账号。",
@@ -424,7 +424,6 @@
     "submitJobTitle": "提交作业",
     "receipt": {
       "latest": "最近提交 · {{name}}",
-      "state": "{{id}} · 提交时{{status}}",
       "filtered": "不在当前列表页",
       "view": "查看本次作业",
       "dismiss": "关闭本次提交回执"
@@ -449,7 +448,7 @@
     "checkingFiles": "正在核对文件权限…",
     "invalidFiles": "文件权限校验失败：{{fields}}。请重选文件。",
     "submitJobDesc": "配置用例或命令及运行资源。",
-    "discardDraft": "放弃并关闭",
+    "discardDraft": "丢弃草稿",
     "draftRestored": "已恢复草稿",
     "nameLabel": "名称",
     "commandLabel": "命令",
@@ -1697,38 +1696,21 @@
       "revision": "修订 {{count}}"
     },
     "accounts": {
-      "title": "隔离运行执行账号映射",
-      "subtitle": "内联脚本、草稿和测试运行都需要已批准的集群账号。可为不同集群配置账号并指定默认项。",
+      "title": "集群账号申请",
+      "subtitle": "运行内联脚本或测试草稿前，请先申请对应集群的执行账号。",
       "candidate": "可申请执行账号",
-      "selectCandidate": "选择算力中心集群账号",
+      "selectCandidate": "选择集群和执行账号",
       "request": "发起申请",
-      "requested": "账号映射申请已提交",
+      "requested": "执行账号申请已提交",
       "loadingCandidates": "正在查询可申请的执行账号…",
       "candidateLoadFailed": "无法查询可申请账号",
       "requestFailed": "提交账号映射申请失败，请稍后重试。",
       "defaultFailed": "更新默认执行账号失败，请稍后重试。",
       "mappingLoadFailed": "暂时无法加载账号映射，请稍后重试。",
-      "noPublishedTitle": "算力中心尚未发布可申请账号",
-      "noPublishedDescription": "算力中心尚未发布可申请的集群账号。",
+      "noPublishedTitle": "请联系算力中心管理员发布执行账号。",
       "manageCatalog": "管理集群账号目录",
-      "noMoreCandidates": "已发布账号均已生效或在审批中。申请被拒、已撤销或已过期时可重新提交。",
-      "lifecycle": {
-        "title": "执行账号申请流程",
-        "publish": {
-          "title": "算力方发布",
-          "description": "登记可申请的集群账号"
-        },
-        "request": {
-          "title": "用户申请",
-          "description": "选择站点并提交映射"
-        },
-        "approve": {
-          "title": "算力方审批",
-          "description": "批准后用于作业执行"
-        }
-      },
+      "noMoreCandidates": "暂无其他可申请账号",
       "defaultUpdated": "默认执行账号已更新",
-      "empty": "尚无账号映射，请选择一个算力中心集群账号发起申请。",
       "default": "默认",
       "setDefault": "设为默认",
       "delegationRequired": "当前账号没有此算力中心的审批权限",
@@ -1740,7 +1722,8 @@
         "expired": "已过期"
       },
       "reviewTitle": "执行账号审批",
-      "disabledAccount": "账号已停用，暂时无法批准。"
+      "disabledAccount": "账号已停用，暂时无法批准。",
+      "reviewSearch": "搜索申请人、执行账号或算力中心"
     },
     "security": {
       "title": "隔离运行环境平台安全上限",
@@ -2282,7 +2265,10 @@
       "operation": "同步操作",
       "removeGrant": "移除授权",
       "addGrant": "添加授权",
-      "done": "申请已处理"
+      "done": "申请已处理",
+      "approved": "已批准 {{title}}",
+      "rejected": "已拒绝 {{title}}",
+      "createdAt": "申请时间"
     }
   },
   "terminal": {
@@ -2641,7 +2627,8 @@
         "skipped": "没有候选进入此阶段。"
       },
       "finalDecision": {
-        "label": "最终选址"
+        "label": "最终选址",
+        "preview": "预计运行集群"
       },
       "noDecision": {
         "title": "没有集群通过选址流水线",
@@ -2655,7 +2642,8 @@
         "composite": "按综合分排序",
         "workflow-plan": "工作流优先顺序",
         "preferred-queue": "队列偏好顺序"
-      }
+      },
+      "checks": "查看选址过程"
     }
   },
   "providers": {

@@ -133,7 +133,7 @@ export function OperationsAttentionCards() {
     },
     {
       key: "accounts",
-      label: t("settings.operations.attention.approvals.accounts"),
+      label: t("sandbox.accounts.reviewTitle"),
       count: snapshot?.pendingAccountMappings ?? null,
       href: "/operations?review=accounts#accounts",
       external: true,

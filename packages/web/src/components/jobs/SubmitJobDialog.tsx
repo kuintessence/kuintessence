@@ -91,7 +91,7 @@ import {
   validTextInput,
   visibleInputSlots,
 } from "./job-usecase-inputs";
-import type { JobDetail, JobReceipt } from "./types";
+import { type JobDetail, type JobReceipt, requestedResources } from "./types";
 import { UsecasePickerDialog } from "./UsecasePickerDialog";
 
 export interface SubmitJobDialogProps {
@@ -165,9 +165,10 @@ function SubmitJobForm({
   );
   const [name, setName] = useState(draft?.name ?? sourceJob?.name ?? "");
   const [command, setCommand] = useState(draft?.command ?? (commandCopy ? "" : DEFAULT_COMMAND));
-  const [cpuInput, setCpuInput] = useState(String(draft?.cpus ?? sourceJob?.resources?.cpus ?? 1));
+  const sourceResources = sourceJob ? requestedResources(sourceJob) : undefined;
+  const [cpuInput, setCpuInput] = useState(String(draft?.cpus ?? sourceResources?.cpus ?? 1));
   const [memoryInput, setMemoryInput] = useState(
-    String(draft?.memMb ?? sourceJob?.resources?.memoryMb ?? 1024),
+    String(draft?.memMb ?? sourceResources?.memoryMb ?? 1024),
   );
   const cpus = Number(cpuInput);
   const memMb = Number(memoryInput);
@@ -758,7 +759,12 @@ function SubmitJobForm({
           <SheetDescription className="sr-only">{t("jobs.submitJobDesc")}</SheetDescription>
         </SheetHeader>
         <SheetBody className="fluent:pt-2">
-          <form id="submit-job-form" onSubmit={onSubmit} className="space-y-4" inert={busy}>
+          <form
+            id="submit-job-form"
+            onSubmit={onSubmit}
+            className="space-y-3 sm:space-y-4"
+            inert={busy}
+          >
             {sourceJob ? (
               <div
                 className="space-y-1 border-l-2 border-brand px-3 py-2 text-sm"
@@ -767,8 +773,8 @@ function SubmitJobForm({
                 <p className="font-medium tabular-nums [overflow-wrap:anywhere]">
                   {t("jobs.reuse.original", {
                     name: sourceJob.name,
-                    cpus: sourceJob.resources?.cpus ?? "—",
-                    memory: sourceJob.resources?.memoryMb ?? "—",
+                    cpus: sourceResources?.cpus ?? "—",
+                    memory: sourceResources?.memoryMb ?? "—",
                   })}
                 </p>
                 <p className="text-pretty text-muted-foreground">
@@ -1190,7 +1196,7 @@ function SubmitJobForm({
                   selectedId={selectedUsecase?.id ?? null}
                 />
               </TabsContent>
-              <TabsContent value="command" className="space-y-4 pt-3">
+              <TabsContent value="command" className="space-y-3 pt-1 sm:space-y-4 sm:pt-3">
                 <div className="block space-y-1">
                   <label
                     htmlFor="submit-job-command-input"
@@ -1203,7 +1209,7 @@ function SubmitJobForm({
                     rows={3}
                     value={command}
                     onChange={(e) => setCommand(e.target.value)}
-                    className="font-mono text-xs fluent:min-h-28 fluent:bg-background fluent:p-3 fluent:text-sm"
+                    className="font-mono text-xs fluent:min-h-20 fluent:bg-background fluent:p-2 fluent:text-sm fluent:sm:min-h-28 fluent:sm:p-3"
                     data-testid="submit-job-command"
                   />
                 </div>
@@ -1273,7 +1279,7 @@ function SubmitJobForm({
                 required
               />
             </div>
-            <div className="grid grid-cols-2 gap-3 fluent:border-t fluent:border-border fluent:pt-4">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3 fluent:border-t fluent:border-border fluent:pt-2 fluent:sm:pt-4">
               <h3 className="hidden fluent:flex items-center gap-2 col-span-2 font-semibold">
                 <Cpu className="size-5 text-brand" aria-hidden="true" />
                 {t("jobs.importJson.resources")}
@@ -1323,7 +1329,7 @@ function SubmitJobForm({
               <legend className="text-xs font-medium uppercase text-muted-foreground">
                 {t("jobs.queueLabel", { defaultValue: "Queue placement" })}
               </legend>
-              <div className="grid gap-2 sm:grid-cols-3" role="radiogroup">
+              <div className="grid gap-1 sm:grid-cols-3 sm:gap-2" role="radiogroup">
                 <label className="flex min-h-11 min-w-0 items-center gap-2 border-b border-border px-3 text-sm">
                   <input
                     type="radio"
@@ -1608,7 +1614,7 @@ function SubmitJobForm({
             type="button"
             variant="ghost"
             disabled={busy}
-            hidden={!draftStorageKey && incoming}
+            hidden={!draftStorageKey}
             onClick={() => {
               draftCleared.current = true;
               clearJobSubmitDraft(draftStorageKey);
@@ -1625,7 +1631,7 @@ function SubmitJobForm({
             disabled={busy}
             onClick={() => onOpenChange(false)}
           >
-            {t("common.cancel")}
+            {t(draftStorageKey ? "common.close" : "common.cancel")}
           </Button>
           <Button
             type="submit"

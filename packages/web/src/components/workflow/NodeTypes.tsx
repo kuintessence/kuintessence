@@ -42,6 +42,7 @@ const baseClasses = "group relative min-w-[200px] max-w-[260px] rounded-md borde
 interface ConnectionAssistState {
   vertical?: boolean;
   inspectedNodeId?: string | null;
+  activeVisualNodeIds?: ReadonlySet<string>;
   activeHandleType: "source" | "target" | null;
   activeNodeId: string | null;
   activeSlotType: "Dataset" | "File" | "Text" | null;
@@ -149,6 +150,7 @@ function NodeShell({ data, selected }: NodeRenderProps) {
   const { t } = useTranslation();
   const fluent = useFluentAppearance();
   const connectionAssist = useContext(ConnectionAssistContext);
+  const highlighted = selected || connectionAssist.activeVisualNodeIds?.has(data.id);
   const updateNodeInternals = useUpdateNodeInternals();
   const measuredLayout = useRef("");
   const desc = DESCRIPTORS[data.kind] ?? {
@@ -225,7 +227,7 @@ function NodeShell({ data, selected }: NodeRenderProps) {
       data-vertical={connectionAssist.vertical}
       style={connectionAssist.vertical ? { width: VERTICAL_NODE_WIDTH, minWidth: 0 } : undefined}
       data-inspected={connectionAssist.inspectedNodeId === data.id}
-      className={cn(baseClasses, desc.borderClass, selected ? "ring-2 ring-ring" : "")}
+      className={cn(baseClasses, desc.borderClass, highlighted ? "ring-2 ring-ring" : "")}
     >
       <Handle
         id="input"

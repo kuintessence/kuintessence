@@ -64,6 +64,12 @@ const CREATABLE_KINDS: ReadonlyArray<GraphNodeKind> = [
   "SubWorkflow",
 ];
 
+function paletteKindAt(target: Element | null): GraphNodeKind | null {
+  const button = target?.closest<HTMLButtonElement>("button[data-node-kind]");
+  const kind = button?.dataset.nodeKind as GraphNodeKind | undefined;
+  return kind && CREATABLE_KINDS.includes(kind) ? kind : null;
+}
+
 const PLACEHOLDER_UUID = "00000000-0000-0000-0000-000000000000";
 
 /**
@@ -170,6 +176,7 @@ export interface ReactFlowEditorProps {
   onChange: (nodes: GraphNode[], edges: GraphEdge[]) => void;
   vertical?: boolean;
   inspectedNodeId?: string | null;
+  inspectedEdgeId?: string | null;
   onSelectionChange?: (id: string | null) => void;
   onEdgeSelectionChange?: (id: string | null) => void;
   onRequestCreate?: (request: NodeCreationRequest) => void;
@@ -271,7 +278,8 @@ export function ReactFlowEditor({
   edges,
   onChange,
   vertical = false,
-  inspectedNodeId,
+  inspectedNodeId = null,
+  inspectedEdgeId = null,
   onSelectionChange,
   onEdgeSelectionChange,
   onRequestCreate,
@@ -296,8 +304,6 @@ export function ReactFlowEditor({
   } | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
-  const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
-  const [focusedEdgeId, setFocusedEdgeId] = useState<string | null>(null);
   const { screenToFlowPosition, fitView, getZoom } = useReactFlow();
   const nodesInitialized = useNodesInitialized();
   // Reserve space for the port labels, selection outline and bottom controls.
@@ -339,7 +345,7 @@ export function ReactFlowEditor({
         rect.right > view.right ||
         rect.bottom > view.bottom
       ) {
-        void fitView({ ...canvasFitOptions, nodes: [{ id: inspectedNodeId }], maxZoom: getZoom() });
+        void fitView({ ...canvasFitOptions, maxZoom: getZoom() });
       } else if (rect.bottom > view.bottom - canvasFitOptions.padding.bottom) {
         fitCanvas();
       }
@@ -377,7 +383,7 @@ export function ReactFlowEditor({
       active.add(edge.source);
       active.add(edge.target);
     };
-    if (flowAnimationMode === "always" && !focusedNodeId && !focusedEdgeId) {
+    if (flowAnimationMode === "always" && !inspectedNodeId && !inspectedEdgeId) {
       for (const node of nodes) active.add(node.id);
       return active;
     }
@@ -387,18 +393,27 @@ export function ReactFlowEditor({
       return active;
     }
     if (flowAnimationMode === "click" || flowAnimationMode === "always") {
-      if (focusedNodeId) active.add(focusedNodeId);
-      addEdgeNodes(focusedEdgeId);
+      if (inspectedNodeId) active.add(inspectedNodeId);
+      addEdgeNodes(inspectedEdgeId);
     }
     return active;
-  }, [edges, flowAnimationMode, focusedEdgeId, focusedNodeId, hoveredEdgeId, hoveredNodeId, nodes]);
+  }, [
+    edges,
+    flowAnimationMode,
+    inspectedEdgeId,
+    inspectedNodeId,
+    hoveredEdgeId,
+    hoveredNodeId,
+    nodes,
+  ]);
+  // React Flow deletes selected elements on Backspace. Hover and animation are visual only.
   const rfNodes = useMemo(
     () =>
       nodes.map((node) => ({
         ...node,
-        selected: activeVisualNodeIds.has(node.id),
+        selected: node.id === inspectedNodeId,
       })) as unknown as Node[],
-    [activeVisualNodeIds, nodes],
+    [inspectedNodeId, nodes],
   );
   const expandedEdgeIds = useMemo(
     () =>
@@ -434,7 +449,7 @@ export function ReactFlowEditor({
   const rfEdges = useMemo<Edge<WorkflowEdgeVisualData>[]>(() => {
     function animationActive(edge: GraphEdge): boolean {
       if (flowAnimationMode === "off") return false;
-      if (flowAnimationMode === "always" && !focusedNodeId && !focusedEdgeId) return true;
+      if (flowAnimationMode === "always" && !inspectedNodeId && !inspectedEdgeId) return true;
       if (flowAnimationMode === "hover") {
         return (
           hoveredEdgeId === edge.id ||
@@ -443,7 +458,9 @@ export function ReactFlowEditor({
         );
       }
       return (
-        focusedEdgeId === edge.id || focusedNodeId === edge.source || focusedNodeId === edge.target
+        inspectedEdgeId === edge.id ||
+        inspectedNodeId === edge.source ||
+        inspectedNodeId === edge.target
       );
     }
 
@@ -457,6 +474,7 @@ export function ReactFlowEditor({
         id: edge.id,
         source: edge.source,
         target: edge.target,
+        selected: edge.id === inspectedEdgeId,
         type: "flow",
         data: {
           active,
@@ -505,8 +523,8 @@ export function ReactFlowEditor({
     edges,
     expandedEdgeIds,
     flowAnimationMode,
-    focusedEdgeId,
-    focusedNodeId,
+    inspectedEdgeId,
+    inspectedNodeId,
     hoveredEdgeId,
     hoveredNodeId,
   ]);
@@ -518,10 +536,7 @@ export function ReactFlowEditor({
     if (activeConnection?.handleType !== "source" || !onConnectionPaletteHover) return;
     const updateTarget = (clientX: number, clientY: number) => {
       const target = document.elementFromPoint(clientX, clientY);
-      const kind = target?.closest<HTMLElement>("[data-node-kind]")?.dataset.nodeKind as
-        | GraphNodeKind
-        | undefined;
-      onConnectionPaletteHover(kind && CREATABLE_KINDS.includes(kind) ? kind : null);
+      onConnectionPaletteHover(paletteKindAt(target));
     };
     const handlePointerMove = (event: PointerEvent) => updateTarget(event.clientX, event.clientY);
     document.addEventListener("pointermove", handlePointerMove);
@@ -533,32 +548,52 @@ export function ReactFlowEditor({
 
   const onNodesChange = useCallback(
     (changes: NodeChangeset<Node>) => {
+      const selections = changes.getByType("select");
+      if (selections.length) {
+        const selected = selections.find((change) => change.selected);
+        onSelectionChange?.(selected?.id ?? null);
+        if (selected) onEdgeSelectionChange?.(null);
+      }
       const next = changes.applyTo(rfNodes);
-      onChange(next as unknown as GraphNode[], edges);
+      const removed = new Set(changes.getByType("remove").map((change) => change.id));
+      if (inspectedNodeId && removed.has(inspectedNodeId)) onSelectionChange?.(null);
+      // React Flow reports connected edge removals first, before these props have updated.
+      const remainingEdges = removed.size
+        ? edges.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target))
+        : edges;
+      onChange(next as unknown as GraphNode[], remainingEdges);
     },
-    [rfNodes, edges, onChange],
+    [rfNodes, edges, onChange, inspectedNodeId, onSelectionChange, onEdgeSelectionChange],
   );
 
   const onEdgesChange = useCallback(
     (changes: EdgeChangeset<Edge<WorkflowEdgeVisualData>>) => {
+      function logicalEdgeId(id: string) {
+        return rfEdges.find((edge) => edge.id === id)?.data?.logicalEdgeId ?? id;
+      }
+      const selections = changes.getByType("select");
+      if (selections.length) {
+        const selected = selections.find((change) => change.selected);
+        onEdgeSelectionChange?.(selected ? logicalEdgeId(selected.id) : null);
+        if (selected) onSelectionChange?.(null);
+      }
       const removed = new Set(
-        changes.getByType("remove").map((change) => {
-          const visual = rfEdges.find((edge) => edge.id === change.id);
-          return visual?.data?.logicalEdgeId ?? change.id;
-        }),
+        changes.getByType("remove").map((change) => logicalEdgeId(change.id)),
       );
+      if (inspectedEdgeId && removed.has(inspectedEdgeId)) onEdgeSelectionChange?.(null);
       if (removed.size > 0)
         onChange(
           nodes,
           edges.filter((edge) => !removed.has(edge.id)),
         );
     },
-    [edges, rfEdges, nodes, onChange],
+    [edges, rfEdges, nodes, onChange, inspectedEdgeId, onSelectionChange, onEdgeSelectionChange],
   );
 
   const onConnect = useCallback(
     (connection: Connection) => {
-      if (!connection.source || !connection.target) return;
+      if (!connection.source || !connection.target || connection.source === connection.target)
+        return;
       const fromSlot = connection.sourceHandle?.startsWith("output:")
         ? connection.sourceHandle.slice("output:".length)
         : null;
@@ -604,7 +639,10 @@ export function ReactFlowEditor({
       setPendingRelation({
         source: connection.source,
         target: connection.target,
-        edge: null,
+        edge:
+          edges.find(
+            (edge) => edge.source === connection.source && edge.target === connection.target,
+          ) ?? null,
         initialMappings: [],
       });
     },
@@ -637,27 +675,34 @@ export function ReactFlowEditor({
     (event, connectionState) => {
       setActiveConnection(null);
       onConnectionPaletteHover?.(null);
-      if (
-        connectionState.isValid ||
-        connectionState.fromHandle?.type !== "source" ||
-        !onRequestCreate
-      ) {
-        return;
-      }
+      if (connectionState.isValid || connectionState.fromHandle?.type !== "source") return;
+      const sourceNode = nodes.find((node) => node.id === connectionState.fromNode?.id);
+      if (!sourceNode) return;
       const point = "changedTouches" in event ? event.changedTouches[0] : event;
       if (!point) return;
       const target = document.elementFromPoint(point.clientX, point.clientY);
-      const paletteButton = target?.closest<HTMLElement>("[data-node-kind]");
-      const kind = paletteButton?.dataset.nodeKind as GraphNodeKind | undefined;
-      if (!kind || !CREATABLE_KINDS.includes(kind)) return;
-      const sourceNode = nodes.find((node) => node.id === connectionState.fromNode?.id);
+      const targetNode = target?.closest<HTMLElement>(".react-flow__node[data-id]");
+      if (targetNode?.dataset.id && wrapperRef.current?.contains(targetNode)) {
+        // Dropping on a node body connects it. Leave explicit handle validation to React Flow.
+        if (!target?.closest(".react-flow__handle")) {
+          onConnect({
+            source: sourceNode.id,
+            target: targetNode.dataset.id,
+            sourceHandle: connectionState.fromHandle.id ?? null,
+            targetHandle: null,
+          });
+        }
+        return;
+      }
+      const kind = paletteKindAt(target);
+      if (!kind || !onRequestCreate) return;
       onRequestCreate({
         kind,
-        connectFrom: connectionState.fromNode?.id,
-        position: nextNodePosition(nodes, vertical, sourceNode?.position),
+        connectFrom: sourceNode.id,
+        position: nextNodePosition(nodes, vertical, sourceNode.position),
       });
     },
-    [nodes, vertical, onConnectionPaletteHover, onRequestCreate],
+    [nodes, vertical, onConnect, onConnectionPaletteHover, onRequestCreate],
   );
 
   const onEdgeDoubleClick = useCallback<EdgeMouseHandler<Edge>>(
@@ -731,8 +776,6 @@ export function ReactFlowEditor({
 
   const handleNodeClick = useCallback<NodeMouseHandler<Node>>(
     (_e, node) => {
-      setFocusedNodeId(node.id);
-      setFocusedEdgeId(null);
       onSelectionChange?.(node.id);
       onEdgeSelectionChange?.(null);
     },
@@ -742,16 +785,12 @@ export function ReactFlowEditor({
   const handleEdgeClick = useCallback<EdgeMouseHandler<Edge>>(
     (_event, edge) => {
       if (edge.data?.branch) {
-        setFocusedNodeId(edge.source);
-        setFocusedEdgeId(null);
         onSelectionChange?.(edge.source);
         onEdgeSelectionChange?.(null);
         return;
       }
       const logicalEdgeId =
         (edge.data as WorkflowEdgeVisualData | undefined)?.logicalEdgeId ?? edge.id;
-      setFocusedNodeId(null);
-      setFocusedEdgeId(logicalEdgeId);
       onSelectionChange?.(null);
       onEdgeSelectionChange?.(logicalEdgeId);
     },
@@ -759,8 +798,6 @@ export function ReactFlowEditor({
   );
 
   const handlePaneClick = useCallback(() => {
-    setFocusedNodeId(null);
-    setFocusedEdgeId(null);
     onSelectionChange?.(null);
     onEdgeSelectionChange?.(null);
   }, [onEdgeSelectionChange, onSelectionChange]);
@@ -789,6 +826,7 @@ export function ReactFlowEditor({
             activeNodeId: activeConnection?.nodeId ?? null,
             vertical,
             inspectedNodeId,
+            activeVisualNodeIds,
             activeSlotType: activeConnection?.slotType ?? null,
             enabled: connectionAssist,
             revealedInputs: revealedSlots.revealedInputs,
@@ -803,6 +841,10 @@ export function ReactFlowEditor({
             edgeTypes={edgeTypes}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
+            deleteKeyCode={pendingRelation ? null : ["Backspace", "Delete"]}
+            onBeforeDelete={async () =>
+              !wrapperRef.current?.closest('[aria-hidden="true"], [inert]')
+            }
             onConnect={onConnect}
             onConnectStart={onConnectStart}
             onConnectEnd={onConnectEnd}
