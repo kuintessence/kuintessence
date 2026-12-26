@@ -274,7 +274,7 @@
     padding-bottom: calc(4rem + env(safe-area-inset-bottom));
   }
   .kq-job-page :is(input, textarea, button, summary) {
-    scroll-margin-block: 5rem;
+    scroll-margin-block: 5rem calc(6.5rem + env(safe-area-inset-bottom));
   }
 }
 

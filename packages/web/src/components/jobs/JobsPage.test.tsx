@@ -164,7 +164,10 @@ describe("JobsPage pagination", () => {
     await openSubmitMenu();
     fireEvent.click(await screen.findByTestId("jobs-submit-template"));
 
-    expect(startSubmission).toHaveBeenCalledWith({ picker: true });
+    expect(startSubmission).toHaveBeenCalledWith(
+      { picker: true },
+      expect.objectContaining({ search: "", status: "ALL", pageIndex: 0, scope: "all" }),
+    );
     expect(screen.queryByTestId("mock-import-job-json-dialog")).toBeNull();
   });
 

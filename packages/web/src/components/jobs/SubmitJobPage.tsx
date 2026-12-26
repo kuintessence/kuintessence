@@ -1365,6 +1365,9 @@ function SubmitJobForm({
                 </label>
                 <Textarea
                   id="submit-job-command-input"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoCorrect="off"
                   rows={4}
                   required
                   placeholder={t("jobs.compose.commandExample")}

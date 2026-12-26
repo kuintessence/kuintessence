@@ -53,8 +53,21 @@ interface JobListFilters {
   agentId?: string;
 }
 
+export interface JobListOrigin {
+  owner: string;
+  search: string;
+  status: StatusFilter;
+  scope: AccessScopeFilter;
+  pageIndex: number;
+  scrollTop: number;
+}
+
+function jobListOwner(organizationId: string | null) {
+  return JSON.stringify([getAuthState().email, organizationId]);
+}
+
 export function jobsListQuery(filters: JobListFilters, organizationId: string | null) {
-  const submissionScope = JSON.stringify([getAuthState().email, organizationId]);
+  const submissionScope = jobListOwner(organizationId);
   const queryKey = [
     "jobs-list",
     filters.pageIndex,
@@ -98,7 +111,8 @@ export interface JobsPageProps {
   onClearView?: () => void;
   agentId?: string;
   submission?: ReactNode;
-  onStartSubmission?: (options?: { picker?: true; retryId?: string }) => void;
+  origin?: JobListOrigin;
+  onStartSubmission?: (options: { picker?: true; retryId?: string }, origin: JobListOrigin) => void;
   onClearAgentFilter?: () => void;
 }
 
@@ -153,27 +167,30 @@ export function JobsPage({
   agentId,
   onClearAgentFilter,
   submission,
+  origin,
   onStartSubmission,
 }: JobsPageProps = {}) {
   const { t, i18n } = useTranslation();
   const fluent = useFluentAppearance();
-  const [search, setSearch] = useState<string>("");
-  const [status, setStatus] = useState<StatusFilter>(() =>
-    initialFailed ||
-    sourceView?.view === "failures" ||
-    new URLSearchParams(window.location.search).get("status") === "failed"
-      ? "FAILED"
-      : "ALL",
-  );
+  const organizationId = useActiveOrganizationId();
+  const restored = origin?.owner === jobListOwner(organizationId) ? origin : undefined;
+  const [search, setSearch] = useState(restored?.search ?? "");
+  const [status, setStatus] = useState<StatusFilter>(() => {
+    if (restored) return restored.status;
+    const failed =
+      initialFailed ||
+      sourceView?.view === "failures" ||
+      new URLSearchParams(window.location.search).get("status") === "failed";
+    return failed ? "FAILED" : "ALL";
+  });
   // Changing a dashboard status exits its preset immediately, before navigation commits.
   const jobView =
     (sourceView?.view === "active" && status !== "ALL") ||
     (sourceView?.view === "failures" && status !== "FAILED")
       ? undefined
       : sourceView;
-  const [scope, setScope] = useState<AccessScopeFilter>("all");
-  const organizationId = useActiveOrganizationId();
-  const [pageIndex, setPageIndex] = useState(0);
+  const [scope, setScope] = useState<AccessScopeFilter>(restored?.scope ?? "all");
+  const [pageIndex, setPageIndex] = useState(restored?.pageIndex ?? 0);
   const filters = { pageIndex, search, status, scope, agentId, jobView };
   const { queryKey, submissionScope } = jobsListQuery(filters, organizationId);
   const [lastSubmission, setLastSubmission] = useState<{ scope: string; job: JobReceipt } | null>(
@@ -188,7 +205,9 @@ export function JobsPage({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const submitButton = useRef<HTMLButtonElement>(null);
-  const listScroll = useRef<{ scrollTop: number; showReceipt: boolean } | null>(null);
+  const listScroll = useRef<{ scrollTop: number; showReceipt: boolean } | null>(
+    restored ? { scrollTop: restored.scrollTop, showReceipt: false } : null,
+  );
   const receiptButton = useRef<HTMLButtonElement>(null);
   const handleOpenJob = useCallback((job: Pick<JobRow, "id">) => {
     setActiveId(job.id);
@@ -248,6 +267,7 @@ export function JobsPage({
   const submitting = Boolean(submission);
   useLayoutEffect(() => {
     if (submitting || listScroll.current === null) return;
+    if (jobsQ.isLoading && !listScroll.current.showReceipt) return;
     const { scrollTop, showReceipt } = listScroll.current;
     const frame = requestAnimationFrame(() => {
       window.scrollTo({ top: scrollTop, behavior: "instant" });
@@ -256,7 +276,7 @@ export function JobsPage({
       listScroll.current = null;
     });
     return () => cancelAnimationFrame(frame);
-  }, [submitting]);
+  }, [submitting, jobsQ.isLoading]);
 
   // Keep filters and pagination in this route while its child owns the full page.
   if (submission) {
@@ -267,9 +287,17 @@ export function JobsPage({
     );
   }
 
-  function startSubmission(options?: { picker?: true; retryId?: string }) {
-    listScroll.current = { scrollTop: window.scrollY, showReceipt: false };
-    onStartSubmission?.(options);
+  function startSubmission(options: { picker?: true; retryId?: string } = {}) {
+    const scrollTop = window.scrollY;
+    listScroll.current = { scrollTop, showReceipt: false };
+    onStartSubmission?.(options, {
+      owner: submissionScope,
+      search,
+      status,
+      scope,
+      pageIndex,
+      scrollTop,
+    });
   }
 
   const actions = {

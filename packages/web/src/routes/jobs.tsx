@@ -1,7 +1,20 @@
-import { createFileRoute, Outlet, redirect, useMatch } from "@tanstack/react-router";
-import { JobsPage } from "../components/jobs/JobsPage";
+import {
+  createFileRoute,
+  Outlet,
+  redirect,
+  useMatch,
+  useRouterState,
+} from "@tanstack/react-router";
+import { type JobListOrigin, JobsPage } from "../components/jobs/JobsPage";
 import type { JobView } from "../components/jobs/types";
 import { ProtectedRoute } from "../components/ProtectedRoute";
+
+// Keep the return position across a reload without putting a private search in the URL.
+declare module "@tanstack/history" {
+  interface HistoryState {
+    jobListOrigin?: JobListOrigin;
+  }
+}
 
 export interface JobsSearch {
   submit?: true;
@@ -37,6 +50,7 @@ function parseJobsSearch(search: Record<string, unknown>): JobsSearch {
 function JobsRoutePage() {
   const { agentId, view, from, to, center, status } = Route.useSearch();
   const submitting = useMatch({ from: "/jobs/new", shouldThrow: false });
+  const origin = useRouterState({ select: (state) => state.location.state.jobListOrigin });
   const jobView: JobView | undefined =
     view === "active" ? { view } : view && from && to ? { view, from, to, center } : undefined;
   const navigate = Route.useNavigate();
@@ -48,9 +62,11 @@ function JobsRoutePage() {
         jobView={jobView}
         initialFailed={status === "failed"}
         onClearView={() => navigate({ search: { agentId }, replace: true })}
-        onStartSubmission={(options) =>
+        origin={submitting ? origin : undefined}
+        onStartSubmission={(options, jobListOrigin) =>
           navigate({
             to: "/jobs/new",
+            state: { jobListOrigin },
             search: (current) => ({ ...current, ...options }),
           })
         }
