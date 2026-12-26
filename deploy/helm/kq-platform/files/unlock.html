@@ -3,7 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="refresh" content="0;url=/" />
+    <noscript><meta http-equiv="refresh" content="0;url=/" /></noscript>
+    <script>
+      // The gateway appends the original request URI verbatim. The browser retains the fragment.
+      const requestUri = location.search.slice(1);
+      const page = new URL(location.origin + (requestUri.startsWith("/") ? requestUri : "/"));
+      const isWebPage = /^\/(workflows|jobs|operations|cp|software|settings|files)(\/|$)/.test(page.pathname);
+      const isRegistry = /^\/software\/api(\/|$)/.test(page.pathname);
+      page.hash = location.hash;
+      location.replace(isWebPage && !isRegistry ? page.href : "/");
+    </script>
     <title>Kuintessence</title>
   </head>
   <body><a href="/">Kuintessence</a></body>

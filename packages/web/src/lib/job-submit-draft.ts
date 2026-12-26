@@ -23,6 +23,13 @@ export interface JobSubmitDraftWorkdirEntry {
   size: number | null;
 }
 
+export interface UsecaseDraft {
+  id: string;
+  version: string;
+  inputs: JobUsecaseInputs;
+  dataInputs: JobDataInputs;
+}
+
 export interface JobSubmitDraft {
   mode: JobSubmitDraftMode;
   name: string;
@@ -33,6 +40,8 @@ export interface JobSubmitDraft {
   legacyQueueId?: string;
   nativeProfileJobId?: string;
   selectedUsecaseId: string | null;
+  selectedUsecaseVersion?: string;
+  otherUsecases?: UsecaseDraft[];
   usecaseInputs: JobUsecaseInputs;
   usecaseDataInputs: JobDataInputs;
   commandWorkdirEntries: JobSubmitDraftWorkdirEntry[];
@@ -44,21 +53,31 @@ interface StoredJobSubmitDraft extends JobSubmitDraft {
   savedAt: number;
 }
 
-const SENSITIVE_INPUT_DESCRIPTOR = /(token|secret|password|credential|api[_-]?key)/i;
+const SENSITIVE_INPUT_DESCRIPTOR =
+  /(token|secret|password|passphrase|credential|authorization|(?:api|private|access|ssh)[_-]?key)/i;
 const PRESIGNED_URL_MARKER = /(?:[?&](?:x-amz-|signature=|token=)|[?&]se=)/i;
 const SENSITIVE_COMMAND_MARKER =
   /(?:--(?:token|secret|password|credential|api[_-]?key)\b|(?:token|secret|password|credential|api[_-]?key)\s*=)/i;
 
 function containsPersistableSecret(value: string): boolean {
-  return PRESIGNED_URL_MARKER.test(value) || SENSITIVE_COMMAND_MARKER.test(value);
+  return (
+    PRESIGNED_URL_MARKER.test(value) ||
+    SENSITIVE_COMMAND_MARKER.test(value) ||
+    /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bBearer\s+\S+/i.test(value)
+  );
+}
+
+export function sensitiveJobInput(descriptor: string, value: unknown): boolean {
+  return (
+    SENSITIVE_INPUT_DESCRIPTOR.test(descriptor) ||
+    (typeof value === "string" && containsPersistableSecret(value))
+  );
 }
 
 function hasSensitiveDraftValue(draft: JobSubmitDraft): boolean {
   if (containsPersistableSecret(draft.command)) return true;
-  return Object.entries(draft.usecaseInputs).some(
-    ([descriptor, value]) =>
-      SENSITIVE_INPUT_DESCRIPTOR.test(descriptor) ||
-      (typeof value === "string" && containsPersistableSecret(value)),
+  return Object.entries(draft.usecaseInputs).some(([descriptor, value]) =>
+    sensitiveJobInput(descriptor, value),
   );
 }
 
@@ -90,6 +109,8 @@ export function loadJobSubmitDraft(key: string | null): JobSubmitDraft | null {
       ...(stored.nativeProfileJobId ? { nativeProfileJobId: stored.nativeProfileJobId } : {}),
       ...(stored.legacyQueueId ? { legacyQueueId: stored.legacyQueueId } : {}),
       selectedUsecaseId: stored.selectedUsecaseId,
+      selectedUsecaseVersion: stored.selectedUsecaseVersion,
+      otherUsecases: stored.otherUsecases,
       usecaseInputs: stored.usecaseInputs,
       usecaseDataInputs: stored.usecaseDataInputs,
       commandWorkdirEntries: stored.commandWorkdirEntries,
@@ -174,11 +195,30 @@ function parseDraft(value: unknown): JobSubmitDraft | null {
       ? { legacyQueueId: value.legacyQueueId }
       : {}),
     selectedUsecaseId: value.selectedUsecaseId,
+    selectedUsecaseVersion: isStringWithin(value.selectedUsecaseVersion, 255)
+      ? value.selectedUsecaseVersion
+      : undefined,
+    otherUsecases: Array.isArray(value.otherUsecases)
+      ? value.otherUsecases.flatMap(parseUsecaseDraft)
+      : undefined,
     usecaseInputs: usecaseInputs.data,
     usecaseDataInputs: usecaseDataInputs.data,
     commandWorkdirEntries: value.commandWorkdirEntries,
     commandWorkdirFolders: value.commandWorkdirFolders,
   };
+}
+
+function parseUsecaseDraft(value: unknown): UsecaseDraft[] {
+  if (!isRecord(value) || !isStringWithin(value.id, 255) || !isStringWithin(value.version, 255)) {
+    return [];
+  }
+  const inputs = JobUsecaseInputsSchema.safeParse(value.inputs);
+  const dataInputs = JobDataInputsSchema.safeParse(value.dataInputs);
+  if (!inputs.success || !dataInputs.success) return [];
+  if (Object.entries(inputs.data).some(([key, input]) => sensitiveJobInput(key, input))) return [];
+  return [
+    { id: value.id, version: value.version, inputs: inputs.data, dataInputs: dataInputs.data },
+  ];
 }
 
 function parseLegacyDraft(value: Record<string, unknown>): JobSubmitDraft | null {

@@ -152,6 +152,7 @@
       "retry": "Retry"
     },
     "common": {
+      "desktopManage": "Use a desktop to make changes.",
       "enabled": "Enabled",
       "disabled": "Disabled",
       "agentStatus": {
@@ -203,19 +204,19 @@
       },
       "attention": {
         "label": "Compute center approvals and alerts",
-        "partialFailure": "Some sources are temporarily unavailable. Available data is still shown.",
+        "partialFailure": "Some counts are unavailable.",
         "approvals": {
           "title": "Approvals",
-          "description": "Cluster account requests and discovered software that require provider review.",
-          "empty": "There are no approval requests to process.",
+          "empty": "No pending requests",
           "accounts": "Cluster account mapping requests",
-          "software": "Preinstalled software reviews"
+          "software": "Preinstalled software reviews",
+          "data": "Data access"
         },
         "alerts": {
           "title": "Operational alerts",
-          "description": "Recent failed jobs and unhealthy agents with direct paths to remediation.",
-          "empty": "There are no active operational alerts.",
+          "empty": "No alerts",
           "failedJobs": "Failed jobs in the last 24 hours",
+          "readOnly": "Cluster details require compute center admin access.",
           "sickAgents": "Sick agents",
           "offlineAgents": "Offline agents"
         }
@@ -247,6 +248,14 @@
       "filterAgent": "Filter by agent",
       "allAgents": "All agents",
       "onlyAttention": "Show attention items only",
+      "noInventoryAttention": "No queues need attention in this scope.",
+      "copyLink": "Copy link",
+      "copyNamed": "Copy queue link · {{name}}",
+      "copied": "Queue link copied. Open it on desktop to locate this queue.",
+      "copyManually": "Copy the queue link manually",
+      "located": "Queue: {{name}}",
+      "linkUnavailable": "Queue not found in this organization or access denied.",
+      "viewAll": "View all queues",
       "managedTargets": "Managed targets",
       "schedulerInventory": "Scheduler observations",
       "targetDefault": "Scheduler default",
@@ -270,10 +279,10 @@
       "inventoryEmpty": "Waiting for the first queue observation.",
       "noLastKnownFacts": "No queue observations are available to show.",
       "inventoryLoadFailed": "Queue inventory unavailable",
-      "inventoryNotFreshSaveDisabled": "This stale last-known named target is saved disabled. A fresh scheduler observation is required before it can be enabled.",
-      "cannotEnableUntilFresh": "A named target needs a fresh scheduler observation before it can be enabled.",
+      "inventoryNotFreshSaveDisabled": "Scheduler data is stale. The queue will stay disabled until the next update.",
+      "cannotEnableUntilFresh": "Refresh scheduler data to enable the queue.",
       "reloadSnapshots": "Reload Server queue snapshots",
-      "reloadSnapshotHint": "Reloads the Server queue snapshot only; it does not rescan the scheduler.",
+      "reloadSnapshotHint": "Load the latest reported queue snapshot.",
       "reloadInventoryForAgent": "Reload {{hostname}} ({{agentId}}) Server queue snapshot",
       "manageFact": "Manage",
       "managedTableCaption": "Managed queue targets",
@@ -288,14 +297,15 @@
         "unsupported": "Not applicable"
       },
       "reason": {
+        "queue_disabled": "Queue disabled",
         "stale": "Queue observation data has expired",
-        "command_failed": "The agent could not collect scheduler queues",
-        "invalid_output": "The scheduler returned unparseable queue data",
-        "multiple_default_queues": "Multiple scheduler default queues were detected",
-        "default_queue_missing": "No scheduler default queue was detected",
-        "queue_not_found": "The managed target was not found in the scheduler",
-        "queue_not_accepting": "The scheduler queue is not accepting submissions",
-        "scheduler_mismatch": "The agent scheduler does not match the managed target",
+        "command_failed": "Agent could not read queues",
+        "invalid_output": "Could not parse the scheduler response",
+        "multiple_default_queues": "Multiple default queues found",
+        "default_queue_missing": "No default queue found",
+        "queue_not_found": "Queue not found on scheduler",
+        "queue_not_accepting": "Queue is not accepting jobs",
+        "scheduler_mismatch": "Scheduler type does not match the queue",
         "inventory_not_supported": "This agent does not support HPC queue inventory",
         "unsupported_scheduler": "This agent does not support HPC queue inventory",
         "unknown": "Queue status cannot be confirmed"
@@ -327,7 +337,7 @@
         "qos": "QoS",
         "enabled": "Enabled",
         "policyTags": "Policy tags",
-        "visibleOrgHint": "Choose the organizations that may use this queue. Leave empty for provider users only.",
+        "visibleOrgHint": "Leave blank to limit access to this center.",
         "policyTagsPlaceholder": "For example: gpu, high-memory, teaching"
       },
       "inventoryCol": {
@@ -345,7 +355,7 @@
       "dialog": {
         "create": "New queue",
         "edit": "Edit queue",
-        "description": "Expose a scheduler queue from a registered agent to selected organizations and describe its capabilities. The provider is determined from your current administrative scope."
+        "description": "This queue belongs to the selected compute center."
       },
       "toast": {
         "created": "Queue created",
@@ -354,7 +364,8 @@
         "disabled": "Queue disabled",
         "failed": "Queue operation failed"
       },
-      "allPublicationStates": "All publication states"
+      "allPublicationStates": "All publication states",
+      "agentUnavailable": "This agent is unavailable in the current compute center."
     },
     "software": {
       "title": "Software governance",
@@ -729,23 +740,23 @@
       "noSearchResults": "No matching members found.",
       "clearSearch": "Clear search",
       "notProvided": "Not provided",
-      "historyMarked": "Marked (historical field)",
-      "historyNotMarked": "Not marked (historical field)",
-      "historyUnknown": "Cannot determine (historical field)",
+      "historyMarked": "Marked",
+      "historyNotMarked": "Unmarked",
+      "historyUnknown": "Unknown",
       "historySuspendedHint": "Does not prove access restriction is active.",
-      "historyQuotaZero": "0 (legacy API value)",
+      "historyQuotaZero": "0",
       "historyQuotaZeroAmbiguity": "A legacy 0 may mean not configured; it cannot be distinguished here.",
       "historyQuotaHint": "Not a concurrency limit; do not use to infer runnable jobs.",
       "readonly": {
-        "title": "Governance is read-only",
-        "description": "Legacy fields are for troubleshooting only. A suspension flag does not prove access is restricted. Quota is a legacy credit value, and zero may mean unconfigured; it is not a concurrency limit."
+        "title": "Historical data",
+        "description": "The legacy suspension flag does not reflect current access. Zero credits may mean no quota was configured."
       },
       "searchPlaceholder": "Search by name or email…",
       "col": {
         "email": "Member",
         "role": "Platform role",
         "suspended": "Historical suspension marker",
-        "quota": "Historical quota return (credit)",
+        "quota": "Legacy quota (credits)",
         "actions": "Actions"
       },
       "suspendOn": "Resume",
@@ -800,7 +811,19 @@
       "detailsTitle": "Diff (sensitive fields redacted in the UI)",
       "quickFilterAction": "Filter by this action",
       "quickFilterTarget": "Filter by this target",
+      "accountActions": {
+        "create": "Registered execution account",
+        "status": "Updated account status",
+        "queues": "Changed queue access",
+        "request": "Requested account mapping",
+        "approved": "Approved account mapping",
+        "rejected": "Rejected account mapping",
+        "revoked": "Revoked account mapping",
+        "default": "Set default execution account",
+        "delegation": "Updated account review delegation"
+      },
       "category": {
+        "account": "Cluster account",
         "agent": "Agent",
         "security": "Security",
         "software": "Software",
@@ -828,6 +851,10 @@
         "actions": "Actions"
       },
       "empty": "No agents registered in scope.",
+      "noSick": "No clusters match the unhealthy filter",
+      "noOffline": "No offline clusters",
+      "checked": "Last updated {{time}}",
+      "viewAll": "View all {{total}} clusters",
       "roots": {
         "button": "Roots",
         "title": "Cluster file roots",
@@ -872,13 +899,14 @@
           "expired": "Expired",
           "revoked": "Revoked"
         }
-      }
+      },
+      "noHealthy": "No healthy clusters"
     },
     "agentRegistration": {
       "title": "Agent registration",
-      "subtitle": "Issue one-time agent registration tokens for compute center organizations.",
+      "subtitle": "A registration token can be used once.",
       "form": {
-        "title": "Create registration token",
+        "title": "Issue a registration token",
         "providerOrgId": "Provider organization ID",
         "agentId": "Agent ID",
         "siteName": "Site name",
@@ -891,70 +919,71 @@
         "selectedProviderOrgId": "Selected organization ID",
         "submit": "Issue token",
         "creating": "Issuing…",
-        "createFailed": "The registration token was not issued. Check organization permissions and try again.",
-        "ttlHint": "Use a whole number from 60 to 2592000 seconds (up to 30 days).",
+        "createFailed": "Could not issue the token. Check your organization permissions.",
+        "ttlHint": "60 to 2,592,000 seconds (30 days)",
         "resourceCluster": "Resource cluster",
         "selectCluster": "Select a cluster",
-        "manageClusters": "Create or manage clusters",
+        "manageClusters": "Manage clusters",
         "bindCluster": "Bind to selected cluster",
         "enroll": "Connect Agent",
         "pending": "Awaiting enrollment"
       },
       "activeTokens": {
         "title": "Active tokens",
-        "loading": "Loading active tokens…",
-        "empty": "No revocable active registration tokens in scope.",
+        "loading": "Loading tokens…",
+        "empty": "No active tokens.",
         "createdAt": "Issued at",
-        "loadFailed": "Active tokens could not be loaded. Refresh and try again."
+        "loadFailed": "Could not load tokens.",
+        "expiresAt": "Expires {{time}}",
+        "unbound": "No cluster assigned"
       },
       "tokens": {
         "title": "Issued in this session",
-        "empty": "Plain token and registration command will appear here after creation.",
         "copyToken": "Copy token",
         "copyCommand": "Copy command",
         "revoke": "Revoke",
-        "copyFailed": "Could not access the clipboard. Select and copy the token or command manually.",
-        "revokeFailed": "Revocation failed. The token remains in the list; please try again."
+        "copyFailed": "Copy failed. Select and copy the text manually.",
+        "revokeFailed": "Could not revoke the token. Try again."
       },
-      "contextLoadFailed": "Registration context could not be loaded. Refresh and try again.",
-      "endpointUnavailable": "Agent registration is unavailable at this entry point. Ask your deployment administrator to check registration API availability and routing."
+      "contextLoadFailed": "Could not load registration details. Refresh to try again.",
+      "endpointUnavailable": "Agent registration is unavailable at this entry point. Ask your deployment administrator to check registration API availability and routing.",
+      "desktopOnly": "Use a computer to issue, bind, or revoke tokens."
     },
     "data": {
       "title": "Data management",
-      "subtitle": "Import data from managed directories, manage versions, and review access policies.",
-      "createAsset": "Create compute center data asset",
+      "createAsset": "New data asset",
       "create": "Create",
       "created": "Data asset created",
       "import": "Import version",
-      "importDispatched": "The scan request was sent. Data remains unavailable until validation completes.",
-      "importQueued": "The import is queued and will scan when the Agent reconnects.",
+      "importDispatched": "Scan started. The data will be available after validation.",
+      "importQueued": "Queued. Scanning starts when the agent comes online.",
       "objectSource": "Platform object store",
       "platformFile": "Platform object file",
       "platformFileRequired": "Choose a file to upload to the platform object store.",
       "netdriveSource": "NetDrive import",
       "netdriveRequired": "Enter a NetDrive file ID.",
-      "netdriveUnavailable": "UNAVAILABLE: the Server has no NetDrive-to-Data-Market copy backend configured; submission returns an unavailable state.",
-      "cpLocalSource": "CP-local managed directory",
-      "organizationRequired": "Choose a compute organization above before creating or importing data.",
+      "netdriveUnavailable": "File space import is not configured.",
+      "cpLocalSource": "Managed cluster directory",
+      "organizationRequired": "Select a compute center first.",
       "agent": "Agent",
       "agentPlaceholder": "Choose the agent that hosts the data",
-      "agentEmpty": "No agents are available in the current organization.",
+      "agentEmpty": "No agents in this organization.",
       "managedRoot": "Managed root",
       "managedRootPlaceholder": "Choose an enabled managed root",
-      "managedRootEmpty": "No importable dataset roots are registered for this agent. Configure AGENT_DATASET_ROOTS_JSON and reconnect it; file-transfer roots are not dataset roots.",
-      "relativePath": "Path relative to root",
-      "managedRootRequired": "CP-local imports require a registered managed root and relative path.",
-      "cpLocalHint": "Do not provide arbitrary absolute paths. CP-local facts are a managed root plus relative path.",
+      "managedRootEmpty": "No dataset roots registered. Configure AGENT_DATASET_ROOTS_JSON and reconnect the agent.",
+      "relativePath": "Relative path",
+      "managedRootRequired": "Select a managed root and enter a relative path.",
+      "cpLocalHint": "Relative to the selected root, for example datasets/run-01.",
       "replica": "Replicas and center delivery",
       "replicaAgent": "Target Agent",
       "replicaRoot": "Target managed root",
       "createReplica": "Create replica",
       "cancelReplica": "Cancel replication",
       "runnableCenter": "{{center}} ({{status}})",
-      "versionEmpty": "This asset has no data versions yet.",
-      "replicaEmpty": "This version has no replicas.",
+      "versionEmpty": "No versions yet.",
+      "replicaEmpty": "No replicas for this version.",
       "imports": "Import tasks",
-      "importEmpty": "This organization has no import tasks yet.",
+      "importEmpty": "No imports yet.",
       "importWaiting": "Waiting for Agent",
       "importScanning": "Scanning and validating",
       "importAvailable": "Complete and available",
@@ -964,16 +993,15 @@
       "importCanceled": "Canceled",
       "selected": "Selected",
       "permissions": "Access approvals",
-      "permissionHint": "Download, use, derivation, and cross-center replication are policy controlled.",
       "approve": "Approve",
-      "reject": "Reject",
-      "reviewed": "Access request reviewed.",
+      "reject": "Return",
       "noReason": "No reason provided",
-      "requestSubject": "Request subject: {{subject}}",
-      "requestDecision": "Review decision: {{decision}}",
-      "importUnavailable": "The import backend is currently unavailable; persistent upload or import status is retained for inspection.",
+      "requestDecision": "Review note: {{decision}}",
+      "applicantReason": "Reason for return (optional, visible to applicant)",
+      "confirmReject": "Confirm rejection",
+      "importUnavailable": "Import service unavailable. Check the import list for progress.",
       "failed": "Data management action failed",
-      "selectAssetForVersions": "Select a data asset to view versions and replicas.",
+      "selectAssetForVersions": "Select an asset to see its versions.",
       "selectVersionForReplicas": "Select a version to view replicas.",
       "disclosure": {
         "title": "Cross-institution data consent",
@@ -984,7 +1012,7 @@
         "notAllowed": "Not authorized or expired",
         "expiry": "Expires at",
         "reason": "Reason for approval or revocation",
-        "permission": "Permit this organization to copy this version to another institution. Each export still requires approval; recipient import and use permissions are granted separately.",
+        "permission": "Allow copies to other organizations. Each export needs approval. Recipients need separate import and usage rights.",
         "allow": "Allow cross-institution copying",
         "renew": "Update expiry",
         "revoke": "Revoke consent",
@@ -1008,11 +1036,42 @@
       "uploadSource": "Platform object",
       "netdriveFile": "Choose a NetDrive upload",
       "netdriveHint": "Choose a versioned file you uploaded to publish a verified copy in this dataset.",
-      "committedSession": "Committed upload session ID"
+      "committedSession": "Committed upload session ID",
+      "noRequests": "No access requests",
+      "confirmApprove": "Confirm grant",
+      "requestAsset": "Asset ID: {{id}}",
+      "requestedBy": "Requested by {{id}} · {{time}}",
+      "expiry": "Access expires",
+      "invalidExpiry": "Choose a future expiration date.",
+      "openEnded": "Leave blank for access without an expiration date.",
+      "reviewFailed": "Review failed. Try again.",
+      "capability": {
+        "view": "View",
+        "use": "Use",
+        "download": "Download",
+        "derive": "Derive",
+        "manage": "Manage"
+      },
+      "subject": {
+        "user": "User: {{id}}",
+        "org": "Organization: {{id}}"
+      },
+      "status": {
+        "pending": "Pending",
+        "approved": "Approved",
+        "rejected": "Returned",
+        "canceled": "Canceled",
+        "expired": "Expired"
+      },
+      "assets": "Data assets",
+      "desktopOnly": "You can view assets and review requests here. Use a computer to import data or manage assets and replicas.",
+      "assetSearch": "Search by asset name",
+      "reviewStatus": "Review status",
+      "reviewed": "Request reviewed"
     },
     "metering": {
       "title": "Usage metering",
-      "subtitle": "Aggregated compute usage across your administered organizations.",
+      "subtitle": "Totals for the selected organization",
       "periodLabel": "Period",
       "groupingLabel": "Group by",
       "from": "From",

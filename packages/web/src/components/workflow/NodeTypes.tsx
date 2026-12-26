@@ -22,8 +22,14 @@ import {
 } from "lucide-react";
 import { createContext, memo, type ReactNode, useContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { compactUuid } from "../../lib/format";
 import { cn } from "../../lib/utils";
-import type { GraphNodeData, GraphNodeKind } from "../../lib/yaml-graph-sync";
+import {
+  type GraphNodeData,
+  type GraphNodeKind,
+  VERTICAL_NODE_WIDTH,
+} from "../../lib/yaml-graph-sync";
+import { useFluentAppearance } from "../ThemeProvider";
 import { workflowInputSlots, workflowOutputSlots } from "./WorkflowSlotMappingDialog";
 
 export interface NodeRenderProps {
@@ -34,6 +40,9 @@ export interface NodeRenderProps {
 const baseClasses = "group relative min-w-[200px] max-w-[260px] rounded-md border bg-card p-3";
 
 interface ConnectionAssistState {
+  vertical?: boolean;
+  inspectedNodeId?: string | null;
+  activeVisualNodeIds?: ReadonlySet<string>;
   activeHandleType: "source" | "target" | null;
   activeNodeId: string | null;
   activeSlotType: "Dataset" | "File" | "Text" | null;
@@ -139,7 +148,9 @@ const DESCRIPTORS: Record<GraphNodeKind, NodeDescriptor> = {
 
 function NodeShell({ data, selected }: NodeRenderProps) {
   const { t } = useTranslation();
+  const fluent = useFluentAppearance();
   const connectionAssist = useContext(ConnectionAssistContext);
+  const highlighted = selected || connectionAssist.activeVisualNodeIds?.has(data.id);
   const updateNodeInternals = useUpdateNodeInternals();
   const measuredLayout = useRef("");
   const desc = DESCRIPTORS[data.kind] ?? {
@@ -177,6 +188,8 @@ function NodeShell({ data, selected }: NodeRenderProps) {
     (connectionAssist.revealedOutputs[data.id]?.length ?? 0) > 0;
   const connectionHandleLayout = [
     data.id,
+    fluent,
+    connectionAssist.vertical,
     showInputSlots ? inputs.map((slot) => slot.descriptor).join(",") : "",
     showOutputSlots ? outputs.map((slot) => slot.descriptor).join(",") : "",
   ].join("|");
@@ -187,8 +200,22 @@ function NodeShell({ data, selected }: NodeRenderProps) {
     updateNodeInternals(data.id);
   }, [connectionHandleLayout, data.id, updateNodeInternals]);
 
-  function slotOffset(index: number, count: number): number {
-    return (index - (count - 1) / 2) * 42;
+  function slotStyle(index: number, count: number, input: boolean) {
+    if (fluent) {
+      // Keep port labels inside the node width so neighbouring nodes never cover them.
+      return {
+        left: `${((index + 0.5) * 100) / count}%`,
+        top: input ? "-8px" : "calc(100% + 8px)",
+        transform: input ? "translate(-50%, -100%)" : "translateX(-50%)",
+        right: "auto",
+        width: "max-content",
+        marginInline: 0,
+        maxWidth: `${100 / count}%`,
+        minWidth: 0,
+      };
+    }
+    const offset = (index - (count - 1) / 2) * 42;
+    return { top: "50%", transform: `translateY(calc(-50% + ${offset}px))` };
   }
 
   return (
@@ -196,12 +223,16 @@ function NodeShell({ data, selected }: NodeRenderProps) {
       data-testid={`rf-node-${data.kind}-${data.id}`}
       data-selected={selected ? "true" : "false"}
       data-kq-workflow-node="true"
-      className={cn(baseClasses, desc.borderClass, selected ? "ring-2 ring-ring" : "")}
+      data-node-kind={data.kind}
+      data-vertical={connectionAssist.vertical}
+      style={connectionAssist.vertical ? { width: VERTICAL_NODE_WIDTH, minWidth: 0 } : undefined}
+      data-inspected={connectionAssist.inspectedNodeId === data.id}
+      className={cn(baseClasses, desc.borderClass, highlighted ? "ring-2 ring-ring" : "")}
     >
       <Handle
         id="input"
         type="target"
-        position={Position.Left}
+        position={connectionAssist.vertical ? Position.Top : Position.Left}
         className="!h-2.5 !w-2.5 !bg-muted-foreground"
       />
       {showInputSlots
@@ -211,34 +242,35 @@ function NodeShell({ data, selected }: NodeRenderProps) {
               <div
                 key={slot.descriptor}
                 className={cn(
-                  "pointer-events-auto absolute right-full z-20 mr-3 flex min-w-max items-center whitespace-nowrap rounded-md border border-brand/30 bg-card px-2.5 py-1.5 text-[10px] text-card-foreground opacity-0 transition-opacity group-hover:opacity-100",
+                  "pointer-events-auto absolute right-full z-20 mr-3 flex min-w-max items-center whitespace-nowrap rounded-md border border-brand/30 bg-card px-2.5 py-1.5 text-[10px] fluent:text-xs/4 text-card-foreground opacity-0 transition-opacity group-hover:opacity-100",
                   (keepInputSlotsVisible || revealed) && "opacity-100",
                   revealed && "text-brand font-semibold",
                 )}
-                style={{
-                  top: "50%",
-                  transform: `translateY(calc(-50% + ${slotOffset(
-                    allInputs.findIndex((candidate) => candidate.descriptor === slot.descriptor),
-                    allInputs.length,
-                  )}px))`,
-                }}
+                style={slotStyle(
+                  allInputs.findIndex((candidate) => candidate.descriptor === slot.descriptor),
+                  allInputs.length,
+                  true,
+                )}
               >
                 <Handle
                   id={`input:${slot.descriptor}`}
                   type="target"
-                  position={Position.Left}
+                  position={connectionAssist.vertical ? Position.Top : Position.Left}
                   isConnectable
-                  className="!pointer-events-auto !-left-1.5 !z-30 !h-3.5 !w-3.5 !border-2 !border-background !bg-brand"
+                  className={cn(
+                    "!pointer-events-auto !z-30 !h-3.5 !w-3.5 !border-2 !border-background !bg-brand",
+                    !connectionAssist.vertical && "!-left-1.5",
+                  )}
                 />
-                <span className="pointer-events-none">
+                <span className="pointer-events-none truncate" title={slot.descriptor}>
                   {slot.descriptor}, {slot.type}
                 </span>
               </div>
             );
           })
         : null}
-      <div className="flex items-center justify-between gap-2 text-xs font-medium">
-        <span className="flex items-center gap-1 truncate">
+      <div className="kq-node-title flex items-center justify-between gap-2 text-xs font-medium">
+        <span className="flex items-center gap-1 truncate" title={data.name}>
           <Icon className={cn("h-3 w-3", desc.iconClass)} aria-hidden="true" />
           <span className="truncate">{data.name}</span>
         </span>
@@ -246,10 +278,13 @@ function NodeShell({ data, selected }: NodeRenderProps) {
           {t(`workflow.editor.nodeTypes.${desc.badgeKey}`, { defaultValue: desc.badgeKey })}
         </span>
       </div>
-      <div className="mt-1 font-mono text-[10px] text-muted-foreground truncate">{data.id}</div>
+      <div className="mt-1 font-mono text-[10px] fluent:text-xs/4 text-muted-foreground truncate">
+        {data.id}
+      </div>
       {detail ? (
         <div
-          className="mt-1 text-[11px] text-muted-foreground line-clamp-2"
+          title={detail}
+          className="mt-1 text-[11px] fluent:text-xs/4 text-muted-foreground line-clamp-2"
           data-testid={`rf-node-${data.kind}-${data.id}-detail`}
         >
           {detail}
@@ -258,7 +293,7 @@ function NodeShell({ data, selected }: NodeRenderProps) {
       <Handle
         id="output"
         type="source"
-        position={Position.Right}
+        position={connectionAssist.vertical ? Position.Bottom : Position.Right}
         className="!h-2.5 !w-2.5 !bg-muted-foreground"
       />
       {showOutputSlots
@@ -268,27 +303,28 @@ function NodeShell({ data, selected }: NodeRenderProps) {
               <div
                 key={slot.descriptor}
                 className={cn(
-                  "pointer-events-auto absolute left-full z-20 ml-3 flex min-w-max items-center whitespace-nowrap rounded-md border border-brand/30 bg-card px-2.5 py-1.5 text-[10px] text-card-foreground opacity-0 transition-opacity group-hover:opacity-100",
+                  "pointer-events-auto absolute left-full z-20 ml-3 flex min-w-max items-center whitespace-nowrap rounded-md border border-brand/30 bg-card px-2.5 py-1.5 text-[10px] fluent:text-xs/4 text-card-foreground opacity-0 transition-opacity group-hover:opacity-100",
                   (keepOutputSlotsVisible || revealed) && "opacity-100",
                   revealed && "text-brand font-semibold",
                 )}
-                style={{
-                  top: "50%",
-                  transform: `translateY(calc(-50% + ${slotOffset(
-                    allOutputs.findIndex((candidate) => candidate.descriptor === slot.descriptor),
-                    allOutputs.length,
-                  )}px))`,
-                }}
+                style={slotStyle(
+                  allOutputs.findIndex((candidate) => candidate.descriptor === slot.descriptor),
+                  allOutputs.length,
+                  false,
+                )}
               >
-                <span className="pointer-events-none">
+                <span className="pointer-events-none truncate" title={slot.descriptor}>
                   {slot.descriptor}, {slot.type}
                 </span>
                 <Handle
                   id={`output:${slot.descriptor}`}
                   type="source"
-                  position={Position.Right}
+                  position={connectionAssist.vertical ? Position.Bottom : Position.Right}
                   isConnectable
-                  className="!pointer-events-auto !-right-1.5 !z-30 !h-3.5 !w-3.5 !border-2 !border-background !bg-brand"
+                  className={cn(
+                    "!pointer-events-auto !z-30 !h-3.5 !w-3.5 !border-2 !border-background !bg-brand",
+                    !connectionAssist.vertical && "!-right-1.5",
+                  )}
                 />
               </div>
             );
@@ -307,7 +343,7 @@ function nodeDetail(
     const usecaseReference = raw.usecaseVersionId ?? raw.usecaseRef?.name;
     if (!usecaseReference) return undefined;
     return t("workflow.editor.nodeDetails.usecaseVersion", {
-      id: `${usecaseReference.slice(0, 8)}…`,
+      id: compactUuid(usecaseReference),
     });
   }
   if (raw.type === "Script") {

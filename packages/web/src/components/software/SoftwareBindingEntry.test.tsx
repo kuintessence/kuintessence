@@ -93,7 +93,11 @@ beforeEach(async () => {
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
   vi.spyOn(apiClient.api, "get").mockResolvedValue(capabilityView());
-  vi.spyOn(apiClient, "listSoftwareReviewQueue").mockResolvedValue([]);
+  vi.spyOn(apiClient, "listSoftwareReviewQueue").mockResolvedValue({
+    data: [],
+    total: 0,
+    pending: 0,
+  });
   vi.spyOn(apiClient, "listSoftwareAccessRequests").mockResolvedValue([]);
   vi.spyOn(apiClient, "listSoftwareMirrorCacheStatus").mockResolvedValue([]);
   const page = { tags: [], total: 0, page: 1, pageSize: 24, totalPages: 1, hasNext: false };

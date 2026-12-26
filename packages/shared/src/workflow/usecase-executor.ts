@@ -198,7 +198,7 @@ export function createUsecaseExecutor(deps: UsecaseExecutorDeps): NodeExecutor {
       throw new Error("Native profiles require a queue-bound Bare usecase on the platform");
     const dataInputs = collectDatasetInputs(node);
     const resources = workflowJobResources(node.requirements, pkg.resources);
-    const schedulingStrategy = mapSchedulingStrategy(node.schedulingStrategy);
+    const schedulingStrategy = workflowJobSchedulingStrategy(node.schedulingStrategy);
     const valueOutputs = node.valueOutputsOverride ?? pkg.valueOutputs;
     const validatedFiles = (pkg.outputs ?? []).filter(
       (output) =>
@@ -312,7 +312,7 @@ function requiredCollectedOutputs(ctx: Record<string, CelValue>): string[] {
     : [];
 }
 
-function mapSchedulingStrategy(
+export function workflowJobSchedulingStrategy(
   strategy: workflowDsl.SchedulingStrategy | undefined,
 ): JobSubmission["schedulingStrategy"] | undefined {
   if (!strategy || strategy.type === "Auto") {

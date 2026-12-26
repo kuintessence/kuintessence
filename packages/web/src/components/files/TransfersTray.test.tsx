@@ -316,7 +316,7 @@ describe("TransfersTray", () => {
 
     fireEvent.click(screen.getByTestId("files-transfers-filter-failed"));
 
-    expect(await screen.findByText("files.transfers.error.clusterSourceUnavailable")).toBeTruthy();
+    expect(await screen.findByText("files.transfer.error.clusterSourceUnavailable")).toBeTruthy();
     expect(screen.queryByTitle("CLUSTER_SOURCE_FILE_UNAVAILABLE")).toBeNull();
   });
 
@@ -338,7 +338,7 @@ describe("TransfersTray", () => {
     fireEvent.click(screen.getByTestId("files-transfers-filter-failed"));
 
     expect(
-      await screen.findByText("files.transfers.error.clusterTargetDirNotWritable"),
+      await screen.findByText("files.transfer.error.clusterTargetDirNotWritable"),
     ).toBeTruthy();
     expect(screen.queryByTitle("CLUSTER_TARGET_DIR_NOT_WRITABLE")).toBeNull();
   });
@@ -361,7 +361,7 @@ describe("TransfersTray", () => {
     fireEvent.click(screen.getByTestId("files-transfers-filter-failed"));
 
     expect(
-      await screen.findByText("files.transfers.error.clusterTransferPreflightUnavailable"),
+      await screen.findByText("files.transfer.error.clusterTransferPreflightUnavailable"),
     ).toBeTruthy();
     expect(screen.queryByTitle("CLUSTER_TRANSFER_PREFLIGHT_UNAVAILABLE")).toBeNull();
   });
@@ -386,7 +386,7 @@ describe("TransfersTray", () => {
     fireEvent.click(screen.getByTestId("files-transfers-filter-failed"));
 
     expect(
-      await screen.findByText("files.transfers.error.clusterTargetDirNotWritable"),
+      await screen.findByText("files.transfer.error.clusterTargetDirNotWritable"),
     ).toBeTruthy();
     expect(screen.queryByTitle(rawError)).toBeNull();
     expect(screen.queryByText(/Permission denied|Failed writing body|curl/)).toBeNull();
@@ -409,7 +409,7 @@ describe("TransfersTray", () => {
 
     fireEvent.click(screen.getByTestId("files-transfers-filter-failed"));
 
-    expect(await screen.findByText("files.transfers.error.netdriveSourceUnavailable")).toBeTruthy();
+    expect(await screen.findByText("files.transfer.error.netdriveSourceUnavailable")).toBeTruthy();
     expect(screen.queryByTitle("NETDRIVE_SOURCE_FILE_UNAVAILABLE")).toBeNull();
   });
 
@@ -492,7 +492,7 @@ describe("TransfersTray", () => {
 
     fireEvent.click(screen.getByTestId("files-transfers-filter-failed"));
 
-    expect(await screen.findByText("files.transfers.error.clusterSourceUnavailable")).toBeTruthy();
+    expect(await screen.findByText("files.transfer.error.clusterSourceUnavailable")).toBeTruthy();
     expect(screen.queryByTitle(rawError)).toBeNull();
   });
 

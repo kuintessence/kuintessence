@@ -1,6 +1,7 @@
 import ReactECharts from "echarts-for-react";
 import { useMemo } from "react";
 import type { ThroughputBucket } from "../../lib/dashboard-data";
+import { useMediaQuery } from "../../lib/use-media-query";
 import { useTheme } from "../ThemeProvider";
 
 export interface ThroughputChartProps {
@@ -10,21 +11,25 @@ export interface ThroughputChartProps {
 function formatHour(iso: string): string {
   const d = new Date(iso);
   const hh = `${d.getHours()}`.padStart(2, "0");
-  return `${hh}:00`;
+  return `${hh}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 export function ThroughputChart({ data }: ThroughputChartProps) {
-  const { resolved } = useTheme();
+  const { resolved, fluent } = useTheme();
   const isDark = resolved === "dark";
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
   const option = useMemo(() => {
     const xLabels = data.map((b) => formatHour(b.hour));
     const yValues = data.map((b) => b.count);
-    const accent = isDark ? "#7aa3ff" : "#3b6cf2";
+    const accent = fluent ? (isDark ? "#75b6f6" : "#0f6cbd") : isDark ? "#7aa3ff" : "#3b6cf2";
     const grid = isDark ? "#2a2f3d" : "#e6e8ee";
     const textColor = isDark ? "#cdd1da" : "#4a5060";
 
     return {
+      backgroundColor: "transparent",
+      animation: !reducedMotion,
+      textStyle: fluent ? { fontFamily: '"Inter Variable", system-ui, sans-serif' } : undefined,
       grid: { left: 36, right: 16, top: 16, bottom: 28 },
       tooltip: {
         trigger: "axis" as const,
@@ -39,13 +44,13 @@ export function ThroughputChart({ data }: ThroughputChartProps) {
         type: "category" as const,
         data: xLabels,
         axisLine: { lineStyle: { color: grid } },
-        axisLabel: { color: textColor, fontSize: 11 },
+        axisLabel: { color: textColor, fontSize: fluent ? 13 : 11 },
       },
       yAxis: {
         type: "value" as const,
         minInterval: 1,
         splitLine: { lineStyle: { color: grid } },
-        axisLabel: { color: textColor, fontSize: 11 },
+        axisLabel: { color: textColor, fontSize: fluent ? 13 : 11 },
       },
       series: [
         {
@@ -71,13 +76,13 @@ export function ThroughputChart({ data }: ThroughputChartProps) {
         },
       ],
     };
-  }, [data, isDark]);
+  }, [data, isDark, fluent, reducedMotion]);
 
   return (
     <ReactECharts
       data-testid="throughput-chart"
       option={option}
-      style={{ height: 220, width: "100%" }}
+      style={{ height: fluent ? 248 : 220, width: "100%" }}
       notMerge
       lazyUpdate
       theme={isDark ? "dark" : undefined}

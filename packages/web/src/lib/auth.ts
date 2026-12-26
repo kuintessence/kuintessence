@@ -14,8 +14,27 @@ function notifyAuthStateChanged(): void {
 
 export function subscribeAuthState(listener: () => void): () => void {
   if (typeof window === "undefined") return () => undefined;
+  const onStorage = (event: StorageEvent) => {
+    if (
+      event.storageArea === localStorage &&
+      (event.key === AUTH_REVISION_KEY || event.key === ROLE_KEY || event.key === null)
+    ) {
+      listener();
+    }
+  };
   window.addEventListener(AUTH_STATE_CHANGED_EVENT, listener);
-  return () => window.removeEventListener(AUTH_STATE_CHANGED_EVENT, listener);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(AUTH_STATE_CHANGED_EVENT, listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+// A normal token refresh preserves the revision. Explicit login, logout and
+// permission changes must release every view owned by the previous session.
+export function getAuthSessionKey(): string {
+  const { revision, email, role } = getAuthState();
+  return JSON.stringify([revision, email, role]);
 }
 
 export interface AuthState {

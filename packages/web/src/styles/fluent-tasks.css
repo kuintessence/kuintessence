@@ -1,0 +1,89 @@
+.kq-fluent .kq-submit-sheet [role="tablist"] {
+  gap: 0.75rem;
+  padding: 0;
+}
+
+.kq-fluent .kq-submit-sheet .kq-tab {
+  gap: 0.5rem;
+  padding-inline: 0.25rem;
+}
+
+.kq-fluent .kq-submit-sheet .kq-tab svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.kq-fluent .kq-submit-sheet .kq-tab[aria-selected="true"] {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.kq-fluent .kq-submit-sheet :is(label[for], select:not(.sr-only)) {
+  display: block;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.kq-fluent .kq-usecase-summary {
+  align-items: center;
+  row-gap: 0.5rem;
+}
+
+.kq-fluent .kq-usecase-option {
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+.kq-fluent .kq-usecase-option:hover {
+  background: var(--background);
+  border-color: var(--brand);
+}
+
+.kq-fluent .kq-usecase-option:has(> [aria-pressed="true"]),
+.kq-fluent .kq-usecase-option[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+
+.kq-fluent .kq-placement-result {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--teal) 9%, var(--card));
+  color: var(--teal);
+}
+
+.kq-fluent .kq-usecase-option span.font-semibold,
+.kq-fluent .kq-usecase-summary .font-semibold:not(span) {
+  font-size: var(--type-body);
+  line-height: 1.4;
+}
+
+.kq-fluent .kq-usecase-facts > span {
+  padding-inline: 0;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.kq-fluent .kq-usecase-facts > span + span::before {
+  content: "·";
+  padding-inline: 0.125rem;
+}
+
+.kq-fluent .kq-submit-sheet input:not([type="radio"], [type="checkbox"]) {
+  font-size: var(--type-body);
+}
+
+.kq-fluent .kq-asset {
+  border-bottom: 1px solid var(--border);
+  padding-block: 0.25rem;
+}
+
+.kq-fluent .kq-asset button[aria-expanded="true"] {
+  color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.kq-fluent .kq-asset .kq-prose {
+  margin-block: 0.5rem;
+}

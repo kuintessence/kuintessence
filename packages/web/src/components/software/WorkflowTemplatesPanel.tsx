@@ -160,6 +160,7 @@ export function WorkflowTemplatesPanel({
             </Sheet>
           ) : null}
           <ServerPagination
+            footer
             hasNext={hasNext}
             page={page}
             setPage={setPage}

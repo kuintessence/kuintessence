@@ -26,6 +26,7 @@ import { makeAliasRecorder } from "../desensitize/alias-recorder";
 import { loadDesensitizeConfig } from "../desensitize/config-loader";
 import type { FederationClusterQueueService } from "../federation/cluster-queues";
 import type { FederationJobService } from "../federation/jobs";
+import { CpRbacError, deriveCpScope } from "../middleware/cp-rbac";
 import { applyDesensitizationToBody } from "../middleware/desensitize";
 import type { BoundPrincipal } from "../middleware/principal-binder";
 import { parseUuidParam } from "../middleware/uuid-param";
@@ -58,6 +59,11 @@ const JobListQuerySchema = z.object({
       JobStatus.CANCELLED,
     ])
     .optional(),
+  summary: z.literal("1").optional(),
+  view: z.enum(["active", "submissions", "failures"]).optional(),
+  from: z.iso.datetime({ offset: true }).optional(),
+  to: z.iso.datetime({ offset: true }).optional(),
+  center: z.union([z.uuid(), z.literal("current")]).optional(),
   q: z.string().trim().max(200).optional(),
   agentId: z.string().trim().min(1).max(255).optional(),
   scope: z.enum(["all", "owner", "consumer_admin", "provider_operator", "platform"]).default("all"),
@@ -371,6 +377,11 @@ export function createJobRoutes(
       q: c.req.query("q"),
       agentId: c.req.query("agentId"),
       scope: c.req.query("scope"),
+      summary: c.req.query("summary"),
+      view: c.req.query("view"),
+      from: c.req.query("from"),
+      to: c.req.query("to"),
+      center: c.req.query("center"),
     });
     if (!parsed.success) {
       throw new AppError(
@@ -393,6 +404,30 @@ export function createJobRoutes(
     if (query.agentId) {
       listOptions.agentId = query.agentId;
     }
+    if (query.view === "active") listOptions.active = true;
+    if (query.view === "submissions" || query.view === "failures") {
+      if (!query.from || !query.to || Date.parse(query.to) <= Date.parse(query.from)) {
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Invalid job time window", 400);
+      }
+      const from = new Date(query.from);
+      const to = new Date(query.to);
+      if (query.view === "submissions") {
+        listOptions.submitted = { from, to };
+      } else {
+        const principal = c.get("principal" as never) as BoundPrincipal | undefined;
+        try {
+          const center = deriveCpScope(principal, {
+            activeOrganizationId: query.center === "current" ? undefined : query.center,
+          });
+          listOptions.completed = { from, to, orgIds: center.orgIds };
+          listOptions.status = JobStatus.FAILED;
+        } catch (error) {
+          if (error instanceof CpRbacError)
+            throw new AppError(ErrorCode.FORBIDDEN, error.message, error.status);
+          throw error;
+        }
+      }
+    }
     const viewer = requireCanonicalJobActor(c);
     const visibility = jobListVisibility(viewer, query.scope);
     if (opts.authz?.mode === "enforce") {
@@ -412,6 +447,10 @@ export function createJobRoutes(
     }
     const authorizationDefinesAllScope = opts.authz?.mode === "enforce" && query.scope === "all";
     if (visibility && !authorizationDefinesAllScope) listOptions.visibility = visibility;
+    if (query.summary) {
+      const summary = await jobService.summarize(listOptions);
+      return c.json({ jobs: [], total: summary.total, summary });
+    }
     const page = await jobService.listPage(listOptions);
     const list = page.jobs;
     const visibleJobs = await filterJobsThroughSpice(c, opts.authz, list, viewer);

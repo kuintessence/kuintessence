@@ -24,7 +24,7 @@ export function WorkflowCreationStepper({
     <nav
       aria-label={t("workflows.creation.stepsLabel")}
       className={cn(
-        "grid grid-cols-2 overflow-hidden bg-card sm:grid-cols-4",
+        "kq-flow-steps grid grid-cols-2 overflow-hidden bg-card sm:grid-cols-4",
         embedded ? "border-t border-border" : "rounded-xl border border-border shadow-sm",
       )}
       data-testid="workflow-creation-steps"
@@ -51,7 +51,7 @@ export function WorkflowCreationStepper({
               className={cn(
                 "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold",
                 active || complete
-                  ? "border-brand bg-brand text-white"
+                  ? "border-brand bg-brand text-white fluent:text-brand-foreground"
                   : "border-border bg-background text-muted-foreground",
               )}
             >

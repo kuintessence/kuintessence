@@ -1,5 +1,5 @@
 import { useRouterState } from "@tanstack/react-router";
-import { ShieldAlert } from "lucide-react";
+import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { getAuthState } from "../../lib/auth";
 import { isLocalMode } from "../../lib/local-mode";
@@ -7,6 +7,7 @@ import { toCapabilitySet, useMeCapabilities } from "../../lib/platform-capabilit
 import { MeteringPage } from "../cp/MeteringPage";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { OrganizationQueryScope } from "../OrganizationQueryScope";
+import { Button } from "../ui/button";
 import { PageHeader, PageShell } from "../ui/page";
 import { AuditCapabilityPanel } from "./AuditCapabilityPanel";
 import { AuditLogPanel } from "./AuditLogPanel";
@@ -52,6 +53,8 @@ export function OperationsPage() {
   const auth = getAuthState();
   const { t } = useTranslation();
   const hash = useRouterState({ select: (state) => state.location.hash ?? "" });
+  const query = useRouterState({ select: (state) => state.location.searchStr });
+  const review = new URLSearchParams(query).get("review");
   const local = isLocalMode();
   const capabilityState = useMeCapabilities(auth.isAuthenticated && !local);
   const capabilities = toCapabilitySet(capabilityState.data);
@@ -75,6 +78,26 @@ export function OperationsPage() {
         </div>
       </PageShell>
     );
+  }
+  if (auth.role === "platform_admin" || auth.role === "super_admin") {
+    const quota = activeArea === "metering" && review === "storage";
+    const sandbox = activeArea === "security" && (review === "critical" || review === "degraded");
+    const authorization = activeArea === "security" && (review === "dead" || review === "diffs");
+    if (quota || sandbox || authorization) {
+      return (
+        <PageShell data-testid="operations-page">
+          <Button asChild size="sm" variant="ghost" className="self-start">
+            <a href="/operations">
+              <ArrowLeft />
+              {t("settings.review.back")}
+            </a>
+          </Button>
+          {quota && <CloudStorageGovernancePanel reviewOnly />}
+          {sandbox && <SandboxSecurityPanel readiness={review} />}
+          {authorization && <AuthzAdminPanel alert={review} />}
+        </PageShell>
+      );
+    }
   }
   const resourceArea = hash.replace(/^#/, "");
   if (

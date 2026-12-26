@@ -1,15 +1,9 @@
-import {
-  apiErrorReason,
-  type NetDriveListItem,
-  type Transfer,
-  type TransferDirection,
-} from "@kuintessence/shared/browser";
+import type { NetDriveListItem, Transfer, TransferDirection } from "@kuintessence/shared/browser";
 import { ArrowLeftFromLine, ArrowRightFromLine, Check, Loader2 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ApiError, api } from "../../lib/api-client";
-import { toUserFacingError } from "../../lib/user-facing-error";
+import { api } from "../../lib/api-client";
 import { cn } from "../../lib/utils";
 import type { AgentRow } from "../agents/AgentCard";
 import { Button } from "../ui/button";
@@ -24,6 +18,7 @@ import {
 } from "../ui/sheet";
 import { PathPickerField, type PathPickerSelection } from "./PathPickerSheet";
 import { basenameFromPath } from "./path-picker-utils";
+import { formatTransferStartError } from "./transfer-errors";
 
 const DIRECTIONS: ReadonlyArray<{
   value: TransferDirection;
@@ -61,57 +56,6 @@ function buildTargetPath(
   if (targetSelection?.mode === "directory") return appendBasename(targetSelection.path, basename);
   if (normalized.endsWith("/")) return `${normalized}${basename}`;
   return normalized;
-}
-
-const TRANSFER_START_ERROR_KEYS: Record<string, string> = {
-  CLUSTER_SOURCE_FILE_UNAVAILABLE: "files.transfer.error.clusterSourceUnavailable",
-  CLUSTER_TARGET_DIR_UNAVAILABLE: "files.transfer.error.clusterTargetDirUnavailable",
-  CLUSTER_TARGET_DIR_NOT_WRITABLE: "files.transfer.error.clusterTargetDirNotWritable",
-  CLUSTER_TRANSFER_PREFLIGHT_UNAVAILABLE:
-    "files.transfer.error.clusterTransferPreflightUnavailable",
-  INVALID_FILE_REFERENCE_KIND: "files.transfer.error.invalidFileReferenceKind",
-  NETDRIVE_SOURCE_FILE_UNAVAILABLE: "files.transfer.error.netdriveSourceUnavailable",
-  NETDRIVE_SOURCE_PATH_AMBIGUOUS: "files.transfer.error.invalidFileReferenceKind",
-  TRANSFER_PATH_OUTSIDE_ALLOWED_ROOT: "files.transfer.error.transferPathOutsideAllowedRoot",
-};
-
-function isRawMissingClusterSourceError(error: string): boolean {
-  const lower = error.toLowerCase();
-  return (
-    lower.includes("enoent") ||
-    lower.includes("no such file or directory") ||
-    lower.includes("cannot access") ||
-    lower.includes("statx")
-  );
-}
-
-function isRawClusterTargetNotWritableError(error: string): boolean {
-  const lower = error.toLowerCase();
-  return (
-    lower.includes("permission denied") ||
-    lower.includes("failed writing body") ||
-    lower.includes("curl: (23)") ||
-    lower.includes("could not create file") ||
-    lower.includes("read-only file system")
-  );
-}
-
-function formatTransferStartError(err: unknown, t: (key: string) => string): string {
-  if (!(err instanceof ApiError)) return t("files.transfer.startFailed");
-  const reason = apiErrorReason(err);
-  if (reason) {
-    const key = TRANSFER_START_ERROR_KEYS[reason];
-    if (key) return t(key);
-  }
-  const codeKey = TRANSFER_START_ERROR_KEYS[err.code];
-  if (codeKey) return t(codeKey);
-  if (isRawClusterTargetNotWritableError(err.message)) {
-    return t("files.transfer.error.clusterTargetDirNotWritable");
-  }
-  if (isRawMissingClusterSourceError(err.message)) {
-    return t("files.transfer.error.clusterSourceUnavailable");
-  }
-  return toUserFacingError(err, t("files.transfer.startFailed"));
 }
 
 export interface NewTransferSheetProps {

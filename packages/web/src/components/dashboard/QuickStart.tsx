@@ -1,10 +1,12 @@
+import type { PlacementTrace } from "@kuintessence/shared/browser";
 import { useNavigate } from "@tanstack/react-router";
 import { GitBranch, ListTodo, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import quickStartYaml from "../../../../../examples/workflows/quick-start.yaml?raw";
 import { api } from "../../lib/api-client";
+import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -29,24 +31,63 @@ const DEMO_JOB_BODY = {
 
 export interface QuickStartProps {
   onSubmitted?: () => void;
+  checkResources?: boolean;
 }
 
-export function QuickStart({ onSubmitted }: QuickStartProps) {
+export function QuickStart({ onSubmitted, checkResources = false }: QuickStartProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const isCurrentView = useWorkspaceGuard();
   const [busy, setBusy] = useState<"job" | "workflow" | null>(null);
+
+  const [availability, setAvailability] = useState<
+    "unknown" | "checking" | "ready" | "none" | "error"
+  >("unknown");
+  // Agent heartbeats cannot override a placement decision or a pending check.
+  const showAvailability = checkResources || availability !== "unknown";
+  const needsCheck = showAvailability && availability !== "ready";
+  const checkButton = useRef<HTMLButtonElement>(null);
+  const jobButton = useRef<HTMLButtonElement>(null);
+  const focusSubmit = useRef(false);
+  useEffect(() => {
+    if (availability === "ready" && focusSubmit.current) {
+      jobButton.current?.focus({ preventScroll: true });
+      focusSubmit.current = false;
+    }
+  }, [availability]);
+  async function previewJob() {
+    if (availability === "checking") return;
+    toast.dismiss("quick-start-preview");
+    setAvailability("checking");
+    try {
+      const preview = await api.post<PlacementTrace>("/scheduler/preview-placement", DEMO_JOB_BODY);
+      if (!isCurrentView()) return;
+      focusSubmit.current = Boolean(
+        preview.finalDecision?.agentId && document.activeElement === checkButton.current,
+      );
+      setAvailability(preview.finalDecision?.agentId ? "ready" : "none");
+    } catch (error) {
+      if (!isCurrentView()) return;
+      setAvailability("error");
+      toast.error(toUserFacingError(error, t("quickStart.checkFailed")), {
+        id: "quick-start-preview",
+      });
+    }
+  }
 
   async function submitJob() {
     setBusy("job");
     try {
       const r = await api.post<JobResp>("/jobs", DEMO_JOB_BODY);
+      if (!isCurrentView()) return;
       toast.success(t("quickStart.submittedJob", { id: r.id.slice(0, 8) }));
       onSubmitted?.();
       void navigate({ to: "/jobs/$jobId", params: { jobId: r.id } });
     } catch (err) {
+      if (!isCurrentView()) return;
       toast.error(toUserFacingError(err, t("quickStart.failedJob")));
     } finally {
-      setBusy(null);
+      if (isCurrentView()) setBusy(null);
     }
   }
 
@@ -54,13 +95,15 @@ export function QuickStart({ onSubmitted }: QuickStartProps) {
     setBusy("workflow");
     try {
       const r = await api.post<SubmitResp>("/workflows", { yaml: quickStartYaml });
+      if (!isCurrentView()) return;
       toast.success(t("quickStart.startedWorkflow", { id: r.runId.slice(0, 8), count: 2 }));
       onSubmitted?.();
       void navigate({ to: "/workflows/$runId", params: { runId: r.runId } });
     } catch (err) {
+      if (!isCurrentView()) return;
       toast.error(toUserFacingError(err, t("quickStart.failedWorkflow")));
     } finally {
-      setBusy(null);
+      if (isCurrentView()) setBusy(null);
     }
   }
 
@@ -70,21 +113,48 @@ export function QuickStart({ onSubmitted }: QuickStartProps) {
         <CardTitle>{t("quickStart.title")}</CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="mb-4 text-sm text-muted-foreground">{t("quickStart.description")}</p>
+        <p
+          className="mb-4 max-w-prose text-sm text-muted-foreground fluent:text-base"
+          role="status"
+        >
+          {t(
+            showAvailability ? `quickStart.availability.${availability}` : "quickStart.description",
+          )}
+        </p>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={submitJob} disabled={busy !== null} data-testid="quick-start-submit-job">
-            {busy === "job" ? <Loader2 className="animate-spin" /> : <ListTodo />}
-            {t("quickStart.submitDemoJob")}
-          </Button>
+          {!needsCheck && (
+            <Button
+              ref={jobButton}
+              onClick={submitJob}
+              disabled={busy !== null}
+              data-testid="quick-start-submit-job"
+            >
+              {busy === "job" ? <Loader2 className="animate-spin" /> : <ListTodo />}
+              {t("quickStart.submitDemoJob")}
+            </Button>
+          )}
           <Button
             onClick={submitWorkflow}
-            variant="outline"
+            variant={needsCheck ? "default" : "outline"}
             disabled={busy !== null}
             data-testid="quick-start-submit-workflow"
           >
             {busy === "workflow" ? <Loader2 className="animate-spin" /> : <GitBranch />}
             {t("quickStart.runHelloWorld")}
           </Button>
+          {needsCheck && (
+            <Button
+              variant="outline"
+              ref={checkButton}
+              onClick={previewJob}
+              disabled={busy !== null}
+              aria-disabled={availability === "checking"}
+              aria-busy={availability === "checking"}
+            >
+              {availability === "checking" ? <Loader2 className="animate-spin" /> : <ListTodo />}
+              {t("quickStart.checkResources")}
+            </Button>
+          )}
         </div>
       </CardContent>
     </Card>

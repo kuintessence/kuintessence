@@ -549,7 +549,9 @@ Agent Queue Inventory 保存调度器观测结果。
 
 | API / 配置 | 职责 |
 |---|---|
-| `GET /api/admin/agents/:agentId/queue-inventory` | provider 管理范围内的 observed/default/managed 状态 |
+| `GET /api/cp/queue-context` | 当前算力中心范围内的机构选项与跨机构管理范围，无需访问 Agent 注册接口 |
+| `GET /api/admin/queues/agents/:agentId/inventory` | 当前机构管理范围内的调度器观测、默认队列和纳管状态 |
+| `GET /api/admin/agents/:agentId/queue-inventory` | 兼容原有客户端，沿用相同的机构和队列管理权限检查 |
 | `/api/admin/queues` | Registry 查询、创建和更新 |
 | `GET /api/queues/visible` | 当前 active organization 可见且可提交的目标 |
 | `QUEUE_VALIDATION_MODE=off|shadow|enforce` | Server 全局门禁模式 |

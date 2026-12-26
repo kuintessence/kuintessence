@@ -8,27 +8,11 @@ import { relativeFromNow } from "../../lib/format";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
-
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
-
 import { basenameFromPath, fmtBytes } from "./path-picker-utils";
+import { formatTransferError } from "./transfer-errors";
 
 type Filter = "ACTIVE" | "FAILED" | "COMPLETED" | "ALL";
-
-const TRANSFER_ERROR_KEYS: Record<string, string> = {
-  CLUSTER_SOURCE_FILE_UNAVAILABLE: "files.transfers.error.clusterSourceUnavailable",
-  CLUSTER_TARGET_DIR_UNAVAILABLE: "files.transfers.error.clusterTargetDirUnavailable",
-  CLUSTER_TARGET_DIR_NOT_WRITABLE: "files.transfers.error.clusterTargetDirNotWritable",
-  CLUSTER_TRANSFER_PREFLIGHT_UNAVAILABLE:
-    "files.transfers.error.clusterTransferPreflightUnavailable",
-  INVALID_FILE_REFERENCE_KIND: "files.transfers.error.invalidFileReferenceKind",
-  NETDRIVE_SOURCE_FILE_UNAVAILABLE: "files.transfers.error.netdriveSourceUnavailable",
-  NETDRIVE_SOURCE_PATH_AMBIGUOUS: "files.transfers.error.invalidFileReferenceKind",
-  TRANSFER_INTERRUPTED_BY_SERVER_RESTART: "files.transfers.error.interruptedByServerRestart",
-  TRANSFER_PATH_OUTSIDE_ALLOWED_ROOT: "files.transfers.error.transferPathOutsideAllowedRoot",
-  TRANSFER_ROOT_AUTHORIZATION_REVOKED: "files.transfer.error.rootAuthorizationRevoked",
-  TRANSFER_ROOT_AUTHORIZATION_UNAVAILABLE: "files.transfer.error.rootAuthorizationUnavailable",
-};
 
 export interface TransfersTrayProps {
   transfers: Transfer[];
@@ -361,40 +345,8 @@ export function TransfersTray({
   );
 }
 
-function formatTransferError(error: string, t: (key: string) => string): string {
-  const key = TRANSFER_ERROR_KEYS[error];
-  if (key) return t(key);
-  if (isRawClusterTargetNotWritableError(error)) {
-    return t("files.transfers.error.clusterTargetDirNotWritable");
-  }
-  return isRawMissingClusterSourceError(error)
-    ? t("files.transfers.error.clusterSourceUnavailable")
-    : t("files.transfers.error.generic");
-}
-
 function isInterruptedTransfer(transfer: Transfer): boolean {
   return transfer.error === "TRANSFER_INTERRUPTED_BY_SERVER_RESTART";
-}
-
-function isRawMissingClusterSourceError(error: string): boolean {
-  const lower = error.toLowerCase();
-  return (
-    lower.includes("enoent") ||
-    lower.includes("no such file or directory") ||
-    lower.includes("cannot access") ||
-    lower.includes("statx")
-  );
-}
-
-function isRawClusterTargetNotWritableError(error: string): boolean {
-  const lower = error.toLowerCase();
-  return (
-    lower.includes("permission denied") ||
-    lower.includes("failed writing body") ||
-    lower.includes("curl: (23)") ||
-    lower.includes("could not create file") ||
-    lower.includes("read-only file system")
-  );
 }
 
 function isRetryableTransfer(transfer: Transfer): boolean {

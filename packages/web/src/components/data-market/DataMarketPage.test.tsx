@@ -123,7 +123,7 @@ describe("DataMarketPage", () => {
     uploadAssetFile.mockResolvedValue({ id: "version-potcar" });
     render(<DataMarketPage />, { wrapper });
 
-    fireEvent.change(nativeControl(await screen.findByPlaceholderText("dataMarket.name")), {
+    fireEvent.change(nativeControl(await screen.findByLabelText("dataMarket.name")), {
       target: { value: "My POTCAR" },
     });
     fireEvent.change(nativeControl(screen.getByLabelText("dataMarket.privateKind")), {
@@ -138,13 +138,16 @@ describe("DataMarketPage", () => {
     fireEvent.click(screen.getByText("dataMarket.privateUpload"));
 
     await vi.waitFor(() => {
-      expect(createPrivateAsset).toHaveBeenCalledWith({
-        name: "My POTCAR",
-        kind: "licensed-material",
-        accessMode: "entitlement",
-        sensitivity: "restricted",
-        elements: ["si", "O"],
-      });
+      expect(createPrivateAsset).toHaveBeenCalledWith(
+        {
+          name: "My POTCAR",
+          kind: "licensed-material",
+          accessMode: "entitlement",
+          sensitivity: "restricted",
+          elements: ["si", "O"],
+        },
+        expect.any(String),
+      );
     });
   });
 

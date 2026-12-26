@@ -123,6 +123,9 @@ export interface JobListOptions {
   limit?: number;
   offset?: number;
   status?: JobStatusName;
+  active?: boolean;
+  submitted?: { from: Date; to: Date };
+  completed?: { from: Date; to: Date; orgIds: string[] };
   query?: string;
   agentId?: string;
   submittedBy?: string;
@@ -201,10 +204,24 @@ export function acceptsTrustedMaterialization(
   return options.trustedMaterialization === true && ecosystemReleaseTrusted;
 }
 
+const activeJobs = inArray(jobs.status, [JobStatus.PENDING, JobStatus.QUEUED, JobStatus.RUNNING]);
+
 function jobListFilters(options: JobListOptions): SQL[] {
   const filters: SQL[] = [];
   if (options.status) {
     filters.push(eq(jobs.status, options.status));
+  }
+  if (options.active) filters.push(activeJobs);
+  if (options.submitted) {
+    filters.push(
+      gte(jobs.submittedAt, options.submitted.from),
+      lt(jobs.submittedAt, options.submitted.to),
+    );
+  }
+  if (options.completed) {
+    const { from, to, orgIds } = options.completed;
+    filters.push(gte(jobs.completedAt, from), lte(jobs.completedAt, to));
+    if (orgIds.length) filters.push(inArray(jobs.orgId, orgIds));
   }
   if (options.submittedBy) {
     filters.push(eq(jobs.submittedBy, options.submittedBy));
@@ -896,6 +913,37 @@ export class JobService {
     return page.jobs;
   }
 
+  // Share the list's visibility predicate, but group before pagination. Older jobs
+  // still contribute to both the active count and the total.
+  async summarize(options: JobListOptions, now = new Date()) {
+    const hourMs = 3_600_000;
+    const start = new Date(now.getTime() - 24 * hourMs);
+    const rows = await this.db
+      .select({
+        bucket: sql<number>`case when ${gte(jobs.submittedAt, start)} and ${lt(jobs.submittedAt, now)}
+        then floor(extract(epoch from (${jobs.submittedAt} - ${start.toISOString()}::timestamp)) / 3600)::int
+        else -1 end`,
+        total: count(),
+        active: sql<number>`count(*) filter (where ${activeJobs})::int`,
+      })
+      .from(jobs)
+      .where(and(...jobListFilters(options)))
+      .groupBy(sql`1`);
+    const buckets = Array.from({ length: 24 }, (_, index) => ({
+      hour: new Date(start.getTime() + index * hourMs).toISOString(),
+      count: 0,
+    }));
+    let active = 0;
+    let total = 0;
+    for (const row of rows) {
+      active += row.active;
+      total += row.total;
+      const bucket = buckets[row.bucket];
+      if (bucket) bucket.count = row.total;
+    }
+    return { total, active, buckets, from: start.toISOString(), to: now.toISOString() };
+  }
+
   async listPage(options: JobListOptions = {}) {
     const limit = options.limit ?? 50;
     const offset = options.offset ?? 0;
@@ -905,7 +953,11 @@ export class JobService {
       .select()
       .from(jobs)
       .where(where)
-      .orderBy(desc(jobs.submittedAt))
+      .orderBy(
+        ...(options.completed
+          ? [desc(jobs.completedAt), desc(jobs.id)]
+          : [desc(jobs.submittedAt), desc(jobs.id)]),
+      )
       .limit(limit)
       .offset(offset);
     const [totalRow] = await this.db.select({ value: count() }).from(jobs).where(where);

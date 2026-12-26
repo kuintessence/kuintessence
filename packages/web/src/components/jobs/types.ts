@@ -2,15 +2,29 @@
  * Job-related types shared by the Jobs page, JobDetailSheet, and workflow run view.
  */
 
+export type JobView =
+  | { view: "active" }
+  | { view: "submissions" | "failures"; from: string; to: string; center?: string };
+
 export interface JobRow {
   id: string;
   name: string;
   status: string;
   submittedAt: string;
+  completedAt?: string | null;
   accessScope?: JobAccessScope;
 }
 
-export interface JobDetail extends JobRow {
+export type JobReceipt = Pick<JobRow, "id" | "name" | "status">;
+
+interface RequestedResources {
+  cpus?: number;
+  memoryMb?: number;
+  gpus?: number;
+  wallTimeSec?: number | null;
+}
+
+export interface JobDetail extends JobRow, RequestedResources {
   federationRunId?: string | null;
   federationOutputs?: Record<
     string,
@@ -23,10 +37,9 @@ export interface JobDetail extends JobRow {
   reason?: string | null;
   workingDir?: string | null;
   startedAt?: string | null;
-  completedAt?: string | null;
   exitCode?: number | null;
   errorMessage?: string | null;
-  resources?: { cpus?: number; memoryMb?: number; gpus?: number; wallTimeSec?: number } | null;
+  resources?: RequestedResources | null;
   appTemplateKey?: string | null;
   softwareRequirements?: Array<{ name: string; version?: string; installable?: boolean }> | null;
   usecasePackageId?: string | null;
@@ -38,6 +51,11 @@ export interface JobDetail extends JobRow {
   fileOutputDescriptors?: string[] | null;
   collectedOutputs?: Record<string, string> | null;
   stdinText?: string | null;
+}
+
+// Stored jobs expose these columns directly. Submission payloads nest them under resources.
+export function requestedResources(job: JobDetail): RequestedResources {
+  return job.resources ?? job;
 }
 
 export const STATUS_FILTERS = [

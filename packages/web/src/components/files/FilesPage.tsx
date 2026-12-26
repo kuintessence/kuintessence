@@ -23,9 +23,9 @@ import { ApiError, api, downloadAuthedFile, uploadFileToNetDrive } from "../../l
 import { listAllNetDriveFiles } from "../../lib/netdrive-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import type { AgentRow } from "../agents/AgentCard";
-import { FunctionMaps } from "../function-maps/FunctionMaps";
+import { ListPageHeader } from "../ListPageHeader";
 import { Button } from "../ui/button";
-import { PageHeader, PageShell } from "../ui/page";
+import { PageShell } from "../ui/page";
 import { CloudPane, type CloudPaneEntry } from "./CloudPane";
 import { ClusterPane } from "./ClusterPane";
 import { DeleteCloudFileDialog } from "./DeleteCloudFileDialog";
@@ -404,8 +404,9 @@ export function FilesPage() {
     : t(storageSummaryQ.isLoading ? "files.quota.loadingUsage" : "files.quota.usageUnavailable");
 
   return (
-    <PageShell data-testid="files-page">
-      <PageHeader
+    <PageShell className="kq-list-page" data-testid="files-page">
+      <ListPageHeader
+        mapId="G03"
         title={t("files.title")}
         actions={
           <>
@@ -444,9 +445,8 @@ export function FilesPage() {
           </>
         }
       />
-      <FunctionMaps ids={["G03"]} />
 
-      <div className="flex flex-col gap-3 border-border py-3 lg:flex-row lg:items-center">
+      <div className="kq-list-surface flex flex-col gap-3 border-border py-3 lg:flex-row lg:items-center">
         <div className="min-w-0 flex-1">
           <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             {t("files.selectionBar")}
@@ -520,7 +520,7 @@ export function FilesPage() {
         onRetrySummary={() => void storageSummaryQ.refetch()}
       />
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:gap-y-0">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:gap-y-0 fluent:gap-x-4">
         <CloudPane
           title={t("files.netdriveTitle")}
           emptyMessage={t("files.netdriveEmpty")}
@@ -602,7 +602,10 @@ export function FilesPage() {
         />
       </div>
 
-      <section className="overflow-hidden border-border " data-testid="files-transfers-section">
+      <section
+        className="kq-list-surface overflow-hidden border-border"
+        data-testid="files-transfers-section"
+      >
         <button
           type="button"
           className="flex w-full items-center justify-between gap-3 border-b border-border px-3 py-2 text-left"

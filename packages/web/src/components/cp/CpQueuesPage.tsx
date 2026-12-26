@@ -9,7 +9,7 @@ import type {
   SchedulerType,
 } from "@kuintessence/shared/browser";
 import { useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, Loader2, Pencil, Plus, Power, RefreshCw } from "lucide-react";
+import { CircleAlert, Link2, Loader2, Pencil, Plus, Power, RefreshCw } from "lucide-react";
 import {
   createContext,
   type FormEvent,
@@ -22,17 +22,20 @@ import {
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { queueTargetMode } from "../../lib/queue-selection";
-import { useAgentRegistrationContext } from "../../lib/use-cp-agent-registration";
 import { useCpAgents } from "../../lib/use-cp-agents";
 import {
+  useCpQueueContext,
   useCpQueueInventory,
   useCpQueues,
   useCreateCpQueue,
   useUpdateCpQueue,
 } from "../../lib/use-cp-queues";
+import { useMediaQuery } from "../../lib/use-media-query";
+import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
+import { useFluentAppearance } from "../ThemeProvider";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import type { DataTableCellContext, DataTableColumn } from "../ui/data-table";
@@ -170,8 +173,8 @@ function inventoryStatusLabel(t: Translate, status: QueueInventoryStatus): strin
 }
 
 function inventoryStatusVariant(status: QueueInventoryStatus) {
-  if (status === "available") return "running";
-  if (status === "stale") return "outline";
+  if (status === "available") return "succeeded";
+  if (status === "stale") return "pending";
   if (status === "unavailable") return "failed";
   return "cancelled";
 }
@@ -219,7 +222,10 @@ function ObservationBadge({ queue, t }: { queue: QueueRegistryView; t: Translate
   }
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1">
-      <Badge variant={inventoryStatusVariant(availability.state)} className="whitespace-nowrap">
+      <Badge
+        variant={inventoryStatusVariant(availability.state)}
+        className="max-w-full whitespace-normal [overflow-wrap:anywhere]"
+      >
         {inventoryStatusLabel(t, availability.state)}
       </Badge>
       {queueReason(t, availability.reason) ? (
@@ -239,25 +245,75 @@ interface QueueActions {
 
 const QueueActionsContext = createContext<QueueActions | null>(null);
 
+function QueueLink({ queue }: { queue: QueueRegistryView }) {
+  const { t } = useTranslation();
+  const [fallback, setFallback] = useState("");
+  async function copyLink() {
+    const url = new URL("/cp/queues", window.location.origin);
+    url.searchParams.set("queueId", queue.queueId);
+    url.searchParams.set("provider", queue.providerOrgId ?? "unassigned");
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setFallback("");
+      toast.success(t("cp.queues.copied"));
+    } catch {
+      setFallback(url.href);
+    }
+  }
+  return (
+    <div>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="h-auto px-0 py-1 text-xs"
+        data-testid={`cp-queue-copy-${queue.queueId}`}
+        aria-label={t("cp.queues.copyNamed", { name: queue.name })}
+        onClick={(event) => {
+          event.stopPropagation();
+          void copyLink();
+        }}
+      >
+        <Link2 aria-hidden />
+        {t("cp.queues.copyLink")}
+      </Button>
+      {fallback && (
+        <Input
+          readOnly
+          aria-label={t("cp.queues.copyManually")}
+          value={fallback}
+          onFocus={(event) => event.currentTarget.select()}
+          onClick={(event) => event.stopPropagation()}
+        />
+      )}
+    </div>
+  );
+}
+
 function ManagedQueueTable({
   queues,
+  readOnly,
   empty,
   ...actions
-}: QueueActions & { queues: QueueRegistryView[]; empty: string }) {
+}: QueueActions & { readOnly: boolean; queues: QueueRegistryView[]; empty: string }) {
   const { t } = useTranslation();
   const organizationName = useOrganizationName(queues.length > 0);
+  const fluent = useFluentAppearance();
+  const narrow = useMediaQuery("(max-width: 1391px)");
+  const stacked = fluent && narrow;
   const columns = useMemo<DataTableColumn<QueueRegistryView>[]>(
     () => [
       {
         accessorKey: "name",
         header: t("cp.queues.col.queue"),
-        size: 220,
+        size: fluent ? 136 : 220,
         cell: ({ row: { original: queue } }) => (
           <div title={queue.queueId}>
             <div className="font-medium">{queue.name}</div>
             <div className="text-xs text-muted-foreground">
               {organizationName(queue.providerOrgId)}
             </div>
+            <QueueLink queue={queue} />
           </div>
         ),
       },
@@ -268,7 +324,7 @@ function ManagedQueueTable({
             ? t("cp.queues.targetDefault")
             : (queue.queueName ?? t("cp.queues.targetUnknown")),
         header: t("cp.queues.col.target"),
-        size: 150,
+        size: fluent ? 118 : 150,
         cell: ({ row: { original: queue }, getValue }) => (
           <>
             <span className={queueTargetMode(queue) === "named" ? "font-mono" : undefined}>
@@ -289,7 +345,7 @@ function ManagedQueueTable({
       {
         accessorKey: "agentId",
         header: t("cp.queues.col.agent"),
-        size: 155,
+        size: fluent ? 126 : 155,
         cell: ({ row: { original: queue } }) => (
           <>
             <div className="font-mono text-xs">{queue.agentId}</div>
@@ -308,7 +364,7 @@ function ManagedQueueTable({
         id: "observation",
         accessorFn: (queue) => queue.availability?.state ?? "",
         header: t("cp.queues.col.observation"),
-        size: 120,
+        size: fluent ? 128 : 120,
         cell: ({ row }) => <ObservationBadge queue={row.original} t={t} />,
       },
       {
@@ -316,37 +372,38 @@ function ManagedQueueTable({
         accessorFn: (queue) =>
           queue.visibleOrgIds.map(organizationName).join(", ") || t("cp.queues.allProviderUsers"),
         header: t("cp.queues.col.visibility"),
-        size: 175,
+        size: fluent ? 128 : 175,
       },
       {
         id: "policy",
         header: t("cp.queues.col.policy"),
-        size: 165,
+        size: fluent ? 104 : 165,
         cell: ({ row }) => <QueuePolicyTags queue={row.original} />,
       },
       {
         id: "actions",
         header: t("cp.queues.col.actions"),
-        size: 208,
+        size: fluent ? 196 : 208,
         enableResizing: false,
         cell: ManagedQueueActions,
       },
     ],
-    [organizationName, t],
+    [fluent, organizationName, t],
   );
   return (
     <QueueActionsContext.Provider value={actions}>
       <DataTable
-        columns={columns}
+        columns={readOnly ? columns.filter((column) => column.id !== "actions") : columns}
+        tableClassName="kq-ops-table kq-queue-table"
         emptyState={<span data-testid="cp-queues-empty">{empty}</span>}
         data={queues}
         getRowId={(queue) => queue.queueId}
-        onRowClick={actions.onEdit}
+        onRowClick={readOnly ? undefined : actions.onEdit}
         rowDataTestId={(queue) => `cp-queue-row-${queue.queueId}`}
         scrollTestId="cp-queues-table-scroll"
         caption={t("cp.queues.managedTableCaption")}
-        pinnedEndColumn="actions"
-        resizable
+        pinnedEndColumn={stacked ? undefined : "actions"}
+        resizable={!stacked}
       />
     </QueueActionsContext.Provider>
   );
@@ -366,7 +423,7 @@ function ManagedQueueActions({
     queue.availability !== undefined &&
     queue.availability.state !== "available";
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2 fluent:gap-1">
       <Button
         type="button"
         variant="outline"
@@ -407,7 +464,7 @@ function QueueInventoryAgentSection({
 }: {
   agent: { id: string; hostname: string };
   onlyAttention: boolean;
-  onManage: (intent: InventoryManageIntent) => void;
+  onManage?: (intent: InventoryManageIntent) => void;
 }) {
   const { t } = useTranslation();
   const inventoryQuery = useCpQueueInventory(agent.id);
@@ -471,7 +528,15 @@ function QueueInventoryAgentSection({
   }
   if (!inventory) return null;
   const attention =
-    inventory.status !== "available" || inventory.queues.some((fact) => !fact.managed);
+    inventory.status !== "available" ||
+    inventory.managedTargets.some((target) => !target.available) ||
+    inventory.queues.some(
+      (fact) =>
+        !fact.managed ||
+        fact.state !== "up" ||
+        !fact.acceptsSubmissions ||
+        fact.hasComputeTargets === false,
+    );
   if (onlyAttention && !attention) return null;
   const statusReason = queueReason(t, inventory.reason);
   const canManageFacts = inventory.status === "available";
@@ -548,7 +613,7 @@ function QueueInventoryAgentSection({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <Table className="w-full min-w-[48rem] text-sm">
+          <Table className="kq-ops-table w-full min-w-[48rem] text-sm">
             <caption className="sr-only">
               {t("cp.queues.inventoryTableCaption", { hostname: agent.hostname })}
             </caption>
@@ -569,15 +634,17 @@ function QueueInventoryAgentSection({
                 <TableHead className="px-3 py-2 font-medium" scope="col">
                   {t("cp.queues.inventoryCol.observedAt")}
                 </TableHead>
-                <TableHead className="kq-pinned-end min-w-28 px-3 py-2 font-medium" scope="col">
-                  {t("cp.queues.col.actions")}
-                </TableHead>
+                {onManage && (
+                  <TableHead className="kq-pinned-end min-w-28 px-3 py-2 font-medium" scope="col">
+                    {t("cp.queues.col.actions")}
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
               {inventory.queues.map((fact) => (
                 <TableRow key={fact.queueName} className=" border-border">
-                  <TableCell className="px-3 py-2">
+                  <TableCell data-label={t("cp.queues.inventoryCol.queue")} className="px-3 py-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono">{fact.queueName}</span>
                       <Badge variant="outline">{fact.queueType}</Badge>
@@ -586,10 +653,13 @@ function QueueInventoryAgentSection({
                       ) : null}
                     </div>
                   </TableCell>
-                  <TableCell className="px-3 py-2">
+                  <TableCell
+                    data-label={t("cp.queues.inventoryCol.discovery")}
+                    className="px-3 py-2"
+                  >
                     <Badge variant="running">{t("cp.queues.discovered")}</Badge>
                   </TableCell>
-                  <TableCell className="px-3 py-2">
+                  <TableCell data-label={t("cp.queues.inventoryCol.runtime")} className="px-3 py-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge
                         variant={
@@ -605,7 +675,10 @@ function QueueInventoryAgentSection({
                       ) : null}
                     </div>
                   </TableCell>
-                  <TableCell className="px-3 py-2">
+                  <TableCell
+                    data-label={t("cp.queues.inventoryCol.governance")}
+                    className="px-3 py-2"
+                  >
                     {fact.managed ? (
                       <div className="flex flex-wrap items-center gap-1">
                         <Badge variant="running">{t("cp.queues.managed")}</Badge>
@@ -619,7 +692,10 @@ function QueueInventoryAgentSection({
                       <Badge variant="outline">{t("cp.queues.unmanaged")}</Badge>
                     )}
                   </TableCell>
-                  <TableCell className="px-3 py-2 text-xs text-muted-foreground">
+                  <TableCell
+                    data-label={t("cp.queues.inventoryCol.observedAt")}
+                    className="px-3 py-2 text-xs text-muted-foreground"
+                  >
                     <TimeValue
                       value={fact.observedAt}
                       label={
@@ -631,22 +707,27 @@ function QueueInventoryAgentSection({
                       }
                     />
                   </TableCell>
-                  <TableCell className="kq-pinned-end min-w-28 px-3 py-2 ">
-                    {!fact.managed &&
-                    (canManageFacts || (inventory.status === "stale" && !fact.isDefault)) ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="min-h-11 sm:min-h-8"
-                        onClick={() => onManage({ agentId: agent.id, inventory, fact })}
-                        data-testid={`cp-queue-manage-${agent.id}-${fact.queueName}`}
-                      >
-                        <Plus aria-hidden="true" />
-                        {t("cp.queues.manageFact", { defaultValue: "Manage" })}
-                      </Button>
-                    ) : null}
-                  </TableCell>
+                  {onManage && (
+                    <TableCell
+                      data-label={t("cp.queues.col.actions")}
+                      className="kq-pinned-end min-w-28 px-3 py-2 "
+                    >
+                      {!fact.managed &&
+                      (canManageFacts || (inventory.status === "stale" && !fact.isDefault)) ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="min-h-11 sm:min-h-8"
+                          onClick={() => onManage({ agentId: agent.id, inventory, fact })}
+                          data-testid={`cp-queue-manage-${agent.id}-${fact.queueName}`}
+                        >
+                          <Plus aria-hidden="true" />
+                          {t("cp.queues.manageFact", { defaultValue: "Manage" })}
+                        </Button>
+                      ) : null}
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
@@ -669,14 +750,23 @@ function QueueInventoryAgentSection({
   );
 }
 
-export function CpQueuesPage() {
+export function CpQueuesPage({
+  target,
+  agentTarget,
+  onClearTarget,
+}: {
+  agentTarget?: { agentId: string; provider: string };
+  target?: { queueId: string; provider: string };
+  onClearTarget?: () => void;
+} = {}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const query = useCpQueues();
+  const query = useCpQueues(Boolean(target || agentTarget));
+  const readOnly = useMobileMutationBlocked("/admin/queues");
   const createQueue = useCreateCpQueue();
   const updateQueue = useUpdateCpQueue();
   const agentsQuery = useCpAgents();
-  const registrationContext = useAgentRegistrationContext();
+  const queueContext = useCpQueueContext();
   const loadError = query.error as Error | null;
   const queues = useMemo(() => (loadError ? [] : (query.data ?? [])), [loadError, query.data]);
   const [view, setView] = useState<QueueView>("managed");
@@ -689,13 +779,33 @@ export function CpQueuesPage() {
   const [togglingQueueIds, setTogglingQueueIds] = useState<Set<string>>(() => new Set());
   const [form, setForm] = useState<QueueFormState>(() => newQueueForm());
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
-  const providerOrgs = registrationContext.data?.providerOrgs ?? [];
+  useEffect(() => {
+    if (readOnly) setDialogMode(null);
+  }, [readOnly]);
+  const providerOrgs = queueContext.data?.providerOrgs ?? [];
   const agents = agentsQuery.data ?? [];
   const formAgents = agentsQuery.isError
     ? []
     : agents.filter((agent) => agent.providerOrgId === form.providerOrgId);
+  const targetAgent =
+    agentTarget && !agentsQuery.isError
+      ? agents.find(
+          (agent) =>
+            agent.id === agentTarget.agentId && agent.providerOrgId === agentTarget.provider,
+        )
+      : undefined;
   const selectedInventoryQuery = useCpQueueInventory(form.agentId || null, dialogMode !== null);
-  const selectedInventory = selectedInventoryQuery.data;
+  const selectedInventory = selectedInventoryQuery.isError
+    ? undefined
+    : selectedInventoryQuery.data;
+  let formLoadError: string | null = null;
+  if (queueContext.isError) {
+    formLoadError = t("cp.organizationSelector.loadFailed");
+  } else if (agentsQuery.isError) {
+    formLoadError = t("cp.accounts.registration.agentsFailed");
+  } else if (selectedInventoryQuery.isError) {
+    formLoadError = t("cp.queues.inventoryLoadFailed");
+  }
   const schedulerType = selectedInventory?.schedulerType ?? form.schedulerType;
   const staleNamedPrebuild =
     dialogMode === "create" && form.targetMode === "named" && selectedInventory?.status === "stale";
@@ -708,6 +818,19 @@ export function CpQueuesPage() {
   const filteredQueues = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return queues.filter((queue) => {
+      if (
+        target &&
+        (queue.queueId !== target.queueId ||
+          (queue.providerOrgId ?? "unassigned") !== target.provider)
+      )
+        return false;
+      if (
+        agentTarget &&
+        (!targetAgent ||
+          queue.agentId !== targetAgent.id ||
+          queue.providerOrgId !== targetAgent.providerOrgId)
+      )
+        return false;
       if (agentFilter && queue.agentId !== agentFilter) return false;
       if (publication && (publication === "enabled") !== queue.enabled) return false;
       if (onlyAttention && queue.availability?.state === "available") return false;
@@ -717,11 +840,14 @@ export function CpQueuesPage() {
         .toLowerCase()
         .includes(needle);
     });
-  }, [agentFilter, onlyAttention, publication, queues, search]);
+  }, [agentFilter, agentTarget, onlyAttention, publication, queues, search, target, targetAgent]);
 
   const filteredAgents = useMemo(
-    () => agents.filter((agent) => !agentFilter || agent.id === agentFilter),
-    [agentFilter, agents],
+    () =>
+      agents.filter((agent) =>
+        agentTarget ? agent === targetAgent : !agentFilter || agent.id === agentFilter,
+      ),
+    [agentFilter, agentTarget, agents, targetAgent],
   );
 
   useEffect(() => {
@@ -764,10 +890,17 @@ export function CpQueuesPage() {
     setFormErrors({});
   }
 
+  function retryFormSources() {
+    if (queueContext.isError) void queueContext.refetch();
+    if (agentsQuery.isError) void agentsQuery.refetch();
+    if (selectedInventoryQuery.isError) void selectedInventoryQuery.refetch();
+  }
+
   function openCreate() {
     if (loadError) return;
     setEditingQueueId(null);
-    setForm(newQueueForm(providerOrgs[0]?.id ?? ""));
+    const initial = newQueueForm(targetAgent?.providerOrgId ?? providerOrgs[0]?.id ?? "");
+    setForm(targetAgent ? { ...initial, agentId: targetAgent.id } : initial);
     setFormErrors({});
     setDialogMode("create");
   }
@@ -818,12 +951,14 @@ export function CpQueuesPage() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loadError) return;
+    if (loadError || formLoadError || pending) return;
     const nextErrors: Record<string, string> = {};
     const discovered = selectedInventory?.queues.map((fact) => fact.queueName) ?? [];
-    if (!formAgents.some((agent) => agent.id === form.agentId))
+    if (!formAgents.some((agent) => agent.id === form.agentId)) {
       nextErrors.agentId = t("cp.queues.validation.agentRequired");
-    if (!selectedInventory) nextErrors.agentId = t("cp.queues.validation.inventoryRequired");
+    } else if (!selectedInventory) {
+      nextErrors.agentId = t("cp.queues.validation.inventoryRequired");
+    }
     const staleNamedFact =
       dialogMode === "create" &&
       form.targetMode === "named" &&
@@ -894,11 +1029,12 @@ export function CpQueuesPage() {
       <PageHeader
         title={t("cp.nav.queues")}
         actions={
+          !readOnly &&
           view === "managed" && (
             <Button
               type="button"
               onClick={openCreate}
-              disabled={Boolean(loadError)}
+              disabled={Boolean(loadError || (agentTarget && !targetAgent))}
               data-testid="cp-queues-create"
             >
               <Plus aria-hidden="true" />
@@ -908,6 +1044,7 @@ export function CpQueuesPage() {
         }
       />
 
+      {readOnly && <p className="text-sm text-muted-foreground">{t("cp.common.desktopManage")}</p>}
       {loadError ? (
         <div className=" p-3 text-sm" data-testid="cp-queues-error" role="alert">
           {toUserFacingError(loadError, t("cp.queues.toast.failed"))}
@@ -933,79 +1070,120 @@ export function CpQueuesPage() {
             </TabsTrigger>
           </TabsList>
 
-          <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-            {view === "managed" && (
-              <label htmlFor="cp-queues-search" className="min-w-36 flex-[1_1_14rem]">
-                <span className="sr-only">{t("cp.queues.search")}</span>
-                <Input
-                  id="cp-queues-search"
-                  value={search}
-                  onChange={(event) => setSearch(event.currentTarget.value)}
-                  placeholder={t("cp.queues.search")}
-                  data-testid="cp-queues-search"
-                />
-              </label>
-            )}
-            <ResourceSelectField
-              resourceType="agents"
-              value={agentFilter}
-              onChange={(event) => setAgentFilter(event.currentTarget.value)}
-              aria-label={t("cp.queues.filterAgent")}
-              className="h-11 min-w-0 sm:h-9 sm:w-56"
-              data-testid="cp-queues-agent-filter"
-            >
-              <option value="">{t("cp.queues.allAgents")}</option>
-              {agents.map((agent) => (
-                <option key={agent.id} value={agent.id}>
-                  {agent.hostname}, {agent.id}
-                </option>
-              ))}
-            </ResourceSelectField>
-            {view === "managed" && (
-              <NativeSelect
-                aria-label={t("cp.queues.col.publication")}
-                value={publication}
-                onChange={(event) => setPublication(event.currentTarget.value)}
-                className="h-9"
-              >
-                <option value="">{t("cp.queues.allPublicationStates")}</option>
-                <option value="enabled">{t("cp.common.enabled")}</option>
-                <option value="disabled">{t("cp.common.disabled")}</option>
-              </NativeSelect>
-            )}
-            <label className="flex min-h-9 items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={onlyAttention}
-                onChange={(event) => setOnlyAttention(event.currentTarget.checked)}
-              />
-              {t("cp.queues.onlyAttention")}
-            </label>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
-              onClick={reloadSnapshots}
-              aria-label={t("cp.queues.reloadSnapshots", {
-                defaultValue: "Reload Server queue snapshots",
-              })}
-              title={t("cp.queues.reloadSnapshotHint", {
-                defaultValue: "Reload Server queue snapshots",
-              })}
-              data-testid="cp-queues-reload"
-            >
-              <RefreshCw aria-hidden="true" />
-            </Button>
-          </div>
+          {(agentTarget || (target && view === "managed")) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-accent/50 px-4 py-3 text-sm">
+              <span role="status" className="min-w-0 [overflow-wrap:anywhere]">
+                {agentTarget ? (
+                  agentsQuery.isLoading ? (
+                    t("cp.common.loading")
+                  ) : targetAgent ? (
+                    <>
+                      {targetAgent.hostname} ·{" "}
+                      <span className="font-mono text-xs">{targetAgent.id}</span>
+                    </>
+                  ) : (
+                    t("cp.queues.agentUnavailable")
+                  )
+                ) : (
+                  t(
+                    query.isFetching
+                      ? "cp.common.loading"
+                      : filteredQueues.length
+                        ? "cp.queues.located"
+                        : "cp.queues.linkUnavailable",
+                    { name: filteredQueues[0]?.name },
+                  )
+                )}
+              </span>
+              <Button variant="outline" size="sm" type="button" onClick={onClearTarget}>
+                {t("cp.queues.viewAll")}
+              </Button>
+            </div>
+          )}
+          {(!target || view !== "managed") && (!agentTarget || targetAgent) && (
+            <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+              {view === "managed" && (
+                <label
+                  htmlFor="cp-queues-search"
+                  className="min-w-36 flex-[1_1_14rem] fluent:basis-36"
+                >
+                  <span className="sr-only">{t("cp.queues.search")}</span>
+                  <Input
+                    id="cp-queues-search"
+                    value={search}
+                    onChange={(event) => setSearch(event.currentTarget.value)}
+                    placeholder={t("cp.queues.search")}
+                    data-testid="cp-queues-search"
+                  />
+                </label>
+              )}
+              {!agentTarget && (
+                <ResourceSelectField
+                  resourceType="agents"
+                  value={agentFilter}
+                  onChange={(event) => setAgentFilter(event.currentTarget.value)}
+                  aria-label={t("cp.queues.filterAgent")}
+                  className="h-11 min-w-0 sm:h-9 sm:w-56 fluent:lg:max-xl:w-44"
+                  data-testid="cp-queues-agent-filter"
+                >
+                  <option value="">{t("cp.queues.allAgents")}</option>
+                  {agents.map((agent) => (
+                    <option key={agent.id} value={agent.id}>
+                      {agent.hostname}, {agent.id}
+                    </option>
+                  ))}
+                </ResourceSelectField>
+              )}
+              {view === "managed" && (
+                <NativeSelect
+                  aria-label={t("cp.queues.col.publication")}
+                  value={publication}
+                  onChange={(event) => setPublication(event.currentTarget.value)}
+                  className="h-9"
+                >
+                  <option value="">{t("cp.queues.allPublicationStates")}</option>
+                  <option value="enabled">{t("cp.common.enabled")}</option>
+                  <option value="disabled">{t("cp.common.disabled")}</option>
+                </NativeSelect>
+              )}
+              <div className="contents fluent:flex fluent:items-center fluent:gap-2">
+                <label className="flex min-h-9 items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={onlyAttention}
+                    onChange={(event) => setOnlyAttention(event.currentTarget.checked)}
+                  />
+                  {t("cp.queues.onlyAttention")}
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
+                  onClick={reloadSnapshots}
+                  aria-label={t("cp.queues.reloadSnapshots", {
+                    defaultValue: "Reload Server queue snapshots",
+                  })}
+                  title={t("cp.queues.reloadSnapshotHint", {
+                    defaultValue: "Reload Server queue snapshots",
+                  })}
+                  data-testid="cp-queues-reload"
+                >
+                  <RefreshCw aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+          )}
           <TabsContent value="managed" forceMount className="min-w-0" hidden={view !== "managed"}>
-            {query.isLoading ? (
+            {agentTarget && !targetAgent ? null : query.isLoading ||
+              ((target || agentTarget) && !query.isFetchedAfterMount && query.isFetching) ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 {t("cp.common.loading")}
               </div>
-            ) : (
+            ) : target && filteredQueues.length === 0 ? null : (
               <ManagedQueueTable
+                readOnly={readOnly}
                 queues={filteredQueues}
                 empty={t(queues.length === 0 ? "cp.queues.empty" : "cp.queues.noMatchingQueues")}
                 togglingQueueIds={togglingQueueIds}
@@ -1015,7 +1193,7 @@ export function CpQueuesPage() {
             )}
           </TabsContent>
           <TabsContent value="inventory" className="min-w-0 border-b border-border">
-            {agentsQuery.isLoading ? (
+            {agentTarget && !targetAgent ? null : agentsQuery.isLoading ? (
               <div
                 className="flex min-h-28 items-center gap-2 px-3 text-sm text-muted-foreground"
                 role="status"
@@ -1023,19 +1201,36 @@ export function CpQueuesPage() {
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 {t("cp.common.loading")}
               </div>
+            ) : agentsQuery.isError ? (
+              <div className="flex items-center gap-3 px-3 py-4 text-sm" role="alert">
+                {t("cp.accounts.registration.agentsFailed")}
+                <Button variant="outline" size="sm" onClick={() => void agentsQuery.refetch()}>
+                  {t("cp.common.retry")}
+                </Button>
+              </div>
             ) : filteredAgents.length === 0 ? (
               <div className="px-3 py-6 text-sm text-muted-foreground">
                 {t("cp.queues.noAgents")}
               </div>
             ) : (
-              filteredAgents.map((agent) => (
-                <QueueInventoryAgentSection
-                  key={agent.id}
-                  agent={agent}
-                  onlyAttention={onlyAttention}
-                  onManage={openManageFact}
-                />
-              ))
+              <>
+                {onlyAttention && (
+                  <p
+                    className="hidden px-3 py-6 text-sm text-muted-foreground only:block"
+                    role="status"
+                  >
+                    {t("cp.queues.noInventoryAttention")}
+                  </p>
+                )}
+                {filteredAgents.map((agent) => (
+                  <QueueInventoryAgentSection
+                    key={agent.id}
+                    agent={agent}
+                    onlyAttention={onlyAttention}
+                    onManage={readOnly ? undefined : openManageFact}
+                  />
+                ))}
+              </>
             )}
           </TabsContent>
         </Tabs>
@@ -1043,7 +1238,7 @@ export function CpQueuesPage() {
 
       <FunctionMaps ids={["G06"]} />
       <Dialog
-        open={dialogMode !== null && !loadError}
+        open={!readOnly && dialogMode !== null && !loadError}
         onOpenChange={(open) => !open && closeDialog()}
       >
         <DialogContent>
@@ -1053,6 +1248,14 @@ export function CpQueuesPage() {
               <DialogDescription>{t("cp.queues.dialog.description")}</DialogDescription>
             </DialogHeader>
             <DialogBody className="grid gap-4 sm:grid-cols-2">
+              {formLoadError && (
+                <div className="flex items-center gap-3 text-sm sm:col-span-2" role="alert">
+                  <span className="text-status-failed">{formLoadError}</span>
+                  <Button type="button" variant="outline" size="sm" onClick={retryFormSources}>
+                    {t("cp.common.retry")}
+                  </Button>
+                </div>
+              )}
               <Field htmlFor="cp-queue-field-queue-id" label={t("cp.queues.field.queueId")}>
                 <Input
                   id="cp-queue-field-queue-id"
@@ -1072,7 +1275,7 @@ export function CpQueuesPage() {
                   data-testid="cp-queue-field-name"
                 />
               </Field>
-              {registrationContext.data?.isPlatformWide && providerOrgs.length > 1 ? (
+              {queueContext.data?.isPlatformWide && providerOrgs.length > 1 ? (
                 <Field
                   htmlFor="cp-queue-field-provider-org-id"
                   label={t("cp.queues.field.providerOrgId")}
@@ -1137,9 +1340,11 @@ export function CpQueuesPage() {
                   className="flex min-h-11 items-center px-3 font-mono text-sm sm:min-h-9"
                   data-testid="cp-queue-field-scheduler-type"
                 >
-                  {selectedInventoryQuery.isLoading && form.agentId
-                    ? t("cp.common.loading")
-                    : schedulerType}
+                  {formLoadError
+                    ? "—"
+                    : selectedInventoryQuery.isLoading && form.agentId
+                      ? t("cp.common.loading")
+                      : schedulerType}
                 </output>
               </Field>
               <fieldset
@@ -1204,7 +1409,7 @@ export function CpQueuesPage() {
                     id="cp-queue-field-queue-name"
                     value={form.queueName}
                     required
-                    disabled={!form.agentId || selectedInventoryQuery.isLoading}
+                    disabled={!form.agentId || !selectedInventory}
                     aria-invalid={Boolean(formErrors.queueName)}
                     aria-describedby={formErrors.queueName ? "cp-queue-name-error" : undefined}
                     onChange={(event) => {
@@ -1321,13 +1526,19 @@ export function CpQueuesPage() {
                 />
               </Field>
             </DialogBody>
-            <DialogFooter className="flex justify-end gap-2">
+            <DialogFooter className="flex justify-end gap-2 fluent:sm:[&>button]:flex-initial">
               <Button type="button" variant="outline" onClick={closeDialog}>
                 {t("cp.common.cancel")}
               </Button>
               <Button
                 type="submit"
-                disabled={pending || Boolean(loadError) || selectedInventoryQuery.isLoading}
+                disabled={
+                  pending ||
+                  Boolean(loadError || formLoadError) ||
+                  queueContext.isLoading ||
+                  agentsQuery.isLoading ||
+                  selectedInventoryQuery.isLoading
+                }
                 data-testid="cp-queue-submit"
               >
                 {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}

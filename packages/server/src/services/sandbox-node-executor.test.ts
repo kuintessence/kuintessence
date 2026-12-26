@@ -55,6 +55,9 @@ describe("SandboxNodeExecutor", () => {
   test.each([
     { pendingDelivery: false, constraint: "none" },
     { pendingDelivery: true, constraint: "none" },
+    { pendingDelivery: false, constraint: "preferred-queues" },
+    { pendingDelivery: false, constraint: "assigned-queue" },
+    { pendingDelivery: false, constraint: "manual-queue" },
     { pendingDelivery: false, constraint: "locked" },
     { pendingDelivery: false, constraint: "persisted-resources" },
     { pendingDelivery: false, constraint: "self-account" },
@@ -64,7 +67,16 @@ describe("SandboxNodeExecutor", () => {
   ])(
     "signed manifest delivery: $constraint, pending=$pendingDelivery",
     async ({ pendingDelivery, constraint }) => {
+      const preferred = constraint === "preferred-queues" || constraint === "assigned-queue";
+      const manual = constraint === "manual-queue";
+      const queueId = manual || constraint === "assigned-queue" ? "cpu-fixed" : null;
+      const queues = ["cpu-fast", "cpu-batch"];
       const node = workflowDsl.WorkflowNodeSchema.parse({
+        schedulingStrategy: preferred
+          ? { type: "Prefer", queues }
+          : manual
+            ? { type: "Manual", queues: [queueId] }
+            : { type: "Auto" },
         type: "Script",
         id: "transform",
         name: "transform",
@@ -131,7 +143,7 @@ describe("SandboxNodeExecutor", () => {
       let submitOptions: Parameters<JobService["submit"]>[2];
       const orchestrator = {
         placeAndDispatch: async (input: {
-          job: { command: string };
+          job: JobSubmit;
           sandboxExecution: {
             build: (selected: {
               agentId: string;
@@ -142,6 +154,9 @@ describe("SandboxNodeExecutor", () => {
           };
         }) => {
           lifecycle.push("dispatch");
+          expect(input.job.schedulingStrategy).toEqual(
+            queueId ? { queueId } : preferred ? { preferredQueueIds: queues } : undefined,
+          );
           dispatchedCommand = input.job.command;
           const manifest = await input.sandboxExecution.build({
             agentId: "agent-a",
@@ -168,14 +183,18 @@ describe("SandboxNodeExecutor", () => {
       } as unknown as WorkflowArtifactService;
       const jobService = {
         submit: async (
-          input: {
-            command: string;
-            resources: JobSubmit["resources"];
-          },
+          input: JobSubmit,
           _submittedBy: string,
           options: Parameters<JobService["submit"]>[2],
         ) => {
           lifecycle.push("submit");
+          expect(input.schedulingStrategy).toEqual(
+            manual
+              ? { queueId: "cpu-fixed" }
+              : preferred
+                ? { preferredQueueIds: queues }
+                : undefined,
+          );
           if (constraint === "locked")
             expect(input.resources).toEqual({ cpus: 1, memoryMb: 128, gpus: 0, wallTimeSec: 30 });
           submitOptions = options;
@@ -188,7 +207,7 @@ describe("SandboxNodeExecutor", () => {
             gpus: 0,
             wallTimeSec: input.resources.wallTimeSec ?? 60,
             workingDir: null,
-            queueId: null,
+            queueId,
             orgId: null,
             expectedOutputs: [{ descriptor: "result", path: "outputs/result", isBatch: false }],
           };
@@ -196,7 +215,12 @@ describe("SandboxNodeExecutor", () => {
       } as unknown as JobService;
       const delegated = constraint !== "none";
       if (constraint === "excess-cpu") node.requirements = { ...node.requirements, cpuCores: 3 };
+      let plannedKey: string | undefined;
       const executor = new SandboxNodeExecutor({
+        resolvePlannedAgents: async (key) => {
+          plannedKey = key;
+          return [];
+        },
         db:
           constraint === "self-account"
             ? fakeDb({
@@ -250,7 +274,7 @@ describe("SandboxNodeExecutor", () => {
         userRole: "user" as RoleName,
         authorizeJobSubmission: async (input) => {
           lifecycle.push("authorize");
-          expect(input).toEqual({ jobId: JOB_ID, orgId: null, queueId: null });
+          expect(input).toEqual({ jobId: JOB_ID, orgId: null, queueId });
         },
         workflowRunId: RUN_ID,
         defaultExecutionIdentity: { type: "MappedAuto" },
@@ -289,7 +313,23 @@ describe("SandboxNodeExecutor", () => {
         expect(registered).toHaveLength(0);
         return;
       }
-      const result = await executor.execute(node, { nodes: {}, params: {} });
+      const invocation = preferred
+        ? {
+            path: JSON.stringify([
+              "node",
+              "node",
+              "iteration",
+              3,
+              "node",
+              "mesh",
+              "subworkflow",
+              "node",
+              node.id,
+            ]),
+          }
+        : undefined;
+      const result = await executor.execute(node, { nodes: {}, params: {} }, invocation);
+      expect(plannedKey).toBe(preferred ? "node/mesh/transform" : "transform");
 
       expect(dispatchedCommand).toBe("sandbox-manifest");
       expect(lifecycle).toEqual(["submit", "authorize", "dispatch"]);

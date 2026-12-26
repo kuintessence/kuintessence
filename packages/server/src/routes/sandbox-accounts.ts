@@ -8,7 +8,7 @@ import {
   users,
 } from "@kuintessence/db";
 import { AppError, ErrorCode, hasRole, type RoleName } from "@kuintessence/shared";
-import { and, eq, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { requirePlatformPermission } from "../authz/platform-guard";
@@ -47,6 +47,7 @@ const AccountBodySchema = z.discriminatedUnion("backendType", [
 const MappingRequestSchema = z.strictObject({ accountId: z.string().uuid() });
 const MappingDecisionSchema = z.strictObject({
   status: z.enum(["approved", "rejected", "revoked"]),
+  expectedRequestedAt: z.string().datetime(),
   expiresAt: z.coerce.date().optional(),
 });
 const DelegationSchema = z.strictObject({ delegated: z.boolean() });
@@ -188,33 +189,48 @@ export function createSandboxAccountRoutes({ db, authz }: SandboxAccountRoutesDe
         400,
       );
     }
-    const [mapping] = await db
-      .insert(userClusterAccountMappings)
-      .values({ userId: value.userId, accountId: account.id, status: "pending" })
-      .onConflictDoUpdate({
-        target: [userClusterAccountMappings.userId, userClusterAccountMappings.accountId],
-        setWhere: or(
-          ne(userClusterAccountMappings.status, "approved"),
-          isNotNull(userClusterAccountMappings.revokedAt),
-          lte(userClusterAccountMappings.expiresAt, sql`now()`),
-        ),
-        set: {
-          status: "pending",
-          requestedAt: sql`now()`,
-          reviewedAt: null,
-          reviewedBy: null,
-          expiresAt: null,
-          revokedAt: null,
-          isDefault: false,
-        },
-      })
-      .returning();
-    if (!mapping)
-      throw new AppError(ErrorCode.VALIDATION_ERROR, "Account mapping is already approved", 409);
-    await writeAudit(db, {
-      actor: value.userId,
-      action: "sandbox.account-mapping.request",
-      target: mapping.id,
+    const mapping = await db.transaction(async (tx) => {
+      const [requested] = await tx
+        .insert(userClusterAccountMappings)
+        .values({ userId: value.userId, accountId: account.id, status: "pending" })
+        .onConflictDoUpdate({
+          target: [userClusterAccountMappings.userId, userClusterAccountMappings.accountId],
+          setWhere: or(
+            inArray(userClusterAccountMappings.status, ["rejected", "revoked", "expired"]),
+            and(
+              eq(userClusterAccountMappings.status, "approved"),
+              or(
+                isNotNull(userClusterAccountMappings.revokedAt),
+                lte(userClusterAccountMappings.expiresAt, sql`now()`),
+              ),
+            ),
+          ),
+          set: {
+            status: "pending",
+            // Workflows retain the mapping ID. Each request must have a distinct JS timestamp.
+            requestedAt: sql`greatest(clock_timestamp() at time zone 'UTC', ${userClusterAccountMappings.requestedAt} + interval '1 millisecond')`,
+            reviewedAt: null,
+            reviewedBy: null,
+            expiresAt: null,
+            revokedAt: null,
+            isDefault: false,
+          },
+        })
+        .returning();
+      if (!requested) {
+        throw new AppError(
+          ErrorCode.VALIDATION_ERROR,
+          "Account mapping already pending or approved",
+          409,
+        );
+      }
+      await writeAudit(tx, {
+        actor: value.userId,
+        action: "sandbox.account-mapping.request",
+        target: requested.id,
+        diff: { after: { requestedAt: requested.requestedAt } },
+      });
+      return requested;
     });
     return c.json({ success: true, data: mapping }, 201);
   });
@@ -407,35 +423,62 @@ export function createSandboxAccountRoutes({ db, authz }: SandboxAccountRoutesDe
     const value = principal(c);
     const mappingId = z.string().uuid().parse(c.req.param("id"));
     const body = MappingDecisionSchema.parse(await c.req.json());
-    const [row] = await db
-      .select({ mapping: userClusterAccountMappings, account: clusterExecutionAccounts })
-      .from(userClusterAccountMappings)
-      .innerJoin(
-        clusterExecutionAccounts,
-        eq(userClusterAccountMappings.accountId, clusterExecutionAccounts.id),
-      )
-      .where(eq(userClusterAccountMappings.id, mappingId))
-      .limit(1);
-    if (!row) throw new AppError(ErrorCode.NOT_FOUND, "Account mapping not found", 404);
-    assertAccountManager(value, row.account.providerOrgId);
-    const revoked = body.status === "revoked";
-    const [updated] = await db
-      .update(userClusterAccountMappings)
-      .set({
-        status: body.status,
-        reviewedAt: new Date(),
-        reviewedBy: value.userId,
-        expiresAt: body.status === "approved" ? (body.expiresAt ?? null) : null,
-        revokedAt: revoked ? new Date() : null,
-        isDefault: body.status === "approved" ? row.mapping.isDefault : false,
-      })
-      .where(eq(userClusterAccountMappings.id, mappingId))
-      .returning();
-    await writeAudit(db, {
-      actor: value.userId,
-      action: `sandbox.account-mapping.${body.status}`,
-      target: mappingId,
-      diff: { after: { status: body.status, expiresAt: body.expiresAt?.toISOString() } },
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ mapping: userClusterAccountMappings, account: clusterExecutionAccounts })
+        .from(userClusterAccountMappings)
+        .innerJoin(
+          clusterExecutionAccounts,
+          eq(userClusterAccountMappings.accountId, clusterExecutionAccounts.id),
+        )
+        .where(eq(userClusterAccountMappings.id, mappingId))
+        .for("update")
+        .limit(1);
+      if (!row) throw new AppError(ErrorCode.NOT_FOUND, "Account mapping not found", 404);
+      const { mapping, account } = row;
+      assertAccountManager(value, account.providerOrgId);
+      const now = new Date();
+      const revoked = body.status === "revoked";
+      const expectedStatus = revoked ? "approved" : "pending";
+      if (
+        mapping.status !== expectedStatus ||
+        mapping.requestedAt.getTime() !== Date.parse(body.expectedRequestedAt) ||
+        mapping.revokedAt ||
+        (revoked && mapping.expiresAt && mapping.expiresAt <= now)
+      ) {
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Account mapping changed", 409);
+      }
+      if (body.status === "approved") {
+        if (!account.enabled || account.sharedService) {
+          throw new AppError(ErrorCode.VALIDATION_ERROR, "Execution account unavailable", 409);
+        }
+        if (body.expiresAt && body.expiresAt <= now) {
+          throw new AppError(ErrorCode.VALIDATION_ERROR, "Approval must expire in the future", 400);
+        }
+      }
+      const [reviewed] = await tx
+        .update(userClusterAccountMappings)
+        .set({
+          status: body.status,
+          reviewedAt: now,
+          reviewedBy: value.userId,
+          expiresAt: body.status === "approved" ? (body.expiresAt ?? null) : null,
+          revokedAt: revoked ? now : null,
+          isDefault: false,
+        })
+        .where(eq(userClusterAccountMappings.id, mappingId))
+        .returning();
+      if (!reviewed) throw new AppError(ErrorCode.NOT_FOUND, "Account mapping not found", 404);
+      await writeAudit(tx, {
+        actor: value.userId,
+        action: `sandbox.account-mapping.${body.status}`,
+        target: mappingId,
+        diff: {
+          before: { status: mapping.status, requestedAt: mapping.requestedAt },
+          after: { status: reviewed.status, expiresAt: reviewed.expiresAt },
+        },
+      });
+      return reviewed;
     });
     return c.json({ success: true, data: updated });
   });

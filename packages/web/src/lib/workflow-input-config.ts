@@ -1,5 +1,5 @@
 import { workflowDsl } from "@kuintessence/shared/browser";
-import { type GraphHeader, type GraphNode, graphToYaml, yamlToGraph } from "./yaml-graph-sync";
+import { type GraphNode, graphToYaml, yamlToGraph } from "./yaml-graph-sync";
 
 export interface WorkflowFileCandidate {
   id: string;
@@ -28,7 +28,7 @@ export interface WorkflowValueRequirement {
   key: string;
   name: string;
   label: string;
-  type: unknown;
+  type: workflowDsl.ValueType;
   required: boolean;
   description: string | null;
   initialValue: string;
@@ -97,8 +97,10 @@ export function sameWorkflowDatasetInput(
   return leftEntries.every((entry, index) => entry === rightEntries[index]);
 }
 
-function displayValue(value: unknown): string {
-  if (value === undefined || value === null) return "";
+function displayValue(value: unknown, type: workflowDsl.ValueType): string {
+  if (value === undefined) return "";
+  if (type === "json" || typeof type === "object") return JSON.stringify(value);
+  if (value === null) return "";
   if (typeof value === "string") return value;
   return JSON.stringify(value);
 }
@@ -117,7 +119,7 @@ export function extractWorkflowInputModel(yaml: string): WorkflowInputModel {
     type: parameter.type,
     required: parameter.required,
     description: parameter.description ?? null,
-    initialValue: displayValue(parameter.default),
+    initialValue: displayValue(parameter.default, parameter.type),
   }));
   const files: WorkflowFileRequirement[] = [];
   const datasets: WorkflowDatasetRequirement[] = [];
@@ -327,6 +329,7 @@ function collectNodeInputs(
           values[existingIndex] = {
             ...requirement,
             type: current?.type ?? requirement.type,
+            required: Boolean(current?.required || requirement.required),
             initialValue: current?.initialValue ?? requirement.initialValue,
           };
         } else {
@@ -380,24 +383,51 @@ function parameterName(nodeId: string, descriptor: string): string {
   return /^[a-zA-Z_]/.test(slug) ? slug : `input_${slug}`;
 }
 
-function coerceValue(value: string, type: unknown): unknown {
-  if (value === "") return undefined;
-  if (type === "int") {
+export type WorkflowValueIssue = "required" | "int" | "double" | "bool" | "json" | "list" | "map";
+
+function parseWorkflowValue(
+  value: string,
+  type: workflowDsl.ValueType,
+): { value: unknown } | { error: WorkflowValueIssue } {
+  if (value === "") return { value: undefined };
+  if (type === "int" || type === "double") {
     const parsed = Number(value);
-    if (!Number.isInteger(parsed)) throw new Error(`'${value}' is not an integer`);
-    return parsed;
-  }
-  if (type === "double") {
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed)) throw new Error(`'${value}' is not a number`);
-    return parsed;
+    const valid = type === "int" ? Number.isSafeInteger(parsed) : Number.isFinite(parsed);
+    return valid && value.trim() ? { value: parsed } : { error: type };
   }
   if (type === "bool") {
-    if (value !== "true" && value !== "false") throw new Error(`'${value}' is not a boolean`);
-    return value === "true";
+    if (value !== "true" && value !== "false") return { error: "bool" };
+    return { value: value === "true" };
   }
-  if (type === "json" || typeof type === "object") return JSON.parse(value);
-  return value;
+  if (type === "json" || typeof type === "object") {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (typeof type === "object") {
+        if ("list" in type && !Array.isArray(parsed)) return { error: "list" };
+        if ("map" in type && (!parsed || typeof parsed !== "object" || Array.isArray(parsed))) {
+          return { error: "map" };
+        }
+      }
+      return { value: parsed };
+    } catch {
+      return { error: "json" };
+    }
+  }
+  return { value };
+}
+
+export function workflowValueIssues(
+  model: WorkflowInputModel,
+  values: Record<string, string>,
+): Record<string, WorkflowValueIssue> {
+  const issues: Record<string, WorkflowValueIssue> = {};
+  for (const requirement of model.values) {
+    const value = values[requirement.key] ?? requirement.initialValue;
+    const parsed = parseWorkflowValue(value, requirement.type);
+    if (requirement.required && !value.trim()) issues[requirement.key] = "required";
+    else if ("error" in parsed) issues[requirement.key] = parsed.error;
+  }
+  return issues;
 }
 
 export function applyWorkflowInputConfiguration(
@@ -406,6 +436,7 @@ export function applyWorkflowInputConfiguration(
   values: Record<string, string>,
   bindings: Record<string, WorkflowFileCandidate[]>,
   datasetBindings: Record<string, WorkflowDatasetCandidate | null> = {},
+  name?: string,
 ): string {
   const parsed = yamlToGraph(yaml);
   if (!parsed.ok) throw new Error(parsed.message);
@@ -423,7 +454,7 @@ export function applyWorkflowInputConfiguration(
     if (requirement.nodeId && !parameterByName.has(requirement.name)) {
       parameterByName.set(requirement.name, {
         name: requirement.name,
-        type: requirement.type as GraphHeader["parameters"][number]["type"],
+        type: requirement.type,
         required: requirement.required,
         description: requirement.description,
       });
@@ -433,14 +464,25 @@ export function applyWorkflowInputConfiguration(
   const parameters = [...parameterByName.values()].map((parameter) => {
     const requirement = model.values.find((candidate) => candidate.name === parameter.name);
     if (!requirement) return parameter;
-    const nextDefault = coerceValue(values[requirement.key] ?? "", parameter.type);
+    const result = parseWorkflowValue(
+      values[requirement.key] ?? requirement.initialValue,
+      parameter.type,
+    );
+    if ("error" in result)
+      throw new Error(`Invalid ${result.error} value for ${requirement.label}`);
+    const nextDefault = result.value;
     const { default: _default, ...rest } = parameter;
     return nextDefault === undefined ? rest : { ...rest, default: nextDefault };
   });
   const nodes = parsed.graph.nodes.map((node) =>
     applyNodeConfiguration(node, valueByKey, valueBySlot, bindings, datasetBindings, []),
   );
-  return graphToYaml({ ...parsed.graph.header, parameters }, nodes, parsed.graph.edges);
+  const header = parsed.graph.header;
+  return graphToYaml(
+    { ...header, name: name?.trim() || header.name, parameters },
+    nodes,
+    parsed.graph.edges,
+  );
 }
 
 function applyNodeConfiguration(
@@ -484,8 +526,10 @@ function applyRawNodeConfiguration(
         return { ...rest, contents };
       }
       if (slot.type === "File") {
-        const assigned = bindings[key] ?? [];
-        if (assigned.length === 0) return slot;
+        const assigned = bindings[key];
+        if (!assigned) return slot;
+        if (assigned.length === 0)
+          return slot.contents?.length ? { ...slot, contents: null } : slot;
         const { from: _from, select: _select, sources: _sources, ...rest } = slot;
         return {
           ...rest,

@@ -8,6 +8,7 @@ import { getAuthState } from "../../lib/auth";
 import {
   listSandboxAgentSecurityViews,
   listSandboxMappingReviewQueue,
+  type SandboxAgentSecurityView,
 } from "../../lib/sandbox-client";
 import {
   AttentionOverviewCard,
@@ -18,8 +19,7 @@ interface PlatformAttentionSnapshot {
   pendingSoftwareRequests: number | null;
   pendingStorageRequests: number | null;
   pendingAccountMappings: number | null;
-  criticalSandboxAgents: number | null;
-  degradedSandboxAgents: number | null;
+  sandboxAgents: SandboxAgentSecurityView[] | null;
   authorizationDeadLetters: number | null;
   authorizationDiffs: number | null;
   approvalsPartialFailure: boolean;
@@ -51,31 +51,24 @@ async function getPlatformAttentionSnapshot(
   organizationId: string | null,
 ): Promise<PlatformAttentionSnapshot> {
   if (!canManagePlatform) {
-    const [allAgents, accountMappings] = await Promise.all([
+    const [agentsResult, mappingsResult] = await Promise.allSettled([
       listSandboxAgentSecurityViews(),
       listSandboxMappingReviewQueue(),
     ]);
+    const allAgents = settledValue(agentsResult);
+    const accountMappings = settledValue(mappingsResult);
     const sandboxAgents = organizationId
-      ? allAgents.filter((agent) => agent.providerOrgId === organizationId)
+      ? allAgents?.filter((agent) => agent.providerOrgId === organizationId)
       : allAgents;
     return {
       pendingSoftwareRequests: null,
       pendingStorageRequests: null,
-      pendingAccountMappings: accountMappings.length,
-      criticalSandboxAgents:
-        sandboxAgents.filter(
-          (agent) =>
-            agent.sandboxCapabilities?.enabled !== false && agent.sandboxReadiness === "critical",
-        ).length ?? null,
-      degradedSandboxAgents:
-        sandboxAgents.filter(
-          (agent) =>
-            agent.sandboxCapabilities?.enabled !== false && agent.sandboxReadiness === "degraded",
-        ).length ?? null,
+      pendingAccountMappings: accountMappings?.length ?? null,
+      sandboxAgents: sandboxAgents ?? null,
       authorizationDeadLetters: null,
       authorizationDiffs: null,
-      approvalsPartialFailure: false,
-      alertsPartialFailure: false,
+      approvalsPartialFailure: mappingsResult.status === "rejected",
+      alertsPartialFailure: agentsResult.status === "rejected",
     };
   }
   const results = await Promise.allSettled([
@@ -101,16 +94,7 @@ async function getPlatformAttentionSnapshot(
     pendingStorageRequests:
       storageRequests?.requests.filter((request) => request.status === "pending").length ?? null,
     pendingAccountMappings: accountMappings?.length ?? null,
-    criticalSandboxAgents:
-      sandboxAgents?.filter(
-        (agent) =>
-          agent.sandboxCapabilities?.enabled !== false && agent.sandboxReadiness === "critical",
-      ).length ?? null,
-    degradedSandboxAgents:
-      sandboxAgents?.filter(
-        (agent) =>
-          agent.sandboxCapabilities?.enabled !== false && agent.sandboxReadiness === "degraded",
-      ).length ?? null,
+    sandboxAgents: sandboxAgents ?? null,
     authorizationDeadLetters: authz?.data.outbox.dead ?? null,
     authorizationDiffs: authz?.data.shadowDiffs ?? null,
     approvalsPartialFailure: results.slice(0, 3).some((result) => result.status === "rejected"),
@@ -138,35 +122,49 @@ export function OperationsAttentionCards() {
       key: "software",
       label: t("settings.operations.attention.approvals.software"),
       count: snapshot?.pendingSoftwareRequests ?? null,
-      href: "/software",
+      href: "/software#access-requests",
       external: true,
     },
     {
       key: "storage",
       label: t("settings.operations.attention.approvals.storage"),
       count: snapshot?.pendingStorageRequests ?? null,
-      href: "/operations#metering",
+      href: "/operations?review=storage#metering",
     },
     {
       key: "accounts",
-      label: t("settings.operations.attention.approvals.accounts"),
+      label: t("sandbox.accounts.reviewTitle"),
       count: snapshot?.pendingAccountMappings ?? null,
-      href: "/operations#accounts",
+      href: "/operations?review=accounts#accounts",
       external: true,
     },
   ];
+  function sandboxAlert(readiness: "critical" | "degraded") {
+    const agents = snapshot?.sandboxAgents?.filter(
+      (agent) =>
+        agent.sandboxCapabilities?.enabled !== false && agent.sandboxReadiness === readiness,
+    );
+    return {
+      count: agents?.length ?? null,
+      href: canManagePlatform ? `/operations?review=${readiness}#security` : undefined,
+      details: canManagePlatform
+        ? undefined
+        : agents?.map((agent) => ({
+            id: agent.agentId,
+            label: agent.siteName || agent.agentId,
+          })),
+    };
+  }
   const alerts: AttentionOverviewItem[] = [
     {
       key: "sandboxCritical",
       label: t("settings.operations.attention.alerts.sandboxCritical"),
-      count: snapshot?.criticalSandboxAgents ?? null,
-      href: canManagePlatform ? "/operations#security" : "/operations#clusters",
+      ...sandboxAlert("critical"),
     },
     {
       key: "sandboxDegraded",
       label: t("settings.operations.attention.alerts.sandboxDegraded"),
-      count: snapshot?.degradedSandboxAgents ?? null,
-      href: canManagePlatform ? "/operations#security" : "/operations#clusters",
+      ...sandboxAlert("degraded"),
     },
     ...(canManagePlatform
       ? [
@@ -174,13 +172,13 @@ export function OperationsAttentionCards() {
             key: "authzDeadLetters",
             label: t("settings.operations.attention.alerts.authzDeadLetters"),
             count: snapshot?.authorizationDeadLetters ?? null,
-            href: canManagePlatform ? "/operations#security" : "/operations#clusters",
+            href: "/operations?review=dead#security",
           },
           {
             key: "authzDiffs",
             label: t("settings.operations.attention.alerts.authzDiffs"),
             count: snapshot?.authorizationDiffs ?? null,
-            href: canManagePlatform ? "/operations#security" : "/operations#clusters",
+            href: "/operations?review=diffs#security",
           },
         ]
       : []),
@@ -196,7 +194,6 @@ export function OperationsAttentionCards() {
         <AttentionOverviewCard
           compact
           title={t("settings.operations.attention.approvals.title")}
-          description={t("settings.operations.attention.approvals.description")}
           icon={ClipboardCheck}
           items={
             canManagePlatform ? approvals : approvals.filter((item) => item.key === "accounts")
@@ -211,7 +208,6 @@ export function OperationsAttentionCards() {
       <AttentionOverviewCard
         compact
         title={t("settings.operations.attention.alerts.title")}
-        description={t("settings.operations.attention.alerts.description")}
         icon={BellRing}
         items={alerts}
         emptyLabel={t("settings.operations.attention.alerts.empty")}

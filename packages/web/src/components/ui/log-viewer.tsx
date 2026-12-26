@@ -1,5 +1,7 @@
+import { type AuditSearchFields, auditActionCodes } from "@kuintessence/shared/browser";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { ListFilter, X } from "lucide-react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
@@ -15,9 +17,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 interface LogPage {
   entries: Partial<AuditEntry>[];
   total: number;
+  searchable?: AuditSearchFields;
 }
 const PAGE_SIZE = 25;
-const emptyFilter = { search: "", from: "", to: "" };
+interface RelatedFilter {
+  key: "sameAction" | "sameTarget";
+  value: string;
+  label: string;
+}
+const emptyFilter = { search: "", from: "", to: "", related: null as RelatedFilter | null };
 
 export function LogViewer({
   endpoint,
@@ -29,23 +37,71 @@ export function LogViewer({
   description?: string;
 }) {
   const { t, i18n } = useTranslation();
+  const resultsStatus = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState(emptyFilter);
   const [filter, setFilter] = useState(emptyFilter);
   const [page, setPage] = useState(0);
   const rangeError = Boolean(draft.from && draft.to && draft.from > draft.to);
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  function applyFilter(next: typeof emptyFilter) {
+    setDraft(next);
+    setFilter(next);
+    setPage(0);
+  }
+  function showPage(next: number) {
+    resultsStatus.current?.focus();
+    setPage(next);
+  }
+  function showRelated(related: RelatedFilter | null) {
+    resultsStatus.current?.focus();
+    applyFilter({ ...filter, related, search: "" });
+  }
   const query = useQuery({
-    queryKey: ["log-viewer", endpoint, getAuthState().revision, filter, page],
+    queryKey: [
+      "log-viewer",
+      endpoint,
+      getAuthState().revision,
+      filter,
+      page,
+      i18n.language,
+      timezone,
+    ],
     queryFn: () => {
       const params = new URLSearchParams({
         limit: String(PAGE_SIZE),
         offset: String(page * PAGE_SIZE),
       });
-      if (filter.search) params.set("search", filter.search);
+      if (filter.search) {
+        params.set("search", filter.search);
+        const term = filter.search.toLocaleLowerCase(i18n.language);
+        const actions = auditActionCodes.filter((action) => {
+          const event = describeEvent({ action, id: "", actor: "", target: "", createdAt: "" });
+          const label = t(event.labelKey, { defaultValue: event.defaultLabel });
+          return label.toLocaleLowerCase(i18n.language).includes(term);
+        });
+        if (actions.length) params.set("searchActions", actions.join(","));
+      }
+      if (filter.related) params.set(filter.related.key, filter.related.value);
       if (filter.from) params.set("from", new Date(filter.from).toISOString());
-      if (filter.to) params.set("to", new Date(filter.to).toISOString());
+      if (filter.to)
+        params.set("toExclusive", new Date(Date.parse(filter.to) + 60_000).toISOString());
       return api.get<LogPage>(`${endpoint}?${params}`);
     },
   });
+  const fields = query.data?.searchable;
+  const searchFields =
+    fields &&
+    (["action", "actor", "target", "subject"] as const)
+      .filter((key) => fields[key])
+      .map((key) => t(`logViewer.${key}`));
+  const searchDisabled = searchFields?.length === 0;
+  const searchLabel = searchDisabled
+    ? t("logViewer.noSearch")
+    : searchFields && searchFields.length < 4
+      ? t("logViewer.restricted", { fields: searchFields.join(" · ") })
+      : t("logViewer.search");
+  const searchUnavailable = searchDisabled && fields?.createdAt === false;
+  const filtered = Boolean(filter.search || filter.related || filter.from || filter.to);
   return (
     <section className="space-y-3" data-testid="platform-audit-log">
       <div className="flex items-start justify-between gap-3">
@@ -54,7 +110,10 @@ export function LogViewer({
           {description && <p className="text-sm text-muted-foreground">{description}</p>}
         </div>
         <RefreshButton
-          onClick={() => void query.refetch()}
+          onClick={() => {
+            resultsStatus.current?.focus();
+            void query.refetch();
+          }}
           disabled={query.isFetching}
           data-testid="platform-audit-refresh"
         />
@@ -63,45 +122,77 @@ export function LogViewer({
         className="flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (rangeError) return;
-          setFilter({ ...draft, search: draft.search.trim() });
-          setPage(0);
+          if (rangeError || searchUnavailable) return;
+          applyFilter({ ...draft, search: draft.search.trim() });
         }}
       >
         <Input
           className="min-w-0 flex-1 basis-52"
           type="search"
+          disabled={searchDisabled}
           maxLength={200}
-          aria-label={t("logViewer.search")}
-          placeholder={t("logViewer.search")}
+          aria-label={searchLabel}
+          placeholder={searchLabel}
           value={draft.search}
           onChange={(event) => setDraft({ ...draft, search: event.target.value })}
         />
         {(["from", "to"] as const).map((key) => (
-          <label key={key} className="grid min-w-0 flex-1 basis-44 gap-1 text-xs">
+          <label key={key} className="grid min-w-0 flex-1 basis-full gap-1 text-xs sm:basis-56">
             {t(key === "from" ? "logViewer.fromTime" : "logViewer.toTime")}
             <Input
               type="datetime-local"
+              className="max-w-full"
+              disabled={fields?.createdAt === false}
               value={draft[key]}
               onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
             />
           </label>
         ))}
-        <Button type="submit" variant="outline" disabled={rangeError}>
-          {t("logViewer.searchButton")}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => {
-            setDraft(emptyFilter);
-            setFilter(emptyFilter);
-            setPage(0);
-          }}
-        >
-          {t("logViewer.clear")}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button type="submit" variant="outline" disabled={rangeError || searchUnavailable}>
+            {t("logViewer.searchButton")}
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => applyFilter(emptyFilter)}>
+            {t("logViewer.clear")}
+          </Button>
+        </div>
       </form>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {filter.related && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="max-w-full"
+            onClick={() => showRelated(null)}
+          >
+            <span className="truncate">
+              {t(`logViewer.${filter.related.key}`)} · {filter.related.label}
+            </span>
+            <X aria-hidden />
+            <span className="sr-only">{t("logViewer.clear")}</span>
+          </Button>
+        )}
+        <span>
+          {fields?.createdAt === false
+            ? t("logViewer.noTimeFilter")
+            : t("logViewer.timeHint", { timezone })}
+        </span>
+        {draft.search && !searchDisabled && searchFields && searchFields.length < 4 && (
+          <span>{searchLabel}</span>
+        )}
+        <div
+          ref={resultsStatus}
+          role="status"
+          tabIndex={-1}
+          className="ml-auto tabular-nums focus-visible:outline-ring"
+        >
+          {query.isFetching
+            ? t("common.loading")
+            : query.isSuccess
+              ? t("logViewer.total", { count: query.data.total })
+              : null}
+        </div>
+      </div>
       {rangeError && (
         <p role="alert" className="text-sm text-status-failed">
           {t("cp.metering.invalidRange")}
@@ -111,13 +202,11 @@ export function LogViewer({
         <div role="alert" className="text-sm text-status-failed" data-testid="platform-audit-error">
           {toUserFacingError(query.error, t("settings.operations.auditLog.loadFailed"))}
         </div>
-      ) : query.isPending ? (
-        <p role="status">{t("common.loading")}</p>
-      ) : (
+      ) : query.isPending ? null : (
         <>
           <div className="overflow-x-auto border-y border-border" data-testid="log-viewer-records">
-            <Table className="min-w-[38rem] text-sm">
-              <TableHeader>
+            <Table className="block text-sm md:table md:min-w-[38rem]">
+              <TableHeader className="sr-only md:not-sr-only md:table-header-group">
                 <TableRow>
                   {[
                     "logViewer.time",
@@ -132,7 +221,7 @@ export function LogViewer({
                   ))}
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className="block md:table-row-group">
                 {query.data.entries.map((entry, index) => {
                   const event = entry.action
                     ? describeEvent({
@@ -145,31 +234,61 @@ export function LogViewer({
                       })
                     : null;
                   const timestamp = Date.parse(entry.createdAt ?? "");
+                  const actionLabel = event
+                    ? t(event.labelKey, { defaultValue: event.defaultLabel })
+                    : "—";
+                  const targetLabel = event?.subject || entry.target || "—";
                   return (
-                    <TableRow key={entry.id ?? `${page}-${index}`}>
+                    <TableRow
+                      key={entry.id ?? `${page}-${index}`}
+                      className="grid grid-cols-1 gap-1 py-3 max-md:[&>td]:min-w-0 max-md:[&>td]:py-0 md:table-row md:py-0"
+                    >
                       <TableCell className="whitespace-nowrap px-3 py-2 text-xs tabular-nums">
                         {Number.isNaN(timestamp)
                           ? "—"
                           : new Date(timestamp).toLocaleString(i18n.language, {
                               dateStyle: "short",
-                              timeStyle: "short",
+                              timeStyle: "long",
                             })}
                       </TableCell>
-                      <TableCell className="max-w-64 px-3 py-2 break-words" title={entry.action}>
-                        {event ? t(event.labelKey, { defaultValue: event.defaultLabel }) : "—"}
+                      <TableCell
+                        className="px-3 py-2 break-words max-md:font-medium md:max-w-64"
+                        title={entry.action}
+                      >
+                        {entry.action && fields?.action !== false ? (
+                          <RelatedEntry
+                            filter={{ key: "sameAction", value: entry.action, label: actionLabel }}
+                            onSelect={showRelated}
+                          />
+                        ) : (
+                          actionLabel
+                        )}
                       </TableCell>
-                      <TableCell className="max-w-48 px-3 py-2 break-all text-xs">
+                      <TableCell className="px-3 py-2 break-all text-xs md:max-w-48">
+                        <span className="mr-2 text-muted-foreground md:hidden">
+                          {t("logViewer.actor")}
+                        </span>
                         {entry.actor || "—"}
                       </TableCell>
-                      <TableCell className="max-w-64 px-3 py-2 break-words text-xs">
-                        {event?.subject || entry.target || "—"}
+                      <TableCell className="flex items-center gap-2 px-3 py-2 break-words text-xs md:table-cell md:max-w-64">
+                        <span className="shrink-0 text-muted-foreground md:hidden">
+                          {t("logViewer.target")}
+                        </span>
+                        {entry.target && fields?.target !== false ? (
+                          <RelatedEntry
+                            filter={{ key: "sameTarget", value: entry.target, label: targetLabel }}
+                            onSelect={showRelated}
+                          />
+                        ) : (
+                          targetLabel
+                        )}
                       </TableCell>
                       <TableCell className="px-3 py-2">
                         <details>
                           <summary className="cursor-pointer text-xs text-brand">
                             {t("logViewer.detail")}
                           </summary>
-                          <pre className="mt-2 max-h-64 max-w-md overflow-auto whitespace-pre-wrap break-all text-xs">
+                          <pre className="mt-2 max-h-64 max-w-full overflow-auto md:max-w-md whitespace-pre-wrap break-all text-xs">
                             {JSON.stringify(entry, null, 2)}
                           </pre>
                         </details>
@@ -181,20 +300,19 @@ export function LogViewer({
             </Table>
             {query.data.entries.length === 0 && (
               <p className="py-8 text-center text-sm text-muted-foreground">
-                {t("dashboard.noRecentEvents")}
+                {filtered ? t("logViewer.noMatches") : t("dashboard.noRecentEvents")}
               </p>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>{t("logViewer.total", { count: query.data.total })}</span>
+          <div className="flex justify-end text-xs text-muted-foreground">
             <PaginationControls
               previous={{
                 disabled: page === 0 || query.isFetching,
-                onClick: () => setPage(page - 1),
+                onClick: () => showPage(page - 1),
               }}
               next={{
                 disabled: (page + 1) * PAGE_SIZE >= query.data.total || query.isFetching,
-                onClick: () => setPage(page + 1),
+                onClick: () => showPage(page + 1),
               }}
             >
               <span>{t("logViewer.page", { page: page + 1 })}</span>
@@ -203,5 +321,28 @@ export function LogViewer({
         </>
       )}
     </section>
+  );
+}
+
+function RelatedEntry({
+  filter,
+  onSelect,
+}: {
+  filter: RelatedFilter;
+  onSelect: (filter: RelatedFilter) => void;
+}) {
+  const { t } = useTranslation();
+  const label = t(`logViewer.${filter.key}`);
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={`${label} · ${filter.label}`}
+      className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-sm text-left hover:text-brand hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+      onClick={() => onSelect(filter)}
+    >
+      <span className="min-w-0 [overflow-wrap:anywhere]">{filter.label}</span>
+      <ListFilter aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+    </button>
   );
 }

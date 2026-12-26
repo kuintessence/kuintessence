@@ -11,6 +11,8 @@ import {
   Position,
   ReactFlow,
 } from "@xyflow/react";
+import { formatVersion } from "../../lib/format";
+import { softwareSummary } from "../software/spack-spec";
 import "@xyflow/react/dist/style.css";
 import {
   Boxes,
@@ -21,6 +23,7 @@ import {
   FlaskConical,
   GitBranch,
   PackageCheck,
+  Play,
   Puzzle,
   ShieldCheck,
   TerminalSquare,
@@ -30,6 +33,8 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { resolveSoftwareAvailability } from "../../lib/api-client";
+import { isLocalMode } from "../../lib/local-mode";
+import { usePlatformCapability } from "../../lib/platform-capabilities";
 import { softwareAvailabilityReason } from "../../lib/software-availability-reason";
 import {
   getUsecasePackage,
@@ -397,7 +402,7 @@ export function SoftwareWorkflowTemplateDetailPage({ templateId }: { templateId:
                     ? t("software.detail.validWorkflow")
                     : t("software.detail.invalidWorkflow")}
                 </Badge>
-                <Badge variant="outline">v{template.version}</Badge>
+                <Badge variant="outline">{formatVersion(template.version)}</Badge>
                 {template.tags.map((tag) => (
                   <Badge key={tag} variant="outline">
                     {tag}
@@ -468,15 +473,6 @@ export function SoftwareWorkflowTemplateDetailPage({ templateId }: { templateId:
   );
 }
 
-function softwareSummary(pkg: UsecasePackage): string {
-  const software = pkg.spec.software;
-  if (software.kind === "Spack") {
-    return [software.name, ...software.argumentList].filter(Boolean).join(" ");
-  }
-  if (software.kind === "Singularity") return `${software.image}:${software.tag}`;
-  return "Bare";
-}
-
 function countUsecaseFiles(pkg: UsecasePackage): number {
   return pkg.spec.filesomeInputs.length + (pkg.spec.filesomeOutputs ?? []).length;
 }
@@ -511,7 +507,7 @@ function UsecasePackageHero({
       <div className="min-w-0 border-border p-4">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="brand">{pkg.spec.software.kind}</Badge>
-          <Badge variant="outline">v{pkg.version}</Badge>
+          <Badge variant="outline">{formatVersion(pkg.version)}</Badge>
         </div>
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
           <DetailInfoTile label="ID" value={pkg.id} />
@@ -567,6 +563,12 @@ function UsecasePackageHero({
 
 export function SoftwareUsecaseDetailPage({ usecaseId }: { usecaseId: string }) {
   const { t } = useTranslation();
+  const submit = usePlatformCapability("workflow.submit");
+  function describeFile(file: UsecasePackage["spec"]["filesomeInputs"][number]["fileKind"]) {
+    return file.kind === "Normal"
+      ? `${t("workflows.creation.inputs.singleFile")} · ${file.name}`
+      : `${t("workflows.creation.inputs.fileBatch")} · ${file.pattern}`;
+  }
   const usecaseQ = useQuery({
     queryKey: ["software-usecase", usecaseId],
     queryFn: () => getUsecasePackage(usecaseId),
@@ -593,6 +595,16 @@ export function SoftwareUsecaseDetailPage({ usecaseId }: { usecaseId: string }) 
       description={pkg?.description}
       icon={<FlaskConical />}
       section="usecases"
+      action={
+        pkg && (submit.allowed || isLocalMode()) ? (
+          <Button asChild size="sm">
+            <Link to="/jobs" search={{ usecaseId: pkg.id }} data-testid="submit-usecase-version">
+              <Play />
+              {t("software.manage.submitVersion", { version: formatVersion(pkg.version) })}
+            </Link>
+          </Button>
+        ) : null
+      }
       title={pkg?.name ?? t("software.detail.usecase")}
     >
       {usecaseQ.error instanceof Error ? (
@@ -611,7 +623,14 @@ export function SoftwareUsecaseDetailPage({ usecaseId }: { usecaseId: string }) 
                   title={t("software.detail.inputSlots")}
                   rows={pkg.spec.usecase.inputSlots.map((slot) => ({
                     name: slot.descriptor,
-                    value: `${slot.kind}, ${slot.refMaterials.map((ref) => ref.descriptor).join(", ")}`,
+                    value: [
+                      slot.kind === "Text"
+                        ? t("jobs.usecase.textInputs")
+                        : t("jobs.usecase.fileInputs"),
+                      ...slot.refMaterials
+                        .map((ref) => ref.descriptor)
+                        .filter((name) => name !== slot.descriptor),
+                    ].join(" · "),
                   }))}
                 />
                 <SlotList
@@ -625,14 +644,14 @@ export function SoftwareUsecaseDetailPage({ usecaseId }: { usecaseId: string }) 
                   title={t("software.detail.fileInputs")}
                   rows={pkg.spec.filesomeInputs.map((slot) => ({
                     name: slot.descriptor,
-                    value: JSON.stringify(slot.fileKind),
+                    value: describeFile(slot.fileKind),
                   }))}
                 />
                 <SlotList
                   title={t("software.detail.fileOutputs")}
                   rows={(pkg.spec.filesomeOutputs ?? []).map((slot) => ({
                     name: slot.descriptor,
-                    value: JSON.stringify(slot.fileKind),
+                    value: describeFile(slot.fileKind),
                   }))}
                 />
                 <SlotList
@@ -680,7 +699,7 @@ export function SoftwareUsecaseDetailPage({ usecaseId }: { usecaseId: string }) 
 function SlotList({ rows, title }: { rows: { name: string; value: string }[]; title: string }) {
   const { t } = useTranslation();
   return (
-    <div className=" border-border p-3">
+    <div className="min-w-0 p-3">
       <div className="text-sm font-medium text-foreground">{title}</div>
       {rows.length === 0 ? (
         <div className="mt-2 text-xs text-muted-foreground">{t("software.detail.none")}</div>
@@ -688,8 +707,8 @@ function SlotList({ rows, title }: { rows: { name: string; value: string }[]; ti
         <div className="mt-3 grid gap-2">
           {rows.map((row) => (
             <div key={`${row.name}:${row.value}`} className="min-w-0 border-border p-2">
-              <div className="font-mono text-xs font-semibold">{row.name}</div>
-              <div className="mt-1 break-words font-mono text-[11px] text-muted-foreground">
+              <div className="text-sm font-medium [overflow-wrap:anywhere]">{row.name}</div>
+              <div className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
                 {row.value}
               </div>
             </div>

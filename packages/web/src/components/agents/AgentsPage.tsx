@@ -5,8 +5,9 @@ import { getAuthState } from "../../lib/auth";
 import { isLocalMode } from "../../lib/local-mode";
 import { toCapabilitySet, useMeCapabilities } from "../../lib/platform-capabilities";
 import { toUserFacingError } from "../../lib/user-facing-error";
+import { ListPageHeader } from "../ListPageHeader";
 import { CollectionView } from "../ui/collection-view";
-import { PageHeader, PageShell } from "../ui/page";
+import { PageShell } from "../ui/page";
 import { AgentCard, type AgentRow } from "./AgentCard";
 
 export function AgentsPage() {
@@ -26,12 +27,12 @@ export function AgentsPage() {
   const onlineCount = agents.filter((a) => a.status.toLowerCase() === "online").length;
 
   return (
-    <PageShell data-testid="agents-page">
-      <PageHeader
+    <PageShell className="kq-list-page" data-testid="agents-page">
+      <ListPageHeader
         title={t("agents.title")}
         actions={
           <span
-            className="font-mono text-[11px] text-muted-foreground tabular-nums"
+            className="font-mono text-[11px] fluent:font-sans fluent:text-sm text-muted-foreground tabular-nums"
             data-testid="agents-count"
           >
             {t("agents.countHint", {
@@ -42,26 +43,29 @@ export function AgentsPage() {
         }
       />
 
-      <CollectionView
-        errorTestId="agents-list-error"
-        emptyTestId="agents-empty"
-        data={agents}
-        columns={[{ accessorKey: "siteName", header: t("ui.name") }]}
-        table={{ pageSize: 10 }}
-        getKey={(agent) => agent.agentId}
-        matches={(agent, query) =>
-          [agent.agentId, agent.siteName, agent.schedulerType, agent.status]
-            .join(" ")
-            .toLocaleLowerCase()
-            .includes(query)
-        }
-        renderItem={(agent) => <AgentCard agent={agent} canOpenSsh={canOpenSsh} />}
-        loading={agentsQ.isLoading}
-        error={loadError ? toUserFacingError(loadError, t("agents.loadFailed")) : undefined}
-        onRetry={() => void agentsQ.refetch()}
-        contentClassName="grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3"
-        data-testid="agents-grid"
-      />
+      <div className="kq-list-surface fluent:[&_.kq-fill-row]:max-w-sm">
+        <CollectionView
+          errorTestId="agents-list-error"
+          emptyTestId="agents-empty"
+          emptyDescription={t("quickStart.noAgents")}
+          data={agents}
+          columns={[{ accessorKey: "siteName", header: t("ui.name") }]}
+          table={{ pageSize: 10 }}
+          getKey={(agent) => agent.agentId}
+          matches={(agent, query) =>
+            [agent.agentId, agent.siteName, agent.schedulerType, agent.status]
+              .join(" ")
+              .toLocaleLowerCase()
+              .includes(query)
+          }
+          renderItem={(agent) => <AgentCard agent={agent} canOpenSsh={canOpenSsh} />}
+          loading={agentsQ.isLoading}
+          error={loadError ? toUserFacingError(loadError, t("agents.loadFailed")) : undefined}
+          onRetry={() => void agentsQ.refetch()}
+          contentClassName="grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3"
+          data-testid="agents-grid"
+        />
+      </div>
     </PageShell>
   );
 }

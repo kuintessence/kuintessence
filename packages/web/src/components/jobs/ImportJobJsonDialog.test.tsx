@@ -194,7 +194,7 @@ describe("ImportJobJsonDialog", () => {
       status: "pending",
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(toast.success).toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   test("does not dismiss while the confirmed submission is still running", async () => {
@@ -242,7 +242,7 @@ describe("ImportJobJsonDialog", () => {
     chooseFile(jsonFile(JSON.stringify({ name: "missing fields" })));
     await waitFor(() => {
       expect(screen.getByTestId("import-job-json-error").textContent).toContain(
-        "This JSON does not contain a valid job submission.",
+        "jobs.importJson.invalidField",
       );
     });
     expect(screen.queryByTestId("import-job-json-preview")).toBeNull();

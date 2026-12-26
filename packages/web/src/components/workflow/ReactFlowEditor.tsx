@@ -35,7 +35,13 @@ import {
 import "@xyflow/react/dist/style.css";
 import type { workflowDsl } from "@kuintessence/shared/browser";
 import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { GraphEdge, GraphNode, GraphNodeKind } from "../../lib/yaml-graph-sync";
+import {
+  type GraphEdge,
+  type GraphNode,
+  type GraphNodeKind,
+  nextNodePosition,
+  switchEdges,
+} from "../../lib/yaml-graph-sync";
 import { useTheme } from "../ThemeProvider";
 import { EDGE_TYPE_MAP, type WorkflowEdgeVisualData } from "./EdgeTypes";
 import { PALETTE_DRAG_MIME } from "./NodePalette";
@@ -57,6 +63,12 @@ const CREATABLE_KINDS: ReadonlyArray<GraphNodeKind> = [
   "Milestone",
   "SubWorkflow",
 ];
+
+function paletteKindAt(target: Element | null): GraphNodeKind | null {
+  const button = target?.closest<HTMLButtonElement>("button[data-node-kind]");
+  const kind = button?.dataset.nodeKind as GraphNodeKind | undefined;
+  return kind && CREATABLE_KINDS.includes(kind) ? kind : null;
+}
 
 const PLACEHOLDER_UUID = "00000000-0000-0000-0000-000000000000";
 
@@ -135,7 +147,7 @@ function makeRawNode(
       return {
         ...common,
         type: "Switch",
-        cases: [{ when: { expr: "true", lang: "cel" }, to: id }],
+        cases: [{ when: { expr: "", lang: "cel" }, to: "" }],
       };
     case "Loop":
       return {
@@ -143,14 +155,14 @@ function makeRawNode(
         type: "Loop",
         mode: "ForEach",
         maxIterations: 1,
-        over: { expr: "[]", lang: "cel" },
+        over: { expr: "", lang: "cel" },
         body: { nodeDrafts: [], nodeRelations: [] },
       };
     case "SubWorkflow":
       return {
         ...common,
         type: "SubWorkflow",
-        ref: { kind: "ByVersion", workflowVersionId: PLACEHOLDER_UUID },
+        ref: { kind: "ByVersion", workflowVersionId: "" },
         maxDepth: 1,
       };
     default:
@@ -162,12 +174,15 @@ export interface ReactFlowEditorProps {
   nodes: GraphNode[];
   edges: GraphEdge[];
   onChange: (nodes: GraphNode[], edges: GraphEdge[]) => void;
+  vertical?: boolean;
   inspectedNodeId?: string | null;
+  inspectedEdgeId?: string | null;
   onSelectionChange?: (id: string | null) => void;
   onEdgeSelectionChange?: (id: string | null) => void;
   onRequestCreate?: (request: NodeCreationRequest) => void;
   connectionAssist?: boolean;
   externalConnection?: { key: number; source: string; target: string } | null;
+  onExternalConnectionHandled?: () => void;
   onConnectionPaletteHover?: (kind: GraphNodeKind | null) => void;
   flowAnimationMode?: WorkflowFlowAnimationMode;
 }
@@ -246,16 +261,31 @@ export function createWorkflowNode(
   };
 }
 
+const verticalFitOptions = {
+  minZoom: 0.1,
+  maxZoom: 1,
+  padding: { x: 16, top: 52, bottom: 64 },
+};
+
+// The desktop zoom controls and minimap occupy the bottom corners.
+const desktopFitOptions = {
+  ...verticalFitOptions,
+  padding: { ...verticalFitOptions.padding, bottom: 148 },
+};
+
 export function ReactFlowEditor({
   nodes,
   edges,
   onChange,
-  inspectedNodeId,
+  vertical = false,
+  inspectedNodeId = null,
+  inspectedEdgeId = null,
   onSelectionChange,
   onEdgeSelectionChange,
   onRequestCreate,
   connectionAssist = false,
   externalConnection = null,
+  onExternalConnectionHandled,
   onConnectionPaletteHover,
   flowAnimationMode = "hover",
 }: ReactFlowEditorProps) {
@@ -274,16 +304,31 @@ export function ReactFlowEditor({
   } | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
-  const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
-  const [focusedEdgeId, setFocusedEdgeId] = useState<string | null>(null);
   const { screenToFlowPosition, fitView, getZoom } = useReactFlow();
   const nodesInitialized = useNodesInitialized();
+  // Reserve space for the port labels, selection outline and bottom controls.
+  const canvasFitOptions = vertical ? verticalFitOptions : desktopFitOptions;
+  const fitCanvas = useCallback(() => {
+    void fitView(canvasFitOptions);
+  }, [fitView, canvasFitOptions]);
   const fittedInitially = useRef(false);
+  useEffect(() => {
+    const canvas = wrapperRef.current;
+    if (!canvas || typeof ResizeObserver === "undefined") return;
+    let previousWidth = canvas.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (Math.abs(canvas.clientWidth - previousWidth) < 100) return;
+      previousWidth = canvas.clientWidth;
+      fitCanvas();
+    });
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [fitCanvas]);
   useEffect(() => {
     if (!nodesInitialized || fittedInitially.current) return;
     fittedInitially.current = true;
-    void fitView({ minZoom: 0.1, maxZoom: 1 });
-  }, [nodesInitialized, fitView]);
+    fitCanvas();
+  }, [nodesInitialized, fitCanvas]);
   useEffect(() => {
     if (!nodesInitialized || !inspectedNodeId) return;
     const frame = requestAnimationFrame(() => {
@@ -300,11 +345,13 @@ export function ReactFlowEditor({
         rect.right > view.right ||
         rect.bottom > view.bottom
       ) {
-        void fitView({ nodes: [{ id: inspectedNodeId }], minZoom: 0.1, maxZoom: getZoom() });
+        void fitView({ ...canvasFitOptions, maxZoom: getZoom() });
+      } else if (rect.bottom > view.bottom - canvasFitOptions.padding.bottom) {
+        fitCanvas();
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [nodesInitialized, inspectedNodeId, fitView, getZoom]);
+  }, [nodesInitialized, inspectedNodeId, fitView, getZoom, canvasFitOptions, fitCanvas]);
   const handledExternalConnectionRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -318,7 +365,9 @@ export function ReactFlowEditor({
       edge: null,
       initialMappings: [],
     });
-  }, [externalConnection]);
+    // A breakpoint change remounts the canvas. Consume the event at its source.
+    onExternalConnectionHandled?.();
+  }, [externalConnection, onExternalConnectionHandled]);
 
   // React Flow's `Node<T>` constrains `T` to `Record<string, unknown>`, but
   // our `GraphNodeData` is a closed-shape interface. We bridge the two with a
@@ -334,7 +383,7 @@ export function ReactFlowEditor({
       active.add(edge.source);
       active.add(edge.target);
     };
-    if (flowAnimationMode === "always" && !focusedNodeId && !focusedEdgeId) {
+    if (flowAnimationMode === "always" && !inspectedNodeId && !inspectedEdgeId) {
       for (const node of nodes) active.add(node.id);
       return active;
     }
@@ -344,18 +393,27 @@ export function ReactFlowEditor({
       return active;
     }
     if (flowAnimationMode === "click" || flowAnimationMode === "always") {
-      if (focusedNodeId) active.add(focusedNodeId);
-      addEdgeNodes(focusedEdgeId);
+      if (inspectedNodeId) active.add(inspectedNodeId);
+      addEdgeNodes(inspectedEdgeId);
     }
     return active;
-  }, [edges, flowAnimationMode, focusedEdgeId, focusedNodeId, hoveredEdgeId, hoveredNodeId, nodes]);
+  }, [
+    edges,
+    flowAnimationMode,
+    inspectedEdgeId,
+    inspectedNodeId,
+    hoveredEdgeId,
+    hoveredNodeId,
+    nodes,
+  ]);
+  // React Flow deletes selected elements on Backspace. Hover and animation are visual only.
   const rfNodes = useMemo(
     () =>
       nodes.map((node) => ({
         ...node,
-        selected: activeVisualNodeIds.has(node.id),
+        selected: node.id === inspectedNodeId,
       })) as unknown as Node[],
-    [activeVisualNodeIds, nodes],
+    [inspectedNodeId, nodes],
   );
   const expandedEdgeIds = useMemo(
     () =>
@@ -391,7 +449,7 @@ export function ReactFlowEditor({
   const rfEdges = useMemo<Edge<WorkflowEdgeVisualData>[]>(() => {
     function animationActive(edge: GraphEdge): boolean {
       if (flowAnimationMode === "off") return false;
-      if (flowAnimationMode === "always" && !focusedNodeId && !focusedEdgeId) return true;
+      if (flowAnimationMode === "always" && !inspectedNodeId && !inspectedEdgeId) return true;
       if (flowAnimationMode === "hover") {
         return (
           hoveredEdgeId === edge.id ||
@@ -400,16 +458,23 @@ export function ReactFlowEditor({
         );
       }
       return (
-        focusedEdgeId === edge.id || focusedNodeId === edge.source || focusedNodeId === edge.target
+        inspectedEdgeId === edge.id ||
+        inspectedNodeId === edge.source ||
+        inspectedNodeId === edge.target
       );
     }
 
-    return edges.flatMap((edge) => {
+    const branches = switchEdges(
+      nodes.map((node) => node.data.raw),
+      edges,
+    );
+    const editable = edges.flatMap((edge) => {
       const active = animationActive(edge);
       const base: Edge<WorkflowEdgeVisualData> = {
         id: edge.id,
         source: edge.source,
         target: edge.target,
+        selected: edge.id === inspectedEdgeId,
         type: "flow",
         data: {
           active,
@@ -437,12 +502,29 @@ export function ReactFlowEditor({
         })),
       ];
     });
+    return [
+      ...editable,
+      ...branches.map((edge) => ({
+        ...edge,
+        type: "flow",
+        deletable: false,
+        selectable: false,
+        data: {
+          branch: true,
+          active: animationActive(edge),
+          hidden: false,
+          logicalEdgeId: edge.id,
+          mapped: false,
+        },
+      })),
+    ];
   }, [
+    nodes,
     edges,
     expandedEdgeIds,
     flowAnimationMode,
-    focusedEdgeId,
-    focusedNodeId,
+    inspectedEdgeId,
+    inspectedNodeId,
     hoveredEdgeId,
     hoveredNodeId,
   ]);
@@ -454,10 +536,7 @@ export function ReactFlowEditor({
     if (activeConnection?.handleType !== "source" || !onConnectionPaletteHover) return;
     const updateTarget = (clientX: number, clientY: number) => {
       const target = document.elementFromPoint(clientX, clientY);
-      const kind = target?.closest<HTMLElement>("[data-node-kind]")?.dataset.nodeKind as
-        | GraphNodeKind
-        | undefined;
-      onConnectionPaletteHover(kind && CREATABLE_KINDS.includes(kind) ? kind : null);
+      onConnectionPaletteHover(paletteKindAt(target));
     };
     const handlePointerMove = (event: PointerEvent) => updateTarget(event.clientX, event.clientY);
     document.addEventListener("pointermove", handlePointerMove);
@@ -469,32 +548,52 @@ export function ReactFlowEditor({
 
   const onNodesChange = useCallback(
     (changes: NodeChangeset<Node>) => {
+      const selections = changes.getByType("select");
+      if (selections.length) {
+        const selected = selections.find((change) => change.selected);
+        onSelectionChange?.(selected?.id ?? null);
+        if (selected) onEdgeSelectionChange?.(null);
+      }
       const next = changes.applyTo(rfNodes);
-      onChange(next as unknown as GraphNode[], edges);
+      const removed = new Set(changes.getByType("remove").map((change) => change.id));
+      if (inspectedNodeId && removed.has(inspectedNodeId)) onSelectionChange?.(null);
+      // React Flow reports connected edge removals first, before these props have updated.
+      const remainingEdges = removed.size
+        ? edges.filter((edge) => !removed.has(edge.source) && !removed.has(edge.target))
+        : edges;
+      onChange(next as unknown as GraphNode[], remainingEdges);
     },
-    [rfNodes, edges, onChange],
+    [rfNodes, edges, onChange, inspectedNodeId, onSelectionChange, onEdgeSelectionChange],
   );
 
   const onEdgesChange = useCallback(
     (changes: EdgeChangeset<Edge<WorkflowEdgeVisualData>>) => {
+      function logicalEdgeId(id: string) {
+        return rfEdges.find((edge) => edge.id === id)?.data?.logicalEdgeId ?? id;
+      }
+      const selections = changes.getByType("select");
+      if (selections.length) {
+        const selected = selections.find((change) => change.selected);
+        onEdgeSelectionChange?.(selected ? logicalEdgeId(selected.id) : null);
+        if (selected) onSelectionChange?.(null);
+      }
       const removed = new Set(
-        changes.getByType("remove").map((change) => {
-          const visual = rfEdges.find((edge) => edge.id === change.id);
-          return visual?.data?.logicalEdgeId ?? change.id;
-        }),
+        changes.getByType("remove").map((change) => logicalEdgeId(change.id)),
       );
+      if (inspectedEdgeId && removed.has(inspectedEdgeId)) onEdgeSelectionChange?.(null);
       if (removed.size > 0)
         onChange(
           nodes,
           edges.filter((edge) => !removed.has(edge.id)),
         );
     },
-    [edges, rfEdges, nodes, onChange],
+    [edges, rfEdges, nodes, onChange, inspectedEdgeId, onSelectionChange, onEdgeSelectionChange],
   );
 
   const onConnect = useCallback(
     (connection: Connection) => {
-      if (!connection.source || !connection.target) return;
+      if (!connection.source || !connection.target || connection.source === connection.target)
+        return;
       const fromSlot = connection.sourceHandle?.startsWith("output:")
         ? connection.sourceHandle.slice("output:".length)
         : null;
@@ -540,7 +639,10 @@ export function ReactFlowEditor({
       setPendingRelation({
         source: connection.source,
         target: connection.target,
-        edge: null,
+        edge:
+          edges.find(
+            (edge) => edge.source === connection.source && edge.target === connection.target,
+          ) ?? null,
         initialMappings: [],
       });
     },
@@ -573,30 +675,34 @@ export function ReactFlowEditor({
     (event, connectionState) => {
       setActiveConnection(null);
       onConnectionPaletteHover?.(null);
-      if (
-        connectionState.isValid ||
-        connectionState.fromHandle?.type !== "source" ||
-        !onRequestCreate
-      ) {
-        return;
-      }
+      if (connectionState.isValid || connectionState.fromHandle?.type !== "source") return;
+      const sourceNode = nodes.find((node) => node.id === connectionState.fromNode?.id);
+      if (!sourceNode) return;
       const point = "changedTouches" in event ? event.changedTouches[0] : event;
       if (!point) return;
       const target = document.elementFromPoint(point.clientX, point.clientY);
-      const paletteButton = target?.closest<HTMLElement>("[data-node-kind]");
-      const kind = paletteButton?.dataset.nodeKind as GraphNodeKind | undefined;
-      if (!kind || !CREATABLE_KINDS.includes(kind)) return;
-      const sourceNode = nodes.find((node) => node.id === connectionState.fromNode?.id);
+      const targetNode = target?.closest<HTMLElement>(".react-flow__node[data-id]");
+      if (targetNode?.dataset.id && wrapperRef.current?.contains(targetNode)) {
+        // Dropping on a node body connects it. Leave explicit handle validation to React Flow.
+        if (!target?.closest(".react-flow__handle")) {
+          onConnect({
+            source: sourceNode.id,
+            target: targetNode.dataset.id,
+            sourceHandle: connectionState.fromHandle.id ?? null,
+            targetHandle: null,
+          });
+        }
+        return;
+      }
+      const kind = paletteKindAt(target);
+      if (!kind || !onRequestCreate) return;
       onRequestCreate({
         kind,
-        connectFrom: connectionState.fromNode?.id,
-        position: {
-          x: (sourceNode?.position.x ?? 0) + 300,
-          y: sourceNode?.position.y ?? 0,
-        },
+        connectFrom: sourceNode.id,
+        position: nextNodePosition(nodes, vertical, sourceNode.position),
       });
     },
-    [nodes, onConnectionPaletteHover, onRequestCreate],
+    [nodes, vertical, onConnect, onConnectionPaletteHover, onRequestCreate],
   );
 
   const onEdgeDoubleClick = useCallback<EdgeMouseHandler<Edge>>(
@@ -670,8 +776,6 @@ export function ReactFlowEditor({
 
   const handleNodeClick = useCallback<NodeMouseHandler<Node>>(
     (_e, node) => {
-      setFocusedNodeId(node.id);
-      setFocusedEdgeId(null);
       onSelectionChange?.(node.id);
       onEdgeSelectionChange?.(null);
     },
@@ -680,10 +784,13 @@ export function ReactFlowEditor({
 
   const handleEdgeClick = useCallback<EdgeMouseHandler<Edge>>(
     (_event, edge) => {
+      if (edge.data?.branch) {
+        onSelectionChange?.(edge.source);
+        onEdgeSelectionChange?.(null);
+        return;
+      }
       const logicalEdgeId =
         (edge.data as WorkflowEdgeVisualData | undefined)?.logicalEdgeId ?? edge.id;
-      setFocusedNodeId(null);
-      setFocusedEdgeId(logicalEdgeId);
       onSelectionChange?.(null);
       onEdgeSelectionChange?.(logicalEdgeId);
     },
@@ -691,8 +798,6 @@ export function ReactFlowEditor({
   );
 
   const handlePaneClick = useCallback(() => {
-    setFocusedNodeId(null);
-    setFocusedEdgeId(null);
     onSelectionChange?.(null);
     onEdgeSelectionChange?.(null);
   }, [onEdgeSelectionChange, onSelectionChange]);
@@ -719,6 +824,9 @@ export function ReactFlowEditor({
           value={{
             activeHandleType: activeConnection?.handleType ?? null,
             activeNodeId: activeConnection?.nodeId ?? null,
+            vertical,
+            inspectedNodeId,
+            activeVisualNodeIds,
             activeSlotType: activeConnection?.slotType ?? null,
             enabled: connectionAssist,
             revealedInputs: revealedSlots.revealedInputs,
@@ -733,6 +841,10 @@ export function ReactFlowEditor({
             edgeTypes={edgeTypes}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
+            deleteKeyCode={pendingRelation ? null : ["Backspace", "Delete"]}
+            onBeforeDelete={async () =>
+              !wrapperRef.current?.closest('[aria-hidden="true"], [inert]')
+            }
             onConnect={onConnect}
             onConnectStart={onConnectStart}
             onConnectEnd={onConnectEnd}
@@ -753,9 +865,13 @@ export function ReactFlowEditor({
             proOptions={{ hideAttribution: true }}
           >
             <Background variant={BackgroundVariant.Dots} gap={16} size={1} />
-            <Controls />
+            <Controls
+              orientation={vertical ? "horizontal" : "vertical"}
+              fitViewOptions={canvasFitOptions}
+            />
             <MiniMap
-              className="hidden !h-28 !w-36 rounded-lg border border-border bg-card/90 shadow-sm xl:block"
+              style={{ width: 144, height: 112 }}
+              className="hidden rounded-lg border border-border bg-card/90 shadow-sm xl:block"
               pannable
               zoomable
             />

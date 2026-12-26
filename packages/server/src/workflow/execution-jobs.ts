@@ -6,9 +6,26 @@ import {
   journalOperation,
   type usecase,
   WorkflowExecutionInterrupted,
+  workflowDsl,
 } from "@kuintessence/shared";
 import { and, eq } from "drizzle-orm";
 import type { LeasedWorkflowJournal } from "./execution-journal";
+
+/** A loop's iterations share a plan. Keep the original invocation for durable execution. */
+export function plannedNodeId(nodeId: string, path?: string): string {
+  if (!path) return nodeId;
+  const segments: unknown = JSON.parse(path);
+  if (!Array.isArray(segments)) throw new Error("Invalid workflow invocation path");
+  let scope = "";
+  for (let index = 0; index < segments.length - 2; index++) {
+    if (segments[index] !== "node") continue;
+    index++;
+    const parentId: unknown = segments[index];
+    if (typeof parentId !== "string") throw new Error("Invalid parent workflow node ID");
+    scope = workflowDsl.scopedNodeId(scope, parentId);
+  }
+  return workflowDsl.scopedNodeId(scope, nodeId);
+}
 
 /** Internal leaf-job bridge. Entry-level permission/license checks still precede this call. */
 export async function bindWorkflowExecutionJob<T extends JobSubmission>(

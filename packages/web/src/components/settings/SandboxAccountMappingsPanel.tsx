@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ExternalLink, KeyRound, Loader2, ServerCog, Star } from "lucide-react";
+import { ExternalLink, KeyRound, Loader2, ServerCog, Star } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -25,7 +25,7 @@ function statusVariant(status: string) {
 }
 
 export function SandboxAccountMappingsPanel() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const providerManagement = usePlatformCapability("workspace.provider.manage");
   const queryClient = useQueryClient();
   const [candidateId, setCandidateId] = useState("");
@@ -51,10 +51,10 @@ export function SandboxAccountMappingsPanel() {
     mutationFn: requestSandboxAccountMapping,
     onSuccess: () => {
       setCandidateId("");
-      refresh();
       toast.success(t("sandbox.accounts.requested"));
     },
     onError: (error) => toast.error(toUserFacingError(error, t("sandbox.accounts.requestFailed"))),
+    onSettled: refresh,
   });
   const defaultMutation = useMutation({
     mutationFn: setDefaultSandboxAccountMapping,
@@ -73,7 +73,12 @@ export function SandboxAccountMappingsPanel() {
   const allCandidates = candidatesQuery.data ?? [];
   const candidates = allCandidates.filter((candidate) => !activeAccountIds.has(candidate.id));
   const canManageCatalog = providerManagement.allowed;
-  const candidateUnavailable = candidatesQuery.isLoading || candidatesQuery.isError;
+  const candidateUnavailable =
+    candidatesQuery.isLoading ||
+    candidatesQuery.isError ||
+    mappingsQuery.isLoading ||
+    mappingsQuery.isError;
+  const selectedCandidate = candidates.find((candidate) => candidate.id === candidateId);
 
   return (
     <Card data-testid="sandbox-account-mappings">
@@ -84,53 +89,37 @@ export function SandboxAccountMappingsPanel() {
         </CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <p className="text-xs leading-5 text-muted-foreground">{t("sandbox.accounts.subtitle")}</p>
-        <ol
-          className="grid gap-2 sm:grid-cols-3"
-          aria-label={t("sandbox.accounts.lifecycle.title")}
-        >
-          {["publish", "request", "approve"].map((step, index) => (
-            <li key={step} className="flex items-center gap-2 p-2.5">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center text-xs font-semibold text-brand">
-                {index + 1}
-              </span>
-              <span className="min-w-0 text-xs">
-                <span className="block font-medium">
-                  {t(`sandbox.accounts.lifecycle.${step}.title`)}
-                </span>
-                <span className="mt-0.5 block text-muted-foreground">
-                  {t(`sandbox.accounts.lifecycle.${step}.description`)}
-                </span>
-              </span>
-            </li>
-          ))}
-        </ol>
+        {candidates.length > 0 ? (
+          <p className="text-sm text-muted-foreground">{t("sandbox.accounts.subtitle")}</p>
+        ) : null}
         <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
           <ResourceSelectField
             resourceType="execution-account-mappings"
             recent
             expandable
-            value={candidateId}
+            value={selectedCandidate?.id ?? ""}
             onChange={(event) => setCandidateId(event.target.value)}
             aria-label={t("sandbox.accounts.candidate")}
             disabled={candidateUnavailable || candidates.length === 0}
             className="min-w-0"
           >
-            <option value="">{t("sandbox.accounts.selectCandidate")}</option>
+            <option value="">
+              {t(
+                !candidateUnavailable && candidates.length === 0
+                  ? "sandbox.accounts.noMoreCandidates"
+                  : "sandbox.accounts.selectCandidate",
+              )}
+            </option>
             {candidates.map((candidate) => (
               <option key={candidate.id} value={candidate.id}>
-                {candidate.siteName}, {candidate.displayName}, {candidate.schedulerType}
+                {candidate.siteName} · {candidate.displayName}
               </option>
             ))}
           </ResourceSelectField>
           <Button
             size="sm"
-            onClick={() => requestMutation.mutate(candidateId)}
-            disabled={
-              candidateUnavailable ||
-              !candidates.some((candidate) => candidate.id === candidateId) ||
-              requestMutation.isPending
-            }
+            onClick={() => selectedCandidate && requestMutation.mutate(selectedCandidate.id)}
+            disabled={candidateUnavailable || !selectedCandidate || requestMutation.isPending}
           >
             {t("sandbox.accounts.request")}
           </Button>
@@ -144,14 +133,11 @@ export function SandboxAccountMappingsPanel() {
           <div className=" p-3 text-sm text-[var(--status-failed)]">
             {toUserFacingError(candidatesQuery.error, t("sandbox.accounts.candidateLoadFailed"))}
           </div>
-        ) : allCandidates.length === 0 ? (
+        ) : allCandidates.length === 0 &&
+          !candidateUnavailable &&
+          (mappings.length === 0 || canManageCatalog) ? (
           <div className="flex flex-col gap-3 py-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="font-medium">{t("sandbox.accounts.noPublishedTitle")}</div>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                {t("sandbox.accounts.noPublishedDescription")}
-              </p>
-            </div>
+            <div className="font-medium">{t("sandbox.accounts.noPublishedTitle")}</div>
             {canManageCatalog ? (
               <Button asChild variant="outline" size="sm" className="shrink-0">
                 <a href="/cp/accounts" target="_blank" rel="noreferrer">
@@ -161,11 +147,6 @@ export function SandboxAccountMappingsPanel() {
               </Button>
             ) : null}
           </div>
-        ) : candidates.length === 0 ? (
-          <div className="flex items-center gap-2 p-3 text-sm text-muted-foreground">
-            <CheckCircle2 className="h-4 w-4 text-[var(--status-succeeded)]" />
-            {t("sandbox.accounts.noMoreCandidates")}
-          </div>
         ) : null}
         {mappingsQuery.error instanceof Error ? (
           <div className="text-sm text-[var(--status-failed)]">
@@ -173,16 +154,12 @@ export function SandboxAccountMappingsPanel() {
           </div>
         ) : mappingsQuery.isLoading ? (
           <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
-        ) : mappings.length === 0 ? (
-          <div className=" border-border py-4 text-sm text-muted-foreground">
-            {t("sandbox.accounts.empty")}
-          </div>
-        ) : (
-          <div className="grid gap-2">
+        ) : mappings.length > 0 ? (
+          <div className="divide-y divide-border border-t border-border" aria-live="polite">
             {mappings.map(({ account, mapping }) => (
               <div
                 key={mapping.id}
-                className="flex flex-col gap-3 border-border p-3 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
@@ -198,8 +175,25 @@ export function SandboxAccountMappingsPanel() {
                       </Badge>
                     ) : null}
                   </div>
-                  <div className="mt-1 font-mono text-[11px] text-muted-foreground">
-                    {account.agentId}, {account.backendType}
+                  <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                    <span>
+                      {allCandidates.find((candidate) => candidate.id === account.id)?.siteName ??
+                        account.agentId}
+                    </span>
+                    {account.allowedQueues?.length ? (
+                      <span>
+                        {t("jobs.queueLabel")} · {account.allowedQueues.join(", ")}
+                      </span>
+                    ) : null}
+                    {mapping.requestedAt ? (
+                      <time dateTime={mapping.requestedAt} className="tabular-nums">
+                        {t("settings.review.createdAt")} ·{" "}
+                        {new Date(mapping.requestedAt).toLocaleString(i18n?.resolvedLanguage, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </time>
+                    ) : null}
                   </div>
                 </div>
                 {mapping.status === "approved" && !mapping.isDefault ? (
@@ -215,7 +209,7 @@ export function SandboxAccountMappingsPanel() {
               </div>
             ))}
           </div>
-        )}
+        ) : null}
       </CardContent>
     </Card>
   );

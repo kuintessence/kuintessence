@@ -91,6 +91,10 @@ canonical snapshot 和审计。旧 ID、payload、revision 与 provenance 保留
 approve 仅表示审核通过；全平台可信 revision 由 official fork 创建并公开。
 deprecated 通常只提示，revoked、hidden、缺 use grant 或 算力中心拒绝会阻断运行。
 
+只有草稿可提交上架。审核列表按页显示，优先列出待审资产，已通过的资产保留创建官方版本的入口。审批、弃用或撤销时需核对资产名称和版本，填写处理意见。
+
+`GET /api/software/review-queue` 支持 `limit` 和 `offset`，返回列表 `data`、总数 `total` 和待审数 `pending`。审核列表中的操作以当前条目的 `updatedAt` 为准。审核与生命周期更新在请求体中发送 `expectedUpdatedAt`，创建官方版本时通过同名查询参数发送。若资产已变化，服务端返回 409。重复创建同一官方版本时返回已有记录。
+
 | API | 用途 |
 |---|---|
 | `GET /api/software/review-queue` | 待审队列 |

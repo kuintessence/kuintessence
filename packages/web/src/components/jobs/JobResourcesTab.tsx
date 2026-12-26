@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { JobDetail } from "./types";
+import { type JobDetail, requestedResources } from "./types";
 
 interface JobResourcesTabProps {
   job: JobDetail | undefined;
@@ -17,29 +17,25 @@ export function JobResourcesTab({ job, loading }: JobResourcesTabProps) {
   if (loading || !job) {
     return <div className="text-sm text-muted-foreground">{t("common.loading")}</div>;
   }
-  const r = job.resources ?? {};
+  const resources = requestedResources(job);
   return (
     <div className="space-y-3" data-testid="job-resources-tab">
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3 text-sm">
         <div className="min-w-0">
           <div className="text-xs uppercase text-muted-foreground">
-            {t("jobs.resources.cpu", { defaultValue: "CPU" })}
+            {t("jobs.resources.cpu", { defaultValue: "Requested CPU" })}
           </div>
-          <div className="mt-1 text-2xl font-semibold tabular-nums">{r.cpus ?? "—"}</div>
+          <div className="mt-1 text-2xl font-semibold tabular-nums">{resources.cpus ?? "—"}</div>
         </div>
         <div className="min-w-0">
           <div className="text-xs uppercase text-muted-foreground">
-            {t("jobs.resources.memory", { defaultValue: "Memory" })}
+            {t("jobs.resources.memory", { defaultValue: "Requested memory" })}
           </div>
-          <div className="mt-1 text-2xl font-semibold tabular-nums">{fmtMem(r.memoryMb)}</div>
+          <div className="mt-1 text-2xl font-semibold tabular-nums">
+            {fmtMem(resources.memoryMb)}
+          </div>
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">
-        {t("jobs.resources.description", {
-          defaultValue:
-            "Server returns the resources actually requested at submit time. Placement reasoning, accounting, and per-step resource breakdowns surface in subsequent panels.",
-        })}
-      </p>
     </div>
   );
 }

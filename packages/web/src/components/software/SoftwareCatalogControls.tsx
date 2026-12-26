@@ -2,6 +2,7 @@ import type { SoftwareAssetSummary } from "@kuintessence/shared/browser";
 import { ChevronLeft, ChevronRight, Star } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../lib/utils";
+import { useFluentAppearance } from "../ThemeProvider";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { PaginationControls } from "../ui/pagination-controls";
@@ -21,7 +22,9 @@ export function AssetStatusBadges({ asset }: { asset: SoftwareAssetSummary }) {
       <Badge variant={asset.lifecycle === "published" ? "brand" : "outline"}>
         {t(`software.governance.lifecycle.${asset.lifecycle}`)}
       </Badge>
-      <Badge variant="outline">{t(`software.governance.visibility.${asset.visibility}`)}</Badge>
+      {asset.visibility !== "pending-review" && (
+        <Badge variant="outline">{t(`software.governance.visibility.${asset.visibility}`)}</Badge>
+      )}
     </>
   );
 }
@@ -30,16 +33,24 @@ export function ServerPagination({
   hasNext,
   page,
   setPage,
+  footer = false,
   shown,
   total,
 }: {
   hasNext: boolean;
   page: number;
   setPage: (value: number) => void;
+  footer?: boolean;
   shown: number;
   total: number;
 }) {
   const { t } = useTranslation();
+  const fluent = useFluentAppearance();
+  if (fluent && !hasNext && page === 1) {
+    return footer ? null : (
+      <p className="text-sm text-muted-foreground">{t("common.total", { count: total })}</p>
+    );
+  }
   return (
     <div className="flex flex-col gap-2 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
       <span>{t("software.pageResultCount", { shown, total })}</span>

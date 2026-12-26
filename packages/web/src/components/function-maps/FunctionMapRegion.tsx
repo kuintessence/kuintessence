@@ -84,9 +84,11 @@ export function FunctionMapRegion({
       }}
     >
       <PopoverTrigger asChild>
-        <Button size="sm" variant="ghost">
+        <Button size="sm" variant="ghost" title={t("functionMaps.preferences.viewSettings")}>
           <Settings2 aria-hidden="true" />
-          {t("functionMaps.preferences.viewSettings")}
+          <span className={common && presentation === "single" ? "sr-only" : undefined}>
+            {t("functionMaps.preferences.viewSettings")}
+          </span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] space-y-4 p-4">
@@ -174,26 +176,34 @@ export function FunctionMapRegion({
   const expanded = current === "expanded";
   return (
     <section
-      className="map-region map-region-single min-w-0 border-b border-border pb-3"
+      className={
+        common
+          ? "map-region map-region-single min-w-0"
+          : "map-region map-region-single min-w-0 border-b border-border pb-3"
+      }
       data-map-region={page}
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">{title}</h2>
+        {common ?? <h2 className="text-sm font-semibold">{title}</h2>}
         <div className="flex items-center gap-1">
           {settings}
           <Button
             size="sm"
             variant="ghost"
+            title={title}
             aria-expanded={expanded}
             aria-controls={panelId}
             onClick={() => change(expanded ? "collapsed" : "expanded")}
           >
             {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-            {t(expanded ? "functionMaps.collapse" : "functionMaps.expand")}
+            {common && !expanded
+              ? diagramLabel
+              : t(expanded ? "functionMaps.collapse" : "functionMaps.expand")}
           </Button>
         </div>
       </div>
       <div id={panelId} hidden={!expanded} className="pt-3">
+        {common && <h2 className="text-sm font-semibold">{title}</h2>}
         {diagram}
       </div>
     </section>

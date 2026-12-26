@@ -132,6 +132,7 @@ describe("Queue routes", () => {
     const paths = [
       "/api/queues/visible",
       "/api/admin/queues",
+      "/api/admin/queues/agents/agent-1/inventory",
       "/api/admin/agents/agent-1/queue-inventory",
     ];
 

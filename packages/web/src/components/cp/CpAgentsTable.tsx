@@ -1,5 +1,14 @@
 import type { ClusterFileRootCheckResponse } from "@kuintessence/shared/browser";
-import { Activity, ExternalLink, FileKey2, FolderTree, Loader2, ShieldX } from "lucide-react";
+import {
+  Activity,
+  ExternalLink,
+  FileKey2,
+  FolderTree,
+  ListFilter,
+  Loader2,
+  ShieldX,
+  X,
+} from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -29,12 +38,44 @@ function statusVariant(status: string): "running" | "cancelled" | "failed" | "de
   return "default";
 }
 
-export function CpAgentsTable({ embedded = false }: { embedded?: boolean }) {
+function readClusterFilter(embedded: boolean) {
+  const status = new URLSearchParams(window.location.search).get("status");
+  if (!embedded && (status === "healthy" || status === "sick" || status === "offline")) {
+    return status;
+  }
+  return null;
+}
+
+export function CpAgentsTable({
+  embedded = false,
+  showQueueLinks = false,
+}: {
+  embedded?: boolean;
+  showQueueLinks?: boolean;
+}) {
   const Heading = embedded ? "h2" : "h1";
   const { t } = useTranslation();
   const q = useCpAgents();
   const organizationName = useOrganizationName();
-  const items = q.data ?? [];
+  const [alert, setAlert] = useState(() => readClusterFilter(embedded));
+  useEffect(() => {
+    const syncFilter = () => setAlert(readClusterFilter(embedded));
+    window.addEventListener("popstate", syncFilter);
+    return () => window.removeEventListener("popstate", syncFilter);
+  }, [embedded]);
+  const items = (q.data ?? []).filter((agent) => {
+    if (!alert) return true;
+    const status = agent.status.toLowerCase();
+    if (alert === "healthy") return status === "online" || status === "healthy";
+    if (alert === "sick") return status === "unhealthy" || status === "sick";
+    return status === "offline";
+  });
+  function clearFilter() {
+    setAlert(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("status");
+    window.history.replaceState(window.history.state, "", url);
+  }
   const [certAgentId, setCertAgentId] = useState<string | null>(null);
   const [rootsAgentId, setRootsAgentId] = useState<string | null>(null);
 
@@ -55,15 +96,21 @@ export function CpAgentsTable({ embedded = false }: { embedded?: boolean }) {
   }, [q.error]);
 
   return (
-    <div className="space-y-4" data-testid="cp-agents-table">
+    <div className="kq-agent-list space-y-4" data-testid="cp-agents-table">
       <Heading
         className={embedded ? "text-base font-semibold" : "text-2xl font-semibold tracking-tight"}
       >
         {t("cp.agents.title")}
       </Heading>
+      {alert && (
+        <Button type="button" variant="outline" onClick={clearFilter}>
+          {t(`cp.common.agentStatus.${alert}`)}
+          <X aria-label={t("interconnect.clearFilters")} />
+        </Button>
+      )}
 
       {q.error ? (
-        <div className=" p-3 text-sm" data-testid="cp-agents-error">
+        <div role="alert" className=" p-3 text-sm" data-testid="cp-agents-error">
           {toUserFacingError(q.error, t("cp.dashboard.loadFailed"))}
           <RefreshButton
             variant="outline"
@@ -78,10 +125,33 @@ export function CpAgentsTable({ embedded = false }: { embedded?: boolean }) {
         <div className="text-sm text-muted-foreground">{t("cp.common.loading")}</div>
       ) : items.length === 0 ? (
         <div
-          className="flex h-32 items-center justify-center border-border text-sm text-muted-foreground"
+          className="flex min-h-40 flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground"
           data-testid="cp-agents-empty"
+          role="status"
         >
-          {t("cp.agents.empty")}
+          {alert && q.data?.length ? (
+            <>
+              <p className="text-base font-medium text-foreground">
+                {t(
+                  alert === "healthy"
+                    ? "cp.agents.noHealthy"
+                    : alert === "sick"
+                      ? "cp.agents.noSick"
+                      : "cp.agents.noOffline",
+                )}
+              </p>
+              {q.dataUpdatedAt > 0 && (
+                <span>
+                  {t("cp.agents.checked", { time: new Date(q.dataUpdatedAt).toLocaleTimeString() })}
+                </span>
+              )}
+              <Button type="button" variant="outline" onClick={clearFilter}>
+                {t("cp.agents.viewAll", { total: q.data.length })}
+              </Button>
+            </>
+          ) : (
+            t("cp.agents.empty")
+          )}
         </div>
       ) : (
         <div
@@ -140,6 +210,23 @@ export function CpAgentsTable({ embedded = false }: { embedded?: boolean }) {
                     </TableCell>
                     <TableCell className="order-4 col-span-2 sm:table-cell sm:px-3 sm:py-2">
                       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                        {showQueueLinks && a.providerOrgId && (
+                          <Button
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            className="col-span-2 min-h-11 sm:min-h-8"
+                          >
+                            <a
+                              href={`/cp/queues?${new URLSearchParams({ agentId: a.id, provider: a.providerOrgId })}`}
+                              data-testid={`cp-agent-queues-${a.id}`}
+                              aria-label={`${t("cp.nav.queues")} · ${a.hostname}`}
+                            >
+                              <ListFilter className="size-3.5" aria-hidden />
+                              {t("cp.nav.queues")}
+                            </a>
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           variant="outline"

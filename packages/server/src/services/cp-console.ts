@@ -21,8 +21,8 @@ import { rejectLegacyCpGovernanceWrite } from "./cp-governance-write-gate";
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface JobsServicePort {
-  countCompletedSince(orgIds: string[], since: Date): Promise<number>;
-  countFailedSince(orgIds: string[], since: Date): Promise<number>;
+  countCompletedSince(orgIds: string[], since: Date, until?: Date): Promise<number>;
+  countFailedSince(orgIds: string[], since: Date, until?: Date): Promise<number>;
   topUsersByJobs(
     orgIds: string[],
     since: Date,
@@ -295,8 +295,8 @@ export class CpConsoleService {
     const orgIds = scope.orgIds;
     const [completed, failed, bytes, peak, agents, topUsers, topApps, users, organizations] =
       await Promise.all([
-        this.d.jobs.countCompletedSince(orgIds, since),
-        this.d.jobs.countFailedSince(orgIds, since),
+        this.d.jobs.countCompletedSince(orgIds, since, now),
+        this.d.jobs.countFailedSince(orgIds, since, now),
         this.d.netdrive.bytesTransferredSince(orgIds, since),
         this.d.queueSampler.peakSince(orgIds, since),
         this.d.agents.countByHealth(orgIds),

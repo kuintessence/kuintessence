@@ -30,6 +30,7 @@ import type {
   WorkflowDatasetCandidate,
   WorkflowDatasetRequirement,
   WorkflowFileRequirement,
+  WorkflowValueIssue,
 } from "../../lib/workflow-input-config";
 import {
   resolveWorkflowDatasetBinding,
@@ -278,6 +279,8 @@ interface WorkflowInputsStepProps {
   onDatasetValidityChange: (key: string, valid: boolean) => void;
   onValuesChange: (values: Record<string, string>) => void;
   values: Record<string, string>;
+  valueIssues: Record<string, WorkflowValueIssue>;
+  showMissingValues: boolean;
 }
 
 export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowInputsStepProps>(
@@ -296,6 +299,8 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
       onDatasetValidityChange,
       onValuesChange,
       values,
+      valueIssues,
+      showMissingValues,
     },
     ref,
   ) {
@@ -544,68 +549,76 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
               {model.values.length === 0 ? (
                 <EmptyMessage text={t("workflows.creation.inputs.noParameters")} />
               ) : (
-                <div className="grid gap-4 md:grid-cols-2">
-                  {model.values.map((requirement) => (
-                    <label
-                      key={requirement.key}
-                      htmlFor={`workflow-value-${requirement.key}`}
-                      className="space-y-1.5"
-                    >
-                      <span className="flex items-center gap-2 text-sm font-medium">
-                        {requirement.label}
-                        {requirement.required ? (
-                          <Badge variant="outline">{t("common.required")}</Badge>
-                        ) : null}
-                      </span>
-                      {requirement.type === "bool" ? (
-                        <NativeSelect
-                          id={`workflow-value-${requirement.key}`}
-                          className="w-full"
-                          value={values[requirement.key] ?? ""}
-                          onChange={(event) =>
-                            onValuesChange({ ...values, [requirement.key]: event.target.value })
-                          }
+                <div className="grid gap-4 md:grid-cols-2 fluent:[&>:only-child]:col-span-full">
+                  {model.values.map((requirement) => {
+                    const fieldId = `workflow-value-${requirement.key}`;
+                    const type = typeof requirement.type === "object" ? "json" : requirement.type;
+                    const issue = valueIssues[requirement.key];
+                    const invalid = Boolean(issue && (issue !== "required" || showMissingValues));
+                    const field = {
+                      id: fieldId,
+                      "data-testid": fieldId,
+                      "aria-invalid": invalid,
+                      "aria-describedby": invalid ? `${fieldId}-error` : undefined,
+                      required: requirement.required,
+                      value: values[requirement.key] ?? requirement.initialValue,
+                      onChange: (
+                        event: React.ChangeEvent<
+                          HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+                        >,
+                      ) => onValuesChange({ ...values, [requirement.key]: event.target.value }),
+                    };
+                    const placeholder = t("workflows.creation.inputs.valuePlaceholder", {
+                      label: requirement.label,
+                    });
+                    return (
+                      <div key={requirement.key} className="min-w-0 space-y-1.5">
+                        <label
+                          htmlFor={fieldId}
+                          className="flex flex-wrap items-center gap-2 text-sm font-medium [overflow-wrap:anywhere]"
                         >
-                          <option value="">{t("workflows.creation.inputs.notSet")}</option>
-                          <option value="true">true</option>
-                          <option value="false">false</option>
-                        </NativeSelect>
-                      ) : requirement.type === "string" || requirement.type === "json" ? (
-                        <Textarea
-                          id={`workflow-value-${requirement.key}`}
-                          rows={requirement.initialValue.includes("\n") ? 6 : 2}
-                          value={values[requirement.key] ?? ""}
-                          onChange={(event) =>
-                            onValuesChange({ ...values, [requirement.key]: event.target.value })
-                          }
-                          placeholder={t("workflows.creation.inputs.valuePlaceholder", {
-                            label: requirement.label,
-                          })}
-                          data-testid={`workflow-value-${requirement.key}`}
-                        />
-                      ) : (
-                        <Input
-                          id={`workflow-value-${requirement.key}`}
-                          value={values[requirement.key] ?? ""}
-                          onChange={(event) =>
-                            onValuesChange({ ...values, [requirement.key]: event.target.value })
-                          }
-                          placeholder={
-                            requirement.description ??
-                            t("workflows.creation.inputs.valuePlaceholder", {
+                          {requirement.label}
+                          <span className="text-xs font-normal text-muted-foreground">
+                            {t(`workflows.creation.inputs.types.${type}`)}
+                          </span>
+                          {requirement.required ? (
+                            <Badge variant="outline">{t("common.required")}</Badge>
+                          ) : null}
+                        </label>
+                        {type === "bool" ? (
+                          <NativeSelect {...field} className="w-full">
+                            <option value="">{t("workflows.creation.inputs.notSet")}</option>
+                            <option value="true">true</option>
+                            <option value="false">false</option>
+                          </NativeSelect>
+                        ) : type === "string" || type === "json" ? (
+                          <Textarea
+                            {...field}
+                            rows={requirement.initialValue.includes("\n") ? 6 : 2}
+                            placeholder={placeholder}
+                          />
+                        ) : (
+                          <Input {...field} placeholder={requirement.description ?? placeholder} />
+                        )}
+                        {invalid ? (
+                          <p
+                            id={`${fieldId}-error`}
+                            role="alert"
+                            className="text-sm text-status-failed"
+                          >
+                            {t(`workflows.creation.inputs.errors.${issue}`, {
                               label: requirement.label,
-                            })
-                          }
-                          data-testid={`workflow-value-${requirement.key}`}
-                        />
-                      )}
-                      {requirement.description ? (
-                        <span className="block text-xs leading-5 text-muted-foreground">
-                          {requirement.description}
-                        </span>
-                      ) : null}
-                    </label>
-                  ))}
+                            })}
+                          </p>
+                        ) : null}
+                        {requirement.description ? (
+                          <p className="text-xs leading-5 text-muted-foreground">
+                            {requirement.description}
+                          </p>
+                        ) : null}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </CardContent>
@@ -636,7 +649,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                       </div>
                       <Badge variant="outline">{group.datasets.length}</Badge>
                     </header>
-                    <div className="grid gap-3 p-3 xl:grid-cols-2">
+                    <div className="grid gap-3 p-3 xl:grid-cols-2 fluent:[&>:only-child]:col-span-full">
                       {group.datasets.map((requirement) => (
                         <DatasetInputPicker
                           key={requirement.key}
@@ -684,6 +697,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                 </Button>
                 <Button
                   type="button"
+                  variant="outline"
                   onClick={() => void confirmAssociations()}
                   disabled={model.files.length === 0 || uploadProgress !== null || confirmed}
                   data-testid="workflow-confirm-file-bindings"
@@ -804,7 +818,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                         </div>
                         <Badge variant="outline">{group.files.length}</Badge>
                       </header>
-                      <div className="grid gap-3 p-3 xl:grid-cols-2">
+                      <div className="grid gap-3 p-3 xl:grid-cols-2 fluent:[&>:only-child]:col-span-full">
                         {group.files.map((requirement) => {
                           const assigned = bindings[requirement.key] ?? requirement.bound;
                           return (
@@ -830,6 +844,11 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                                 <div className="min-w-0">
                                   <p className="truncate text-sm font-semibold">
                                     {requirement.descriptor}
+                                    {requirement.optional && (
+                                      <span className="ml-2 font-normal text-muted-foreground">
+                                        {t("workflows.creation.review.optional")}
+                                      </span>
+                                    )}
                                   </p>
                                   {requirement.expectedFileName ? (
                                     <p className="mt-1 font-mono text-[11px] text-muted-foreground">

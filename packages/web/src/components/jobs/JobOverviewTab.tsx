@@ -1,9 +1,10 @@
 import type { PlacementTrace } from "@kuintessence/shared/browser";
 import { Link } from "@tanstack/react-router";
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, CopyPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { relativeFromNow } from "../../lib/format";
 import { toUserFacingExecutionFailure } from "../../lib/user-facing-error";
+import { Button } from "../ui/button";
 import { JobResourceMap } from "./JobResourceMap";
 import type { JobDetail } from "./types";
 
@@ -11,6 +12,7 @@ interface JobOverviewTabProps {
   job: JobDetail | undefined;
   loading: boolean;
   placement?: PlacementTrace;
+  onReuse?: (job: JobDetail) => void;
 }
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
@@ -38,7 +40,7 @@ function CommandValue({ value }: { value: string }) {
   );
 }
 
-export function JobOverviewTab({ job, loading, placement }: JobOverviewTabProps) {
+export function JobOverviewTab({ job, loading, placement, onReuse }: JobOverviewTabProps) {
   const { t, i18n } = useTranslation();
   const language = i18n?.resolvedLanguage ?? i18n?.language;
   if (loading || !job) {
@@ -52,9 +54,11 @@ export function JobOverviewTab({ job, loading, placement }: JobOverviewTabProps)
   const schedulerReason = job.reason
     ? toUserFacingExecutionFailure(job.reason, t("jobs.overview.schedulerReasonUnavailable"))
     : null;
+  const outOfMemory = /\bout[ _-]*of[ _-]*memory\b|\boom(?:[ _-]*kill(?:ed)?)?\b|内存不足/i.test(
+    `${failureReason} ${schedulerReason ?? ""}`,
+  );
   return (
     <div className="space-y-3" data-testid="job-overview-tab">
-      <JobResourceMap job={job} placement={placement} />
       {job.federationRunId ? (
         <Link
           to="/workflows/$runId"
@@ -66,7 +70,7 @@ export function JobOverviewTab({ job, loading, placement }: JobOverviewTabProps)
       ) : null}
       {failed ? (
         <section
-          className="space-y-2 px-3 py-3"
+          className="space-y-2 rounded-md border border-border p-3"
           data-testid="job-error-summary"
           aria-label={t("jobs.overview.failureDetails")}
         >
@@ -74,17 +78,27 @@ export function JobOverviewTab({ job, loading, placement }: JobOverviewTabProps)
             <CircleAlert className="h-4 w-4 shrink-0" />
             {t("jobs.overview.failureDetails")}
           </div>
-          <p className="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-foreground">
-            {failureReason}
+          <p className="text-sm">
+            {t(outOfMemory ? "jobs.reuse.outOfMemory" : "jobs.overview.failureGuidance")}
           </p>
-          {job.exitCode !== null && job.exitCode !== undefined ? (
-            <p className="text-xs text-muted-foreground">
-              {t("jobs.overview.exitCode", { value: job.exitCode })}
+          <details open={!outOfMemory} className="text-xs text-muted-foreground">
+            <summary className="cursor-pointer">{t("jobs.reuse.diagnostics")}</summary>
+            <p className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-foreground">
+              {failureReason}
             </p>
+            {job.exitCode !== null && job.exitCode !== undefined ? (
+              <p>{t("jobs.overview.exitCode", { value: job.exitCode })}</p>
+            ) : null}
+          </details>
+          {onReuse && !job.federationRunId && (!job.accessScope || job.accessScope === "owner") ? (
+            <Button type="button" size="sm" onClick={() => onReuse(job)} data-testid="job-reuse">
+              <CopyPlus />
+              {t("jobs.reuse.action")}
+            </Button>
           ) : null}
-          <p className="text-xs text-muted-foreground">{t("jobs.overview.failureGuidance")}</p>
         </section>
       ) : null}
+      <JobResourceMap job={job} placement={placement} />
       {!failed && job.exitCode !== null && job.exitCode !== undefined ? (
         <p className="text-sm">{t("jobs.overview.exitCode", { value: job.exitCode })}</p>
       ) : null}
@@ -146,7 +160,13 @@ export function JobOverviewTab({ job, loading, placement }: JobOverviewTabProps)
           value={
             <>
               {relativeFromNow(job.submittedAt, undefined, language)}{" "}
-              <span className="text-muted-foreground">({job.submittedAt})</span>
+              <time
+                className="text-muted-foreground"
+                dateTime={job.submittedAt}
+                title={job.submittedAt}
+              >
+                ({new Date(job.submittedAt).toLocaleString(language)})
+              </time>
             </>
           }
         />

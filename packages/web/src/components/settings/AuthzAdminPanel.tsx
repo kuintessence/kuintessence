@@ -22,6 +22,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Textarea } from "../ui/input";
+import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { OrganizationMembershipPanel } from "./OrganizationMembershipPanel";
@@ -110,23 +111,36 @@ function friendlyAuthzBlocker(blocker: string, t: TFunction): string {
   return t("adminAccess.healthFailed");
 }
 
-export function AuthzAdminPanel(props: { showBreakGlass?: boolean }) {
+interface AuthzPanelProps {
+  showBreakGlass?: boolean;
+  alert?: "dead" | "diffs";
+}
+const PAGE_SIZE = 20;
+
+export function AuthzAdminPanel(props: AuthzPanelProps) {
   const organizationId = useActiveOrganizationId();
   const revision = useSyncExternalStore(
     subscribeAuthState,
     () => getAuthState().revision,
     () => null,
   );
-  return <ScopedAuthzAdminPanel key={`${organizationId}:${revision}`} {...props} />;
+  return (
+    <ScopedAuthzAdminPanel
+      key={`${organizationId}:${revision}:${props.alert ?? "all"}`}
+      {...props}
+    />
+  );
 }
-function ScopedAuthzAdminPanel({ showBreakGlass = false }: { showBreakGlass?: boolean }) {
+function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProps) {
+  const [offset, setOffset] = useState(0);
+  const [retrying, setRetrying] = useState(false);
   const { t } = useTranslation();
   const mobileReadOnly = useMobileMutationBlocked("/admin/authz");
   const [health, setHealth] = useState<AuthzHealth | null>(null);
   const [readiness, setReadiness] = useState<AuthzReadiness | null>(null);
   const [diffs, setDiffs] = useState<AuthzDiff[]>([]);
   const [outbox, setOutbox] = useState<AuthzOutboxRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadForbidden, setLoadForbidden] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rebuilding, setRebuilding] = useState(false);
@@ -154,34 +168,48 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false }: { showBreakGlass?: bo
     request.current = controller;
     setLoading(true);
     try {
+      const page = alert ? `limit=${PAGE_SIZE + 1}&offset=${offset}` : `limit=${PAGE_SIZE}`;
       const [healthRes, readinessRes, diffRes, outboxRes] = await Promise.all([
-        api.get<{ success: true; data: AuthzHealth }>(
-          "/admin/authz/health",
-          undefined,
-          controller.signal,
-        ),
-        api.get<{ success: true; data: AuthzReadiness }>(
-          "/admin/authz/readiness",
-          undefined,
-          controller.signal,
-        ),
-        api.get<{ success: true; data: AuthzDiff[] }>(
-          "/admin/authz/shadow-diffs?limit=20",
-          undefined,
-          controller.signal,
-        ),
-        api.get<{ success: true; data: AuthzOutboxRow[] }>(
-          "/admin/authz/outbox?limit=20",
-          undefined,
-          controller.signal,
-        ),
+        alert
+          ? null
+          : api.get<{ success: true; data: AuthzHealth }>(
+              "/admin/authz/health",
+              undefined,
+              controller.signal,
+            ),
+        alert
+          ? null
+          : api.get<{ success: true; data: AuthzReadiness }>(
+              "/admin/authz/readiness",
+              undefined,
+              controller.signal,
+            ),
+        alert === "dead"
+          ? null
+          : api.get<{ success: true; data: AuthzDiff[] }>(
+              `/admin/authz/shadow-diffs?${page}`,
+              undefined,
+              controller.signal,
+            ),
+        alert === "diffs"
+          ? null
+          : api.get<{ success: true; data: AuthzOutboxRow[] }>(
+              `/admin/authz/outbox?${page}${alert === "dead" ? "&status=dead" : ""}`,
+              undefined,
+              controller.signal,
+            ),
       ]);
       if (controller.signal.aborted) return;
+      const rows = diffRes?.data ?? outboxRes?.data;
+      if (alert && offset > 0 && !rows?.length) {
+        setOffset(offset - PAGE_SIZE);
+        return;
+      }
       setFetchedAt(new Date().toISOString());
-      setHealth(healthRes.data);
-      setReadiness(readinessRes.data);
-      setDiffs(diffRes.data);
-      setOutbox(outboxRes.data);
+      setHealth(healthRes?.data ?? null);
+      setReadiness(readinessRes?.data ?? null);
+      setDiffs(diffRes?.data ?? []);
+      setOutbox(outboxRes?.data ?? []);
       setLoadForbidden(false);
       setLoadError(null);
     } catch (err) {
@@ -197,7 +225,7 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false }: { showBreakGlass?: bo
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [t]);
+  }, [t, alert, offset]);
 
   useEffect(() => {
     void refresh();
@@ -212,6 +240,195 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false }: { showBreakGlass?: bo
       return null;
     }
   }, [rawTuple]);
+
+  const tables = (
+    <>
+      {alert !== "dead" && (
+        <SectionTable
+          title={
+            alert
+              ? t("settings.operations.attention.alerts.authzDiffs")
+              : t("adminAccess.recentDiffs")
+          }
+          headers={[
+            t("adminAccess.resource"),
+            t("adminAccess.permission"),
+            t("adminAccess.comparison"),
+            t("adminAccess.actor"),
+          ]}
+          action={
+            !alert && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={mobileReadOnly || clearingDiffs || (readiness?.shadowDiffs ?? 0) === 0}
+                onClick={async () => {
+                  if (!window.confirm(t("adminAccess.clearConfirm"))) return;
+                  setClearingDiffs(true);
+                  try {
+                    const res = await api.post<{ success: true; data: { cleared: number } }>(
+                      "/admin/authz/shadow-diffs/clear",
+                      { confirm: SHADOW_DIFF_CLEAR_CONFIRM },
+                    );
+                    toast.success(t("adminAccess.cleared", { total: res.data.cleared }));
+                    await refresh();
+                  } catch (err) {
+                    toast.error(toUserFacingError(err, t("adminAccess.clearFailed")));
+                  } finally {
+                    setClearingDiffs(false);
+                  }
+                }}
+              >
+                {clearingDiffs ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+
+                {t("adminAccess.clear")}
+              </Button>
+            )
+          }
+          rows={diffs
+            .slice(0, PAGE_SIZE)
+            .map((row) => [
+              `${row.resourceType}:${row.resourceId}`,
+              row.permission,
+              `${t(row.localAllowed ? "adminAccess.allow" : "adminAccess.deny")} / ${t(row.spiceAllowed ? "adminAccess.allow" : "adminAccess.deny")}`,
+              row.spiceError ? t("adminAccess.diffCheckFailed") : (row.actorEmail ?? ""),
+            ])}
+          empty={t("adminAccess.noDiffs")}
+        />
+      )}
+      {alert !== "diffs" && (
+        <SectionTable
+          title={
+            alert
+              ? t("settings.operations.attention.alerts.authzDeadLetters")
+              : t("adminAccess.recentSync")
+          }
+          headers={[
+            alert ? t("settings.review.operation") : t("adminAccess.syncStatus"),
+            t("adminAccess.resourceRelation"),
+            t("adminAccess.subject"),
+            t("adminAccess.delivery"),
+          ]}
+          action={
+            !alert && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={mobileReadOnly || processingOutbox || !canProcessAuthzOutbox(readiness)}
+                onClick={async () => {
+                  setProcessingOutbox(true);
+                  try {
+                    const res = await api.post<{
+                      success: true;
+                      data: { processed: number; dead: number };
+                    }>("/admin/authz/outbox/process", { batchSize: 100 });
+                    toast.success(
+                      t("adminAccess.delivered", {
+                        total: res.data.processed,
+                        failed: res.data.dead,
+                      }),
+                    );
+                    await refresh();
+                  } catch (err) {
+                    toast.error(toUserFacingError(err, t("adminAccess.deliveryFailed")));
+                  } finally {
+                    setProcessingOutbox(false);
+                  }
+                }}
+              >
+                {processingOutbox ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+
+                {t("adminAccess.deliver")}
+              </Button>
+            )
+          }
+          rows={outbox.slice(0, PAGE_SIZE).map((row) => [
+            alert
+              ? t(
+                  row.operation === "delete"
+                    ? "settings.review.removeGrant"
+                    : "settings.review.addGrant",
+                )
+              : row.status,
+            `${row.resourceType}:${row.resourceId}#${row.relation}`,
+            `${row.subjectType}:${row.subjectId}`,
+            row.status === "dead" ? (
+              <Button
+                key={row.id}
+                disabled={mobileReadOnly || loading || retrying}
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  setRetrying(true);
+                  try {
+                    await api.post<{ success: true }>(`/admin/authz/outbox/${row.id}/retry`, {});
+                    toast.success(t("adminAccess.requeued"));
+                    await refresh();
+                  } catch (err) {
+                    toast.error(toUserFacingError(err, t("adminAccess.retryFailed")));
+                    await refresh();
+                  } finally {
+                    setRetrying(false);
+                  }
+                }}
+              >
+                {t("adminAccess.retry")}
+              </Button>
+            ) : (
+              <span key={row.id}>
+                {row.lastError
+                  ? t("adminAccess.incomplete")
+                  : t("adminAccess.attempts", { total: row.attempts })}
+              </span>
+            ),
+          ])}
+          empty={t("adminAccess.noOutbox")}
+        />
+      )}
+    </>
+  );
+  if (alert) {
+    const hasMore = (alert === "dead" ? outbox : diffs).length > PAGE_SIZE;
+    return (
+      <div className="space-y-4" data-testid="authz-alerts">
+        <div className="flex items-center justify-between gap-2">
+          {mobileReadOnly ? <p className="text-sm">{t("settings.desktopManage")}</p> : null}
+          <RefreshButton className="ml-auto" onClick={refresh} disabled={loading || retrying} />
+        </div>
+        {loading ? (
+          <p role="status">{t("common.loading")}</p>
+        ) : loadError ? (
+          <p role="alert" className="text-status-failed">
+            {loadError}
+          </p>
+        ) : (
+          tables
+        )}
+        {(offset > 0 || hasMore) && (
+          <PaginationControls
+            previous={{
+              disabled: loading || retrying || offset === 0,
+              onClick: () => setOffset(offset - PAGE_SIZE),
+            }}
+            next={{
+              disabled: loading || retrying || !hasMore,
+              onClick: () => setOffset(offset + PAGE_SIZE),
+            }}
+          >
+            {offset / PAGE_SIZE + 1}
+          </PaginationControls>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -436,137 +653,7 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false }: { showBreakGlass?: bo
               ) : null}
             </div>
 
-            <div className="grid gap-4 xl:grid-cols-2">
-              <SectionTable
-                title={t("adminAccess.recentDiffs")}
-                headers={[
-                  t("adminAccess.resource"),
-                  t("adminAccess.permission"),
-                  t("adminAccess.comparison"),
-                  t("adminAccess.actor"),
-                ]}
-                action={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={
-                      mobileReadOnly || clearingDiffs || (readiness?.shadowDiffs ?? 0) === 0
-                    }
-                    onClick={async () => {
-                      if (!window.confirm(t("adminAccess.clearConfirm"))) return;
-                      setClearingDiffs(true);
-                      try {
-                        const res = await api.post<{ success: true; data: { cleared: number } }>(
-                          "/admin/authz/shadow-diffs/clear",
-                          { confirm: SHADOW_DIFF_CLEAR_CONFIRM },
-                        );
-                        toast.success(t("adminAccess.cleared", { total: res.data.cleared }));
-                        await refresh();
-                      } catch (err) {
-                        toast.error(toUserFacingError(err, t("adminAccess.clearFailed")));
-                      } finally {
-                        setClearingDiffs(false);
-                      }
-                    }}
-                  >
-                    {clearingDiffs ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Trash2 className="h-3.5 w-3.5" />
-                    )}
-
-                    {t("adminAccess.clear")}
-                  </Button>
-                }
-                rows={diffs.map((row) => [
-                  `${row.resourceType}:${row.resourceId}`,
-                  row.permission,
-                  `${t(row.localAllowed ? "adminAccess.allow" : "adminAccess.deny")} / ${t(row.spiceAllowed ? "adminAccess.allow" : "adminAccess.deny")}`,
-                  row.spiceError ? t("adminAccess.diffCheckFailed") : (row.actorEmail ?? ""),
-                ])}
-                empty={t("adminAccess.noDiffs")}
-              />
-              <SectionTable
-                title={t("adminAccess.recentSync")}
-                headers={[
-                  t("adminAccess.syncStatus"),
-                  t("adminAccess.resourceRelation"),
-                  t("adminAccess.subject"),
-                  t("adminAccess.delivery"),
-                ]}
-                action={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={
-                      mobileReadOnly || processingOutbox || !canProcessAuthzOutbox(readiness)
-                    }
-                    onClick={async () => {
-                      setProcessingOutbox(true);
-                      try {
-                        const res = await api.post<{
-                          success: true;
-                          data: { processed: number; dead: number };
-                        }>("/admin/authz/outbox/process", { batchSize: 100 });
-                        toast.success(
-                          t("adminAccess.delivered", {
-                            total: res.data.processed,
-                            failed: res.data.dead,
-                          }),
-                        );
-                        await refresh();
-                      } catch (err) {
-                        toast.error(toUserFacingError(err, t("adminAccess.deliveryFailed")));
-                      } finally {
-                        setProcessingOutbox(false);
-                      }
-                    }}
-                  >
-                    {processingOutbox ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="h-3.5 w-3.5" />
-                    )}
-
-                    {t("adminAccess.deliver")}
-                  </Button>
-                }
-                rows={outbox.map((row) => [
-                  row.status,
-                  `${row.resourceType}:${row.resourceId}#${row.relation}`,
-                  `${row.subjectType}:${row.subjectId}`,
-                  row.status === "dead" ? (
-                    <Button
-                      key={row.id}
-                      disabled={mobileReadOnly}
-                      variant="outline"
-                      size="sm"
-                      onClick={async () => {
-                        try {
-                          await api.post<{ success: true }>(
-                            `/admin/authz/outbox/${row.id}/retry`,
-                            {},
-                          );
-                          toast.success(t("adminAccess.requeued"));
-                          await refresh();
-                        } catch (err) {
-                          toast.error(toUserFacingError(err, t("adminAccess.retryFailed")));
-                        }
-                      }}
-                    >
-                      {t("adminAccess.retry")}
-                    </Button>
-                  ) : (
-                    <span key={row.id}>
-                      {row.lastError
-                        ? t("adminAccess.incomplete")
-                        : t("adminAccess.attempts", { total: row.attempts })}
-                    </span>
-                  ),
-                ])}
-                empty={t("adminAccess.noOutbox")}
-              />
-            </div>
+            <div className="grid gap-4 xl:grid-cols-2">{tables}</div>
           </CardContent>
         </Card>
       </details>
@@ -609,7 +696,7 @@ function SectionTable({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">{title}</h3>
+        <h3 className="font-semibold">{title}</h3>
         {action}
       </div>
       <SimpleTable headers={headers} rows={rows} empty={empty} />

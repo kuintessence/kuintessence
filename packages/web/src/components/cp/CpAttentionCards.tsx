@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { BellRing, ClipboardCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useActiveOrganizationId } from "../../lib/active-organization";
 import { getSoftwareOverview } from "../../lib/cp-client";
+import { dataMarketClient } from "../../lib/data-market-client";
 import { usePlatformCapability } from "../../lib/platform-capabilities";
 import { listSandboxMappingReviewQueue } from "../../lib/sandbox-client";
 import {
@@ -10,6 +12,8 @@ import {
 } from "../dashboard/AttentionOverviewCard";
 
 interface CpAttentionCardsProps {
+  windowFrom?: string;
+  windowTo?: string;
   failedJobs: number | null;
   sickAgents: number | null;
   offlineAgents: number | null;
@@ -45,15 +49,29 @@ async function getCpApprovalSnapshot(): Promise<CpApprovalSnapshot> {
   };
 }
 
-export function CpAttentionCards({ failedJobs, sickAgents, offlineAgents }: CpAttentionCardsProps) {
+export function CpAttentionCards({
+  windowFrom,
+  windowTo,
+  failedJobs,
+  sickAgents,
+  offlineAgents,
+}: CpAttentionCardsProps) {
   const { t } = useTranslation();
   const management = usePlatformCapability("workspace.provider.manage");
+  const organizationId = useActiveOrganizationId();
   const query = useQuery({
-    queryKey: ["cp-operations-attention"],
+    queryKey: ["cp-operations-attention", organizationId],
     queryFn: getCpApprovalSnapshot,
     refetchInterval: 30_000,
     retry: false,
     enabled: management.allowed,
+  });
+  const pendingAccess = useQuery({
+    queryKey: ["cp-data", organizationId, "access-requests", "pending", { limit: 1 }],
+    queryFn: () => dataMarketClient.cpAccessRequests({ status: "pending", limit: 1 }),
+    enabled: management.allowed && Boolean(organizationId),
+    refetchInterval: 30_000,
+    retry: false,
   });
   const snapshot = query.data;
   const approvals: AttentionOverviewItem[] = [
@@ -61,7 +79,7 @@ export function CpAttentionCards({ failedJobs, sickAgents, offlineAgents }: CpAt
       key: "accounts",
       label: t("cp.dashboard.attention.approvals.accounts"),
       count: snapshot?.accountMappings ?? null,
-      href: "/cp/accounts",
+      href: "/cp/accounts?review=accounts",
     },
     {
       key: "software",
@@ -70,37 +88,56 @@ export function CpAttentionCards({ failedJobs, sickAgents, offlineAgents }: CpAt
       href: "/cp/software",
     },
   ];
+  if (organizationId && (pendingAccess.isError || pendingAccess.data?.total !== 0)) {
+    approvals.push({
+      key: "data",
+      label: t("cp.dashboard.attention.approvals.data"),
+      count: pendingAccess.isError ? null : (pendingAccess.data?.total ?? null),
+      href: "/cp/data?status=pending#data-requests",
+    });
+  }
+  const center = organizationId ?? "current";
+  const failures =
+    windowFrom && windowTo
+      ? new URLSearchParams({
+          status: "failed",
+          view: "failures",
+          center,
+          from: windowFrom,
+          to: windowTo,
+        })
+      : null;
   const alerts: AttentionOverviewItem[] = [
     {
       key: "failedJobs",
       label: t("cp.dashboard.attention.alerts.failedJobs"),
       count: failedJobs,
-      href: "/jobs",
+      href: failures ? `/jobs?${failures}` : undefined,
     },
     {
       key: "sickAgents",
       label: t("cp.dashboard.attention.alerts.sickAgents"),
       count: sickAgents,
-      href: management.allowed ? "/cp/agents" : "/cp",
+      href: management.allowed ? "/cp/agents?status=sick" : undefined,
     },
     {
       key: "offlineAgents",
       label: t("cp.dashboard.attention.alerts.offlineAgents"),
       count: offlineAgents,
-      href: management.allowed ? "/cp/agents" : "/cp",
+      href: management.allowed ? "/cp/agents?status=offline" : undefined,
     },
   ];
-  const partialFailure = Boolean(query.error) || Boolean(snapshot?.partialFailure);
+  const partialFailure =
+    Boolean(query.error) || Boolean(snapshot?.partialFailure) || pendingAccess.isError;
 
   return (
     <section
-      className="grid items-start gap-3 xl:grid-cols-2"
+      className={`kq-ops-alerts grid items-start gap-3 ${management.allowed ? "xl:grid-cols-2" : ""}`}
       aria-label={t("cp.dashboard.attention.label")}
     >
       {management.allowed ? (
         <AttentionOverviewCard
           title={t("cp.dashboard.attention.approvals.title")}
-          description={t("cp.dashboard.attention.approvals.description")}
           icon={ClipboardCheck}
           items={approvals}
           emptyLabel={t("cp.dashboard.attention.approvals.empty")}
@@ -112,9 +149,13 @@ export function CpAttentionCards({ failedJobs, sickAgents, offlineAgents }: CpAt
       ) : null}
       <AttentionOverviewCard
         title={t("cp.dashboard.attention.alerts.title")}
-        description={t("cp.dashboard.attention.alerts.description")}
         icon={BellRing}
         items={alerts}
+        note={
+          !management.allowed && management.ready
+            ? t("cp.dashboard.attention.alerts.readOnly")
+            : undefined
+        }
         emptyLabel={t("cp.dashboard.attention.alerts.empty")}
         partialFailureLabel={t("cp.dashboard.attention.partialFailure")}
         partialFailure={false}
