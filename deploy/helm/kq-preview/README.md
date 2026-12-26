@@ -129,6 +129,11 @@ Agent PVC 的 `state/` 保存 registration bundle、数据库与 managed job wor
 host network或宿主机 cgroup 挂载。不是 managed Spack/Apptainer隔离运行环境；
 不能把 Slurm 的资源报告当作 Pod cgroup 配额的精确映射。
 
+预览镜像用独立的普通系统账号运行 Agent 和直接命令作业。升级时只迁移本次
+release 的 Agent 状态卷中由 root 持有的文件，不跟随符号链接，保留原有访问模式。
+直接命令共用这一身份。执行账号审批用于受管脚本运行，不会切换普通命令的运行身份。
+预览仅供受信任的验收人员使用，不提供用户间的计算隔离。
+
 `AGENT_SPACK_ENABLED=false`：此配置提供基本 Slurm/Agent 运行与 demo workflow，不启用远程 managed Spack 安装、审计或激活。镜像内包含 Spack 不表示这些能力已开启。
 
 镜像必须内置依赖；initContainer 缺依赖时立即失败，不依赖启动时联网安装。
