@@ -1228,7 +1228,9 @@
     },
     "governance": {
       "title": "Software asset review",
-      "subtitle": "Review software provider and compute center submissions, official forks, lifecycle changes, and downstream use grants.",
+      "confirmDecision": "{{action}} software",
+      "awaitingFork": "{{count}} awaiting an official fork",
+      "changed": "The submission changed. Check its current status.",
       "pending": "{{count}} pending",
       "trusted": "Trusted",
       "untrusted": "Untrusted",
@@ -1737,12 +1739,8 @@
         "revoked": "Revoked",
         "expired": "Expired"
       },
-      "reviewTitle": "Sandbox account mapping review",
-      "reviewSubtitle": "Compute Centers review their own cluster accounts. Platform operators can review across compute centers.",
-      "reviewEmpty": "No account mappings are waiting for review.",
-      "reviewed": "Account mapping reviewed",
-      "approve": "Approve",
-      "reject": "Reject"
+      "reviewTitle": "Execution account requests",
+      "disabledAccount": "This account is disabled. Approval is unavailable."
     },
     "security": {
       "title": "Sandbox platform security ceiling",

@@ -29,6 +29,7 @@ interface ReviewRequest {
   reason: string | null;
   createdAt: string;
   approvalBlocked?: string;
+  reviewBlocked?: string;
 }
 
 interface RequestReviewQueueProps {
@@ -37,7 +38,7 @@ interface RequestReviewQueueProps {
   loading: boolean;
   failed: boolean;
   readOnly?: boolean;
-  noteOptional?: boolean;
+  noteMode?: "required" | "optional" | "hidden";
   refresh: () => void;
   decide: (id: string, decision: "approved" | "rejected", note: string) => Promise<unknown>;
 }
@@ -50,7 +51,7 @@ export function RequestReviewQueue({
   loading,
   failed,
   readOnly,
-  noteOptional,
+  noteMode = "required",
   refresh,
   decide,
 }: RequestReviewQueueProps) {
@@ -72,25 +73,36 @@ export function RequestReviewQueue({
   const pageCount = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const start = (currentPage - 1) * PAGE_SIZE;
-  const active = requests.find((request) => request.id === selected?.id);
+  const active = requests.find(
+    (request) => request.id === selected?.id && request.createdAt === selected.createdAt,
+  );
   const review = useMutation({
     mutationFn: (decision: "approved" | "rejected") => {
-      if (!active || failed || readOnly) throw new Error(t("settings.review.unavailable"));
+      if (!active || failed || readOnly || active.reviewBlocked) {
+        throw new Error(t("settings.review.unavailable"));
+      }
+      if (decision === "approved" && active.approvalBlocked)
+        throw new Error(active.approvalBlocked);
       return decide(active.id, decision, note.trim());
     },
     onSuccess: () => {
       if (!isCurrentView()) return;
       toast.success(t("settings.review.done"));
       setSelected(null);
+    },
+    onSettled: () => {
+      if (!isCurrentView()) return;
       refresh();
       void queryClient.invalidateQueries({ queryKey: ["platform-operations-attention"] });
     },
-    onError: () => {
-      if (isCurrentView()) refresh();
-    },
   });
   const disabled =
-    !active || readOnly || failed || review.isPending || (!noteOptional && !note.trim());
+    !active ||
+    !!active.reviewBlocked ||
+    readOnly ||
+    failed ||
+    review.isPending ||
+    (noteMode === "required" && !note.trim());
   const searchLabel = t("settings.review.search");
   const reviewLabel = t("settings.review.open");
 
@@ -160,8 +172,10 @@ export function RequestReviewQueue({
                 </div>
                 <div>
                   {request.reason && <p className="line-clamp-2">{request.reason}</p>}
-                  {request.approvalBlocked && (
-                    <p className="text-status-failed">{request.approvalBlocked}</p>
+                  {(request.reviewBlocked || request.approvalBlocked) && (
+                    <p className="text-status-failed">
+                      {request.reviewBlocked || request.approvalBlocked}
+                    </p>
                   )}
                 </div>
               </div>
@@ -169,8 +183,8 @@ export function RequestReviewQueue({
                 type="button"
                 size="sm"
                 variant="outline"
-                aria-label={`${reviewLabel} · ${request.title} · ${request.target}`}
-                disabled={readOnly || review.isPending}
+                aria-label={`${reviewLabel} · ${request.title} · ${request.target} · ${request.requester}`}
+                disabled={readOnly || !!request.reviewBlocked || review.isPending}
                 onClick={() => {
                   review.reset();
                   setNote("");
@@ -230,19 +244,28 @@ export function RequestReviewQueue({
                   <p className="mt-1 whitespace-pre-wrap">{selected.reason}</p>
                 </div>
               )}
-              <label className="grid gap-2">
-                <span className="font-medium">
-                  {noteOptional ? t("settings.review.noteOptional") : t("settings.review.note")}
-                </span>
-                <Textarea
-                  required={!noteOptional}
-                  maxLength={noteOptional ? 2000 : undefined}
-                  value={note}
-                  disabled={review.isPending}
-                  onChange={(event) => setNote(event.target.value)}
-                />
-              </label>
-              {(failed || !active || readOnly || review.isError || active.approvalBlocked) && (
+              {noteMode !== "hidden" && (
+                <label className="grid gap-2">
+                  <span className="font-medium">
+                    {noteMode === "optional"
+                      ? t("settings.review.noteOptional")
+                      : t("settings.review.note")}
+                  </span>
+                  <Textarea
+                    required={noteMode === "required"}
+                    maxLength={noteMode === "optional" ? 2000 : undefined}
+                    value={note}
+                    disabled={review.isPending}
+                    onChange={(event) => setNote(event.target.value)}
+                  />
+                </label>
+              )}
+              {(failed ||
+                !active ||
+                readOnly ||
+                review.isError ||
+                active.reviewBlocked ||
+                active.approvalBlocked) && (
                 <p role="alert" className="text-status-failed">
                   {failed || !active
                     ? t("settings.review.unavailable")
@@ -250,7 +273,7 @@ export function RequestReviewQueue({
                       ? t("settings.review.desktop")
                       : review.isError
                         ? toUserFacingError(review.error, t("settings.review.failed"))
-                        : active.approvalBlocked}
+                        : active.reviewBlocked || active.approvalBlocked}
                 </p>
               )}
             </DialogBody>

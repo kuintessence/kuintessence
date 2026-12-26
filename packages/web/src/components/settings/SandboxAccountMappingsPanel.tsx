@@ -51,10 +51,10 @@ export function SandboxAccountMappingsPanel() {
     mutationFn: requestSandboxAccountMapping,
     onSuccess: () => {
       setCandidateId("");
-      refresh();
       toast.success(t("sandbox.accounts.requested"));
     },
     onError: (error) => toast.error(toUserFacingError(error, t("sandbox.accounts.requestFailed"))),
+    onSettled: refresh,
   });
   const defaultMutation = useMutation({
     mutationFn: setDefaultSandboxAccountMapping,

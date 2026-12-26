@@ -195,6 +195,7 @@ function SubmitJobForm({
       : null,
   );
   const [busy, setBusy] = useState(false);
+  const submissionPending = useRef(false);
   const usecaseButton = useRef<HTMLButtonElement>(null);
   const [usecasePickerOpen, setUsecasePickerOpen] = useState(false);
   const [selectedUsecaseId, setSelectedUsecaseId] = useState(
@@ -608,7 +609,7 @@ function SubmitJobForm({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (busy || !validResources) return;
+    if (submissionPending.current || !validResources) return;
     if (!name.trim()) {
       toast.error(t("jobs.nameRequired"));
       return;
@@ -630,6 +631,7 @@ function SubmitJobForm({
       return;
     }
     setQueueSubmitError(null);
+    submissionPending.current = true;
     setBusy(true);
     const receipt = { id: `submit-job-${draftStorageKey ?? "local"}` };
     try {
@@ -672,6 +674,7 @@ function SubmitJobForm({
         toast.error(toUserFacingError(err, t("jobs.submitFailed")), receipt);
       }
     } finally {
+      submissionPending.current = false;
       if (isCurrentView()) setBusy(false);
     }
   }
@@ -719,9 +722,15 @@ function SubmitJobForm({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!submissionPending.current) onOpenChange(nextOpen);
+      }}
+    >
       <SheetContent
         data-testid="submit-job-dialog"
+        dismissible={!busy}
         onCloseAutoFocus={restoreOriginalOpener}
         width="max-w-4xl fluent:max-w-[36rem]"
         className="kq-submit-sheet fluent:bg-card"
@@ -749,7 +758,7 @@ function SubmitJobForm({
           <SheetDescription className="sr-only">{t("jobs.submitJobDesc")}</SheetDescription>
         </SheetHeader>
         <SheetBody className="fluent:pt-2">
-          <form id="submit-job-form" onSubmit={onSubmit} className="space-y-4">
+          <form id="submit-job-form" onSubmit={onSubmit} className="space-y-4" inert={busy}>
             {sourceJob ? (
               <div
                 className="space-y-1 border-l-2 border-brand px-3 py-2 text-sm"
@@ -1598,6 +1607,7 @@ function SubmitJobForm({
           <Button
             type="button"
             variant="ghost"
+            disabled={busy}
             hidden={!draftStorageKey && incoming}
             onClick={() => {
               draftCleared.current = true;
@@ -1609,12 +1619,18 @@ function SubmitJobForm({
           >
             {t("jobs.discardDraft", { defaultValue: "Discard and close" })}
           </Button>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => onOpenChange(false)}
+          >
             {t("common.cancel")}
           </Button>
           <Button
             type="submit"
             form="submit-job-form"
+            aria-busy={busy}
             disabled={busy || !canPreview}
             data-testid="submit-job-confirm"
           >

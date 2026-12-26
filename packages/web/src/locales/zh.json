@@ -1227,12 +1227,14 @@
     },
     "governance": {
       "title": "软件资产审核",
-      "subtitle": "处理软件提供方和算力中心提交、官方派生、生命周期和下游使用授权。",
+      "confirmDecision": "{{action}}软件",
+      "awaitingFork": "{{count}} 个待派生",
+      "changed": "审核状态已变化，请核对最新记录。",
       "pending": "{{count}} 个待审核",
       "trusted": "可信",
       "untrusted": "未可信",
       "approve": "通过",
-      "forkOfficial": "official fork",
+      "forkOfficial": "创建官方派生版本",
       "completeGrants": "补齐授权",
       "deprecate": "弃用",
       "reject": "拒绝",
@@ -1240,7 +1242,7 @@
       "submit": "提交审核",
       "submitted": "已提交审核",
       "reviewed": "审核状态已更新",
-      "forked": "official fork 已生成",
+      "forked": "官方派生版本已就绪",
       "lifecycleUpdated": "生命周期已更新",
       "grantsCompleted": "已补齐 {{count}} 个下游授权",
       "actionFailed": "操作失败",
@@ -1736,12 +1738,8 @@
         "revoked": "已撤销",
         "expired": "已过期"
       },
-      "reviewTitle": "隔离运行账号映射审批",
-      "reviewSubtitle": "算力中心审批所属集群账号，平台运营者可跨算力中心审批。",
-      "reviewEmpty": "当前没有待审批的账号映射。",
-      "reviewed": "账号映射已处理",
-      "approve": "批准",
-      "reject": "拒绝"
+      "reviewTitle": "执行账号审批",
+      "disabledAccount": "账号已停用，暂时无法批准。"
     },
     "security": {
       "title": "隔离运行环境平台安全上限",

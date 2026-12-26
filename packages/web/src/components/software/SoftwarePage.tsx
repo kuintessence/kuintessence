@@ -1,7 +1,8 @@
-import type {
-  MirrorCacheRecord,
-  SoftwareAccessRequest,
-  SoftwareAssetSummary,
+import {
+  ApiError,
+  type MirrorCacheRecord,
+  type SoftwareAccessRequest,
+  type SoftwareAssetSummary,
 } from "@kuintessence/shared/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -81,6 +82,7 @@ import {
 import { Textarea } from "../ui/input";
 import { ListToolbar } from "../ui/list-toolbar";
 import { PageHeader, PageShell } from "../ui/page";
+import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { LicenseEntitlementPanel } from "./EcosystemGovernancePanels";
@@ -98,6 +100,7 @@ export { WORKFLOW_TEMPLATE_PAGE_SIZE } from "./SoftwareCatalogControls";
 export { suggestNextTemplateVersion } from "./software-fields";
 export { describeTemplate, type TemplateView } from "./WorkflowTemplatesPanel";
 
+const REVIEW_PAGE_SIZE = 6;
 const SOFTWARE_FAVORITES_KEY = "kuintessence.software.favorites";
 
 type SoftwareTab = SoftwareSection;
@@ -258,9 +261,10 @@ export function SoftwarePage() {
     placeholderData: (previousData) => previousData,
     retry: false,
   });
+  const [reviewPage, setReviewPage] = useState(1);
   const reviewQueueQ = useQuery({
-    queryKey: ["software-review-queue"],
-    queryFn: () => listSoftwareReviewQueue(),
+    queryKey: ["software-review-queue", reviewPage],
+    queryFn: () => listSoftwareReviewQueue(REVIEW_PAGE_SIZE, (reviewPage - 1) * REVIEW_PAGE_SIZE),
     refetchInterval: 30_000,
     retry: false,
     enabled: canManagePlatform,
@@ -300,7 +304,11 @@ export function SoftwarePage() {
   const usecasePageResult = usecaseLoadError ? null : (usecasesQ.data ?? null);
   const usecases: UsecasePackage[] = usecasePageResult?.usecasePackages ?? [];
   const spackCatalog = spackCatalogLoadError ? null : (spackCatalogQ.data ?? null);
-  const reviewQueue = reviewQueueLoadError ? [] : (reviewQueueQ.data ?? []);
+  const reviewQueue = reviewQueueLoadError ? null : reviewQueueQ.data;
+  const reviewPageCount = Math.max(1, Math.ceil((reviewQueue?.total ?? 0) / REVIEW_PAGE_SIZE));
+  useEffect(() => {
+    if (reviewQueue && reviewPage > reviewPageCount) setReviewPage(reviewPageCount);
+  }, [reviewPage, reviewPageCount, reviewQueue]);
   const accessRequests = accessRequestsLoadError ? [] : (myAccessRequestsQ.data ?? []);
   const pendingAccessRequests = pendingAccessRequestsLoadError
     ? []
@@ -430,7 +438,7 @@ export function SoftwarePage() {
     onError: (err) => reportFailure(err, t("software.manage.updateFailed")),
   });
   const submitAsset = useMutation({
-    mutationFn: (assetId: string) => submitSoftwareAsset(assetId, "submitted from Software Center"),
+    mutationFn: (assetId: string) => submitSoftwareAsset(assetId),
     onSuccess: () => {
       reportSuccess(t("software.governance.submitted"));
       void queryClient.invalidateQueries({ queryKey: ["software-review-queue"] });
@@ -438,42 +446,21 @@ export function SoftwarePage() {
     },
     onError: (err) => reportFailure(err, t("software.governance.actionFailed")),
   });
-  const reviewAsset = useMutation({
-    mutationFn: ({ assetId, decision }: { assetId: string; decision: "approved" | "rejected" }) =>
-      reviewSoftwareAsset(assetId, decision, `${decision} from Software Center review console`),
-    onSuccess: () => {
-      reportSuccess(t("software.governance.reviewed"));
-      void queryClient.invalidateQueries({ queryKey: ["software-review-queue"] });
-    },
-    onError: (err) => reportFailure(err, t("software.governance.actionFailed")),
-  });
+  function reportReviewError(error: unknown) {
+    if (error instanceof ApiError && error.status === 409) {
+      if (isCurrentView()) toast.error(t("software.governance.changed"));
+      return;
+    }
+    reportFailure(error, t("software.governance.actionFailed"));
+  }
   const forkAsset = useMutation({
     mutationFn: forkOfficialSoftwareAsset,
     onSuccess: () => {
       reportSuccess(t("software.governance.forked"));
-      void queryClient.invalidateQueries({ queryKey: ["software-review-queue"] });
       void queryClient.invalidateQueries({ queryKey: ["software-spack-catalog"] });
     },
-    onError: (err) => reportFailure(err, t("software.governance.actionFailed")),
-  });
-  const lifecycleAsset = useMutation({
-    mutationFn: ({
-      assetId,
-      lifecycle,
-    }: {
-      assetId: string;
-      lifecycle: "deprecated" | "revoked";
-    }) =>
-      updateSoftwareAssetLifecycle(
-        assetId,
-        lifecycle,
-        `${lifecycle} from Software Center review console`,
-      ),
-    onSuccess: () => {
-      reportSuccess(t("software.governance.lifecycleUpdated"));
-      void queryClient.invalidateQueries({ queryKey: ["software-review-queue"] });
-    },
-    onError: (err) => reportFailure(err, t("software.governance.actionFailed")),
+    onError: reportReviewError,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["software-review-queue"] }),
   });
   const completeGrants = useMutation({
     mutationFn: (asset: SoftwareAssetSummary) =>
@@ -542,14 +529,16 @@ export function SoftwarePage() {
       {activeTab === "spack" ? <FunctionMaps ids={["G17"]} /> : null}
       {canManagePlatform ? (
         <SoftwareGovernancePanel
-          assets={reviewQueue}
+          assets={reviewQueue?.data ?? []}
+          pendingCount={reviewQueue?.pending ?? 0}
+          approvedCount={reviewQueue ? reviewQueue.total - reviewQueue.pending : 0}
+          page={reviewPage}
+          pageCount={reviewPageCount}
+          setPage={setReviewPage}
+          creatingFork={forkAsset.isPending}
           completeGrants={(asset) => completeGrants.mutate(asset)}
-          forkAsset={(assetId) => forkAsset.mutate(assetId)}
+          forkAsset={(asset) => forkAsset.mutate(asset)}
           isLoading={reviewQueueQ.isLoading}
-          rejectAsset={(assetId) => reviewAsset.mutate({ assetId, decision: "rejected" })}
-          reviewAsset={(assetId) => reviewAsset.mutate({ assetId, decision: "approved" })}
-          revokeAsset={(assetId) => lifecycleAsset.mutate({ assetId, lifecycle: "revoked" })}
-          deprecateAsset={(assetId) => lifecycleAsset.mutate({ assetId, lifecycle: "deprecated" })}
         />
       ) : null}
 
@@ -626,7 +615,7 @@ export function SoftwarePage() {
             canRequestAccess={canRequestAccess}
             mirrorCache={mirrorCache}
             publisherAssets={spackCatalogPackages.flatMap((pkg) => (pkg.asset ? [pkg.asset] : []))}
-            reviewAssets={reviewQueue}
+            pendingCount={reviewQueue?.pending ?? 0}
             showOperations={canManagePlatform}
             choosePackage={() => {
               if (management.current) management.current.open = false;
@@ -965,7 +954,7 @@ function SoftwareRoleFlowPanel({
   mirrorCache,
   publisherAssets,
   choosePackage,
-  reviewAssets,
+  pendingCount,
   showOperations,
 }: {
   accessRequests: SoftwareAccessRequest[];
@@ -973,7 +962,7 @@ function SoftwareRoleFlowPanel({
   mirrorCache: MirrorCacheRecord[];
   publisherAssets: SoftwareAssetSummary[];
   choosePackage: () => void;
-  reviewAssets: SoftwareAssetSummary[];
+  pendingCount: number;
   showOperations: boolean;
 }) {
   const { t } = useTranslation();
@@ -1040,10 +1029,10 @@ function SoftwareRoleFlowPanel({
         <div className=" border-border p-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">{t("software.roles.operator")}</h3>
-            <Badge variant="outline">{reviewAssets.length}</Badge>
+            <Badge variant="outline">{pendingCount}</Badge>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {t("software.governance.pending", { count: reviewAssets.length })}
+            {t("software.governance.pending", { count: pendingCount })}
           </p>
         </div>
       ) : null}
@@ -1067,27 +1056,92 @@ function SoftwareRoleFlowPanel({
   );
 }
 
+const decisionLabels = {
+  approved: "software.governance.approve",
+  rejected: "software.governance.reject",
+  deprecated: "software.governance.deprecate",
+  revoked: "software.governance.revoke",
+} as const;
+
+type AssetDecision = keyof typeof decisionLabels;
+
 function SoftwareGovernancePanel({
   assets,
   completeGrants,
-  deprecateAsset,
   forkAsset,
   isLoading,
-  rejectAsset,
-  reviewAsset,
-  revokeAsset,
+  pendingCount,
+  approvedCount,
+  page,
+  pageCount,
+  setPage,
+  creatingFork,
 }: {
   assets: SoftwareAssetSummary[];
   completeGrants: (asset: SoftwareAssetSummary) => void;
-  deprecateAsset: (assetId: string) => void;
-  forkAsset: (assetId: string) => void;
+  forkAsset: (asset: SoftwareAssetSummary) => void;
   isLoading: boolean;
-  rejectAsset: (assetId: string) => void;
-  reviewAsset: (assetId: string) => void;
-  revokeAsset: (assetId: string) => void;
+  pendingCount: number;
+  approvedCount: number;
+  page: number;
+  pageCount: number;
+  setPage: (page: number) => void;
+  creatingFork: boolean;
 }) {
   const { t } = useTranslation();
-  if (!isLoading && assets.length === 0) return null;
+  const queryClient = useQueryClient();
+  const isCurrentView = useWorkspaceGuard();
+  const [selected, setSelected] = useState<{
+    asset: SoftwareAssetSummary;
+    decision: AssetDecision;
+  } | null>(null);
+  const [opinion, setOpinion] = useState("");
+  const current =
+    selected &&
+    assets.some(
+      (asset) =>
+        asset.id === selected.asset.id &&
+        asset.updatedAt === selected.asset.updatedAt &&
+        asset.lifecycle === selected.asset.lifecycle,
+    );
+  const decisionMutation = useMutation({
+    mutationFn: async () => {
+      const reason = opinion.trim();
+      if (!selected || !current || !reason) throw new Error(t("software.governance.changed"));
+      const { asset, decision } = selected;
+      if (decision === "approved" || decision === "rejected") {
+        return reviewSoftwareAsset(asset.id, decision, reason, asset.updatedAt);
+      }
+      return updateSoftwareAssetLifecycle(asset.id, decision, reason, undefined, asset.updatedAt);
+    },
+    onSuccess: () => {
+      if (!isCurrentView()) return;
+      const lifecycleChanged =
+        selected?.decision === "deprecated" || selected?.decision === "revoked";
+      toast.success(
+        t(
+          lifecycleChanged
+            ? "software.governance.lifecycleUpdated"
+            : "software.governance.reviewed",
+        ),
+      );
+      setSelected(null);
+      void queryClient.invalidateQueries({ queryKey: ["software-spack-catalog"] });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["software-review-queue"] }),
+  });
+  const busy = creatingFork || decisionMutation.isPending;
+  const changed =
+    !current ||
+    (decisionMutation.error instanceof ApiError && decisionMutation.error.status === 409);
+
+  function openDecision(asset: SoftwareAssetSummary, decision: AssetDecision) {
+    decisionMutation.reset();
+    setSelected({ asset, decision });
+    setOpinion("");
+  }
+
+  if (!selected && !isLoading && assets.length === 0) return null;
   return (
     <section className="space-y-3 py-3" data-testid="software-governance-panel">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
@@ -1095,17 +1149,23 @@ function SoftwareGovernancePanel({
           <h3 className="text-sm font-semibold text-foreground">
             {t("software.governance.title")}
           </h3>
-          <p className="text-xs text-muted-foreground">{t("software.governance.subtitle")}</p>
         </div>
-        <Badge variant="outline">
-          {isLoading
-            ? t("common.loading")
-            : t("software.governance.pending", { count: assets.length })}
-        </Badge>
+        <div className="flex flex-wrap gap-2">
+          <Badge variant="outline">
+            {isLoading
+              ? t("common.loading")
+              : t("software.governance.pending", { count: pendingCount })}
+          </Badge>
+          {approvedCount > 0 && (
+            <Badge variant="outline">
+              {t("software.governance.awaitingFork", { count: approvedCount })}
+            </Badge>
+          )}
+        </div>
       </div>
       {assets.length > 0 ? (
         <div className="grid gap-2 lg:grid-cols-2">
-          {assets.slice(0, 6).map((asset) => (
+          {assets.map((asset) => (
             <div
               key={asset.id}
               className="grid gap-2 border-border p-2.5"
@@ -1127,24 +1187,35 @@ function SoftwareGovernancePanel({
                 </Badge>
               </div>
               <div className="kq-fill-row gap-1 border-border pt-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => reviewAsset(asset.id)}
-                >
-                  <Check />
-                  {t("software.governance.approve")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => forkAsset(asset.id)}
-                >
-                  <GitBranch />
-                  {t("software.governance.forkOfficial")}
-                </Button>
+                {asset.lifecycle === "submitted" && (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => openDecision(asset, "approved")}
+                    >
+                      <Check />
+                      {t("software.governance.approve")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => openDecision(asset, "rejected")}
+                    >
+                      <X />
+                      {t("software.governance.reject")}
+                    </Button>
+                  </>
+                )}
+                {asset.lifecycle === "approved" && (
+                  <Button type="button" size="sm" disabled={busy} onClick={() => forkAsset(asset)}>
+                    <GitBranch />
+                    {t("software.governance.forkOfficial")}
+                  </Button>
+                )}
                 {asset.kind === "workflow-template" || asset.kind === "usecase" ? (
                   <Button
                     type="button"
@@ -1160,7 +1231,8 @@ function SoftwareGovernancePanel({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => deprecateAsset(asset.id)}
+                  disabled={busy}
+                  onClick={() => openDecision(asset, "deprecated")}
                 >
                   <Undo2 />
                   {t("software.governance.deprecate")}
@@ -1168,17 +1240,9 @@ function SoftwareGovernancePanel({
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
-                  onClick={() => rejectAsset(asset.id)}
-                >
-                  <X />
-                  {t("software.governance.reject")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
                   variant="destructive"
-                  onClick={() => revokeAsset(asset.id)}
+                  disabled={busy}
+                  onClick={() => openDecision(asset, "revoked")}
                 >
                   <Trash2 />
                   {t("software.governance.revoke")}
@@ -1188,6 +1252,74 @@ function SoftwareGovernancePanel({
           ))}
         </div>
       ) : null}
+      {pageCount > 1 && (
+        <PaginationControls
+          previous={{ disabled: busy || page <= 1, onClick: () => setPage(page - 1) }}
+          next={{ disabled: busy || page >= pageCount, onClick: () => setPage(page + 1) }}
+        >
+          {t("software.manage.catalogPageStatus", { page, total: pageCount })}
+        </PaginationControls>
+      )}
+      {selected && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !busy) setSelected(null);
+          }}
+        >
+          <DialogContent
+            dismissible={!busy}
+            dirty={Boolean(opinion.trim())}
+            outsideDismissPolicy="when-pristine"
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {t("software.governance.confirmDecision", {
+                  action: t(decisionLabels[selected.decision]),
+                })}
+              </DialogTitle>
+              <DialogDescription className="[overflow-wrap:anywhere]">
+                {selected.asset.name} · {selected.asset.version}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody className="space-y-3">
+              <div className="flex flex-wrap gap-1">
+                <AssetStatusBadges asset={selected.asset} />
+              </div>
+              <label className="grid gap-2 text-sm font-medium">
+                {t("settings.review.note")}
+                <Textarea
+                  required
+                  value={opinion}
+                  disabled={busy}
+                  onChange={(event) => setOpinion(event.target.value)}
+                />
+              </label>
+              {(changed || decisionMutation.isError) && (
+                <p role="alert" className="text-sm text-status-failed">
+                  {changed
+                    ? t("software.governance.changed")
+                    : toUserFacingError(decisionMutation.error, t("settings.review.failed"))}
+                </p>
+              )}
+            </DialogBody>
+            <DialogFooter>
+              <Button variant="outline" disabled={busy} onClick={() => setSelected(null)}>
+                {t("common.cancel")}
+              </Button>
+              <Button
+                variant={selected.decision === "revoked" ? "destructive" : "default"}
+                disabled={busy || changed || !opinion.trim()}
+                onClick={() => decisionMutation.mutate()}
+              >
+                {decisionMutation.isPending
+                  ? t("common.saving")
+                  : t(decisionLabels[selected.decision])}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </section>
   );
 }

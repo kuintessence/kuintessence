@@ -288,10 +288,13 @@ export async function listSandboxMappingReviewQueue(): Promise<SandboxMappingRev
 }
 
 export async function reviewSandboxAccountMapping(
-  mappingId: string,
+  mapping: Pick<SandboxAccountMappingView["mapping"], "id" | "requestedAt">,
   status: "approved" | "rejected" | "revoked",
 ): Promise<void> {
-  await api.patch(`/sandbox/account-mappings/${mappingId}`, { status });
+  await api.patch(`/sandbox/account-mappings/${mapping.id}`, {
+    status,
+    expectedRequestedAt: mapping.requestedAt,
+  });
 }
 
 export async function listSandboxAgentSecurityViews(): Promise<SandboxAgentSecurityView[]> {

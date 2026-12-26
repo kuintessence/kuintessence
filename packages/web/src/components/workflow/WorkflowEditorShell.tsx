@@ -834,7 +834,7 @@ export function WorkflowEditorShell({
         <NestedWorkflowEditor
           key={selectedNode.id}
           node={selectedNode.data.raw}
-          parameters={graph.header.parameters}
+          parameters={nestedWorkflowParameters(selectedNode.data.raw, graph.header.parameters)}
           onCancel={() => setEditingNested(false)}
           onApply={(raw) => {
             handlePatch(selectedNode.id, { raw });
@@ -872,6 +872,22 @@ export function WorkflowEditorShell({
       />
     </WorkflowPanel>
   );
+}
+
+function nestedWorkflowParameters(
+  node: workflowDsl.WorkflowNode,
+  parentParameters: GraphHeader["parameters"],
+): GraphHeader["parameters"] {
+  if (node.type !== "SubWorkflow") return parentParameters;
+
+  // The temporary editor header mirrors the child scope. Only the body is saved.
+  const parentTypes = new Map(parentParameters.map(({ name, type }) => [name, type]));
+  const parameters = new Map<string, workflowDsl.Parameter>();
+  for (const { from, to } of node.inputs ?? []) {
+    const sourceType = "param" in from ? parentTypes.get(from.param) : undefined;
+    parameters.set(to.param, { name: to.param, type: sourceType ?? "json", required: true });
+  }
+  return [...parameters.values()];
 }
 
 function NestedWorkflowEditor({

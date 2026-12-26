@@ -20,12 +20,16 @@ import { assertMobileMutationAllowed } from "./mobile-management-policy";
 
 export { ApiError } from "@kuintessence/shared/browser";
 
-export interface ApiOrganizationScope {
-  organizationId: string;
+interface ApiRequestScope {
+  organizationId: string | null;
   authRevision: string | null;
 }
 
-function authHeaders(scope?: ApiOrganizationScope): Record<string, string> {
+export interface ApiOrganizationScope extends ApiRequestScope {
+  organizationId: string;
+}
+
+function authHeaders(scope?: ApiRequestScope): Record<string, string> {
   const activeOrganizationId = getStoredActiveOrganizationId();
   if (
     scope &&
@@ -50,9 +54,24 @@ async function request<T>(path: string, createInit: () => RequestInit): Promise<
   return unwrapApiResponse<T>(response);
 }
 
-function mutationRequest<T>(path: string, createInit: () => RequestInit): Promise<T> {
+function mutationRequest<T>(
+  path: string,
+  method: "POST" | "PATCH" | "PUT" | "DELETE",
+  scope?: ApiOrganizationScope,
+  body?: unknown,
+): Promise<T> {
   assertMobileMutationAllowed(path);
-  return request<T>(path, createInit);
+  // A 401 may refresh the session and resend the request after an organization switch.
+  const initialScope = scope ?? {
+    organizationId: getStoredActiveOrganizationId(),
+    authRevision: getAuthState().revision,
+  };
+  const payload = body ? JSON.stringify(body) : undefined;
+  return request<T>(path, () => {
+    const headers = authHeaders(initialScope);
+    if (method !== "DELETE") headers["Content-Type"] = "application/json";
+    return { credentials: "same-origin", method, headers, body: payload };
+  });
 }
 
 /**
@@ -100,32 +119,13 @@ export const api = {
       signal,
     })),
   post: <T>(path: string, body?: unknown, scope?: ApiOrganizationScope) =>
-    mutationRequest<T>(path, () => ({
-      credentials: "same-origin",
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders(scope) },
-      body: body ? JSON.stringify(body) : undefined,
-    })),
+    mutationRequest<T>(path, "POST", scope, body),
   patch: <T>(path: string, body?: unknown, scope?: ApiOrganizationScope) =>
-    mutationRequest<T>(path, () => ({
-      credentials: "same-origin",
-      method: "PATCH",
-      headers: { "Content-Type": "application/json", ...authHeaders(scope) },
-      body: body ? JSON.stringify(body) : undefined,
-    })),
+    mutationRequest<T>(path, "PATCH", scope, body),
   put: <T>(path: string, body?: unknown, scope?: ApiOrganizationScope) =>
-    mutationRequest<T>(path, () => ({
-      credentials: "same-origin",
-      method: "PUT",
-      headers: { "Content-Type": "application/json", ...authHeaders(scope) },
-      body: body ? JSON.stringify(body) : undefined,
-    })),
+    mutationRequest<T>(path, "PUT", scope, body),
   delete: <T>(path: string, scope?: ApiOrganizationScope) =>
-    mutationRequest<T>(path, () => ({
-      credentials: "same-origin",
-      method: "DELETE",
-      headers: authHeaders(scope),
-    })),
+    mutationRequest<T>(path, "DELETE", scope),
 };
 
 export async function resolveSoftwareAvailability(
@@ -144,11 +144,10 @@ export async function resolveSoftwareAvailability(
   return body.data;
 }
 
-export async function listSoftwareReviewQueue(): Promise<SoftwareAssetSummary[]> {
-  const body = await api.get<{ success: true; data: SoftwareAssetSummary[] }>(
-    "/software/review-queue",
+export async function listSoftwareReviewQueue(limit: number, offset: number) {
+  return api.get<{ data: SoftwareAssetSummary[]; total: number; pending: number }>(
+    `/software/review-queue?limit=${limit}&offset=${offset}`,
   );
-  return body.data;
 }
 
 export async function submitSoftwareAsset(assetId: string, reason?: string) {
@@ -163,17 +162,18 @@ export async function reviewSoftwareAsset(
   assetId: string,
   decision: "approved" | "rejected",
   reason: string,
+  expectedUpdatedAt: string,
 ) {
   const body = await api.post<{ success: true; data: SoftwareAssetSummary }>(
     `/software/assets/${assetId}/review`,
-    { decision, reason },
+    { decision, reason, expectedUpdatedAt },
   );
   return body.data;
 }
 
-export async function forkOfficialSoftwareAsset(assetId: string) {
+export async function forkOfficialSoftwareAsset(asset: SoftwareAssetSummary) {
   const body = await api.post<{ success: true; data: SoftwareAssetSummary; reused: boolean }>(
-    `/software/assets/${assetId}/fork-official`,
+    `/software/assets/${asset.id}/fork-official?expectedUpdatedAt=${encodeURIComponent(asset.updatedAt)}`,
   );
   return body;
 }
@@ -183,10 +183,11 @@ export async function updateSoftwareAssetLifecycle(
   lifecycle: SoftwareAssetLifecycle,
   reason: string,
   visibility?: "private" | "shared-to-orgs" | "platform-public" | "pending-review" | "hidden",
+  expectedUpdatedAt?: string,
 ) {
   const body = await api.post<{ success: true; data: SoftwareAssetSummary }>(
     `/software/assets/${assetId}/lifecycle`,
-    { lifecycle, reason, ...(visibility ? { visibility } : {}) },
+    { lifecycle, reason, visibility, expectedUpdatedAt },
   );
   return body.data;
 }

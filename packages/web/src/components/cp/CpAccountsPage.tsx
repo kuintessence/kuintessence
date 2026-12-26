@@ -33,12 +33,33 @@ import { EditAccountQueues } from "./EditAccountQueues";
 import { RegisterExecutionAccount } from "./RegisterExecutionAccount";
 import { SandboxMappingReviewPanel } from "./SandboxMappingReviewPanel";
 
+function readAccountsView() {
+  return new URLSearchParams(window.location.search).get("review") === "accounts"
+    ? "requests"
+    : "accounts";
+}
+
 export function CpAccountsPage() {
   const { t } = useTranslation();
   const activeOrganizationId = useActiveOrganizationId();
   const queryClient = useQueryClient();
   const organizationName = useOrganizationName();
-  const [view, setView] = useState("accounts");
+  const [view, setView] = useState(readAccountsView);
+
+  useEffect(() => {
+    const syncView = () => setView(readAccountsView());
+    window.addEventListener("popstate", syncView);
+    return () => window.removeEventListener("popstate", syncView);
+  }, []);
+
+  function changeView(nextView: string) {
+    const url = new URL(window.location.href);
+    if (nextView === "requests") url.searchParams.set("review", "accounts");
+    else url.searchParams.delete("review");
+    window.history.replaceState(window.history.state, "", url);
+    setView(nextView);
+  }
+
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [backend, setBackend] = useState("");
@@ -196,7 +217,7 @@ export function CpAccountsPage() {
           )
         }
       />
-      <Tabs value={view} onValueChange={setView}>
+      <Tabs value={view} onValueChange={changeView}>
         <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="accounts">{t("cp.accounts.poolTitle")}</TabsTrigger>
           <TabsTrigger value="requests">{t("sandbox.accounts.reviewTitle")}</TabsTrigger>

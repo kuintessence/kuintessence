@@ -191,7 +191,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
       loading={requestsQ.isPending}
       failed={requestsQ.isError}
       readOnly={mobileReadOnly}
-      noteOptional
+      noteMode="optional"
       requests={pendingRequests.map((request) => {
         const name = request.userDisplayName || request.userEmail || request.userId;
         const expires = request.requestedExpiresAt ? new Date(request.requestedExpiresAt) : null;

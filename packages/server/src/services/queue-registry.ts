@@ -23,6 +23,7 @@ import {
   type AuthzService,
   type AuthzTuple,
 } from "../authz/service";
+import type { OrgMembershipRole } from "../middleware/principal-binder";
 import {
   type AgentQueueInventory,
   type QueueInventoryService,
@@ -35,6 +36,7 @@ export interface QueueAccessContext {
   role: RoleName;
   orgId: string | null;
   orgIds?: string[];
+  activeOrgRole?: OrgMembershipRole;
   userId?: string | null;
   email?: string | null;
   sub?: string | null;
@@ -102,15 +104,18 @@ function isVisible(row: QueueRow, ctx: QueueAccessContext): boolean {
   return row.visibleOrgIds.some((orgId) => orgIds.includes(orgId));
 }
 
-function assertProviderManagement(rowOrProviderOrgId: QueueRow | string, ctx: QueueAccessContext) {
-  if (isPlatformWide(ctx.role)) return;
-  if (!hasRole(ctx.role, "org_admin")) {
-    throw new AppError(ErrorCode.FORBIDDEN, "Queue management requires org_admin", 403);
-  }
-  const providerOrgId =
-    typeof rowOrProviderOrgId === "string" ? rowOrProviderOrgId : rowOrProviderOrgId.providerOrgId;
-  if (!contextOrgIds(ctx).includes(providerOrgId)) {
-    throw new AppError(ErrorCode.FORBIDDEN, "Cannot manage queues outside your provider org", 403);
+function canManageProviderQueues(providerOrgId: string | null, ctx: QueueAccessContext): boolean {
+  if (isPlatformWide(ctx.role)) return true;
+  if (!providerOrgId || !contextOrgIds(ctx).includes(providerOrgId)) return false;
+  if (hasRole(ctx.role, "org_admin")) return true;
+  return (
+    providerOrgId === ctx.orgId && (ctx.activeOrgRole === "owner" || ctx.activeOrgRole === "admin")
+  );
+}
+
+export function assertProviderManagement(providerOrgId: string | null, ctx: QueueAccessContext) {
+  if (!canManageProviderQueues(providerOrgId, ctx)) {
+    throw new AppError(ErrorCode.FORBIDDEN, "Cannot manage queues for this provider", 403);
   }
 }
 
@@ -194,8 +199,7 @@ export class QueueRegistryService {
     const visible: QueueRow[] = [];
     for (const row of rows) {
       if (isPlatformWide(ctx.role) && ctx.orgId && row.providerOrgId !== ctx.orgId) continue;
-      const localAllowed =
-        isPlatformWide(ctx.role) || contextOrgIds(ctx).includes(row.providerOrgId);
+      const localAllowed = canManageProviderQueues(row.providerOrgId, ctx);
       if (await this.filterThroughSpice(row, "manage", ctx, localAllowed)) {
         visible.push(row);
       }
@@ -224,7 +228,7 @@ export class QueueRegistryService {
     const row = await this.getRow(queueId);
     const localAllowed = isPlatformWide(ctx.role) || contextOrgIds(ctx).includes(row.providerOrgId);
     if (this.authz?.mode !== "enforce") {
-      assertProviderManagement(row, ctx);
+      assertProviderManagement(row.providerOrgId, ctx);
     }
     await this.assertThroughSpice(row, "manage", ctx, localAllowed);
     const target = resolveUpdatedQueueTarget(row, patch);

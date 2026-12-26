@@ -516,7 +516,7 @@ beforeEach(() => {
     for (const listener of router.listeners) listener();
   });
   window.localStorage.setItem("kq_role", "platform_admin");
-  apiClient.listSoftwareReviewQueue.mockResolvedValue([]);
+  apiClient.listSoftwareReviewQueue.mockResolvedValue({ data: [], total: 0, pending: 0 });
   apiClient.listSoftwareAccessRequests.mockResolvedValue([]);
   apiClient.listSoftwareMirrorCacheStatus.mockResolvedValue([]);
   apiClient.completeDownstreamSoftwareGrants.mockResolvedValue({ granted: [], alreadyGranted: [] });
@@ -1065,26 +1065,30 @@ describe("SoftwarePage", () => {
   });
 
   test("renders asset governance queue, catalog badges, and submit action", async () => {
-    apiClient.listSoftwareReviewQueue.mockResolvedValueOnce([
-      {
-        id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
-        kind: "workflow-template",
-        name: "review-workflow",
-        version: "0.1.0",
-        source: "sp-published",
-        lifecycle: "submitted",
-        visibility: "private",
-        ownerUserId: null,
-        ownerOrgId: null,
-        providerOrgId: null,
-        supplierUserId: null,
-        supplierOrgId: null,
-        officialForkOfAssetId: null,
-        trustedForGlobalUse: false,
-        createdAt: "2026-06-11T00:00:00.000Z",
-        updatedAt: "2026-06-11T00:00:00.000Z",
-      },
-    ]);
+    apiClient.listSoftwareReviewQueue.mockResolvedValueOnce({
+      data: [
+        {
+          id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+          kind: "workflow-template",
+          name: "review-workflow",
+          version: "0.1.0",
+          source: "sp-published",
+          lifecycle: "submitted",
+          visibility: "private",
+          ownerUserId: null,
+          ownerOrgId: null,
+          providerOrgId: null,
+          supplierUserId: null,
+          supplierOrgId: null,
+          officialForkOfAssetId: null,
+          trustedForGlobalUse: false,
+          createdAt: "2026-06-11T00:00:00.000Z",
+          updatedAt: "2026-06-11T00:00:00.000Z",
+        },
+      ],
+      total: 1,
+      pending: 1,
+    });
     softwareClient.listWorkflowTemplates.mockResolvedValueOnce([]);
 
     render(<SoftwarePage />, { wrapper: wrapper() });
@@ -1093,11 +1097,16 @@ describe("SoftwarePage", () => {
       await screen.findByTestId("software-review-asset-3f2504e0-4f89-41d3-9a0c-0305e82c3301"),
     ).toBeDefined();
     fireEvent.click(screen.getByText("Approve"));
+    const reviewDialog = within(await screen.findByRole("dialog"));
+    const opinion = "CFD simulations";
+    fireEvent.change(reviewDialog.getByRole("textbox"), { target: { value: opinion } });
+    fireEvent.click(reviewDialog.getByRole("button", { name: "Approve" }));
     await waitFor(() => {
       expect(apiClient.reviewSoftwareAsset).toHaveBeenCalledWith(
         "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
         "approved",
-        "approved from Software Center review console",
+        opinion,
+        "2026-06-11T00:00:00.000Z",
       );
     });
 
@@ -1120,35 +1129,36 @@ describe("SoftwarePage", () => {
     });
     fireEvent.click(screen.getByTestId("software-submit-catalog-package-catalog-vendor-solver"));
     await waitFor(() => {
-      expect(apiClient.submitSoftwareAsset).toHaveBeenCalledWith(
-        "asset-vendor-solver",
-        "submitted from Software Center",
-      );
+      expect(apiClient.submitSoftwareAsset).toHaveBeenCalledWith("asset-vendor-solver");
     });
   });
 
   test("clears stale governance review actions when the review queue refetch fails", async () => {
     apiClient.listSoftwareReviewQueue
-      .mockResolvedValueOnce([
-        {
-          id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
-          kind: "workflow-template",
-          name: "review-workflow",
-          version: "0.1.0",
-          source: "sp-published",
-          lifecycle: "submitted",
-          visibility: "private",
-          ownerUserId: null,
-          ownerOrgId: null,
-          providerOrgId: null,
-          supplierUserId: null,
-          supplierOrgId: null,
-          officialForkOfAssetId: null,
-          trustedForGlobalUse: false,
-          createdAt: "2026-06-11T00:00:00.000Z",
-          updatedAt: "2026-06-11T00:00:00.000Z",
-        },
-      ])
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+            kind: "workflow-template",
+            name: "review-workflow",
+            version: "0.1.0",
+            source: "sp-published",
+            lifecycle: "submitted",
+            visibility: "private",
+            ownerUserId: null,
+            ownerOrgId: null,
+            providerOrgId: null,
+            supplierUserId: null,
+            supplierOrgId: null,
+            officialForkOfAssetId: null,
+            trustedForGlobalUse: false,
+            createdAt: "2026-06-11T00:00:00.000Z",
+            updatedAt: "2026-06-11T00:00:00.000Z",
+          },
+        ],
+        total: 1,
+        pending: 1,
+      })
       .mockRejectedValueOnce(new Error("review queue forbidden"));
     softwareClient.listWorkflowTemplates.mockResolvedValueOnce([]);
 

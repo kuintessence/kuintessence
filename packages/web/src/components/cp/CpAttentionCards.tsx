@@ -79,7 +79,7 @@ export function CpAttentionCards({
       key: "accounts",
       label: t("cp.dashboard.attention.approvals.accounts"),
       count: snapshot?.accountMappings ?? null,
-      href: "/cp/accounts",
+      href: "/cp/accounts?review=accounts",
     },
     {
       key: "software",
