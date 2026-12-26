@@ -56,8 +56,9 @@ export function PlacementPreviewPanel({
   }
 
   const panelRef = useRef<HTMLDivElement>(null);
-  const failure = checkedDraft?.getJobSpec === getJobSpec ? (preparationError ?? error) : null;
-  const visibleTrace = !failure && checkedDraft?.getJobSpec === getJobSpec ? trace : null;
+  const currentDraftChecked = canPreview && checkedDraft?.getJobSpec === getJobSpec;
+  const failure = currentDraftChecked ? (preparationError ?? error) : null;
+  const visibleTrace = currentDraftChecked && !failure ? trace : null;
   const hasResult = !preparing && !isLoading && Boolean(failure || visibleTrace);
   useEffect(() => {
     if (hasResult && panelRef.current?.contains(document.activeElement)) {

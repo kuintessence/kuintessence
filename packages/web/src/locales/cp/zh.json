@@ -787,10 +787,9 @@
     },
     "audit": {
       "title": "审计日志",
-      "subtitle": "在你管理的组织内检索审计事件。",
       "fromLabel": "起始",
       "toLabel": "结束",
-      "textLabel": "包含文本",
+      "textLabel": "动作或目标 ID",
       "search": "查询",
       "fromAfterTo": "「起始」必须早于或等于「结束」。",
       "fromInvalid": "「起始」时间格式无效。",
@@ -807,9 +806,13 @@
       },
       "showDetails": "详情",
       "hideDetails": "收起",
-      "detailsTitle": "Diff（已做前端敏感字段遮蔽）",
+      "detailsTitle": "变更内容",
       "quickFilterAction": "按该动作过滤",
       "quickFilterTarget": "按该目标过滤",
+      "queueActions": {
+        "create": "登记队列",
+        "update": "更新队列"
+      },
       "accountActions": {
         "create": "登记执行账号",
         "status": "更新账号状态",
@@ -823,6 +826,7 @@
       },
       "category": {
         "account": "集群账号",
+        "queue": "队列",
         "agent": "接入代理",
         "security": "安全",
         "software": "软件",

@@ -32,6 +32,10 @@ function defaultRange(): { from: string; to: string } {
 }
 
 const PAGE_SIZE = 50;
+const queueActions = new Map([
+  ["queue.registry.create", "cp.audit.queueActions.create"],
+  ["queue.registry.update", "cp.audit.queueActions.update"],
+]);
 const accountActions = new Map([
   ["sandbox.execution-account.create", "cp.audit.accountActions.create"],
   ["sandbox.execution-account.status", "cp.audit.accountActions.status"],
@@ -65,6 +69,7 @@ function auditSummary(row: AuditEntry, t: (key: string, opts: { value: string })
   const before = diff && isRecord(diff.before) ? diff.before : null;
   const source = after ?? before;
   if (!source) return "";
+  if (row.action && queueActions.has(row.action)) return fieldAsString(source, "name") ?? "";
 
   const fields = [
     { key: "reason", value: fieldAsString(source, "reason") },
@@ -108,8 +113,9 @@ function auditDiffText(row: AuditEntry): string {
 
 function actionCategory(
   action: string,
-): "agent" | "security" | "software" | "job" | "workflow" | "account" | "other" {
+): "agent" | "security" | "software" | "job" | "workflow" | "account" | "queue" | "other" {
   if (accountActions.has(action)) return "account";
+  if (queueActions.has(action)) return "queue";
   if (action.includes("cert") || action.includes("ssh") || action.includes("auth")) {
     return "security";
   }
@@ -165,7 +171,8 @@ export function AuditSearchPanel() {
     const searchText = textOverride ?? text;
     m.mutate({
       from: fromIso,
-      to: toIso,
+      // The end field covers the entire selected minute. The API takes an inclusive timestamp.
+      to: new Date(Date.parse(toIso) + 60_000 - 1).toISOString(),
       text: searchText || undefined,
       limit: PAGE_SIZE,
       offset: 0,
@@ -191,14 +198,7 @@ export function AuditSearchPanel() {
 
   return (
     <div className="space-y-4" data-testid="cp-audit-panel">
-      <div className="flex items-baseline justify-between gap-4">
-        <div>
-          <h1 className="break-words text-2xl font-semibold tracking-tight">
-            {t("cp.audit.title")}
-          </h1>
-          <p className="text-sm text-muted-foreground">{t("cp.audit.subtitle")}</p>
-        </div>
-      </div>
+      <h1 className="break-words text-2xl font-semibold tracking-tight">{t("cp.audit.title")}</h1>
 
       <form
         onSubmit={(event) => {
@@ -310,8 +310,8 @@ export function AuditSearchPanel() {
                 const id = String(row.id ?? idx);
                 const action = String(row.action ?? "");
                 const target = String(row.target ?? "");
-                const accountAction = accountActions.get(action);
-                const summary = [accountAction && t(accountAction), auditSummary(row, t)]
+                const actionLabel = accountActions.get(action) ?? queueActions.get(action);
+                const summary = [actionLabel && t(actionLabel), auditSummary(row, t)]
                   .filter(Boolean)
                   .join(" · ");
                 const timestamp = Date.parse(row.createdAt ?? "");

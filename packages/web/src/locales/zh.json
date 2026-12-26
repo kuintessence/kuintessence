@@ -463,6 +463,8 @@
     "queueAutoHelp": "自动选址使用目标集群的默认队列。",
     "queueDefaultEmpty": "没有可用的默认队列，可改用自动选址。",
     "queueNamedEmpty": "没有可选队列，可改用自动选址。",
+    "queueTryNamed": "没有默认队列，请选「指定队列」。",
+    "queueTryDefault": "没有可指定的队列，请选「调度器默认」。",
     "queueChoose": "选择队列目标",
     "queueUnresolved": "未解析",
     "queueSelectionInvalid": "请选择队列或改用自动选址。",
@@ -1723,7 +1725,7 @@
       },
       "reviewTitle": "执行账号审批",
       "disabledAccount": "账号已停用，暂时无法批准。",
-      "reviewSearch": "搜索申请人、执行账号或算力中心"
+      "reviewSearch": "搜索申请人、账号或中心"
     },
     "security": {
       "title": "隔离运行环境平台安全上限",

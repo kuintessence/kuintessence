@@ -1418,18 +1418,18 @@ function SubmitJobForm({
                   className="text-xs text-muted-foreground"
                   data-testid="submit-job-queue-empty-default"
                 >
-                  {t("jobs.queueDefaultEmpty", {
-                    defaultValue: "No shared Scheduler default target is available.",
-                  })}
+                  {namedQueues.some((queue) => queueEligibility(queue).state !== "blocked")
+                    ? t("jobs.queueTryNamed")
+                    : t("jobs.queueDefaultEmpty")}
                 </p>
               ) : placementSelection.mode === "named" && namedQueues.length === 0 ? (
                 <p
                   className="text-xs text-muted-foreground"
                   data-testid="submit-job-queue-empty-named"
                 >
-                  {t("jobs.queueNamedEmpty", {
-                    defaultValue: "No shared Named queue target is available.",
-                  })}
+                  {defaultQueues.some((queue) => queueEligibility(queue).state !== "blocked")
+                    ? t("jobs.queueTryDefault")
+                    : t("jobs.queueNamedEmpty")}
                 </p>
               ) : (
                 <ResourceSelectField
@@ -1578,7 +1578,13 @@ function SubmitJobForm({
             </fieldset>
             <div className="border-t border-border pt-3">
               <PlacementPreviewPanel
-                key={JSON.stringify([mode, selectedUsecaseId, selectedVersion, filesVerified])}
+                key={JSON.stringify([
+                  mode,
+                  selectedUsecaseId,
+                  selectedVersion,
+                  filesVerified,
+                  placementSelection,
+                ])}
                 getJobSpec={getJobSpec}
                 canPreview={canPreview}
               />

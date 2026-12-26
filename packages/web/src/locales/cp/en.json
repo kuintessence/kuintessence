@@ -788,10 +788,9 @@
     },
     "audit": {
       "title": "Audit log",
-      "subtitle": "Search audit events within your organizations.",
       "fromLabel": "From",
       "toLabel": "To",
-      "textLabel": "Text contains",
+      "textLabel": "Action or target ID",
       "search": "Search",
       "fromAfterTo": "'From' must be earlier than or equal to 'To'.",
       "fromInvalid": "'From' is not a valid timestamp.",
@@ -808,9 +807,13 @@
       },
       "showDetails": "Details",
       "hideDetails": "Hide",
-      "detailsTitle": "Diff (sensitive fields redacted in the UI)",
+      "detailsTitle": "Changes",
       "quickFilterAction": "Filter by this action",
       "quickFilterTarget": "Filter by this target",
+      "queueActions": {
+        "create": "Registered queue",
+        "update": "Updated queue"
+      },
       "accountActions": {
         "create": "Registered execution account",
         "status": "Updated account status",
@@ -823,6 +826,7 @@
         "delegation": "Updated account review delegation"
       },
       "category": {
+        "queue": "Queue",
         "account": "Cluster account",
         "agent": "Agent",
         "security": "Security",

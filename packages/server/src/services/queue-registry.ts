@@ -1,4 +1,4 @@
-import { federationClusterQueues, type PgDb, schedulerQueues } from "@kuintessence/db";
+import { auditLog, federationClusterQueues, type PgDb, schedulerQueues } from "@kuintessence/db";
 import {
   AppError,
   ErrorCode,
@@ -70,6 +70,20 @@ export interface PreferredQueueResolution {
 }
 
 type QueueRow = typeof schedulerQueues.$inferSelect;
+
+function queueAuditDetails(row: QueueRow) {
+  return {
+    name: row.name,
+    agentId: row.agentId,
+    schedulerType: row.schedulerType,
+    targetMode: row.targetMode,
+    queueName: row.queueName,
+    qos: row.qos,
+    policyTags: row.policyTags,
+    visibleOrgIds: row.visibleOrgIds,
+    enabled: row.enabled,
+  };
+}
 
 export interface QueueRegistryOptions {
   inventory?: QueueInventoryService;
@@ -168,30 +182,56 @@ export class QueueRegistryService {
       queueName: target.queueName,
     });
 
-    const now = new Date();
-    const [row] = await this.db
-      .insert(schedulerQueues)
-      .values({
-        queueId: input.queueId,
-        name: input.name,
-        providerOrgId,
-        visibleOrgIds: input.visibleOrgIds,
-        agentId: input.agentId,
-        schedulerType: boundSchedulerType ?? input.schedulerType,
-        targetMode: target.targetMode,
-        queueName: target.queueName,
-        qos: input.qos ?? null,
-        enabled: input.enabled,
-        policyTags: input.policyTags,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning();
-    if (!row) {
-      throw new AppError(ErrorCode.INTERNAL_ERROR, "Queue insert returned no rows", 500);
+    const created = await this.db.transaction(async (tx) => {
+      const now = new Date();
+      const [row] = await tx
+        .insert(schedulerQueues)
+        .values({
+          queueId: input.queueId,
+          name: input.name,
+          providerOrgId,
+          visibleOrgIds: input.visibleOrgIds,
+          agentId: input.agentId,
+          schedulerType: boundSchedulerType ?? input.schedulerType,
+          targetMode: target.targetMode,
+          queueName: target.queueName,
+          qos: input.qos ?? null,
+          enabled: input.enabled,
+          policyTags: input.policyTags,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+      if (!row) {
+        throw new AppError(ErrorCode.INTERNAL_ERROR, "Queue insert returned no rows", 500);
+      }
+      await this.recordChange(tx, ctx, row);
+      return row;
+    });
+    return this.toView(created);
+  }
+
+  private async recordChange(
+    tx: Pick<PgDb, "insert">,
+    ctx: QueueAccessContext,
+    after: QueueRow,
+    before?: QueueRow,
+  ): Promise<void> {
+    if (ctx.userId) {
+      await tx.insert(auditLog).values({
+        actor: ctx.userId,
+        orgId: after.providerOrgId,
+        action: before ? "queue.registry.update" : "queue.registry.create",
+        target: after.queueId,
+        diff: {
+          before: before ? queueAuditDetails(before) : undefined,
+          after: queueAuditDetails(after),
+        },
+      });
     }
-    await this.authz?.enqueueMany(queueTuples(row, "create"));
-    return this.toView(row);
+    const changes = before ? queueTuples(before, "delete") : [];
+    changes.push(...queueTuples(after, "create"));
+    await this.authz?.enqueueMany(changes, tx);
   }
 
   async listAdmin(ctx: QueueAccessContext): Promise<QueueRegistryView[]> {
@@ -246,29 +286,44 @@ export class QueueRegistryService {
       targetMode: target.targetMode,
       queueName: target.queueName,
     });
-    const [updated] = await this.db
-      .update(schedulerQueues)
-      .set({
-        name: patch.name,
-        visibleOrgIds: patch.visibleOrgIds,
-        agentId: nextAgentId,
-        schedulerType: boundSchedulerType ?? nextSchedulerType,
-        targetMode: target.targetMode,
-        queueName: target.queueName,
-        qos: patch.qos,
-        enabled: patch.enabled,
-        policyTags: patch.policyTags,
-        updatedAt: new Date(),
-      })
-      .where(eq(schedulerQueues.queueId, queueId))
-      .returning();
-    if (!updated) {
-      throw new AppError(ErrorCode.NOT_FOUND, `Queue ${queueId} not found`, 404);
-    }
-    await this.authz?.enqueueMany([
-      ...queueTuples(row, "delete"),
-      ...queueTuples(updated, "create"),
-    ]);
+    const updated = await this.db.transaction(async (tx) => {
+      // Lock only after the external authorization and inventory checks have completed.
+      const [current] = await tx
+        .select()
+        .from(schedulerQueues)
+        .where(eq(schedulerQueues.queueId, queueId))
+        .for("update");
+      if (!current) {
+        throw new AppError(ErrorCode.NOT_FOUND, `Queue ${queueId} not found`, 404);
+      }
+      if (
+        current.providerOrgId !== row.providerOrgId ||
+        current.updatedAt.getTime() !== row.updatedAt.getTime()
+      ) {
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Queue changed. Reload and try again.", 409);
+      }
+      const [saved] = await tx
+        .update(schedulerQueues)
+        .set({
+          name: patch.name,
+          visibleOrgIds: patch.visibleOrgIds,
+          agentId: nextAgentId,
+          schedulerType: boundSchedulerType ?? nextSchedulerType,
+          targetMode: target.targetMode,
+          queueName: target.queueName,
+          qos: patch.qos,
+          enabled: patch.enabled,
+          policyTags: patch.policyTags,
+          updatedAt: new Date(),
+        })
+        .where(eq(schedulerQueues.queueId, queueId))
+        .returning();
+      if (!saved) {
+        throw new AppError(ErrorCode.NOT_FOUND, `Queue ${queueId} not found`, 404);
+      }
+      await this.recordChange(tx, ctx, saved, current);
+      return saved;
+    });
     return this.toView(updated);
   }
 

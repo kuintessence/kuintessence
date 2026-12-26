@@ -53,6 +53,9 @@ function fakeQueueDb(rows: FakeQueueRow[] = [queueRow]): PgDb {
 
 function fakeQueueCreateDb(): PgDb {
   return {
+    transaction(this: PgDb, run: (tx: PgDb) => Promise<unknown>) {
+      return run(this);
+    },
     insert: () => ({
       values: (row: unknown) => ({
         returning: async () => [

@@ -465,6 +465,8 @@
     "queueAutoHelp": "Automatic placement uses the cluster’s default queue.",
     "queueDefaultEmpty": "No default queues available. Try automatic placement.",
     "queueNamedEmpty": "No queues available. Try automatic placement.",
+    "queueTryNamed": "No default queues available. Select Named queue.",
+    "queueTryDefault": "No named queues available. Select Scheduler default.",
     "queueChoose": "Choose a queue target",
     "queueUnresolved": "Unresolved",
     "queueSelectionInvalid": "Choose a queue or use automatic placement.",
@@ -1724,7 +1726,7 @@
       },
       "reviewTitle": "Execution account requests",
       "disabledAccount": "This account is disabled. Approval is unavailable.",
-      "reviewSearch": "Search applicants, accounts or providers"
+      "reviewSearch": "Applicant, account or center"
     },
     "security": {
       "title": "Sandbox platform security ceiling",
