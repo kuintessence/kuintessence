@@ -347,13 +347,12 @@ describe("PropertiesPanel", () => {
 
     render(<PropertiesPanel selected={node} onPatch={() => {}} />);
 
-    expect((screen.getByTestId("rf-prop-usecase-version-id") as HTMLInputElement).value).toBe("");
-    expect((screen.getByTestId("rf-prop-usecase-version-id") as HTMLInputElement).disabled).toBe(
-      true,
+    expect(screen.getByTestId("rf-prop-usecase-version").textContent).toContain(
+      "gromacs.mdrun 1.0.0",
     );
-    expect((screen.getByTestId("rf-prop-software-version-id") as HTMLInputElement).disabled).toBe(
-      true,
-    );
+    expect(screen.getByTestId("rf-prop-software-version").textContent).toContain("gromacs 2025.2");
+    expect(screen.queryByTestId("rf-prop-usecase-version-id")).toBeNull();
+    expect(screen.queryByTestId("rf-prop-software-version-id")).toBeNull();
   });
 
   test("editing a requirements field writes a requirements object onto the draft", () => {
@@ -397,7 +396,7 @@ describe("PropertiesPanel", () => {
       "python",
     );
     expect((screen.getByTestId("rf-prop-script-identity") as HTMLInputElement).value).toBe(
-      "MappedAuto",
+      "workflow.editor.properties.identities.MappedAuto",
     );
     expect((screen.getByTestId("rf-prop-script-content") as HTMLTextAreaElement).value).toBe(
       "print('hi')",
@@ -562,6 +561,8 @@ describe("PropertiesPanel", () => {
       "params.items",
     );
     expect(screen.queryByTestId("rf-prop-loop-until")).toBeNull();
+    expect(screen.queryByTestId("rf-prop-loop-on-exhausted")).toBeNull();
+    expect(screen.getByTestId("rf-prop-loop-max-parallel")).toBeTruthy();
     expect(screen.getByTestId("rf-prop-body").textContent).toContain("nodeDrafts");
   });
 
@@ -673,6 +674,8 @@ describe("PropertiesPanel", () => {
     fireEvent.change(mode, { target: { value: "While" } });
     harness.flush();
 
+    expect(screen.getByTestId("rf-prop-loop-on-exhausted")).toBeTruthy();
+    expect(screen.queryByTestId("rf-prop-loop-max-parallel")).toBeNull();
     const until = screen.getByTestId("rf-prop-loop-until") as HTMLInputElement;
     fireEvent.change(until, { target: { value: "i < 5" } });
     fireEvent.blur(until);

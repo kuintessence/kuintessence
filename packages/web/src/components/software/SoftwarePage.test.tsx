@@ -1106,11 +1106,16 @@ describe("SoftwarePage", () => {
       screen.getByTestId("software-spack-asset-status-upstream-openfoam").textContent,
     ).toContain("Upstream");
     fireEvent.click(screen.getByTestId("software-request-catalog-package-upstream-openfoam"));
+    expect(apiClient.createSoftwareAccessRequest).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByTestId("software-install-reason"), {
+      target: { value: "  CFD simulations  " },
+    });
+    fireEvent.click(screen.getByTestId("software-install-submit"));
     await waitFor(() => {
       expect(apiClient.createSoftwareAccessRequest).toHaveBeenCalledWith({
         assetRef: { kind: "spack-package", id: "asset-openfoam" },
         capability: "install",
-        reason: "requested from Software catalog",
+        reason: "CFD simulations",
       });
     });
     fireEvent.click(screen.getByTestId("software-submit-catalog-package-catalog-vendor-solver"));

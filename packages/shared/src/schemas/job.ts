@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DataInputRefSchema, DataRequirementsSchema } from "../data-market";
+import { isHpcScheduler } from "../scheduler-types";
 
 export const EnvironmentNameSchema = z
   .string()
@@ -20,6 +21,18 @@ export const ResourceRequestSchema = z.object({
   schedulerLimits: JobSchedulerLimitsSchema.optional(),
 });
 
+/** Check scheduler capabilities before package resource defaults have been resolved. */
+export function unsupportedSchedulerLimit(
+  scheduler: string,
+  limits?: Partial<Record<keyof JobSchedulerLimits, number | null>> | null,
+): keyof JobSchedulerLimits | undefined {
+  if (!limits) return;
+  if ((limits.nodeCount ?? 1) > 1 && !isHpcScheduler(scheduler)) return "nodeCount";
+  if (limits.maxCpuTime != null && scheduler !== "pbs-pro" && scheduler !== "torque")
+    return "maxCpuTime";
+  if (limits.stopTime != null && scheduler !== "slurm") return "stopTime";
+}
+
 /** CPU, memory and GPU requests are job totals; native multi-node chunks must fit exactly. */
 export function schedulerLimitRejection(
   scheduler: string,
@@ -33,18 +46,17 @@ export function schedulerLimitRejection(
 ): string | undefined {
   const limits = resources.schedulerLimits;
   if (!limits) return;
+  const unsupported = unsupportedSchedulerLimit(scheduler, limits);
   const nodes = limits.nodeCount ?? 1;
   if (nodes > 1) {
-    if (!["slurm", "pbs-pro", "torque"].includes(scheduler))
-      return "Multi-node allocations require an HPC scheduler";
+    if (unsupported === "nodeCount") return "Multi-node allocations require an HPC scheduler";
     if (resources.cpus % nodes || resources.memoryMb % nodes || (resources.gpus ?? 0) % nodes)
       return "Job CPU, memory and GPU totals must divide evenly across nodes";
   }
-  if (limits.maxCpuTime !== undefined && scheduler !== "pbs-pro" && scheduler !== "torque")
-    return "Aggregate CPU time limits require PBS Pro or Torque";
+  if (unsupported === "maxCpuTime") return "Aggregate CPU time limits require PBS Pro or Torque";
   if (limits.stopTime !== undefined) {
     if (limits.stopTime <= Math.floor(Date.now() / 1000)) return "Job stop time has passed";
-    if (scheduler !== "slurm" || !resources.wallTimeSec)
+    if (unsupported === "stopTime" || !resources.wallTimeSec)
       return "An absolute deadline requires Slurm and a wall time";
   }
 }

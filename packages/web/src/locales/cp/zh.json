@@ -209,7 +209,8 @@
           "title": "审批待办",
           "empty": "暂无待审批项",
           "accounts": "集群账号映射申请",
-          "software": "预装软件识别审核"
+          "software": "预装软件识别审核",
+          "data": "数据访问"
         },
         "alerts": {
           "title": "运行告警",
@@ -362,7 +363,8 @@
         "disabled": "队列已禁用",
         "failed": "队列操作失败"
       },
-      "allPublicationStates": "全部发布状态"
+      "allPublicationStates": "全部发布状态",
+      "agentUnavailable": "当前算力中心找不到这个接入代理。"
     },
     "software": {
       "title": "软件治理",
@@ -1048,7 +1050,10 @@
         "expired": "已过期"
       },
       "assets": "数据资产",
-      "desktopOnly": "手机可查看资产和审批申请。导入数据、管理资产和副本请用电脑。"
+      "desktopOnly": "手机可查看资产和审批申请。导入数据、管理资产和副本请用电脑。",
+      "assetSearch": "搜索资产名称",
+      "reviewStatus": "审批状态",
+      "reviewed": "申请已处理"
     },
     "metering": {
       "title": "用量计量",

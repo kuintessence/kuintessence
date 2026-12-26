@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useMediaQuery } from "../../lib/use-media-query";
-import { VERTICAL_NODE_WIDTH, yamlToGraph } from "../../lib/yaml-graph-sync";
+import { switchEdges, VERTICAL_NODE_WIDTH, yamlToGraph } from "../../lib/yaml-graph-sync";
 import { useFluentAppearance } from "../ThemeProvider";
 
 const NODE_HEIGHT = 69;
@@ -32,6 +32,10 @@ export function WorkflowReviewGraph({
   const nodeWidth = vertical ? VERTICAL_NODE_WIDTH : 198;
   const padding = vertical ? 10 : 24;
   const nodes = parsed.graph.nodes;
+  const branches = switchEdges(
+    nodes.map((node) => node.data.raw),
+    parsed.graph.edges,
+  );
   const nodeById = new Map(nodes.map((node) => [node.id, node]));
   const width = Math.max(...nodes.map((node) => node.position.x + nodeWidth)) + padding * 2;
   const height = Math.max(...nodes.map((node) => node.position.y + NODE_HEIGHT)) + padding * 2;
@@ -62,7 +66,7 @@ export function WorkflowReviewGraph({
         }
         height="100%"
         preserveAspectRatio="xMidYMid meet"
-        role="img"
+        role={onNodeSelect ? "group" : "img"}
         viewBox={`0 0 ${width} ${Math.max(height, 176)}`}
         width={width}
       >
@@ -78,7 +82,7 @@ export function WorkflowReviewGraph({
             <path d="M0,0 L8,4 L0,8 Z" className="fill-brand" />
           </marker>
         </defs>
-        {parsed.graph.edges.map((edge) => {
+        {[...parsed.graph.edges, ...branches].map((edge) => {
           const source = nodeById.get(edge.source);
           const target = nodeById.get(edge.target);
           if (!source || !target) return null;
@@ -97,6 +101,7 @@ export function WorkflowReviewGraph({
               }
               className="fill-none stroke-brand"
               markerEnd="url(#review-arrow)"
+              strokeDasharray={edge.id.startsWith("branch:") ? "5 4" : undefined}
               strokeWidth="1.5"
             />
           );
@@ -140,7 +145,8 @@ export function WorkflowReviewGraph({
                   {node.id}
                 </div>
               </foreignObject>
-              {onNodeSelect ? (
+              {onNodeSelect &&
+              (node.type === "Script" || node.type === "SoftwareUsecaseComputing") ? (
                 <foreignObject x={x} y={y} width={nodeWidth} height={NODE_HEIGHT}>
                   <button
                     type="button"
@@ -148,6 +154,7 @@ export function WorkflowReviewGraph({
                     aria-label={t("workflows.creation.resources.selectNode", {
                       name: node.data.name,
                     })}
+                    aria-pressed={selectedNodeId === node.id}
                     onClick={() => onNodeSelect(node.id)}
                   />
                 </foreignObject>

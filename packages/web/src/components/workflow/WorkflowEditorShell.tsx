@@ -2,6 +2,7 @@ import { useMediaQuery } from "../../lib/use-media-query";
 import { useFluentAppearance } from "../ThemeProvider";
 import { NativeSelect } from "../ui/native-select";
 import { WorkflowPanel } from "../workflows/WorkflowCreationLayout";
+
 /**
  * Three-pane visual editor shell that owns graph<->YAML synchronization.
  *
@@ -10,7 +11,7 @@ import { WorkflowPanel } from "../workflows/WorkflowCreationLayout";
  *   - imported YAML -> graph: validated before it replaces the visual graph.
  */
 
-import { SoftwareAssetPayloadSchema } from "@kuintessence/shared/browser";
+import { SoftwareAssetPayloadSchema, type workflowDsl } from "@kuintessence/shared/browser";
 import { useQuery } from "@tanstack/react-query";
 import { ReactFlowProvider } from "@xyflow/react";
 import { Activity, Copy, FileUp, Sparkles, Waypoints } from "lucide-react";
@@ -29,6 +30,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { stringify } from "yaml";
 import {
   getSandboxScript,
   listSandboxRuntimeProfiles,
@@ -48,6 +50,15 @@ import {
   yamlToGraph,
 } from "../../lib/yaml-graph-sync";
 import { Button } from "../ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
 import { WorkflowUsecasePickerDialog } from "../workflows/WorkflowPickerDialogs";
 import { WorkflowScriptPickerDialog } from "../workflows/WorkflowScriptPickerDialog";
 import { NodePalette } from "./NodePalette";
@@ -143,6 +154,7 @@ export function WorkflowEditorShell({
     failed?: boolean;
   } | null>(null);
   const [loadedGraphRevision, setLoadedGraphRevision] = useState(0);
+  const [editingNested, setEditingNested] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [paletteCollapsed, setPaletteCollapsed] = useState(compact);
@@ -289,7 +301,34 @@ export function WorkflowEditorShell({
           const existing = current.inputSlots?.find(
             (old) => old.descriptor === slot.descriptor && old.type === slot.type,
           );
-          return existing ?? slot;
+          if (
+            !existing ||
+            (existing.type === "File" && slot.type === "File" && existing.isBatch !== slot.isBatch)
+          )
+            return slot;
+          // Bindings belong to the workflow. File names, cardinality and
+          // required status belong to the newly selected package.
+          if (slot.type === "Dataset" && existing.type === "Dataset")
+            return { ...slot, contents: existing.contents };
+          if (slot.type === "File" && existing.type === "File") {
+            return {
+              ...slot,
+              contents: existing.contents,
+              from: existing.from,
+              sources: existing.sources,
+              select: existing.select,
+            };
+          }
+          if (slot.type === "Text" && existing.type === "Text") {
+            return {
+              ...slot,
+              contents: existing.contents,
+              from: existing.from,
+              sources: existing.sources,
+              select: existing.select,
+            };
+          }
+          return slot;
         });
         patch = {
           ...patch,
@@ -751,6 +790,8 @@ export function WorkflowEditorShell({
                 disabledReason: profile.lifecycle !== "active" ? profile.lifecycle : undefined,
               }))}
               selected={selectedNode}
+              edges={graph.edges}
+              onEditNested={() => setEditingNested(true)}
               selectedEdge={selectedEdge}
               onPatch={handlePatch}
               onEdgePatch={handleEdgePatch}
@@ -789,6 +830,18 @@ export function WorkflowEditorShell({
           </details>
         </div>
       ) : null}
+      {editingNested && selectedNode ? (
+        <NestedWorkflowEditor
+          key={selectedNode.id}
+          node={selectedNode.data.raw}
+          parameters={graph.header.parameters}
+          onCancel={() => setEditingNested(false)}
+          onApply={(raw) => {
+            handlePatch(selectedNode.id, { raw });
+            setEditingNested(false);
+          }}
+        />
+      ) : null}
       <WorkflowUsecasePickerDialog
         error={usecasesQ.error ?? null}
         onRetry={() => void usecasesQ.refetch()}
@@ -818,6 +871,94 @@ export function WorkflowEditorShell({
         scripts={scriptsQ.data ?? []}
       />
     </WorkflowPanel>
+  );
+}
+
+function NestedWorkflowEditor({
+  node,
+  parameters,
+  onApply,
+  onCancel,
+}: {
+  node: workflowDsl.WorkflowNode;
+  parameters: GraphHeader["parameters"];
+  onApply: (updated: workflowDsl.WorkflowNode) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState(() => {
+    const spec =
+      node.type === "Loop"
+        ? node.body
+        : node.type === "SubWorkflow" && node.ref.kind === "Inline"
+          ? node.ref.body
+          : undefined;
+    return stringify({ name: node.name || node.id, parameters, spec });
+  });
+  const parsed = useMemo(() => parseWorkflowYaml(draft), [draft]);
+  const body = parsed.ok ? parsed.workflow.spec : undefined;
+  const empty = body?.nodeDrafts.length === 0;
+
+  function applyBody() {
+    if (!body || empty) return;
+    if (node.type === "Loop") onApply({ ...node, body });
+    if (node.type === "SubWorkflow" && node.ref.kind === "Inline") {
+      onApply({ ...node, ref: { kind: "Inline", body } });
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+    >
+      <DialogContent
+        className="w-[min(calc(100vw-1rem),96rem)]"
+        data-testid="rf-nested-dialog"
+        outsideDismissPolicy="never"
+        dismissible={false}
+      >
+        <DialogHeader>
+          <DialogTitle>
+            {t("workflow.editor.properties.editBody", { name: node.name || node.id })}
+          </DialogTitle>
+          <DialogDescription>{t("workflow.editor.properties.nestedScope")}</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <WorkflowEditorShell
+            value={draft}
+            onChange={setDraft}
+            onImport={(yaml) => {
+              const imported = yamlToGraph(yaml);
+              if (imported.ok) {
+                const { header, nodes, edges } = imported.graph;
+                setDraft(graphToYaml({ ...header, parameters }, nodes, edges));
+              }
+            }}
+          />
+        </DialogBody>
+        <DialogFooter className="flex items-center justify-end gap-2">
+          {empty ? (
+            <span className="mr-auto text-sm text-muted-foreground">
+              {t("workflow.editor.properties.emptyNested")}
+            </span>
+          ) : null}
+          <Button type="button" variant="outline" onClick={onCancel}>
+            {t("workflow.editor.properties.cancelBody")}
+          </Button>
+          <Button
+            type="button"
+            disabled={!body || empty}
+            onClick={applyBody}
+            data-testid="rf-apply-nested"
+          >
+            {t("workflow.editor.properties.applyBody")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

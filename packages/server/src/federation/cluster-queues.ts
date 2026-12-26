@@ -19,7 +19,7 @@ import {
   type PlacementTrace,
   type QueueRegistryView,
   type WorkflowPlacementConfig,
-  type workflowDsl,
+  workflowDsl,
 } from "@kuintessence/shared";
 import {
   type FederationAgreement,
@@ -621,15 +621,25 @@ export class FederationClusterQueueService {
   ): Promise<workflowDsl.Workflow> {
     if (!principal?.userId || !principal.orgId) return workflow;
     const actor = { userId: principal.userId, orgId: principal.orgId };
-    const prepare = async (spec: workflowDsl.WorkflowSpec): Promise<workflowDsl.WorkflowSpec> => ({
+    const legacyIds = new Set(
+      workflowDsl
+        .workflowNodeEntries(workflow.spec)
+        .filter((entry) => entry.legacyIdAllowed)
+        .map((entry) => entry.node.id),
+    );
+    const prepare = async (
+      spec: workflowDsl.WorkflowSpec,
+      scope: string,
+    ): Promise<workflowDsl.WorkflowSpec> => ({
       ...spec,
       nodeDrafts: await Promise.all(
         spec.nodeDrafts.map(async (node) => {
-          if (node.type === "Loop") return { ...node, body: await prepare(node.body) };
+          const key = workflowDsl.scopedNodeId(scope, node.id);
+          if (node.type === "Loop") return { ...node, body: await prepare(node.body, key) };
           if (node.type === "SubWorkflow" && node.ref.kind === "Inline")
             return {
               ...node,
-              ref: { kind: "Inline" as const, body: await prepare(node.ref.body) },
+              ref: { kind: "Inline" as const, body: await prepare(node.ref.body, key) },
             };
           if (node.type !== "Script" && node.type !== "SoftwareUsecaseComputing") return node;
           const strategy = node.schedulingStrategy;
@@ -645,7 +655,8 @@ export class FederationClusterQueueService {
           if (!selected) throw new Error("Remote queue selection was lost");
           const constraint =
             (node.type === "Script" ? node.placementConstraint : undefined) ??
-            placement?.nodeConstraints[node.id] ??
+            placement?.nodeConstraints[key] ??
+            (legacyIds.has(node.id) ? placement?.nodeConstraints[node.id] : undefined) ??
             placement?.runConstraint;
           if (
             constraint &&
@@ -732,6 +743,6 @@ export class FederationClusterQueueService {
         }),
       ),
     });
-    return { ...workflow, spec: await prepare(workflow.spec) };
+    return { ...workflow, spec: await prepare(workflow.spec, "") };
   }
 }

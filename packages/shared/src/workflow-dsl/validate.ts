@@ -1,3 +1,4 @@
+import { inputSourceIds, switchTargets } from "./dependencies";
 import type { WorkflowNode, WorkflowSpec } from "./node";
 import type { Workflow } from "./workflow";
 
@@ -18,6 +19,29 @@ export function validateWorkflow(wf: Workflow): string[] {
   validateSpec(wf.spec, "spec", errors, new Set(wf.parameters.map((parameter) => parameter.name)));
   return errors;
 }
+
+/** These checks do not require a queue, scheduler, or resolved package defaults. */
+export function requirementIssue(
+  node: Extract<WorkflowNode, { type: "Script" | "SoftwareUsecaseComputing" }>,
+) {
+  const req = node.requirements;
+  if (!req) return;
+  if (req.cpuCores != null && req.cpuCores < 1) return "positiveCpu";
+  if (req.maxWallTime != null && req.maxWallTime < 1) return "positiveWallTime";
+  if (node.type === "Script" && (req.nodeCount ?? 1) > 1) return "singleNodeScript";
+  if (req.nodeCount && req.cpuCores && req.cpuCores % req.nodeCount) return "unevenCpus";
+  if (req.stopTime && req.maxCpuTime) return "incompatibleTimeLimits";
+  if (node.type === "Script" && req.stopTime && !req.maxWallTime) return "deadlineNeedsWallTime";
+}
+
+const requirementMessages = {
+  positiveCpu: "CPU count must be positive",
+  positiveWallTime: "Wall time must be positive",
+  singleNodeScript: "Sandbox scripts require one node",
+  unevenCpus: "CPU total must divide evenly across nodes",
+  incompatibleTimeLimits: "PBS CPU time and Slurm deadline cannot be combined",
+  deadlineNeedsWallTime: "A script deadline requires a wall time",
+};
 
 function validateParameters(wf: Workflow, errors: string[]): void {
   const seen = new Set<string>();
@@ -60,11 +84,33 @@ function validateSpec(
     }
   }
 
-  if (hasCycle(ids, spec.nodeRelations)) {
+  // Match the execution order used by the engine, including implicit dependencies.
+  const dependencies = [...spec.nodeRelations].map(({ fromId, toId }) => ({ fromId, toId }));
+  const branchOwners = new Map<string, string>();
+  for (const node of nodes) {
+    for (const source of inputSourceIds(node)) {
+      dependencies.push({ fromId: source, toId: node.id });
+    }
+    for (const target of new Set(switchTargets(node))) {
+      const owner = branchOwners.get(target);
+      if (owner && owner !== node.id) {
+        errors.push(
+          `${path}: Switch target "${target}" belongs to both "${owner}" and "${node.id}"`,
+        );
+      }
+      branchOwners.set(target, node.id);
+      dependencies.push({ fromId: node.id, toId: target });
+    }
+  }
+  if (hasCycle(ids, dependencies)) {
     errors.push(`${path}: dependency graph has a cycle`);
   }
 
   for (const n of nodes) {
+    if (n.type === "Script" || n.type === "SoftwareUsecaseComputing") {
+      const issue = requirementIssue(n);
+      if (issue) errors.push(`${path}: node "${n.id}": ${requirementMessages[issue]}`);
+    }
     if ("inputSlots" in n) {
       validateUniqueDescriptors(
         n.inputSlots ?? [],

@@ -61,6 +61,14 @@ const ShadowDiffClearSchema = z.object({
   confirm: z.literal("I reviewed and accept clearing authorization shadow diffs"),
 });
 
+const AuthorizationPageSchema = z.object({
+  limit: z.string().optional().transform(clampLimit),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+const OutboxListSchema = AuthorizationPageSchema.extend({
+  status: z.literal("dead").optional(),
+});
+
 const OutboxProcessSchema = z.object({
   batchSize: z.number().int().min(1).max(500).default(100),
 });
@@ -131,15 +139,20 @@ export function createAdminAuthzRoutes(db: PgDb, options: AdminAuthzRouteOptions
     });
   });
 
-  r.get("/admin/authz/shadow-diffs", async (c) => {
-    const limit = clampLimit(c.req.query("limit"));
-    const rows = await db
-      .select()
-      .from(authzShadowDiffs)
-      .orderBy(desc(authzShadowDiffs.createdAt))
-      .limit(limit);
-    return c.json({ success: true, data: rows });
-  });
+  r.get(
+    "/admin/authz/shadow-diffs",
+    kqValidator("query", AuthorizationPageSchema, "Invalid shadow diff page"),
+    async (c) => {
+      const { limit, offset } = c.req.valid("query");
+      const rows = await db
+        .select()
+        .from(authzShadowDiffs)
+        .orderBy(desc(authzShadowDiffs.createdAt), desc(authzShadowDiffs.id))
+        .limit(limit)
+        .offset(offset);
+      return c.json({ success: true, data: rows });
+    },
+  );
 
   r.post(
     "/admin/authz/shadow-diffs/clear",
@@ -158,15 +171,21 @@ export function createAdminAuthzRoutes(db: PgDb, options: AdminAuthzRouteOptions
     },
   );
 
-  r.get("/admin/authz/outbox", async (c) => {
-    const limit = clampLimit(c.req.query("limit"));
-    const rows = await db
-      .select()
-      .from(authzOutbox)
-      .orderBy(desc(authzOutbox.createdAt))
-      .limit(limit);
-    return c.json({ success: true, data: rows });
-  });
+  r.get(
+    "/admin/authz/outbox",
+    kqValidator("query", OutboxListSchema, "Invalid outbox page"),
+    async (c) => {
+      const { limit, offset, status } = c.req.valid("query");
+      const rows = await db
+        .select()
+        .from(authzOutbox)
+        .where(status ? eq(authzOutbox.status, status) : undefined)
+        .orderBy(desc(authzOutbox.createdAt), desc(authzOutbox.sequence))
+        .limit(limit)
+        .offset(offset);
+      return c.json({ success: true, data: rows });
+    },
+  );
 
   r.post(
     "/admin/authz/outbox/process",

@@ -65,9 +65,20 @@ import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
+import { RequestReviewQueue } from "../settings/RequestReviewQueue";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { ErrorState, LoadingState } from "../ui/content-state";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
+import { Textarea } from "../ui/input";
 import { ListToolbar } from "../ui/list-toolbar";
 import { PageHeader, PageShell } from "../ui/page";
 import { RefreshButton } from "../ui/refresh-button";
@@ -190,6 +201,15 @@ export function SoftwarePage() {
   const { canPublish } = useSoftwarePublishingAccess();
   const canManagePlatform = role === "platform_admin" || role === "super_admin";
   const canManageOrganization = canPublish;
+  const management = useRef<HTMLDetailsElement>(null);
+  const reviewRequested = softwareHash.replace(/^#/, "") === "access-requests";
+  useEffect(() => {
+    if (!canManagePlatform || !reviewRequested || !management.current) return;
+    management.current.open = true;
+    management.current.querySelector("h2")?.focus();
+  }, [canManagePlatform, reviewRequested]);
+  const [requestedAsset, setRequestedAsset] = useState<SoftwareAssetSummary | null>(null);
+  const [requestReason, setRequestReason] = useState("");
   const [search, setSearch] = useState("");
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [templatePage, setTemplatePage] = useState(1);
@@ -313,7 +333,15 @@ export function SoftwarePage() {
   const isMissing =
     activeDirectoryError instanceof SoftwareError &&
     (activeDirectoryError.status === 404 || activeDirectoryError.status === 503);
-  const canRequestAccess = !accessRequestsLoadError;
+  const canRequestAccess = !accessRequestsLoadError && !myAccessRequestsQ.isPending;
+  const alreadyRequested = accessRequests.some(
+    (request) =>
+      request.asset.id === requestedAsset?.id &&
+      request.status === "pending" &&
+      request.capability === "install" &&
+      request.subject.kind === "user" &&
+      request.subject.userId === request.requesterUserId,
+  );
   const canSubmitAssets = canManageOrganization && !reviewQueueLoadError;
   const hasTemplateFilter = search.trim() !== "" || activeTag !== null;
   const hasUsecaseFilter = usecaseSearch.trim() !== "";
@@ -465,27 +493,15 @@ export function SoftwarePage() {
       createSoftwareAccessRequest({
         assetRef: { kind: asset.kind, id: asset.id },
         capability: "install",
-        reason: "requested from Software catalog",
+        reason: requestReason.trim() || undefined,
       }),
     onSuccess: () => {
+      if (!isCurrentView()) return;
+      setRequestedAsset(null);
       reportSuccess(t("software.access.requested"));
+      void queryClient.invalidateQueries({ queryKey: ["platform-operations-attention"] });
       void queryClient.invalidateQueries({ queryKey: ["software-access-requests"] });
     },
-    onError: (err) => reportFailure(err, t("software.governance.actionFailed")),
-  });
-  const reviewAccess = useMutation({
-    mutationFn: ({
-      requestId,
-      decision,
-    }: {
-      requestId: string;
-      decision: "approved" | "rejected";
-    }) => reviewSoftwareAccessRequest(requestId, decision, `${decision} from Software governance`),
-    onSuccess: () => {
-      reportSuccess(t("software.access.reviewed"));
-      void queryClient.invalidateQueries({ queryKey: ["software-access-requests"] });
-    },
-    onError: (err) => reportFailure(err, t("software.governance.actionFailed")),
   });
 
   return (
@@ -550,23 +566,73 @@ export function SoftwarePage() {
         <AuxiliaryErrorBanner error={mirrorCacheLoadError} testId="software-mirror-cache-error" />
       ) : null}
 
-      <details className="border-b border-border" data-testid="software-management">
+      <details
+        ref={management}
+        className="border-b border-border"
+        data-testid="software-management"
+      >
         <summary className="cursor-pointer py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
           {t("software.management")}
         </summary>
         <div className="kq-motion--disclosure space-y-4 py-4">
+          {canManagePlatform && pendingAccessRequests.length === 500 && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("software.access.batchLimit")}
+            </p>
+          )}
+          {canManagePlatform && (
+            <RequestReviewQueue
+              title={t("settings.operations.attention.approvals.software")}
+              requests={pendingAccessRequests.map((request) => {
+                const organization = request.requesterOrgName || request.requesterOrgId;
+                const beneficiaryId =
+                  request.subject.kind === "org" ? request.subject.orgId : request.subject.userId;
+                const beneficiary = request.subjectName || beneficiaryId;
+                const targetLabel =
+                  request.subject.kind === "org"
+                    ? t("software.access.grantOrg")
+                    : t("software.access.grantUser");
+                const applicant = request.requesterName || request.requesterUserId;
+                return {
+                  id: request.id,
+                  title: `${request.asset.name} ${request.asset.version} · ${t(`software.access.capability.${request.capability}`)}`,
+                  requester: [t("settings.review.requester", { name: applicant }), organization]
+                    .filter(Boolean)
+                    .join(" · "),
+                  target: `${targetLabel} ${beneficiary}`,
+                  identifiers: [
+                    ...(beneficiaryId !== request.requesterUserId
+                      ? [t("settings.review.requester", { name: request.requesterUserId })]
+                      : []),
+                    `${targetLabel} ${beneficiaryId}`,
+                    ...(request.requesterOrgId && request.requesterOrgId !== beneficiaryId
+                      ? [t("software.access.sourceOrg", { id: request.requesterOrgId })]
+                      : []),
+                  ],
+                  reason: request.reason,
+                  createdAt: request.createdAt,
+                };
+              })}
+              loading={pendingAccessRequestsQ.isPending}
+              failed={!!pendingAccessRequestsLoadError}
+              refresh={() =>
+                void queryClient.invalidateQueries({ queryKey: ["software-access-requests"] })
+              }
+              decide={reviewSoftwareAccessRequest}
+            />
+          )}
           <SoftwareRoleFlowPanel
             accessRequests={accessRequests}
             canRequestAccess={canRequestAccess}
             mirrorCache={mirrorCache}
-            pendingAccessRequests={pendingAccessRequests}
             publisherAssets={spackCatalogPackages.flatMap((pkg) => (pkg.asset ? [pkg.asset] : []))}
             reviewAssets={reviewQueue}
             showOperations={canManagePlatform}
-            requestAccess={(asset) => {
-              if (canRequestAccess) requestAccess.mutate(asset);
+            choosePackage={() => {
+              if (management.current) management.current.open = false;
+              updateActiveTab("spack");
+              management.current?.querySelector("summary")?.focus();
             }}
-            reviewAccess={(requestId, decision) => reviewAccess.mutate({ requestId, decision })}
           />
 
           <FunctionMaps ids={["G18"]} />
@@ -577,6 +643,66 @@ export function SoftwarePage() {
           />
         </div>
       </details>
+
+      {requestedAsset && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !requestAccess.isPending) setRequestedAsset(null);
+          }}
+        >
+          <DialogContent
+            dismissible={!requestAccess.isPending}
+            dirty={!!requestReason}
+            outsideDismissPolicy="when-pristine"
+          >
+            <DialogHeader>
+              <DialogTitle>{t("software.access.requestInstall")}</DialogTitle>
+              <DialogDescription>
+                {requestedAsset.name} {requestedAsset.version}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody className="space-y-3 text-sm">
+              <label className="grid gap-2">
+                <span>{t("software.access.reasonOptional")}</span>
+                <Textarea
+                  value={requestReason}
+                  disabled={requestAccess.isPending || alreadyRequested}
+                  onChange={(event) => setRequestReason(event.target.value)}
+                  data-testid="software-install-reason"
+                />
+              </label>
+              {alreadyRequested && <p role="status">{t("software.access.duplicate")}</p>}
+              {(!canRequestAccess || spackCatalogLoadError || requestAccess.isError) && (
+                <p role="alert" className="text-status-failed">
+                  {toUserFacingError(requestAccess.error, t("software.governance.actionFailed"))}
+                </p>
+              )}
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                disabled={requestAccess.isPending}
+                onClick={() => setRequestedAsset(null)}
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button
+                onClick={() => requestAccess.mutate(requestedAsset)}
+                disabled={
+                  !canRequestAccess ||
+                  !!spackCatalogLoadError ||
+                  alreadyRequested ||
+                  requestAccess.isPending
+                }
+                data-testid="software-install-submit"
+              >
+                {t("common.submit")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {isMissing || isUnreachable ? (
         <div className=" border-border py-4 text-sm" data-testid="software-banner-unreachable">
@@ -694,7 +820,10 @@ export function SoftwarePage() {
               canRequestAccess={canRequestAccess}
               canSubmitAssets={canSubmitAssets}
               requestAccess={(asset) => {
-                if (canRequestAccess) requestAccess.mutate(asset);
+                if (!canRequestAccess) return;
+                requestAccess.reset();
+                setRequestReason("");
+                setRequestedAsset(asset);
               }}
               submitAsset={(assetId) => {
                 if (canSubmitAssets) submitAsset.mutate(assetId);
@@ -834,29 +963,23 @@ function SoftwareRoleFlowPanel({
   accessRequests,
   canRequestAccess,
   mirrorCache,
-  pendingAccessRequests,
   publisherAssets,
-  requestAccess,
-  reviewAccess,
+  choosePackage,
   reviewAssets,
   showOperations,
 }: {
   accessRequests: SoftwareAccessRequest[];
   canRequestAccess: boolean;
   mirrorCache: MirrorCacheRecord[];
-  pendingAccessRequests: SoftwareAccessRequest[];
   publisherAssets: SoftwareAssetSummary[];
-  requestAccess: (asset: SoftwareAssetSummary) => void;
-  reviewAccess: (requestId: string, decision: "approved" | "rejected") => void;
+  choosePackage: () => void;
   reviewAssets: SoftwareAssetSummary[];
   showOperations: boolean;
 }) {
   const { t } = useTranslation();
-  const requestableAsset = publisherAssets.find(
+  const hasRequestableAsset = publisherAssets.some(
     (asset) => asset.lifecycle === "published" || asset.lifecycle === "draft",
   );
-  const latestAccessRequest = accessRequests[0] ?? null;
-  const pendingAccessRequest = pendingAccessRequests[0] ?? null;
   const cacheCounts: Record<string, number> = {};
   for (const item of mirrorCache) {
     cacheCounts[item.status] = (cacheCounts[item.status] ?? 0) + 1;
@@ -871,25 +994,32 @@ function SoftwareRoleFlowPanel({
           <h3 className="text-sm font-semibold">{t("software.roles.user")}</h3>
           <Badge variant="outline">{accessRequests.length}</Badge>
         </div>
-        <p className="mt-1 text-xs text-muted-foreground">{t("software.roles.userDesc")}</p>
-        {latestAccessRequest ? (
-          <div className="mt-2 truncate text-xs">
-            {latestAccessRequest.asset.name},{" "}
-            {t(`software.access.status.${latestAccessRequest.status}`)}
-          </div>
-        ) : null}
-        {requestableAsset ? (
+        {accessRequests.length > 0 && (
+          <ul className="mt-2 max-h-56 divide-y divide-border overflow-y-auto text-sm">
+            {accessRequests.map((request) => (
+              <li key={request.id} className="py-2 [overflow-wrap:anywhere]">
+                {request.asset.name} {request.asset.version} ·{" "}
+                {t(`software.access.capability.${request.capability}`)} ·{" "}
+                {t(`software.access.status.${request.status}`)}
+                {request.decisionReason && (
+                  <p className="mt-1 text-muted-foreground">{request.decisionReason}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {hasRequestableAsset ? (
           <Button
             type="button"
             size="sm"
             variant="outline"
             className="mt-3"
             disabled={!canRequestAccess}
-            onClick={() => requestAccess(requestableAsset)}
+            onClick={choosePackage}
             data-testid="software-request-first-access"
           >
             <ShieldAlert />
-            {t("software.access.requestInstall")}
+            {t("software.access.choosePackage")}
           </Button>
         ) : null}
       </div>
@@ -898,7 +1028,6 @@ function SoftwareRoleFlowPanel({
           <h3 className="text-sm font-semibold">{t("software.roles.publisher")}</h3>
           <Badge variant="outline">{publisherAssets.length}</Badge>
         </div>
-        <p className="mt-1 text-xs text-muted-foreground">{t("software.roles.publisherDesc")}</p>
         <div className="mt-2 flex flex-wrap gap-1">
           {publisherAssets.slice(0, 4).map((asset) => (
             <Badge key={asset.id} variant={asset.lifecycle === "published" ? "brand" : "outline"}>
@@ -911,34 +1040,11 @@ function SoftwareRoleFlowPanel({
         <div className=" border-border p-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">{t("software.roles.operator")}</h3>
-            <Badge variant="outline">{reviewAssets.length + pendingAccessRequests.length}</Badge>
+            <Badge variant="outline">{reviewAssets.length}</Badge>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">{t("software.roles.operatorDesc")}</p>
-          {pendingAccessRequest ? (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-border p-2">
-              <span className="truncate text-xs">
-                {pendingAccessRequest.asset.name}, {pendingAccessRequest.capability}
-              </span>
-              <div className="flex gap-1">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => reviewAccess(pendingAccessRequest.id, "approved")}
-                >
-                  <Check />
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => reviewAccess(pendingAccessRequest.id, "rejected")}
-                >
-                  <X />
-                </Button>
-              </div>
-            </div>
-          ) : null}
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t("software.governance.pending", { count: reviewAssets.length })}
+          </p>
         </div>
       ) : null}
       {showOperations ? (

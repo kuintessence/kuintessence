@@ -744,14 +744,16 @@ function QueueInventoryAgentSection({
 
 export function CpQueuesPage({
   target,
+  agentTarget,
   onClearTarget,
 }: {
+  agentTarget?: { agentId: string; provider: string };
   target?: { queueId: string; provider: string };
   onClearTarget?: () => void;
 } = {}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const query = useCpQueues(Boolean(target));
+  const query = useCpQueues(Boolean(target || agentTarget));
   const readOnly = useMobileMutationBlocked("/admin/queues");
   const createQueue = useCreateCpQueue();
   const updateQueue = useUpdateCpQueue();
@@ -777,6 +779,13 @@ export function CpQueuesPage({
   const formAgents = agentsQuery.isError
     ? []
     : agents.filter((agent) => agent.providerOrgId === form.providerOrgId);
+  const targetAgent =
+    agentTarget && !agentsQuery.isError
+      ? agents.find(
+          (agent) =>
+            agent.id === agentTarget.agentId && agent.providerOrgId === agentTarget.provider,
+        )
+      : undefined;
   const selectedInventoryQuery = useCpQueueInventory(form.agentId || null, dialogMode !== null);
   const selectedInventory = selectedInventoryQuery.data;
   const schedulerType = selectedInventory?.schedulerType ?? form.schedulerType;
@@ -797,6 +806,13 @@ export function CpQueuesPage({
           (queue.providerOrgId ?? "unassigned") !== target.provider)
       )
         return false;
+      if (
+        agentTarget &&
+        (!targetAgent ||
+          queue.agentId !== targetAgent.id ||
+          queue.providerOrgId !== targetAgent.providerOrgId)
+      )
+        return false;
       if (agentFilter && queue.agentId !== agentFilter) return false;
       if (publication && (publication === "enabled") !== queue.enabled) return false;
       if (onlyAttention && queue.availability?.state === "available") return false;
@@ -806,11 +822,14 @@ export function CpQueuesPage({
         .toLowerCase()
         .includes(needle);
     });
-  }, [agentFilter, onlyAttention, publication, queues, search, target]);
+  }, [agentFilter, agentTarget, onlyAttention, publication, queues, search, target, targetAgent]);
 
   const filteredAgents = useMemo(
-    () => agents.filter((agent) => !agentFilter || agent.id === agentFilter),
-    [agentFilter, agents],
+    () =>
+      agents.filter((agent) =>
+        agentTarget ? agent === targetAgent : !agentFilter || agent.id === agentFilter,
+      ),
+    [agentFilter, agentTarget, agents, targetAgent],
   );
 
   useEffect(() => {
@@ -856,7 +875,8 @@ export function CpQueuesPage({
   function openCreate() {
     if (loadError) return;
     setEditingQueueId(null);
-    setForm(newQueueForm(providerOrgs[0]?.id ?? ""));
+    const initial = newQueueForm(targetAgent?.providerOrgId ?? providerOrgs[0]?.id ?? "");
+    setForm(targetAgent ? { ...initial, agentId: targetAgent.id } : initial);
     setFormErrors({});
     setDialogMode("create");
   }
@@ -988,7 +1008,7 @@ export function CpQueuesPage({
             <Button
               type="button"
               onClick={openCreate}
-              disabled={Boolean(loadError)}
+              disabled={Boolean(loadError || (agentTarget && !targetAgent))}
               data-testid="cp-queues-create"
             >
               <Plus aria-hidden="true" />
@@ -1024,16 +1044,29 @@ export function CpQueuesPage({
             </TabsTrigger>
           </TabsList>
 
-          {target && view === "managed" && (
+          {(agentTarget || (target && view === "managed")) && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-accent/50 px-4 py-3 text-sm">
-              <span role="status">
-                {t(
-                  query.isFetching
-                    ? "cp.common.loading"
-                    : filteredQueues.length
-                      ? "cp.queues.located"
-                      : "cp.queues.linkUnavailable",
-                  { name: filteredQueues[0]?.name },
+              <span role="status" className="min-w-0 [overflow-wrap:anywhere]">
+                {agentTarget ? (
+                  agentsQuery.isLoading ? (
+                    t("cp.common.loading")
+                  ) : targetAgent ? (
+                    <>
+                      {targetAgent.hostname} ·{" "}
+                      <span className="font-mono text-xs">{targetAgent.id}</span>
+                    </>
+                  ) : (
+                    t("cp.queues.agentUnavailable")
+                  )
+                ) : (
+                  t(
+                    query.isFetching
+                      ? "cp.common.loading"
+                      : filteredQueues.length
+                        ? "cp.queues.located"
+                        : "cp.queues.linkUnavailable",
+                    { name: filteredQueues[0]?.name },
+                  )
                 )}
               </span>
               <Button variant="outline" size="sm" type="button" onClick={onClearTarget}>
@@ -1041,7 +1074,7 @@ export function CpQueuesPage({
               </Button>
             </div>
           )}
-          {(!target || view !== "managed") && (
+          {(!target || view !== "managed") && (!agentTarget || targetAgent) && (
             <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
               {view === "managed" && (
                 <label
@@ -1058,21 +1091,23 @@ export function CpQueuesPage({
                   />
                 </label>
               )}
-              <ResourceSelectField
-                resourceType="agents"
-                value={agentFilter}
-                onChange={(event) => setAgentFilter(event.currentTarget.value)}
-                aria-label={t("cp.queues.filterAgent")}
-                className="h-11 min-w-0 sm:h-9 sm:w-56 fluent:lg:max-xl:w-44"
-                data-testid="cp-queues-agent-filter"
-              >
-                <option value="">{t("cp.queues.allAgents")}</option>
-                {agents.map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    {agent.hostname}, {agent.id}
-                  </option>
-                ))}
-              </ResourceSelectField>
+              {!agentTarget && (
+                <ResourceSelectField
+                  resourceType="agents"
+                  value={agentFilter}
+                  onChange={(event) => setAgentFilter(event.currentTarget.value)}
+                  aria-label={t("cp.queues.filterAgent")}
+                  className="h-11 min-w-0 sm:h-9 sm:w-56 fluent:lg:max-xl:w-44"
+                  data-testid="cp-queues-agent-filter"
+                >
+                  <option value="">{t("cp.queues.allAgents")}</option>
+                  {agents.map((agent) => (
+                    <option key={agent.id} value={agent.id}>
+                      {agent.hostname}, {agent.id}
+                    </option>
+                  ))}
+                </ResourceSelectField>
+              )}
               {view === "managed" && (
                 <NativeSelect
                   aria-label={t("cp.queues.col.publication")}
@@ -1114,7 +1149,8 @@ export function CpQueuesPage({
             </div>
           )}
           <TabsContent value="managed" forceMount className="min-w-0" hidden={view !== "managed"}>
-            {query.isLoading || (target && !query.isFetchedAfterMount && query.isFetching) ? (
+            {agentTarget && !targetAgent ? null : query.isLoading ||
+              ((target || agentTarget) && !query.isFetchedAfterMount && query.isFetching) ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 {t("cp.common.loading")}
@@ -1131,7 +1167,7 @@ export function CpQueuesPage({
             )}
           </TabsContent>
           <TabsContent value="inventory" className="min-w-0 border-b border-border">
-            {agentsQuery.isLoading ? (
+            {agentTarget && !targetAgent ? null : agentsQuery.isLoading ? (
               <div
                 className="flex min-h-28 items-center gap-2 px-3 text-sm text-muted-foreground"
                 role="status"

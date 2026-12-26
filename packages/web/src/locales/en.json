@@ -1010,7 +1010,18 @@
         "durationHoursMinutes": "About {{hours}} hr {{minutes}} min",
         "costUnavailable": "No billing data",
         "costValue": "{{value}} cost units",
-        "invalidBudget": "Enter a finite budget of zero or more, or leave it blank for no limit."
+        "invalidBudget": "Enter a finite budget of zero or more, or leave it blank for no limit.",
+        "computeNode": "Compute node",
+        "priority": "Priority {{rank}}",
+        "removeQueue": "Remove {{name}}",
+        "addQueue": "Add a fallback queue",
+        "unavailable": "Unavailable",
+        "skipped": "Will be skipped",
+        "multiNodeQueue": "Multi-node jobs require an HPC queue",
+        "cpuTimeQueue": "CPU time limits require a PBS Pro or Torque queue",
+        "deadlineQueue": "Deadlines require a Slurm queue",
+        "remoteManual": "Remote queues require a fixed queue selection",
+        "remoteNode": "This node cannot run on a remote queue"
       },
       "review": {
         "title": "Pre-run review",
@@ -1286,7 +1297,19 @@
         "approved": "Approved",
         "rejected": "Rejected",
         "canceled": "Canceled"
-      }
+      },
+      "grantOrg": "Grant to organization",
+      "grantUser": "Grant to user",
+      "sourceOrg": "Requesting organization {{id}}",
+      "capability": {
+        "view": "View access",
+        "install": "Install access",
+        "use": "Use access"
+      },
+      "choosePackage": "Choose software to install",
+      "reasonOptional": "Reason for request (optional)",
+      "duplicate": "Your installation request is pending review.",
+      "batchLimit": "The list and search cover the 500 oldest requests. More requests appear as you process them."
     },
     "create": {
       "artifact": "Artifact",
@@ -2238,7 +2261,31 @@
       "federation-clusters": "Federation clusters"
     },
     "sessionMinutes": "{{count}} minutes remaining",
-    "sessionExpired": "Expired"
+    "sessionExpired": "Expired",
+    "review": {
+      "search": "Search by applicant, request or reason",
+      "open": "Review",
+      "desktop": "Open this queue on a desktop to review requests.",
+      "empty": "No pending requests.",
+      "noMatches": "No matching requests.",
+      "note": "Decision reason (required)",
+      "noteOptional": "Decision note (optional)",
+      "reason": "Reason for request",
+      "requester": "Requested by {{name}}",
+      "reject": "Reject",
+      "approve": "Approve",
+      "loadFailed": "Could not load requests. Refresh and try again.",
+      "unavailable": "This request is no longer pending or the queue is unavailable. Refresh to check its status.",
+      "failed": "Could not save your decision. Try again.",
+      "until": "Expires {{date}}",
+      "permanent": "No expiration",
+      "expired": "The requested expiration date has passed.",
+      "back": "Back to operations",
+      "operation": "Operation",
+      "removeGrant": "Remove access",
+      "addGrant": "Grant access",
+      "done": "Decision saved"
+    }
   },
   "terminal": {
     "title": "Terminal",

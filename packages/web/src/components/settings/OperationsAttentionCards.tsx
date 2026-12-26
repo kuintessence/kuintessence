@@ -51,22 +51,24 @@ async function getPlatformAttentionSnapshot(
   organizationId: string | null,
 ): Promise<PlatformAttentionSnapshot> {
   if (!canManagePlatform) {
-    const [allAgents, accountMappings] = await Promise.all([
+    const [agentsResult, mappingsResult] = await Promise.allSettled([
       listSandboxAgentSecurityViews(),
       listSandboxMappingReviewQueue(),
     ]);
+    const allAgents = settledValue(agentsResult);
+    const accountMappings = settledValue(mappingsResult);
     const sandboxAgents = organizationId
-      ? allAgents.filter((agent) => agent.providerOrgId === organizationId)
+      ? allAgents?.filter((agent) => agent.providerOrgId === organizationId)
       : allAgents;
     return {
       pendingSoftwareRequests: null,
       pendingStorageRequests: null,
-      pendingAccountMappings: accountMappings.length,
-      sandboxAgents,
+      pendingAccountMappings: accountMappings?.length ?? null,
+      sandboxAgents: sandboxAgents ?? null,
       authorizationDeadLetters: null,
       authorizationDiffs: null,
-      approvalsPartialFailure: false,
-      alertsPartialFailure: false,
+      approvalsPartialFailure: mappingsResult.status === "rejected",
+      alertsPartialFailure: agentsResult.status === "rejected",
     };
   }
   const results = await Promise.allSettled([
@@ -120,14 +122,14 @@ export function OperationsAttentionCards() {
       key: "software",
       label: t("settings.operations.attention.approvals.software"),
       count: snapshot?.pendingSoftwareRequests ?? null,
-      href: "/software",
+      href: "/software#access-requests",
       external: true,
     },
     {
       key: "storage",
       label: t("settings.operations.attention.approvals.storage"),
       count: snapshot?.pendingStorageRequests ?? null,
-      href: "/operations#metering",
+      href: "/operations?review=storage#metering",
     },
     {
       key: "accounts",
@@ -144,7 +146,7 @@ export function OperationsAttentionCards() {
     );
     return {
       count: agents?.length ?? null,
-      href: canManagePlatform ? "/operations#security" : undefined,
+      href: canManagePlatform ? `/operations?review=${readiness}#security` : undefined,
       details: canManagePlatform
         ? undefined
         : agents?.map((agent) => ({
@@ -170,13 +172,13 @@ export function OperationsAttentionCards() {
             key: "authzDeadLetters",
             label: t("settings.operations.attention.alerts.authzDeadLetters"),
             count: snapshot?.authorizationDeadLetters ?? null,
-            href: "/operations#security",
+            href: "/operations?review=dead#security",
           },
           {
             key: "authzDiffs",
             label: t("settings.operations.attention.alerts.authzDiffs"),
             count: snapshot?.authorizationDiffs ?? null,
-            href: "/operations#security",
+            href: "/operations?review=diffs#security",
           },
         ]
       : []),

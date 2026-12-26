@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,12 +29,34 @@ export function UsersTable() {
   const [isOffline, setIsOffline] = useState(
     () => typeof navigator !== "undefined" && !navigator.onLine,
   );
+  const queryClient = useQueryClient();
   const q = useCpUsers({ search: search || undefined, limit: 50, offset: page * 50 });
 
   const loadError = q.error as Error | null;
   const canShowMembers = activeOrganizationId !== null && !isOffline && !loadError;
   const items = canShowMembers ? (q.data?.items ?? []) : [];
   const total = canShowMembers ? (q.data?.total ?? 0) : 0;
+
+  useEffect(() => {
+    if (!canShowMembers || !q.data || q.isFetching || page === 0 || page * 50 < total) return;
+    const lastPage = Math.max(0, Math.ceil(total / 50) - 1);
+    void queryClient.invalidateQueries({
+      queryKey: ["cp", "users", activeOrganizationId, search],
+      refetchType: "none",
+    });
+    setPagination({ organizationId: activeOrganizationId, page: lastPage });
+    if (document.activeElement === document.body)
+      document.getElementById("cp-users-search")?.focus();
+  }, [
+    activeOrganizationId,
+    canShowMembers,
+    page,
+    q.data,
+    q.isFetching,
+    queryClient,
+    search,
+    total,
+  ]);
 
   useEffect(() => {
     const onOnline = () => setIsOffline(false);

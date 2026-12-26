@@ -66,6 +66,16 @@ export interface GraphEdge {
   slotRelations?: SlotRelation[];
 }
 
+export const switchEdges = workflowDsl.switchEdges;
+
+export function workflowConnectionCount(spec: Workflow["spec"]): number {
+  const relations = spec.nodeRelations.map(({ fromId, toId }) => ({
+    source: fromId,
+    target: toId,
+  }));
+  return relations.length + switchEdges(spec.nodeDrafts, relations).length;
+}
+
 export interface GraphHeader {
   name: string;
   description?: string;
@@ -223,6 +233,12 @@ export function yamlToGraph(yaml: string, vertical = false): YamlToGraphResult {
   for (const rel of relations) {
     const list = upstream.get(rel.toId);
     if (list) list.push(rel.fromId);
+  }
+  for (const node of drafts) {
+    for (const target of workflowDsl.switchTargets(node)) {
+      upstream.get(target)?.push(node.id);
+    }
+    upstream.get(node.id)?.push(...workflowDsl.inputSourceIds(node));
   }
   const positions = autoLayout(ids, upstream, vertical);
 

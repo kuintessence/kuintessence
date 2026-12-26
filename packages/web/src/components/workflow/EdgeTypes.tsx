@@ -13,6 +13,7 @@ export interface WorkflowEdgeVisualData extends Record<string, unknown> {
   hidden: boolean;
   logicalEdgeId: string;
   mapped: boolean;
+  branch?: boolean;
 }
 
 type WorkflowVisualEdge = Edge<WorkflowEdgeVisualData>;
@@ -56,7 +57,7 @@ function FlowEdgeImpl({
           stroke: active ? "var(--brand)" : "var(--muted-foreground)",
         }}
         strokeWidth={active ? 2 : 1.5}
-        strokeDasharray={active ? "8 6" : undefined}
+        strokeDasharray={active ? "8 6" : data?.branch ? "5 4" : undefined}
         fill="none"
         markerEnd={markerEnd}
       >

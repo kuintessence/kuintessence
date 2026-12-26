@@ -2,6 +2,7 @@ import { Check, Cloud, Copy, FileInput, FileOutput, Link2, UploadCloud } from "l
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { queueDisplayName } from "../../lib/queue-selection";
 import type { WorkflowEstimate } from "../../lib/workflow-estimate";
 import type {
   WorkflowDatasetCandidate,
@@ -20,7 +21,12 @@ import {
   workflowOutputSlots,
 } from "../workflow/WorkflowSlotMappingDialog";
 import { WorkflowPanel } from "./WorkflowCreationLayout";
-import { WorkflowCostSummary } from "./WorkflowResourcesStep";
+import {
+  WorkflowCostSummary,
+  type WorkflowQueueIssue,
+  type WorkflowQueueOption,
+  workflowQueueIssueText,
+} from "./WorkflowResourcesStep";
 import { WorkflowReviewGraph } from "./WorkflowReviewGraph";
 
 export function WorkflowReviewStep({
@@ -33,6 +39,8 @@ export function WorkflowReviewStep({
   model,
   nodeCount,
   prerequisites = [],
+  placementSummary,
+  onEditResources,
   yaml,
 }: {
   bindings: Record<string, WorkflowFileCandidate[]>;
@@ -43,6 +51,19 @@ export function WorkflowReviewStep({
   estimate: WorkflowEstimate;
   model: WorkflowInputModel;
   nodeCount: number;
+  placementSummary: Array<{
+    nodeId: string;
+    name: string;
+    strategy: "Manual" | "Prefer";
+    movement: "Allow" | "Forbid";
+    queues: Array<{
+      queueId: string;
+      queue?: WorkflowQueueOption;
+      issue?: WorkflowQueueIssue;
+      skipped: boolean;
+    }>;
+  }>;
+  onEditResources: (nodeId: string) => void;
   prerequisites?: Array<{ code: string; message: string; remediation?: string }>;
   yaml: string;
 }) {
@@ -155,6 +176,58 @@ export function WorkflowReviewStep({
             />
             <Summary label={t("workflows.creation.review.files")} value={model.files.length} />
           </dl>
+          {placementSummary.length > 0 ? (
+            <section className="space-y-2 text-sm" data-testid="workflow-review-placement">
+              <h3 className="font-semibold">{t("workflows.creation.resources.nodeTitle")}</h3>
+              {placementSummary.map((node) => (
+                <div
+                  className="grid items-baseline gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,3fr)_auto]"
+                  key={node.nodeId}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onEditResources(node.nodeId)}
+                    className="min-w-0 cursor-pointer text-left font-medium text-brand hover:underline [overflow-wrap:anywhere]"
+                  >
+                    {node.name}
+                  </button>
+                  <div className="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
+                    <span className="text-muted-foreground">
+                      {t(
+                        node.strategy === "Manual"
+                          ? "workflows.creation.resources.manual"
+                          : "workflows.creation.resources.prefer",
+                      )}
+                    </span>
+                    {node.queues.map(({ queueId, queue, issue, skipped }, index) => (
+                      <span
+                        key={queueId}
+                        className={
+                          issue && !skipped
+                            ? "text-status-failed [overflow-wrap:anywhere]"
+                            : "[overflow-wrap:anywhere]"
+                        }
+                      >
+                        {node.strategy === "Prefer" ? `${index + 1}. ` : ""}
+                        {queue ? queueDisplayName(queue) : queueId}
+                        {issue ? ` · ${workflowQueueIssueText(issue, t)}` : null}
+                        {skipped
+                          ? ` · ${t("workflows.creation.resources.skipped", { defaultValue: "将跳过" })}`
+                          : null}
+                      </span>
+                    ))}
+                  </div>
+                  <span className="text-muted-foreground">
+                    {t(
+                      node.movement === "Forbid"
+                        ? "workflows.creation.resources.forbid"
+                        : "workflows.creation.resources.allow",
+                    )}
+                  </span>
+                </div>
+              ))}
+            </section>
+          ) : null}
           {missingFiles.length > 0 || missingValues.length > 0 || invalidDatasets.length > 0 ? (
             <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
               <p className="font-medium">{t("workflows.creation.review.missingTitle")}</p>

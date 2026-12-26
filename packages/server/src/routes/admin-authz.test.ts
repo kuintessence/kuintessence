@@ -9,6 +9,8 @@ import {
   userOrgMemberships,
   users,
 } from "@kuintessence/db";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import pino from "pino";
 import type { AuthzService, AuthzTuple } from "../authz/service";
@@ -80,13 +82,24 @@ function fakeOutboxRetryDb(
   const rowIfAny = row ? [row] : [];
   return {
     select: () => ({
-      from: () => ({
-        where: () => ({
-          limit: async () => rowIfAny,
-          orderBy: () => ({ limit: async () => rowIfAny }),
-        }),
-        orderBy: () => ({ limit: async () => rowIfAny }),
-      }),
+      from: (table: unknown) => {
+        if (table !== authzOutbox) return createMockAuthzLookupRows().from();
+        return {
+          where: (condition: SQL) => ({
+            limit: async () => rowIfAny,
+            orderBy: () => ({
+              limit: (limit: number) => ({
+                offset: async (offset: number) => {
+                  const { params } = new PgDialect().sqlToQuery(condition);
+                  return rowIfAny
+                    .filter((record) => params.includes(record.status))
+                    .slice(offset, offset + limit);
+                },
+              }),
+            }),
+          }),
+        };
+      },
     }),
     update: () => ({
       set: (value: Record<string, unknown>) => ({
@@ -462,7 +475,7 @@ describe("admin authz routes", () => {
     const { authz } = fakeAuthz();
     const rowId = "00000000-0000-4000-8000-000000000701";
     const actorUserId = "00000000-0000-4000-8000-00000000a077";
-    const res = await makeApp({
+    const app = makeApp({
       db: fakeOutboxRetryDb(
         {
           id: rowId,
@@ -475,7 +488,13 @@ describe("admin authz routes", () => {
       authz,
       rawTupleAdminEnabled: false,
       principalUserId: actorUserId,
-    }).request(`/api/admin/authz/outbox/${rowId}/retry`, { method: "POST" });
+    });
+    const page = await app.request("/api/admin/authz/outbox?status=dead&limit=1");
+    expect(page.status).toBe(200);
+    expect(await page.json()).toMatchObject({ data: [{ id: rowId, status: "dead" }] });
+    const next = await app.request("/api/admin/authz/outbox?status=dead&limit=1&offset=1");
+    expect(await next.json()).toMatchObject({ data: [] });
+    const res = await app.request(`/api/admin/authz/outbox/${rowId}/retry`, { method: "POST" });
 
     expect(res.status).toBe(200);
     expect(captures).toContainEqual({

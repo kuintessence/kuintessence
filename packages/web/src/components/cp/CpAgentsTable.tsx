@@ -1,5 +1,14 @@
 import type { ClusterFileRootCheckResponse } from "@kuintessence/shared/browser";
-import { Activity, ExternalLink, FileKey2, FolderTree, Loader2, ShieldX, X } from "lucide-react";
+import {
+  Activity,
+  ExternalLink,
+  FileKey2,
+  FolderTree,
+  ListFilter,
+  Loader2,
+  ShieldX,
+  X,
+} from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -37,7 +46,13 @@ function readClusterFilter(embedded: boolean) {
   return null;
 }
 
-export function CpAgentsTable({ embedded = false }: { embedded?: boolean }) {
+export function CpAgentsTable({
+  embedded = false,
+  showQueueLinks = false,
+}: {
+  embedded?: boolean;
+  showQueueLinks?: boolean;
+}) {
   const Heading = embedded ? "h2" : "h1";
   const { t } = useTranslation();
   const q = useCpAgents();
@@ -195,6 +210,23 @@ export function CpAgentsTable({ embedded = false }: { embedded?: boolean }) {
                     </TableCell>
                     <TableCell className="order-4 col-span-2 sm:table-cell sm:px-3 sm:py-2">
                       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                        {showQueueLinks && a.providerOrgId && (
+                          <Button
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            className="col-span-2 min-h-11 sm:min-h-8"
+                          >
+                            <a
+                              href={`/cp/queues?${new URLSearchParams({ agentId: a.id, provider: a.providerOrgId })}`}
+                              data-testid={`cp-agent-queues-${a.id}`}
+                              aria-label={`${t("cp.nav.queues")} · ${a.hostname}`}
+                            >
+                              <ListFilter className="size-3.5" aria-hidden />
+                              {t("cp.nav.queues")}
+                            </a>
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           variant="outline"

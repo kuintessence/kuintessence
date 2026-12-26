@@ -1,4 +1,8 @@
-import type { PreferenceSpec } from "@kuintessence/shared/browser";
+import {
+  type PreferenceSpec,
+  type WorkflowPlacementConfig,
+  workflowDsl,
+} from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -14,7 +18,9 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { useActiveOrganizationId } from "../../lib/active-organization";
 import { ApiError, api } from "../../lib/api-client";
+import { getAuthState } from "../../lib/auth";
 import {
   consumePendingTemplate,
   getWorkflowTemplate,
@@ -33,7 +39,7 @@ import {
   workflowValueIssues,
 } from "../../lib/workflow-input-config";
 import { parseWorkflowYaml } from "../../lib/workflow-parser";
-import { graphToYaml, yamlToGraph } from "../../lib/yaml-graph-sync";
+import { graphToYaml, workflowConnectionCount, yamlToGraph } from "../../lib/yaml-graph-sync";
 import type { AgentRow } from "../agents/AgentCard";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -57,12 +63,16 @@ import {
   WorkflowTemplatePickerDialog,
 } from "./WorkflowPickerDialogs";
 import {
+  isComputeEntry,
   isWorkflowBudgetValid,
+  isWorkflowQueueSelectable,
   WorkflowCostSummary,
   type WorkflowPlacementDraft,
   type WorkflowQueueOption,
   WorkflowResourcesStep,
   workflowBudgetWarning,
+  workflowNodeConstraint,
+  workflowQueueIssue,
 } from "./WorkflowResourcesStep";
 import { WorkflowReviewStep } from "./WorkflowReviewStep";
 import { WorkflowStartOverlay } from "./WorkflowStartOverlay";
@@ -110,11 +120,7 @@ interface VisibleQueuesResp {
 interface WorkflowDraftResp {
   id: string;
   name: string;
-  placementConfig: {
-    budgetCap?: number | null;
-    nodeConstraints?: WorkflowPlacementDraft["nodeConstraints"];
-    plannerMode?: WorkflowPlacementDraft["plannerMode"];
-  };
+  placementConfig: Partial<WorkflowPlacementConfig>;
   yaml: string;
 }
 
@@ -147,16 +153,6 @@ async function loadVisibleQueues(): Promise<VisibleQueuesResp> {
   };
 }
 
-interface QueueReference {
-  nodeId: string;
-  nodeName: string;
-  type: "Manual" | "Prefer";
-  queueId: string;
-}
-
-type ParsedWorkflow = ReturnType<typeof parseWorkflowYaml>;
-type WorkflowSpec = Extract<ParsedWorkflow, { ok: true }>["workflow"]["spec"];
-
 function workflowDateStamp(now = new Date()): string {
   const year = String(now.getFullYear()).slice(-2);
   const month = String(now.getMonth() + 1).padStart(2, "0");
@@ -174,29 +170,11 @@ spec:
 `;
 }
 
-function collectQueueReferencesFromSpec(spec: WorkflowSpec): QueueReference[] {
-  const refs: QueueReference[] = [];
-  for (const node of spec.nodeDrafts) {
-    if (node.type === "SoftwareUsecaseComputing" || node.type === "Script") {
-      const strategy = node.schedulingStrategy;
-      if (strategy?.type === "Manual" || strategy?.type === "Prefer") {
-        for (const queueId of strategy.queues) {
-          refs.push({ nodeId: node.id, nodeName: node.name, type: strategy.type, queueId });
-        }
-      }
-    }
-    if (node.type === "Loop" || node.type === "SubWorkflow") {
-      const nested =
-        node.type === "Loop" ? node.body : node.ref.kind === "Inline" ? node.ref.body : null;
-      if (nested) refs.push(...collectQueueReferencesFromSpec(nested));
-    }
-  }
-  return refs;
-}
-
 export function NewWorkflowPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const activeOrganizationId = useActiveOrganizationId();
+  const [resourceNodeId, setResourceNodeId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const [initialDraft] = useState(() => {
     const pending = consumePendingTemplate();
@@ -341,6 +319,7 @@ export function NewWorkflowPage() {
         setModified(false);
         setWorkflowName(draft.name);
         setPlacementDraft({
+          ...draft.placementConfig,
           plannerMode: draft.placementConfig.plannerMode ?? "Global",
           budgetCap:
             draft.placementConfig.budgetCap == null ? "" : String(draft.placementConfig.budgetCap),
@@ -366,20 +345,55 @@ export function NewWorkflowPage() {
     setYaml(graphToYaml({ ...graph.graph.header, name }, graph.graph.nodes, graph.graph.edges));
   }
 
-  const queueReferences = useMemo(
-    () => (parsed.ok ? collectQueueReferencesFromSpec(parsed.workflow.spec) : []),
+  const workflowNodes = useMemo(
+    () => (parsed.ok ? workflowDsl.workflowNodeEntries(parsed.workflow.spec) : []),
     [parsed],
+  );
+  const computeNodes = useMemo(() => workflowNodes.filter(isComputeEntry), [workflowNodes]);
+  const milestonePreferences = useQuery({
+    queryKey: ["notifications", getAuthState().revision, "preferences"],
+    queryFn: () => api.get<{ webhookUrl: string | null }>("/notifications/preferences"),
+    enabled: workflowNodes.some(({ node }) => node.type === "Milestone" && Boolean(node.url)),
+    retry: false,
+  });
+  function nodeBlocker() {
+    for (const { node, name } of workflowNodes) {
+      if (
+        (node.type === "Loop" && !node.body.nodeDrafts.length) ||
+        (node.type === "SubWorkflow" &&
+          node.ref.kind === "Inline" &&
+          !node.ref.body.nodeDrafts.length)
+      )
+        return t("workflow.editor.properties.emptyBody", { name });
+      if (node.type === "SoftwareUsecaseComputing" || node.type === "Script") {
+        const deadline = node.requirements?.stopTime;
+        if (deadline && deadline * 1000 <= Date.now())
+          return t("workflow.editor.properties.expiredDeadline", { name });
+      }
+      if (
+        node.type === "Milestone" &&
+        node.url &&
+        milestonePreferences.data &&
+        node.url !== milestonePreferences.data.webhookUrl
+      )
+        return t("workflow.editor.properties.wrongWebhook", { name });
+    }
+    return null;
+  }
+  const invalidNode = nodeBlocker();
+  const hasQueueReferences = computeNodes.some(
+    ({ node }) => node.schedulingStrategy && node.schedulingStrategy.type !== "Auto",
   );
   const needsQueuePricing = placementDraft.budgetCap.trim() !== "";
   const queuesQ = useQuery({
-    queryKey: ["queues-visible"],
+    queryKey: ["queues-visible", activeOrganizationId, getAuthState().revision, "workflow"],
     queryFn: loadVisibleQueues,
     enabled:
       parsed.ok &&
       (needsQueuePricing ||
         activeStep === "resources" ||
         activeStep === "review" ||
-        queueReferences.length > 0),
+        hasQueueReferences),
     retry: false,
   });
   const templatesQ = useQuery({
@@ -394,15 +408,37 @@ export function NewWorkflowPage() {
     enabled: templatePickerOpen,
     retry: false,
   });
-  const visibleQueueIds = useMemo(
-    () => new Set((queuesQ.data?.queues ?? []).map((queue) => queue.queueId)),
+  const queuesById = useMemo(
+    () => new Map(queuesQ.data?.queues.map((queue) => [queue.queueId, queue])),
     [queuesQ.data],
   );
-  const hiddenQueueRefs = queueReferences.filter((ref) => !visibleQueueIds.has(ref.queueId));
+  const placementSummary = computeNodes.flatMap((entry) => {
+    const strategy = entry.node.schedulingStrategy;
+    const constraint = workflowNodeConstraint(entry, placementDraft);
+    if (!strategy || strategy.type === "Auto") return [];
+    const queues = strategy.queues.map((queueId) => {
+      const queue = queuesById.get(queueId);
+      const issue = workflowQueueIssue(entry, placementDraft, queue, strategy.type);
+      const skipped = Boolean(issue && queue && !queue.federation && strategy.type === "Prefer");
+      return { queueId, queue, issue, skipped };
+    });
+    return [
+      {
+        nodeId: entry.key,
+        name: entry.name,
+        strategy: strategy.type,
+        queues,
+        movement: constraint?.dataMovement ?? "Allow",
+      },
+    ];
+  });
+  const unavailableQueues = placementSummary.flatMap((node) =>
+    node.queues.filter((queue) => queue.issue && !queue.skipped),
+  );
   const parsedNodeCount = parsed.ok ? parsed.workflow.spec.nodeDrafts.length : 0;
-  const parsedEdgeCount = parsed.ok ? (parsed.workflow.spec.nodeRelations?.length ?? 0) : 0;
+  const parsedEdgeCount = parsed.ok ? workflowConnectionCount(parsed.workflow.spec) : 0;
   const workflowEstimate = useMemo(
-    () => estimateWorkflow(yaml, queuesQ.data?.queues ?? []),
+    () => estimateWorkflow(yaml, queuesQ.data?.queues.filter(isWorkflowQueueSelectable) ?? []),
     [queuesQ.data?.queues, yaml],
   );
   const missingRequiredFiles = inputModel.files.filter(
@@ -429,8 +465,7 @@ export function NewWorkflowPage() {
     !queuesQ.isLoading &&
     workflowBudgetWarning(workflowEstimate, placementDraft.budgetCap) !== null;
   const checkingInputs =
-    byVersionInputsQ.isLoading ||
-    ((needsQueuePricing || queueReferences.length > 0) && queuesQ.isLoading);
+    byVersionInputsQ.isLoading || ((needsQueuePricing || hasQueueReferences) && queuesQ.isLoading);
   function submissionBlocker() {
     if (draftLoading || draftLoadError || checkingInputs)
       return t("workflows.creation.readinessChecking");
@@ -438,6 +473,7 @@ export function NewWorkflowPage() {
     if (!budgetValid) return t("workflows.creation.resources.invalidBudget");
     if (!parsed.ok) return t("workflows.creation.readiness.fixYaml");
     if (parsedNodeCount === 0) return t("workflows.creation.readiness.addNode");
+    if (invalidNode) return invalidNode;
     if (malformedValues.length) {
       return t("workflows.creation.readiness.invalidParameters", { count: invalidValues.length });
     }
@@ -466,10 +502,9 @@ export function NewWorkflowPage() {
         versions: unresolvedSubworkflowRefs.map((block) => block.workflowVersionId).join(", "),
       });
     }
-    if (queueReferences.length && queuesQ.error)
-      return t("workflows.creation.readiness.loadQueues");
-    if (hiddenQueueRefs.length) {
-      return t("workflows.creation.readiness.chooseQueue", { count: hiddenQueueRefs.length });
+    if (hasQueueReferences && queuesQ.error) return t("workflows.creation.readiness.loadQueues");
+    if (unavailableQueues.length) {
+      return t("workflows.creation.readiness.chooseQueue", { count: unavailableQueues.length });
     }
     return null;
   }
@@ -545,9 +580,8 @@ export function NewWorkflowPage() {
         name: workflowName.trim(),
         yaml: nextYaml,
         placementConfig: {
-          plannerMode: placementDraft.plannerMode,
+          ...placementDraft,
           budgetCap: budgetCap ? Number(budgetCap) : null,
-          nodeConstraints: placementDraft.nodeConstraints,
         },
       };
       const saved = savedDraftId
@@ -571,6 +605,11 @@ export function NewWorkflowPage() {
   }
   async function onSubmit() {
     if (busy || !workflowReady || activeStep !== "review") return;
+    const issue = nodeBlocker();
+    if (issue) {
+      toast.error(issue);
+      return;
+    }
     setSubmissionBlocks([]);
     setBusy(true);
     try {
@@ -579,6 +618,9 @@ export function NewWorkflowPage() {
         yaml,
         plannerMode: placementDraft.plannerMode,
         budgetCap: budgetCap ? Number(budgetCap) : null,
+        defaultExecutionIdentity: placementDraft.defaultExecutionIdentity,
+        placementConstraint: placementDraft.runConstraint,
+        subgraphPlacementConstraints: placementDraft.subgraphConstraints,
         nodePlacementConstraints: placementDraft.nodeConstraints,
       });
       if (!isCurrentView()) return;
@@ -658,6 +700,10 @@ export function NewWorkflowPage() {
     }
     if (!parsed.ok) {
       toast.error(parsed.message);
+      return;
+    }
+    if (invalidNode) {
+      toast.error(invalidNode);
       return;
     }
     if (step === "inputs") {
@@ -783,7 +829,7 @@ export function NewWorkflowPage() {
                 type="button"
                 size="sm"
                 onClick={() => void goToStep("inputs")}
-                disabled={!parsed.ok || parsedNodeCount === 0}
+                disabled={!parsed.ok || parsedNodeCount === 0 || Boolean(invalidNode)}
                 data-testid="workflow-title-next"
               >
                 {t("common.next")}
@@ -1079,6 +1125,11 @@ export function NewWorkflowPage() {
           model={inputModel}
           nodeCount={parsedNodeCount}
           prerequisites={submissionBlocks}
+          placementSummary={placementSummary}
+          onEditResources={(nodeId) => {
+            setResourceNodeId(nodeId);
+            goToStep("resources");
+          }}
           budgetCap={placementDraft.budgetCap}
           yaml={yaml}
         />
@@ -1097,6 +1148,8 @@ export function NewWorkflowPage() {
           }}
           queues={queuesQ.data?.queues ?? []}
           queuesLoading={queuesQ.isLoading}
+          initialNodeId={resourceNodeId}
+          onRetryQueues={queuesQ.isError ? () => void queuesQ.refetch() : undefined}
           yaml={yaml}
         />
       ) : null}

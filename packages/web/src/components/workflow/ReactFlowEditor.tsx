@@ -40,6 +40,7 @@ import {
   type GraphNode,
   type GraphNodeKind,
   nextNodePosition,
+  switchEdges,
 } from "../../lib/yaml-graph-sync";
 import { useTheme } from "../ThemeProvider";
 import { EDGE_TYPE_MAP, type WorkflowEdgeVisualData } from "./EdgeTypes";
@@ -140,7 +141,7 @@ function makeRawNode(
       return {
         ...common,
         type: "Switch",
-        cases: [{ when: { expr: "true", lang: "cel" }, to: id }],
+        cases: [{ when: { expr: "", lang: "cel" }, to: "" }],
       };
     case "Loop":
       return {
@@ -148,14 +149,14 @@ function makeRawNode(
         type: "Loop",
         mode: "ForEach",
         maxIterations: 1,
-        over: { expr: "[]", lang: "cel" },
+        over: { expr: "", lang: "cel" },
         body: { nodeDrafts: [], nodeRelations: [] },
       };
     case "SubWorkflow":
       return {
         ...common,
         type: "SubWorkflow",
-        ref: { kind: "ByVersion", workflowVersionId: PLACEHOLDER_UUID },
+        ref: { kind: "ByVersion", workflowVersionId: "" },
         maxDepth: 1,
       };
     default:
@@ -446,7 +447,11 @@ export function ReactFlowEditor({
       );
     }
 
-    return edges.flatMap((edge) => {
+    const branches = switchEdges(
+      nodes.map((node) => node.data.raw),
+      edges,
+    );
+    const editable = edges.flatMap((edge) => {
       const active = animationActive(edge);
       const base: Edge<WorkflowEdgeVisualData> = {
         id: edge.id,
@@ -479,7 +484,24 @@ export function ReactFlowEditor({
         })),
       ];
     });
+    return [
+      ...editable,
+      ...branches.map((edge) => ({
+        ...edge,
+        type: "flow",
+        deletable: false,
+        selectable: false,
+        data: {
+          branch: true,
+          active: animationActive(edge),
+          hidden: false,
+          logicalEdgeId: edge.id,
+          mapped: false,
+        },
+      })),
+    ];
   }, [
+    nodes,
     edges,
     expandedEdgeIds,
     flowAnimationMode,
@@ -719,6 +741,13 @@ export function ReactFlowEditor({
 
   const handleEdgeClick = useCallback<EdgeMouseHandler<Edge>>(
     (_event, edge) => {
+      if (edge.data?.branch) {
+        setFocusedNodeId(edge.source);
+        setFocusedEdgeId(null);
+        onSelectionChange?.(edge.source);
+        onEdgeSelectionChange?.(null);
+        return;
+      }
       const logicalEdgeId =
         (edge.data as WorkflowEdgeVisualData | undefined)?.logicalEdgeId ?? edge.id;
       setFocusedNodeId(null);

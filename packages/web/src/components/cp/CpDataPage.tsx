@@ -7,11 +7,13 @@ import { useActiveOrganizationId } from "../../lib/active-organization";
 import {
   type CpDataImportSource,
   type DataAccessRequest,
+  type DataAccessRequestStatus,
   type DataAssetSummary,
   type DataAssetVersion,
   dataMarketClient,
 } from "../../lib/data-market-client";
 import { useCpAgentClusterFileRoots, useCpAgents } from "../../lib/use-cp-agents";
+import { useMediaQuery } from "../../lib/use-media-query";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
@@ -23,21 +25,79 @@ import { CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { PageHeader, PageShell } from "../ui/page";
+import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
 import { ResourceSelectField } from "../ui/resource-select-field";
 import { DataDisclosurePolicyPanel } from "./DataDisclosurePolicyPanel";
 
+const pageSize = 10;
+const requestStatuses: DataAccessRequestStatus[] = [
+  "pending",
+  "approved",
+  "rejected",
+  "canceled",
+  "expired",
+];
+
+function pageBounds(page: number) {
+  return { limit: pageSize, offset: page * pageSize };
+}
+
+function readRequestStatus() {
+  const status = new URLSearchParams(window.location.search).get("status");
+  return requestStatuses.find((value) => value === status);
+}
+
 export function CpDataPage() {
-  const { t } = useTranslation();
   const cache = useQueryClient();
   const activeOrganizationId = useActiveOrganizationId();
   const previousOrganizationId = useRef(activeOrganizationId);
+  const [name, setName] = useState("");
+
+  useEffect(() => {
+    const previous = previousOrganizationId.current;
+    previousOrganizationId.current = activeOrganizationId;
+    if (previous !== activeOrganizationId) cache.removeQueries({ queryKey: ["cp-data", previous] });
+  }, [activeOrganizationId, cache]);
+
+  return (
+    <DataWorkspace
+      key={activeOrganizationId}
+      activeOrganizationId={activeOrganizationId}
+      name={name}
+      setName={setName}
+    />
+  );
+}
+
+function DataWorkspace({
+  activeOrganizationId,
+  name,
+  setName,
+}: {
+  activeOrganizationId: string | null;
+  name: string;
+  setName: (value: string) => void;
+}) {
+  const { t } = useTranslation();
+  const cache = useQueryClient();
   const isCurrentView = useWorkspaceGuard();
   const mobileReadOnly = useMobileMutationBlocked("/cp/data/assets");
   const selectedAssetIdRef = useRef<string | null>(null);
-  const [asset, setAsset] = useState<DataAssetSummary | null>(null);
-  const [selectedVersion, setSelectedVersion] = useState<DataAssetVersion | null>(null);
-  const [name, setName] = useState("");
+  const [assetId, setAssetId] = useState<string | null>(null);
+  const [versionId, setVersionId] = useState<string | null>(null);
+  const [assetSearch, setAssetSearch] = useState("");
+  const [assetQuery, setAssetQuery] = useState("");
+  const [assetPage, setAssetPage] = useState(0);
+  const [versionPage, setVersionPage] = useState(0);
+  const [replicaPage, setReplicaPage] = useState(0);
+  const [importPage, setImportPage] = useState(0);
+  const [requestPage, setRequestPage] = useState(0);
+  const [requestStatus, setRequestStatus] = useState(readRequestStatus);
+  const requestsTitle = useRef<HTMLHeadingElement>(null);
+  const [openedForReview] = useState(() => window.location.hash === "#data-requests");
+  const focusReview = useRef(openedForReview);
+  const singleColumn = useMediaQuery("(max-width: 1279px)");
   const [version, setVersion] = useState("v1");
   const [managedRootId, setManagedRootId] = useState("");
   const [sourceKind, setSourceKind] = useState<"cp-local" | "platform-object" | "netdrive">(
@@ -60,27 +120,52 @@ export function CpDataPage() {
   const enabledRoots = (roots.data ?? []).filter(
     (root) => root.enabled && root.agentId === agentId && registeredRootIds.includes(root.id),
   );
+  useEffect(() => {
+    if (assetSearch.trim() === assetQuery) return;
+    const timer = window.setTimeout(() => {
+      setAssetPage(0);
+      setAssetQuery(assetSearch.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [assetSearch, assetQuery]);
+
+  useEffect(() => {
+    const syncStatus = () => {
+      setRequestStatus(readRequestStatus());
+      setRequestPage(0);
+    };
+    window.addEventListener("popstate", syncStatus);
+    return () => window.removeEventListener("popstate", syncStatus);
+  }, []);
+
   const assets = useQuery({
     enabled: Boolean(activeOrganizationId),
-    queryKey: ["cp-data", activeOrganizationId, "assets"],
-    queryFn: () => dataMarketClient.cpAssets(),
+    queryKey: ["cp-data", activeOrganizationId, "assets", assetQuery, assetPage],
+    queryFn: () =>
+      dataMarketClient.cpAssets({ ...pageBounds(assetPage), query: assetQuery || undefined }),
   });
+  const asset = assets.isSuccess
+    ? assets.data.assets.find((item) => item.id === assetId)
+    : undefined;
   const versions = useQuery({
     enabled: Boolean(activeOrganizationId && asset),
-    queryKey: ["cp-data", activeOrganizationId, "versions", asset?.id],
-    queryFn: () => dataMarketClient.cpVersions(asset?.id ?? ""),
+    queryKey: ["cp-data", activeOrganizationId, "versions", asset?.id, versionPage],
+    queryFn: () => dataMarketClient.cpVersions(asset?.id ?? "", pageBounds(versionPage)),
   });
+  const selectedVersion = versions.isSuccess
+    ? versions.data.versions.find((item) => item.id === versionId)
+    : undefined;
   const replicas = useQuery({
     enabled: Boolean(activeOrganizationId && selectedVersion),
-    queryKey: ["cp-data", activeOrganizationId, "replicas", selectedVersion?.id],
-    queryFn: () => dataMarketClient.cpReplicas(selectedVersion?.id ?? ""),
+    queryKey: ["cp-data", activeOrganizationId, "replicas", selectedVersion?.id, replicaPage],
+    queryFn: () => dataMarketClient.cpReplicas(selectedVersion?.id ?? "", pageBounds(replicaPage)),
     refetchInterval: (q) =>
       q.state.data?.replicas.some((r) => ["pending", "syncing"].includes(r.status)) ? 5000 : false,
   });
   const imports = useQuery({
     enabled: Boolean(activeOrganizationId),
-    queryKey: ["cp-data", activeOrganizationId, "imports"],
-    queryFn: () => dataMarketClient.cpImports(),
+    queryKey: ["cp-data", activeOrganizationId, "imports", importPage],
+    queryFn: () => dataMarketClient.cpImports(pageBounds(importPage)),
     refetchInterval: (query) =>
       query.state.data?.imports.some(
         (dataImport) => dataImport.status === "pending" || dataImport.status === "running",
@@ -101,29 +186,39 @@ export function CpDataPage() {
   }, [activeOrganizationId, cache, imports.data]);
   const accessRequests = useQuery({
     enabled: Boolean(activeOrganizationId),
-    queryKey: ["cp-data", activeOrganizationId, "access-requests"],
-    queryFn: () => dataMarketClient.cpAccessRequests(),
+    queryKey: ["cp-data", activeOrganizationId, "access-requests", requestStatus, requestPage],
+    queryFn: () =>
+      dataMarketClient.cpAccessRequests({ ...pageBounds(requestPage), status: requestStatus }),
   });
+
+  useEffect(() => {
+    if (!focusReview.current || accessRequests.isPending) return;
+    focusReview.current = false;
+    if (document.activeElement === document.body) requestsTitle.current?.focus();
+  }, [accessRequests.isPending]);
 
   useLayoutEffect(() => {
     selectedAssetIdRef.current = asset?.id ?? null;
   }, [asset]);
 
-  useEffect(() => {
-    const previous = previousOrganizationId.current;
-    previousOrganizationId.current = activeOrganizationId;
-    if (previous === activeOrganizationId) return;
-    setAsset(null);
-    setSelectedVersion(null);
-    setAgentId("");
-    setManagedRootId("");
-    setRelativePath("");
-    setSourceFile(null);
-    setUploadFile(null);
-    setUploadSessionId("");
-    setSourceKind("cp-local");
-    cache.removeQueries({ queryKey: ["cp-data", previous] });
-  }, [activeOrganizationId, cache]);
+  function selectAsset(id: string | null) {
+    if (id === assetId) return;
+    resetUpload();
+    setAssetId(id);
+    setVersionPage(0);
+    setVersionId(null);
+    setReplicaPage(0);
+  }
+
+  function filterRequests(value: string) {
+    const status = requestStatuses.find((option) => option === value);
+    const url = new URL(window.location.href);
+    if (status) url.searchParams.set("status", status);
+    else url.searchParams.delete("status");
+    window.history.replaceState(window.history.state, "", url);
+    setRequestStatus(status);
+    setRequestPage(0);
+  }
 
   async function cancelImport(assetId: string, importId: string) {
     const organization = activeOrganizationId;
@@ -135,23 +230,13 @@ export function CpDataPage() {
       if (isCurrentView()) toast.error(toUserFacingError(err, t("cp.data.cancelFailed")));
     } finally {
       setCancelingId(null);
-      await refreshOrganization(organization);
+      await cache.invalidateQueries({ queryKey: ["cp-data", organization, "imports"] });
     }
   }
 
   function resetUpload() {
     setUploadFile(null);
     setUploadSessionId("");
-  }
-
-  async function refreshOrganization(organizationId: string): Promise<void> {
-    await Promise.all([
-      cache.invalidateQueries({ queryKey: ["cp-data", organizationId, "assets"] }),
-      cache.invalidateQueries({ queryKey: ["cp-data", organizationId, "versions"] }),
-      cache.invalidateQueries({ queryKey: ["cp-data", organizationId, "replicas"] }),
-      cache.invalidateQueries({ queryKey: ["cp-data", organizationId, "imports"] }),
-      cache.invalidateQueries({ queryKey: ["cp-data", organizationId, "access-requests"] }),
-    ]);
   }
 
   async function createAsset(): Promise<void> {
@@ -163,11 +248,12 @@ export function CpDataPage() {
         name: name.trim(),
         visibility: "organization",
       });
-      await refreshOrganization(operationOrganizationId);
+      await cache.invalidateQueries({ queryKey: ["cp-data", operationOrganizationId, "assets"] });
       if (!isCurrentView()) return;
-      resetUpload();
-      setAsset(created);
-      setSelectedVersion(null);
+      setAssetSearch("");
+      setAssetQuery("");
+      setAssetPage(0);
+      selectAsset(created.id);
       setName("");
       toast.success(t("cp.data.created"));
     } catch (error) {
@@ -224,10 +310,18 @@ export function CpDataPage() {
         importAttempt.current.key,
       );
       importAttempt.current = null;
-      await refreshOrganization(operationOrganizationId);
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["cp-data", operationOrganizationId, "imports"] }),
+        cache.invalidateQueries({
+          queryKey: ["cp-data", operationOrganizationId, "versions", asset.id],
+        }),
+      ]);
       if (!isCurrentView()) return;
       if (selectedAssetIdRef.current !== result.version.assetId) return;
-      setSelectedVersion(result.version);
+      setImportPage(0);
+      setVersionPage(0);
+      setVersionId(result.version.id);
+      setReplicaPage(0);
       if (result.replayed && result.dataImport.status === "failed") {
         toast.error(toUserFacingError(result.dataImport.errorMessage, t("cp.data.importFailed")));
         return;
@@ -264,14 +358,29 @@ export function CpDataPage() {
     setReviewingRequestId(request.id);
     try {
       await dataMarketClient.reviewCpAccessRequest(request.id, decision);
-      await refreshOrganization(operationOrganizationId);
-      if (!isCurrentView()) return;
-      await cache.invalidateQueries({
-        queryKey: ["cp-data", operationOrganizationId, "access-request", request.id],
-      });
+      await Promise.all([
+        cache.invalidateQueries({
+          queryKey: ["cp-data", operationOrganizationId, "access-requests"],
+        }),
+        cache.invalidateQueries({
+          queryKey: ["cp-data", operationOrganizationId, "access-request", request.id],
+          refetchType: requestStatus === "pending" ? "none" : "active",
+        }),
+      ]);
+      if (requestStatus === "pending" && isCurrentView()) {
+        if (document.activeElement === document.body) requestsTitle.current?.focus();
+        toast.success(t("cp.data.reviewed"));
+      }
     } finally {
       setReviewingRequestId(null);
     }
+  }
+
+  const assetNames = new Map<string, string>();
+  for (const [, page] of cache.getQueriesData<{ assets: DataAssetSummary[] }>({
+    queryKey: ["cp-data", activeOrganizationId, "assets"],
+  })) {
+    for (const item of page?.assets ?? []) assetNames.set(item.id, item.name);
   }
 
   const assetPanel = (
@@ -279,12 +388,12 @@ export function CpDataPage() {
       <section>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 [&_svg]:size-5">
-            <Database /> {t(mobileReadOnly ? "cp.data.assets" : "cp.data.createAsset")}
+            <Database /> {t("cp.data.assets")}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {!mobileReadOnly && (
-            <>
+            <div className="flex items-center gap-2">
               <Input
                 aria-label={t("dataMarket.name")}
                 value={name}
@@ -293,24 +402,52 @@ export function CpDataPage() {
               />
               <Button
                 disabled={
-                  !name.trim() || !activeOrganizationId || assets.isError || isCreatingAsset
+                  !name.trim() ||
+                  !activeOrganizationId ||
+                  assets.isError ||
+                  isCreatingAsset ||
+                  isImporting
                 }
                 onClick={() => void createAsset()}
               >
                 {t("cp.data.create")}
               </Button>
-            </>
+            </div>
+          )}
+          {Boolean(assets.data?.total || assetSearch || assetQuery) && (
+            <Input
+              type="search"
+              aria-label={t("cp.data.assetSearch")}
+              placeholder={t("cp.data.assetSearch")}
+              value={assetSearch}
+              maxLength={200}
+              disabled={isImporting || isCreatingAsset}
+              onChange={(event) => {
+                selectAsset(null);
+                setAssetSearch(event.target.value);
+              }}
+            />
+          )}
+          <DataPagination
+            label={t("cp.data.assets")}
+            page={assetPage}
+            total={assets.data?.total}
+            disabled={isImporting || isCreatingAsset}
+            onChange={(page) => {
+              selectAsset(null);
+              setAssetPage(page);
+            }}
+          />
+          {assetQuery && assets.isSuccess && !assets.data.total && (
+            <p className="text-sm text-muted-foreground">{t("dataMarket.noMatches")}</p>
           )}
           <QueryFeedback query={assets} onRetry={() => void assets.refetch()} />
           {!assets.isError ? (
             <AssetList
               assets={assets.data?.assets ?? []}
               selected={asset?.id ?? null}
-              onSelect={(next) => {
-                if (next.id !== asset?.id) resetUpload();
-                setAsset(next);
-                setSelectedVersion(null);
-              }}
+              disabled={isImporting || isCreatingAsset || assetSearch.trim() !== assetQuery}
+              onSelect={(next) => selectAsset(next.id)}
             />
           ) : null}
         </CardContent>
@@ -320,6 +457,14 @@ export function CpDataPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 [&_svg]:size-5">
               <HardDriveDownload /> {t("cp.data.import")}
+              {asset && (
+                <span
+                  className="truncate text-sm font-normal text-muted-foreground"
+                  title={asset.name}
+                >
+                  {asset.name}
+                </span>
+              )}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -482,11 +627,25 @@ export function CpDataPage() {
           {!asset ? (
             <p className="text-sm text-muted-foreground">{t("cp.data.selectAssetForVersions")}</p>
           ) : null}
-          {asset && !versions.isError ? (
+          <DataPagination
+            label={t("dataMarket.version")}
+            page={versionPage}
+            total={versions.data?.total}
+            disabled={isImporting}
+            onChange={(page) => {
+              setVersionPage(page);
+              setVersionId(null);
+              setReplicaPage(0);
+            }}
+          />
+          {asset && versions.isSuccess ? (
             <VersionList
               versions={versions.data?.versions ?? []}
               selected={selectedVersion?.id ?? null}
-              onSelect={setSelectedVersion}
+              onSelect={(next) => {
+                setVersionId(next.id);
+                setReplicaPage(0);
+              }}
             />
           ) : null}
           <QueryFeedback query={versions} onRetry={() => void versions.refetch()} />
@@ -494,15 +653,23 @@ export function CpDataPage() {
           {asset && !selectedVersion && (versions.data?.versions.length ?? 0) > 0 ? (
             <p className="text-sm text-muted-foreground">{t("cp.data.selectVersionForReplicas")}</p>
           ) : null}
+          <DataPagination
+            label={t("cp.data.replica")}
+            page={replicaPage}
+            total={replicas.data?.total}
+            onChange={setReplicaPage}
+          />
           {selectedVersion && replicas.isSuccess ? (
             <ReplicaList
               readOnly={mobileReadOnly}
               key={`${activeOrganizationId}/${selectedVersion.id}`}
-              version={
-                versions.data?.versions.find((v) => v.id === selectedVersion.id) ?? selectedVersion
-              }
+              version={selectedVersion}
               replicas={replicas.data?.replicas ?? []}
-              refresh={() => replicas.refetch()}
+              refresh={() =>
+                cache.invalidateQueries({
+                  queryKey: ["cp-data", activeOrganizationId, "replicas", selectedVersion.id],
+                })
+              }
             />
           ) : null}
           {activeOrganizationId && selectedVersion ? (
@@ -518,10 +685,37 @@ export function CpDataPage() {
 
   const requestPanel = (
     <section key="requests" className="min-w-0">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 [&_svg]:size-5">
-          <ShieldCheck /> {t("cp.data.permissions")}
-        </CardTitle>
+      <CardHeader className="gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle
+            id="data-requests"
+            tabIndex={-1}
+            ref={requestsTitle}
+            className="flex scroll-mt-20 items-center gap-2 [&_svg]:size-5"
+          >
+            <ShieldCheck /> {t("cp.data.permissions")}
+          </CardTitle>
+          <NativeSelect
+            aria-label={t("cp.data.reviewStatus")}
+            value={requestStatus ?? ""}
+            onChange={(event) => filterRequests(event.target.value)}
+            disabled={Boolean(reviewingRequestId)}
+          >
+            <option value="">{t("common.all")}</option>
+            {requestStatuses.map((status) => (
+              <option value={status} key={status}>
+                {t(`cp.data.status.${status}`)}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <DataPagination
+          label={t("cp.data.permissions")}
+          page={requestPage}
+          total={accessRequests.data?.total}
+          disabled={Boolean(reviewingRequestId)}
+          onChange={setRequestPage}
+        />
       </CardHeader>
       <CardContent className="divide-y divide-border">
         <QueryFeedback query={accessRequests} onRetry={() => void accessRequests.refetch()} />
@@ -534,7 +728,7 @@ export function CpDataPage() {
               <AccessRequestRow
                 key={`${activeOrganizationId}:${request.id}`}
                 organizationId={activeOrganizationId}
-                assetName={assets.data?.assets.find((item) => item.id === request.assetId)?.name}
+                assetName={assetNames.get(request.assetId)}
                 request={request}
                 onReview={review}
                 disabled={reviewingRequestId !== null}
@@ -556,17 +750,27 @@ export function CpDataPage() {
         <p className="text-sm text-muted-foreground">{t("cp.data.desktopOnly")}</p>
       )}
       <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-2">
-        {mobileReadOnly ? [requestPanel, assetPanel] : [assetPanel, requestPanel]}
+        {mobileReadOnly || (openedForReview && singleColumn)
+          ? [requestPanel, assetPanel]
+          : [assetPanel, requestPanel]}
       </div>
       <section>
         <CardHeader>
           <CardTitle>{t("cp.data.imports")}</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
+          <DataPagination
+            label={t("cp.data.imports")}
+            page={importPage}
+            total={imports.data?.total}
+            disabled={Boolean(cancelingId)}
+            onChange={setImportPage}
+          />
           <QueryFeedback query={imports} onRetry={() => void imports.refetch()} />
           {!imports.isError ? (
             <ImportList
               imports={imports.data?.imports ?? []}
+              assetNames={assetNames}
               onCancel={mobileReadOnly ? undefined : cancelImport}
               canceling={Boolean(cancelingId)}
             />
@@ -574,6 +778,63 @@ export function CpDataPage() {
         </CardContent>
       </section>
     </PageShell>
+  );
+}
+
+function DataPagination({
+  label,
+  page,
+  total,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  page: number;
+  total?: number;
+  onChange: (page: number) => void;
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const offset = page * pageSize;
+  const range = useRef<HTMLSpanElement>(null);
+  const requestedPage = useRef<number | null>(null);
+
+  function changePage(next: number) {
+    requestedPage.current = next;
+    onChange(next);
+  }
+
+  useEffect(() => {
+    if (requestedPage.current !== page || total === undefined) return;
+    requestedPage.current = null;
+    if (document.activeElement === document.body) range.current?.focus();
+  }, [page, total]);
+
+  useEffect(() => {
+    if (total !== undefined && page > 0 && offset >= total) {
+      onChange(Math.max(0, Math.ceil(total / pageSize) - 1));
+    }
+  }, [offset, onChange, page, total]);
+
+  if (!total || total <= pageSize || offset >= total) return null;
+  return (
+    <PaginationControls
+      role="group"
+      aria-label={label}
+      previous={{ disabled: disabled || page === 0, onClick: () => changePage(page - 1) }}
+      next={{
+        disabled: disabled || offset + pageSize >= total,
+        onClick: () => changePage(page + 1),
+      }}
+    >
+      <span ref={range} tabIndex={-1} className="tabular-nums" aria-live="polite">
+        {t("common.pagination.range", {
+          start: offset + 1,
+          end: Math.min(offset + pageSize, total),
+          total,
+        })}
+      </span>
+    </PaginationControls>
   );
 }
 
@@ -608,8 +869,10 @@ function AssetList({
   assets,
   selected,
   onSelect,
+  disabled,
 }: {
   assets: DataAssetSummary[];
+  disabled: boolean;
   selected: string | null;
   onSelect: (asset: DataAssetSummary) => void;
 }) {
@@ -621,6 +884,8 @@ function AssetList({
           className="flex w-full items-center justify-between gap-2 border-b p-2 text-left text-xs"
           data-testid={`cp-data-asset-${asset.id}`}
           key={asset.id}
+          disabled={disabled}
+          aria-pressed={selected === asset.id}
           onClick={() => onSelect(asset)}
           type="button"
         >
@@ -662,6 +927,7 @@ function VersionList({
           }`}
           data-testid={`cp-data-version-${version.id}`}
           key={version.id}
+          aria-pressed={selected === version.id}
           onClick={() => onSelect(version)}
           type="button"
         >
@@ -791,9 +1057,11 @@ function ReplicaList({
 
 function ImportList({
   imports,
+  assetNames,
   onCancel,
   canceling,
 }: {
+  assetNames: Map<string, string>;
   onCancel?: (assetId: string, importId: string) => Promise<void>;
   canceling: boolean;
   imports: Awaited<ReturnType<typeof dataMarketClient.cpImports>>["imports"];
@@ -816,11 +1084,21 @@ function ImportList({
                   ? "cp.data.importWaiting"
                   : "cp.data.importCanceled";
         return (
-          <div className=" p-2 text-xs" key={item.id}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span>
-                {item.version}, {item.sourceKind}
-              </span>
+          <div className="border-b px-2 py-3 text-sm" key={item.id}>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <span className="font-medium">{assetNames.get(item.assetId) ?? item.assetId}</span>
+                <p className="text-xs text-muted-foreground">
+                  {item.version} ·{" "}
+                  {t(
+                    item.sourceKind === "cp-local"
+                      ? "cp.data.cpLocalSource"
+                      : item.sourceKind === "platform-object"
+                        ? "cp.data.objectSource"
+                        : "cp.data.netdriveSource",
+                  )}
+                </p>
+              </div>
               <Badge variant={item.status === "failed" ? "failed" : "outline"}>
                 {t(statusKey)}
               </Badge>
@@ -896,7 +1174,10 @@ function AccessRequestRow({
     setError(null);
     setReason("");
     setExpiry("");
-    summary.current?.focus();
+    const active = document.activeElement;
+    if (active === document.body || summary.current?.closest("article")?.contains(active)) {
+      summary.current?.focus();
+    }
   }
 
   async function confirm() {

@@ -1009,7 +1009,18 @@
         "durationHoursMinutes": "约 {{hours}} 小时 {{minutes}} 分钟",
         "costUnavailable": "暂无计费数据",
         "costValue": "{{value}} 成本单位",
-        "invalidBudget": "预算上限必须是大于或等于 0 的有限数值，留空表示不限预算。"
+        "invalidBudget": "预算上限必须是大于或等于 0 的有限数值，留空表示不限预算。",
+        "computeNode": "计算节点",
+        "priority": "优先级 {{rank}}",
+        "removeQueue": "移除 {{name}}",
+        "addQueue": "添加备选队列",
+        "unavailable": "不可用",
+        "skipped": "将跳过",
+        "multiNodeQueue": "多节点作业需使用 HPC 队列",
+        "cpuTimeQueue": "限制 CPU 总时间需使用 PBS Pro 或 Torque 队列",
+        "deadlineQueue": "指定截止时间需使用 Slurm 队列",
+        "remoteManual": "远程队列需设为必须使用",
+        "remoteNode": "当前节点配置与远程队列不兼容"
       },
       "review": {
         "title": "运行前检查",
@@ -1285,7 +1296,19 @@
         "approved": "已通过",
         "rejected": "已拒绝",
         "canceled": "已取消"
-      }
+      },
+      "grantOrg": "授权给组织",
+      "grantUser": "授权给用户",
+      "sourceOrg": "申请组织 {{id}}",
+      "capability": {
+        "view": "查看权限",
+        "install": "安装权限",
+        "use": "使用权限"
+      },
+      "choosePackage": "选择软件并申请安装",
+      "reasonOptional": "申请理由（选填）",
+      "duplicate": "这项安装申请正在审批中。",
+      "batchLimit": "列表和搜索仅覆盖最早提交的 500 条待办。处理后会自动补入后续申请。"
     },
     "create": {
       "artifact": "条目类型",
@@ -2237,7 +2260,31 @@
       "federation-clusters": "联盟集群"
     },
     "sessionMinutes": "剩余 {{count}} 分钟",
-    "sessionExpired": "已过期"
+    "sessionExpired": "已过期",
+    "review": {
+      "search": "搜索申请人、申请内容或理由",
+      "open": "审批",
+      "desktop": "请在电脑上审批。",
+      "empty": "暂无待审批的申请。",
+      "noMatches": "没有符合条件的申请。",
+      "note": "审批意见（必填）",
+      "noteOptional": "审批意见（选填）",
+      "reason": "申请理由",
+      "requester": "申请人 {{name}}",
+      "reject": "拒绝",
+      "approve": "批准",
+      "loadFailed": "待办读取失败，请刷新。",
+      "unavailable": "这条申请已不在待办列表中，或列表读取失败。请刷新后核对。",
+      "failed": "审批未完成，请重试。",
+      "until": "有效期至 {{date}}",
+      "permanent": "长期有效",
+      "expired": "申请的到期时间已过，无法批准。",
+      "back": "返回平台运营",
+      "operation": "同步操作",
+      "removeGrant": "移除授权",
+      "addGrant": "添加授权",
+      "done": "申请已处理"
+    }
   },
   "terminal": {
     "title": "终端",

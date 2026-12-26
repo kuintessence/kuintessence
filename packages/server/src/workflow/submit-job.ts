@@ -42,9 +42,7 @@ export async function submitWorkflowJob(input: {
     expectedOutputs: spec.expectedOutputs,
     fileOutputDescriptors: spec.fileOutputDescriptors,
     ...(spec.stdinText !== undefined ? { stdinText: spec.stdinText } : {}),
-    ...(spec.schedulingStrategy && "queueId" in spec.schedulingStrategy
-      ? { schedulingStrategy: spec.schedulingStrategy }
-      : {}),
+    ...(spec.schedulingStrategy ? { schedulingStrategy: spec.schedulingStrategy } : {}),
   };
   const options: JobSubmitOptions = {
     ...(input.orgId !== undefined ? { orgId: input.orgId } : {}),
@@ -60,7 +58,10 @@ export async function submitWorkflowJob(input: {
           lease,
           {
             ...spec,
-            submission,
+            // Prefer was recorded on the outer spec only. Keep the journal byte-compatible.
+            submission: submission.schedulingStrategy?.preferredQueueIds
+              ? { ...submission, schedulingStrategy: undefined }
+              : submission,
             executionContext: {
               submittedBy: input.submittedBy,
               orgId: input.orgId,
@@ -69,7 +70,12 @@ export async function submitWorkflowJob(input: {
             },
           },
           (tx, intent) =>
-            jobService.submitInTransaction(tx, intent.submission, input.submittedBy, options),
+            jobService.submitInTransaction(
+              tx,
+              { ...intent.submission, schedulingStrategy: intent.schedulingStrategy },
+              input.submittedBy,
+              options,
+            ),
         );
         const saved = await jobService.getById(bound.jobId);
         if (!saved)

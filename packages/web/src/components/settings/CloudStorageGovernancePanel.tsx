@@ -1,18 +1,19 @@
 import type { CloudStorageOverview } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Clock3, Database, HardDrive, Loader2, Save, X } from "lucide-react";
+import { Clock3, Database, HardDrive, Loader2, Save } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api } from "../../lib/api-client";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { ResourceSelectField } from "../ui/resource-select-field";
+import { RequestReviewQueue } from "./RequestReviewQueue";
 
 const GB = 1024 ** 3;
 
@@ -57,7 +58,8 @@ const EMPTY_DRAFT: PolicyDraft = {
   enabled: true,
 };
 
-export function CloudStorageGovernancePanel() {
+export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly?: boolean }) {
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const mobileReadOnly = useMobileMutationBlocked("/admin/storage/policy");
   const [draft, setDraft] = useState<PolicyDraft>(EMPTY_DRAFT);
@@ -65,6 +67,7 @@ export function CloudStorageGovernancePanel() {
   const [grantUserId, setGrantUserId] = useState("");
   const [userSearch, setUserSearch] = useState("");
   const usersQ = useQuery({
+    enabled: !reviewOnly,
     queryKey: ["storage-grant-users", userSearch],
     queryFn: () =>
       api.get<{
@@ -80,10 +83,12 @@ export function CloudStorageGovernancePanel() {
   const [grantExpiresAt, setGrantExpiresAt] = useState("");
   const [granting, setGranting] = useState(false);
   const policyQ = useQuery({
+    enabled: !reviewOnly,
     queryKey: ["admin-storage-policy", "cloud", "global"],
     queryFn: () => api.get<PolicyResponse>("/admin/storage/policy?scope=cloud&scopeId=global"),
   });
   const overviewQ = useQuery({
+    enabled: !reviewOnly,
     queryKey: ["admin-storage-overview"],
     queryFn: () => api.get<CloudStorageOverview>("/admin/storage/overview"),
     refetchInterval: 30_000,
@@ -147,22 +152,6 @@ export function CloudStorageGovernancePanel() {
     }
   };
 
-  const decide = async (requestId: string, decision: "approved" | "rejected") => {
-    try {
-      await api.post(`/admin/storage/quota-requests/${requestId}/decision`, {
-        decision,
-        note: decision === "approved" ? "平台管理员批准" : "平台管理员拒绝",
-      });
-      toast.success(decision === "approved" ? "配额申请已批准" : "配额申请已拒绝");
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["admin-storage-quota-requests"] }),
-        queryClient.invalidateQueries({ queryKey: ["admin-storage-overview"] }),
-      ]);
-    } catch (error) {
-      toast.error(toUserFacingError(error, "处理配额申请失败，请稍后重试。"));
-    }
-  };
-
   const createGrant = async () => {
     const quotaBytes = gbInputToBytes(grantQuotaGb);
     if (!selectedUser || quotaBytes == null || quotaBytes <= 0) {
@@ -195,6 +184,39 @@ export function CloudStorageGovernancePanel() {
   const pendingRequests = (requestsQ.data?.requests ?? []).filter(
     (request) => request.status === "pending",
   );
+
+  const quotaReview = (
+    <RequestReviewQueue
+      title={t("settings.operations.attention.approvals.storage")}
+      loading={requestsQ.isPending}
+      failed={requestsQ.isError}
+      readOnly={mobileReadOnly}
+      noteOptional
+      requests={pendingRequests.map((request) => {
+        const name = request.userDisplayName || request.userEmail || request.userId;
+        const expires = request.requestedExpiresAt ? new Date(request.requestedExpiresAt) : null;
+        return {
+          id: request.id,
+          title: `${name} · ${formatBytes(request.requestedQuotaBytes)}`,
+          target: expires
+            ? t("settings.review.until", { date: expires.toLocaleString(i18n?.language) })
+            : t("settings.review.permanent"),
+          requester: request.userEmail || request.userId,
+          identifiers: [request.userId],
+          reason: request.reason,
+          createdAt: request.createdAt,
+          approvalBlocked:
+            expires && expires.getTime() <= Date.now() ? t("settings.review.expired") : undefined,
+        };
+      })}
+      decide={async (requestId, decision, note) => {
+        await api.post(`/admin/storage/quota-requests/${requestId}/decision`, { decision, note });
+        void queryClient.invalidateQueries({ queryKey: ["admin-storage-overview"] });
+      }}
+      refresh={() => void requestsQ.refetch()}
+    />
+  );
+  if (reviewOnly) return quotaReview;
 
   const queries = [policyQ, overviewQ, requestsQ];
   const failed = queries.filter((query) => query.error);
@@ -330,57 +352,7 @@ export function CloudStorageGovernancePanel() {
           </section>
 
           <section className="grid gap-4 xl:grid-cols-[1.1fr_1fr]">
-            <div className="space-y-3 py-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-sm font-semibold">待审批申请</div>
-                <Badge variant={pendingRequests.length > 0 ? "brand" : "outline"}>
-                  {pendingRequests.length} 条
-                </Badge>
-              </div>
-              {pendingRequests.length === 0 ? (
-                <div className=" p-4 text-center text-xs text-muted-foreground">
-                  当前没有待审批的配额申请。
-                </div>
-              ) : (
-                <div className="max-h-64 space-y-2 overflow-auto">
-                  {pendingRequests.map((request) => (
-                    <div key={request.id} className=" p-3 text-xs">
-                      <div className="flex items-start gap-3">
-                        <div className="min-w-0 flex-1">
-                          <div className="break-words font-medium" title={request.userId}>
-                            {request.userDisplayName || request.userEmail || request.userId}
-                          </div>
-                          <div className="mt-1 text-sm font-semibold">
-                            {formatBytes(request.requestedQuotaBytes)}
-                          </div>
-                          <div className="mt-1 line-clamp-2 text-muted-foreground">
-                            {request.reason}
-                          </div>
-                        </div>
-                        <div className="flex gap-1">
-                          <Button
-                            size="icon"
-                            variant="outline"
-                            title="拒绝"
-                            onClick={() => void decide(request.id, "rejected")}
-                          >
-                            <X />
-                          </Button>
-                          <Button
-                            size="icon"
-                            title="批准"
-                            onClick={() => void decide(request.id, "approved")}
-                          >
-                            <Check />
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
+            {quotaReview}
             <div className="space-y-3 py-3">
               <div>
                 <div className="text-sm font-semibold">手动分配配额</div>

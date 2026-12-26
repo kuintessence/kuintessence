@@ -1,5 +1,6 @@
 import {
   agents,
+  orgs,
   type PgDb,
   softwareAccessRequests,
   softwareAssetGrants,
@@ -7,6 +8,7 @@ import {
   softwareAssets,
   softwareMirrorCache,
   userCapabilities,
+  users,
 } from "@kuintessence/db";
 import type {
   OwnershipPrincipal,
@@ -32,7 +34,7 @@ import {
   SoftwareGrantSubjectSchema,
   UpstreamVersionSupersededReviewStateSchema,
 } from "@kuintessence/shared";
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import {
@@ -123,7 +125,7 @@ const AccessRequestCreateBodySchema = z.object({
 
 const AccessRequestReviewBodySchema = z.object({
   decision: z.enum(["approved", "rejected"]),
-  reason: z.string().min(1),
+  reason: z.string().trim().min(1),
 });
 
 async function parseJson(c: Context): Promise<unknown> {
@@ -324,6 +326,7 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
     const url = new URL(c.req.url);
     const mine = url.searchParams.get("mine") === "true";
     const status = url.searchParams.get("status");
+    const reviewerQueue = !mine && status === "pending" && hasPlatformRole(principal);
     const filters = [];
     if (status) filters.push(eq(softwareAccessRequests.status, status));
     if (mine || !hasPlatformRole(principal)) {
@@ -335,12 +338,18 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
       .from(softwareAccessRequests)
       .innerJoin(softwareAssets, eq(softwareAccessRequests.assetId, softwareAssets.id))
       .where(where)
-      .orderBy(desc(softwareAccessRequests.updatedAt))
+      .orderBy(
+        reviewerQueue
+          ? asc(softwareAccessRequests.createdAt)
+          : desc(softwareAccessRequests.updatedAt),
+        asc(softwareAccessRequests.id),
+      )
       .limit(500);
-    return c.json({
-      success: true,
-      data: rows.map(({ request, asset }) => accessRequestView(request, asset)),
-    });
+    const requests = rows.map(({ request, asset }) => accessRequestView(request, asset));
+    if (reviewerQueue && requests.length > 0) {
+      await addReviewerNames(db, requests);
+    }
+    return c.json({ success: true, data: requests });
   });
 
   r.post("/software/access-requests", async (c) => {
@@ -400,43 +409,52 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
       "manage",
       canManageGrants(loaded.asset, principal),
     );
-    if (loaded.request.status !== "pending") {
-      throw new AppError(ErrorCode.VALIDATION_ERROR, "Access request already reviewed", 400);
-    }
-    if (body.decision === "approved") {
-      await upsertGrant(
-        db,
-        loaded.asset.id,
-        {
-          subjectKind: loaded.request.subjectKind as "user" | "org",
-          subjectId: loaded.request.subjectId,
-          capabilities: [loaded.request.capability as SoftwareAssetCapability],
-          reason: `access request ${loaded.request.id}: ${body.reason}`,
-          createdBy: actorUserId,
+    const updated = await db.transaction(async (transaction) => {
+      // Claim the pending request before writing its grant, outbox entries or audit event.
+      const [reviewed] = await transaction
+        .update(softwareAccessRequests)
+        .set({
+          status: body.decision,
+          decisionReason: body.reason,
+          decidedBy: actorUserId,
+          decidedAt: new Date(),
+          updatedAt: sql`now()`,
+        })
+        .where(
+          and(
+            eq(softwareAccessRequests.id, loaded.request.id),
+            eq(softwareAccessRequests.status, "pending"),
+          ),
+        )
+        .returning();
+      if (!reviewed) {
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Access request already reviewed", 400);
+      }
+      if (body.decision === "approved") {
+        await upsertGrant(
+          transaction,
+          reviewed.assetId,
+          {
+            subjectKind: reviewed.subjectKind as "user" | "org",
+            subjectId: reviewed.subjectId,
+            capabilities: [reviewed.capability as SoftwareAssetCapability],
+            reason: `access request ${reviewed.id}: ${body.reason}`,
+            createdBy: actorUserId,
+          },
+          deps.authz,
+          "extend",
+        );
+      }
+      await writeAudit(transaction, {
+        actor: actorUserId,
+        action: "software.access_request.review",
+        target: loaded.asset.id,
+        diff: {
+          before: accessRequestView(loaded.request, loaded.asset),
+          after: accessRequestView(reviewed, loaded.asset),
         },
-        deps.authz,
-      );
-    }
-    const [updated] = await db
-      .update(softwareAccessRequests)
-      .set({
-        status: body.decision === "approved" ? "approved" : "rejected",
-        decisionReason: body.reason,
-        decidedBy: actorUserId,
-        decidedAt: new Date(),
-        updatedAt: sql`now()`,
-      })
-      .where(eq(softwareAccessRequests.id, loaded.request.id))
-      .returning();
-    if (!updated) throw new AppError(ErrorCode.NOT_FOUND, "Access request not found", 404);
-    await writeAudit(db, {
-      actor: actorUserId,
-      action: "software.access_request.review",
-      target: loaded.asset.id,
-      diff: {
-        before: accessRequestView(loaded.request, loaded.asset),
-        after: accessRequestView(updated, loaded.asset),
-      },
+      });
+      return reviewed;
     });
     return c.json({ success: true, data: accessRequestView(updated, loaded.asset) });
   });
@@ -1224,6 +1242,43 @@ function assetSummary(row: SoftwareAssetRow): SoftwareAssetSummary {
   };
 }
 
+async function addReviewerNames(db: PgDb, requests: SoftwareAccessRequest[]) {
+  // Legacy subject IDs can be external strings. Only look up canonical IDs in UUID columns.
+  const userIds = new Set<string>();
+  const orgIds = new Set<string>();
+  for (const request of requests) {
+    userIds.add(request.requesterUserId);
+    if (request.requesterOrgId) orgIds.add(request.requesterOrgId);
+    if (request.subject.kind === "org") orgIds.add(request.subject.orgId);
+    else userIds.add(request.subject.userId);
+  }
+  const uuid = z.uuid();
+  const canonicalUserIds = [...userIds].filter((id) => uuid.safeParse(id).success);
+  const [people, organizations] = await Promise.all([
+    db
+      .select({ id: users.id, name: users.displayName })
+      .from(users)
+      .where(inArray(users.id, canonicalUserIds)),
+    db
+      .select({ id: orgs.id, name: orgs.name })
+      .from(orgs)
+      .where(inArray(orgs.id, [...orgIds])),
+  ]);
+  const userNames = new Map(people.map((person) => [person.id, person.name]));
+  const orgNames = new Map(organizations.map((org) => [org.id, org.name]));
+  for (const request of requests) {
+    request.requesterName = userNames.get(request.requesterUserId) ?? null;
+    request.requesterOrgName = request.requesterOrgId
+      ? (orgNames.get(request.requesterOrgId) ?? null)
+      : null;
+    const subject = request.subject;
+    request.subjectName =
+      subject.kind === "org"
+        ? (orgNames.get(subject.orgId) ?? null)
+        : (userNames.get(subject.userId) ?? null);
+  }
+}
+
 function accessRequestView(
   row: typeof softwareAccessRequests.$inferSelect,
   asset: SoftwareAssetRow,
@@ -1271,7 +1326,7 @@ function subjectColumns(subject: z.infer<typeof SoftwareGrantSubjectSchema>) {
 }
 
 async function upsertGrant(
-  db: PgDb,
+  db: Pick<PgDb, "select" | "insert">,
   assetId: string,
   grant: {
     subjectKind: "user" | "org" | "provider-org" | "platform";
@@ -1281,28 +1336,38 @@ async function upsertGrant(
     createdBy?: string | null;
   },
   authz?: AuthzService,
+  mode: "replace" | "extend" = "replace",
 ): Promise<typeof softwareAssetGrants.$inferSelect> {
-  const [existing] = await db
-    .select()
-    .from(softwareAssetGrants)
-    .where(
-      and(
-        eq(softwareAssetGrants.assetId, assetId),
-        eq(softwareAssetGrants.subjectKind, grant.subjectKind),
-        eq(softwareAssetGrants.subjectId, grant.subjectId),
-      ),
-    )
-    .limit(1);
-  if (existing) {
-    await authz?.enqueueMany(softwareGrantTuples(existing, "delete"));
+  if (mode === "replace") {
+    const [existing] = await db
+      .select()
+      .from(softwareAssetGrants)
+      .where(
+        and(
+          eq(softwareAssetGrants.assetId, assetId),
+          eq(softwareAssetGrants.subjectKind, grant.subjectKind),
+          eq(softwareAssetGrants.subjectId, grant.subjectId),
+        ),
+      )
+      .limit(1);
+    if (existing) {
+      await authz?.enqueueMany(softwareGrantTuples(existing, "delete"));
+    }
   }
+  const capabilities = mergeCapabilities([], grant.capabilities);
+  // Separate approvals for the same asset and subject can arrive concurrently.
+  // Merge against the locked row so neither approval can revoke the other.
+  const mergedCapabilities = sql<string[]>`(
+    select jsonb_agg(distinct capability order by capability)
+    from jsonb_array_elements_text(${softwareAssetGrants.capabilities} || excluded.capabilities) as merged(capability)
+  )`;
   const [updated] = await db
     .insert(softwareAssetGrants)
     .values({
       assetId,
       subjectKind: grant.subjectKind,
       subjectId: grant.subjectId,
-      capabilities: mergeCapabilities([], grant.capabilities),
+      capabilities,
       reason: grant.reason ?? null,
       createdBy: grant.createdBy ?? null,
     })
@@ -1313,13 +1378,18 @@ async function upsertGrant(
         softwareAssetGrants.subjectId,
       ],
       set: {
-        capabilities: mergeCapabilities([], grant.capabilities),
+        capabilities: mode === "extend" ? mergedCapabilities : capabilities,
         reason: grant.reason ?? null,
       },
     })
     .returning();
   if (!updated) throw new AppError(ErrorCode.INTERNAL_ERROR, "Software grant upsert failed", 500);
-  await authz?.enqueueMany(softwareGrantTuples(updated, "create"));
+  const creations = softwareGrantTuples({ ...updated, capabilities }, "create");
+  if (mode === "extend") {
+    await authz?.enqueueMany(creations, db);
+  } else {
+    await authz?.enqueueMany(creations);
+  }
   return updated;
 }
 

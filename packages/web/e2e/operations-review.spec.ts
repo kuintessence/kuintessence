@@ -86,6 +86,13 @@ for (const width of [1161, 390]) {
             },
           });
         if (url.pathname.endsWith("/snapshot")) return route.fulfill({ json: resources });
+        if (url.pathname.endsWith("/cp/data/access-requests"))
+          return route.fulfill({
+            json: {
+              success: true,
+              data: { requests: [{ id: "request-a" }], limit: 1, offset: 0, total: 3 },
+            },
+          });
         if (url.pathname.endsWith("/cp/dashboard"))
           return route.fulfill({
             json: {
@@ -144,6 +151,9 @@ for (const width of [1161, 390]) {
       await page.addStyleTag({ content: css });
       await page.addScriptTag({ content: javascript });
       if (scenario === "dashboard") {
+        const dataReviews = page.getByTestId("cp-approval-attention-data");
+        await expect(dataReviews).toHaveAttribute("href", "/cp/data?status=pending#data-requests");
+        await expect(dataReviews).toContainText("3");
         await expect(page.getByTestId("cp-kpi-jobsCompleted-value")).toHaveText("24");
         await expect(page.getByRole("heading", { name: "作业与调度" })).toBeVisible();
         await expect(page.getByRole("heading", { name: "集群健康", exact: true })).toBeVisible();

@@ -3,6 +3,7 @@ import { BellRing, ClipboardCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { getSoftwareOverview } from "../../lib/cp-client";
+import { dataMarketClient } from "../../lib/data-market-client";
 import { usePlatformCapability } from "../../lib/platform-capabilities";
 import { listSandboxMappingReviewQueue } from "../../lib/sandbox-client";
 import {
@@ -57,12 +58,20 @@ export function CpAttentionCards({
 }: CpAttentionCardsProps) {
   const { t } = useTranslation();
   const management = usePlatformCapability("workspace.provider.manage");
+  const organizationId = useActiveOrganizationId();
   const query = useQuery({
-    queryKey: ["cp-operations-attention"],
+    queryKey: ["cp-operations-attention", organizationId],
     queryFn: getCpApprovalSnapshot,
     refetchInterval: 30_000,
     retry: false,
     enabled: management.allowed,
+  });
+  const pendingAccess = useQuery({
+    queryKey: ["cp-data", organizationId, "access-requests", "pending", { limit: 1 }],
+    queryFn: () => dataMarketClient.cpAccessRequests({ status: "pending", limit: 1 }),
+    enabled: management.allowed && Boolean(organizationId),
+    refetchInterval: 30_000,
+    retry: false,
   });
   const snapshot = query.data;
   const approvals: AttentionOverviewItem[] = [
@@ -79,7 +88,15 @@ export function CpAttentionCards({
       href: "/cp/software",
     },
   ];
-  const center = useActiveOrganizationId() ?? "current";
+  if (organizationId && (pendingAccess.isError || pendingAccess.data?.total !== 0)) {
+    approvals.push({
+      key: "data",
+      label: t("cp.dashboard.attention.approvals.data"),
+      count: pendingAccess.isError ? null : (pendingAccess.data?.total ?? null),
+      href: "/cp/data?status=pending#data-requests",
+    });
+  }
+  const center = organizationId ?? "current";
   const failures =
     windowFrom && windowTo
       ? new URLSearchParams({
@@ -110,7 +127,8 @@ export function CpAttentionCards({
       href: management.allowed ? "/cp/agents?status=offline" : undefined,
     },
   ];
-  const partialFailure = Boolean(query.error) || Boolean(snapshot?.partialFailure);
+  const partialFailure =
+    Boolean(query.error) || Boolean(snapshot?.partialFailure) || pendingAccess.isError;
 
   return (
     <section

@@ -209,7 +209,8 @@
           "title": "Approvals",
           "empty": "No pending requests",
           "accounts": "Cluster account mapping requests",
-          "software": "Preinstalled software reviews"
+          "software": "Preinstalled software reviews",
+          "data": "Data access"
         },
         "alerts": {
           "title": "Operational alerts",
@@ -362,7 +363,8 @@
         "disabled": "Queue disabled",
         "failed": "Queue operation failed"
       },
-      "allPublicationStates": "All publication states"
+      "allPublicationStates": "All publication states",
+      "agentUnavailable": "This agent is unavailable in the current compute center."
     },
     "software": {
       "title": "Software governance",
@@ -1049,7 +1051,10 @@
         "expired": "Expired"
       },
       "assets": "Data assets",
-      "desktopOnly": "You can view assets and review requests here. Use a computer to import data or manage assets and replicas."
+      "desktopOnly": "You can view assets and review requests here. Use a computer to import data or manage assets and replicas.",
+      "assetSearch": "Search by asset name",
+      "reviewStatus": "Review status",
+      "reviewed": "Request reviewed"
     },
     "metering": {
       "title": "Usage metering",
