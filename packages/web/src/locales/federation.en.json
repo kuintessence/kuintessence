@@ -177,10 +177,10 @@
       "actorId": "Recorded by",
       "recordedAt": "Recorded at",
       "cleaned": "This attempt is cleaned; releasing the import quota still depends on its remaining attempts.",
-      "awaitCleanup": "Recorded. Quota is released when cleanup completes.",
-      "desktopOnly": "Record the operational declaration on a computer.",
+      "awaitCleanup": "Recorded. Actual storage cleanup is still required to release quota.",
+      "desktopOnly": "Read-only on mobile. Record the attestation on a computer.",
       "attest": "Record drain attestation",
-      "boundary": "Fence previous writers, verify outstanding requests have drained, and retain evidence. An empty list or a timeout is inconclusive. Quota is released only after successful cleanup.",
+      "boundary": "Fence previous writers, verify that in-flight requests have drained, and retain evidence. Empty listings or timeouts do not prove requests have stopped. Cleanup must succeed before quota is released.",
       "ineligible": "Not eligible: input cancellation, confirmed execution stop, an expired lease and an unknown request outcome are required. Refresh after the state changes.",
       "allWritersStopped": "All original writers are isolated and stopped, and will remain unable to write.",
       "storageRequestsDrained": "Storage-side in-flight requests are drained and reliable evidence has been retained.",
@@ -217,10 +217,10 @@
       "capability": "Permission",
       "chooseCapability": "Choose permission",
       "remove": "Remove grant",
-      "removeEffect": "Revokes this direct grant only. Other grants may provide the same access. Running tasks continue.",
+      "removeEffect": "Removing this direct grant leaves running tasks intact, and other grants may still include the same permission.",
       "noGrants": "No federation grants in this organization",
       "ineligibleMember": "Member no longer eligible",
-      "desktopOnly": "Edit federation permissions on a computer.",
+      "desktopOnly": "Read-only on mobile. Edit federation permissions on a computer.",
       "pagination": "Grant list pagination",
       "capabilities": {
         "settlement": {
@@ -498,7 +498,7 @@
         "active": "Enable this local agreement. Both signatures, validity, trust and resource policies must still pass checks.",
         "suspended": "Suspend local agreement authorization. This does not confirm remote or running tasks have stopped.",
         "revoked": "Permanently revoke this local agreement. This cannot be undone and does not confirm remote or running tasks have stopped.",
-        "exchange": "After resolving the issue, resend the approved signature. Terms and local execution permissions remain unchanged."
+        "exchange": "Retry sends the original approved signature. It does not sign new terms or change local execution permissions."
       },
       "exchange": {
         "title": "Signature exchange",

@@ -2893,7 +2893,7 @@
     "save": "保存",
     "removeTitle": "移除组织成员",
     "desktopRemove": "请在电脑上移除组织成员。",
-    "removeEffect": "将移除成员资格和组织内的联邦授权。用户账户和其他独立授权保留。重新加入时需重新授予联邦权限。",
+    "removeEffect": "移除成员资格和组织内的联邦授权，保留用户账户和其他独立授权。再次加入时需重新授予联邦权限。",
     "removeFailed": "移除失败，请重试。",
     "removing": "移除中…",
     "confirmRemove": "确认移除",
