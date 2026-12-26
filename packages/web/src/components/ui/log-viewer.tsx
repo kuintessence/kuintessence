@@ -177,7 +177,9 @@ export function LogViewer({
             ? t("logViewer.noTimeFilter")
             : t("logViewer.timeHint", { timezone })}
         </span>
-        {searchFields && searchFields.length < 4 && <span>{searchLabel}</span>}
+        {draft.search && !searchDisabled && searchFields && searchFields.length < 4 && (
+          <span>{searchLabel}</span>
+        )}
         <div
           ref={resultsStatus}
           role="status"

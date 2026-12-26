@@ -38,6 +38,7 @@ import {
   updateSoftwareAssetLifecycle,
 } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
+import { formatVersion } from "../../lib/format";
 import {
   deleteSpackCatalogPackage,
   listSpackCatalog,
@@ -60,6 +61,7 @@ import {
   type SoftwareSection,
 } from "../../lib/software-navigation";
 import { useSoftwarePublishingAccess } from "../../lib/software-publishing-access";
+import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
@@ -177,6 +179,13 @@ export function SoftwarePage() {
     select: (state) => state.location.hash ?? "",
   });
   const queryClient = useQueryClient();
+  const isCurrentView = useWorkspaceGuard();
+  function reportSuccess(message: string) {
+    if (isCurrentView()) toast.success(message);
+  }
+  function reportFailure(error: unknown, fallback: string) {
+    if (isCurrentView()) toast.error(toUserFacingError(error, fallback));
+  }
   const role = getAuthState().role;
   const { canPublish } = useSoftwarePublishingAccess();
   const canManagePlatform = role === "platform_admin" || role === "super_admin";
@@ -349,14 +358,14 @@ export function SoftwarePage() {
     mutationFn: ({ id, payload }: { id: string; payload: WorkflowTemplateUpdate }) =>
       updateWorkflowTemplate(id, payload),
     onSuccess: (template, variables) => {
-      toast.success(
+      reportSuccess(
         template.id === variables.id
           ? t("software.manage.templateUnchanged")
           : t("software.manage.templateVersionCreated"),
       );
       void queryClient.invalidateQueries({ queryKey: ["software-templates"] });
     },
-    onError: (err) => toast.error(toUserFacingError(err, t("software.manage.updateFailed"))),
+    onError: (err) => reportFailure(err, t("software.manage.updateFailed")),
   });
   const updateCatalogPackage = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: SpackCatalogPackageUpdate }) =>
@@ -366,58 +375,58 @@ export function SoftwarePage() {
         payload.source === "vendor" ? (activeOrganizationId ?? undefined) : undefined,
       ),
     onSuccess: () => {
-      toast.success(t("software.manage.catalogPackageUpdated"));
+      reportSuccess(t("software.manage.catalogPackageUpdated"));
       void queryClient.invalidateQueries({ queryKey: ["software-spack-catalog"] });
     },
-    onError: (err) => toast.error(toUserFacingError(err, t("software.manage.updateFailed"))),
+    onError: (err) => reportFailure(err, t("software.manage.updateFailed")),
   });
   const removeCatalogPackage = useMutation({
     mutationFn: deleteSpackCatalogPackage,
     onSuccess: () => {
-      toast.success(t("software.manage.catalogPackageDeleted"));
+      reportSuccess(t("software.manage.catalogPackageDeleted"));
       void queryClient.invalidateQueries({ queryKey: ["software-spack-catalog"] });
     },
-    onError: (err) => toast.error(toUserFacingError(err, t("software.manage.deleteFailed"))),
+    onError: (err) => reportFailure(err, t("software.manage.deleteFailed")),
   });
   const updateUsecase = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: UsecasePackageUpdate }) =>
       updateUsecasePackage(id, payload),
     onSuccess: (pkg, variables) => {
-      toast.success(
+      reportSuccess(
         pkg.id === variables.id
-          ? t("software.manage.templateUnchanged")
-          : t("software.manage.templateVersionCreated"),
+          ? t("software.manage.usecaseUnchanged")
+          : t("software.manage.usecaseVersionCreated", { version: formatVersion(pkg.version) }),
       );
       void queryClient.invalidateQueries({ queryKey: ["software-usecases"] });
     },
-    onError: (err) => toast.error(toUserFacingError(err, t("software.manage.updateFailed"))),
+    onError: (err) => reportFailure(err, t("software.manage.updateFailed")),
   });
   const submitAsset = useMutation({
     mutationFn: (assetId: string) => submitSoftwareAsset(assetId, "submitted from Software Center"),
     onSuccess: () => {
-      toast.success(t("software.governance.submitted"));
+      reportSuccess(t("software.governance.submitted"));
       void queryClient.invalidateQueries({ queryKey: ["software-review-queue"] });
       void queryClient.invalidateQueries({ queryKey: ["software-spack-catalog"] });
     },
-    onError: (err) => toast.error(toUserFacingError(err, t("software.governance.actionFailed"))),
+    onError: (err) => reportFailure(err, t("software.governance.actionFailed")),
   });
   const reviewAsset = useMutation({
     mutationFn: ({ assetId, decision }: { assetId: string; decision: "approved" | "rejected" }) =>
       reviewSoftwareAsset(assetId, decision, `${decision} from Software Center review console`),
     onSuccess: () => {
-      toast.success(t("software.governance.reviewed"));
+      reportSuccess(t("software.governance.reviewed"));
       void queryClient.invalidateQueries({ queryKey: ["software-review-queue"] });
     },
-    onError: (err) => toast.error(toUserFacingError(err, t("software.governance.actionFailed"))),
+    onError: (err) => reportFailure(err, t("software.governance.actionFailed")),
   });
   const forkAsset = useMutation({
     mutationFn: forkOfficialSoftwareAsset,
     onSuccess: () => {
-      toast.success(t("software.governance.forked"));
+      reportSuccess(t("software.governance.forked"));
       void queryClient.invalidateQueries({ queryKey: ["software-review-queue"] });
       void queryClient.invalidateQueries({ queryKey: ["software-spack-catalog"] });
     },
-    onError: (err) => toast.error(toUserFacingError(err, t("software.governance.actionFailed"))),
+    onError: (err) => reportFailure(err, t("software.governance.actionFailed")),
   });
   const lifecycleAsset = useMutation({
     mutationFn: ({
@@ -433,10 +442,10 @@ export function SoftwarePage() {
         `${lifecycle} from Software Center review console`,
       ),
     onSuccess: () => {
-      toast.success(t("software.governance.lifecycleUpdated"));
+      reportSuccess(t("software.governance.lifecycleUpdated"));
       void queryClient.invalidateQueries({ queryKey: ["software-review-queue"] });
     },
-    onError: (err) => toast.error(toUserFacingError(err, t("software.governance.actionFailed"))),
+    onError: (err) => reportFailure(err, t("software.governance.actionFailed")),
   });
   const completeGrants = useMutation({
     mutationFn: (asset: SoftwareAssetSummary) =>
@@ -446,10 +455,10 @@ export function SoftwarePage() {
         reason: "completed downstream use grant from Software Center",
       }),
     onSuccess: (result) => {
-      toast.success(t("software.governance.grantsCompleted", { count: result.completed.length }));
+      reportSuccess(t("software.governance.grantsCompleted", { count: result.completed.length }));
       void queryClient.invalidateQueries({ queryKey: ["software-review-queue"] });
     },
-    onError: (err) => toast.error(toUserFacingError(err, t("software.governance.actionFailed"))),
+    onError: (err) => reportFailure(err, t("software.governance.actionFailed")),
   });
   const requestAccess = useMutation({
     mutationFn: (asset: SoftwareAssetSummary) =>
@@ -459,10 +468,10 @@ export function SoftwarePage() {
         reason: "requested from Software catalog",
       }),
     onSuccess: () => {
-      toast.success(t("software.access.requested"));
+      reportSuccess(t("software.access.requested"));
       void queryClient.invalidateQueries({ queryKey: ["software-access-requests"] });
     },
-    onError: (err) => toast.error(toUserFacingError(err, t("software.governance.actionFailed"))),
+    onError: (err) => reportFailure(err, t("software.governance.actionFailed")),
   });
   const reviewAccess = useMutation({
     mutationFn: ({
@@ -473,10 +482,10 @@ export function SoftwarePage() {
       decision: "approved" | "rejected";
     }) => reviewSoftwareAccessRequest(requestId, decision, `${decision} from Software governance`),
     onSuccess: () => {
-      toast.success(t("software.access.reviewed"));
+      reportSuccess(t("software.access.reviewed"));
       void queryClient.invalidateQueries({ queryKey: ["software-access-requests"] });
     },
-    onError: (err) => toast.error(toUserFacingError(err, t("software.governance.actionFailed"))),
+    onError: (err) => reportFailure(err, t("software.governance.actionFailed")),
   });
 
   return (

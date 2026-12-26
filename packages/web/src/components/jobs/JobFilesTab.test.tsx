@@ -300,7 +300,9 @@ describe("JobFilesTab actions", () => {
 
     await waitFor(() => {
       const summaryDiagnostic = screen.getByTestId("job-file-output-diagnostic-summary");
-      expect(summaryDiagnostic.textContent).toContain("作业在发布此输出前失败，请查看作业日志。");
+      expect(screen.getByText("作业失败。请查看日志，确认文件是否已生成。")).toBeTruthy();
+      expect(summaryDiagnostic.textContent).toContain("Not published");
+      expect(screen.queryByText(/output collection failed: summary.txt/)).toBeNull();
       expect(summaryDiagnostic.textContent).not.toContain("output collection failed: summary.txt");
       expect(summaryDiagnostic.textContent).not.toContain("stderr");
       expect(summaryDiagnostic.textContent).not.toContain("FORBIDDEN");

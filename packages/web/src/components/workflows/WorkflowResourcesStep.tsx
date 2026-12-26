@@ -238,17 +238,25 @@ export function WorkflowResourcesStep({
               icon={Clock3}
               label={t("workflows.creation.resources.estimatedDuration")}
               value={formatDuration(estimate.durationSec, t)}
-              hint={t("workflows.creation.resources.durationBasis", {
-                count: estimate.fallbackNodeCount,
-              })}
+              hint={
+                estimate.fallbackNodeCount > 0
+                  ? t("workflows.creation.resources.durationBasis", {
+                      count: estimate.fallbackNodeCount,
+                    })
+                  : undefined
+              }
             />
             <EstimateCard
               icon={CircleDollarSign}
               label={t("workflows.creation.resources.estimatedCost")}
               value={formatCost(estimate.minCost, estimate.maxCost, t)}
-              hint={t("workflows.creation.resources.costBasis", {
-                count: estimate.unpricedNodeCount,
-              })}
+              hint={
+                estimate.unpricedNodeCount > 0
+                  ? t("workflows.creation.resources.costBasis", {
+                      count: estimate.unpricedNodeCount,
+                    })
+                  : undefined
+              }
             />
           </div>
           <WorkflowBudgetNotice estimate={estimate} budgetCap={draft.budgetCap} />
@@ -436,7 +444,7 @@ function EstimateCard({
   icon: typeof Clock3;
   label: string;
   value: string;
-  hint: string;
+  hint?: string;
 }) {
   return (
     <div className="rounded-lg border border-border bg-muted/20 p-3">
@@ -445,7 +453,7 @@ function EstimateCard({
         {label}
       </div>
       <p className="mt-2 text-xl font-semibold tabular-nums">{value}</p>
-      <p className="mt-1 text-xs leading-5 text-muted-foreground">{hint}</p>
+      {hint && <p className="mt-1 text-xs leading-5 text-muted-foreground">{hint}</p>}
     </div>
   );
 }

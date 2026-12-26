@@ -257,7 +257,10 @@ export const dataMarketClient = {
     request<DataAssetFile[]>(
       `/data-market/assets/${assetId}/versions/${encodeURIComponent(version)}/files`,
     ),
-  createPrivateAsset: (input: Omit<DataAssetInput, "visibility" | "providerOrgId">) =>
+  createPrivateAsset: (
+    input: Omit<DataAssetInput, "visibility" | "providerOrgId">,
+    key = idempotencyKey(),
+  ) =>
     request<DataAssetSummary>(
       "/data-market/private/assets",
       {
@@ -272,7 +275,7 @@ export const dataMarketClient = {
         }),
         method: "POST",
       },
-      idempotencyKey(),
+      key,
     ),
   createCpAsset: (input: DataAssetInput) =>
     request<DataAssetSummary>(

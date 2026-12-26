@@ -177,10 +177,10 @@
       "actorId": "Recorded by",
       "recordedAt": "Recorded at",
       "cleaned": "This attempt is cleaned; releasing the import quota still depends on its remaining attempts.",
-      "awaitCleanup": "Attestation recorded. Actual storage cleanup is still required; recording it does not release quota.",
-      "desktopOnly": "Read-only on mobile. Record operator attestations on desktop.",
+      "awaitCleanup": "Recorded. Quota is released when cleanup completes.",
+      "desktopOnly": "Record the operational declaration on a computer.",
       "attest": "Record drain attestation",
-      "boundary": "Isolate previous writers, confirm in-flight requests have drained at storage, and retain evidence. Empty listings or timeouts do not prove requests stopped. Quota is released only after actual cleanup succeeds.",
+      "boundary": "Fence previous writers, verify outstanding requests have drained, and retain evidence. An empty list or a timeout is inconclusive. Quota is released only after successful cleanup.",
       "ineligible": "Not eligible: input cancellation, confirmed execution stop, an expired lease and an unknown request outcome are required. Refresh after the state changes.",
       "allWritersStopped": "All original writers are isolated and stopped, and will remain unable to write.",
       "storageRequestsDrained": "Storage-side in-flight requests are drained and reliable evidence has been retained.",
@@ -217,10 +217,10 @@
       "capability": "Permission",
       "chooseCapability": "Choose permission",
       "remove": "Remove grant",
-      "removeEffect": "Only this explicit grant is removed; other grants may still include the same capability. Removing a grant does not confirm running tasks are cancelled.",
+      "removeEffect": "Revokes this direct grant only. Other grants may provide the same access. Running tasks continue.",
       "noGrants": "No federation grants in this organization",
       "ineligibleMember": "Member no longer eligible",
-      "desktopOnly": "Read-only on mobile. Change federation permissions on desktop.",
+      "desktopOnly": "Edit federation permissions on a computer.",
       "pagination": "Grant list pagination",
       "capabilities": {
         "settlement": {
@@ -366,7 +366,7 @@
       "chooseOrganization": "Choose institution",
       "noPermission": "You have no agreement viewing grant in this institution.",
       "notConfigured": "Federation signing identity is not configured on this site.",
-      "desktopOnly": "Read-only on mobile. Sign or change agreements on desktop.",
+      "desktopOnly": "Sign or edit agreements on a computer.",
       "empty": "No cooperation agreements",
       "back": "Back to agreements",
       "importTerms": "Import agreement terms",
@@ -498,7 +498,7 @@
         "active": "Enable this local agreement. Both signatures, validity, trust and resource policies must still pass checks.",
         "suspended": "Suspend local agreement authorization. This does not confirm remote or running tasks have stopped.",
         "revoked": "Permanently revoke this local agreement. This cannot be undone and does not confirm remote or running tasks have stopped.",
-        "exchange": "Retry exchange of the original approved signatures after resolving the issue. This does not sign new terms or bypass local execution permission."
+        "exchange": "After resolving the issue, resend the approved signature. Terms and local execution permissions remain unchanged."
       },
       "exchange": {
         "title": "Signature exchange",
@@ -617,7 +617,7 @@
       "assertion": "Compute Center usage assertions. Bills are not confirmed.",
       "meter": "Meter",
       "customMeter": "Custom meter",
-      "customMeterNotice": "Custom meters remain in the contract. Automatic reports currently support only the three standard meters listed.",
+      "customMeterNotice": "Contracts can use custom metrics. Automated reports support the three listed standard metrics.",
       "meters": {
         "cpuTime": "Accumulated CPU time",
         "cpuAllocated": "Allocated CPU time",
@@ -671,7 +671,7 @@
       "lastSync": "Last synchronized",
       "errorCode": "Error code",
       "correctionNotice": "The original report stays intact. This signs a compute center technical assertion; it does not confirm a bill or initiate payment. Your institution must verify and retain the supporting material.",
-      "retryNotice": "Recheck the existing record. Saved reports, accounting and signatures remain intact.",
+      "retryNotice": "Recheck the original record and keep existing reports, usage records, and signatures.",
       "actionFailed": "The action is unconfirmed. Retry the same request; if someone else corrected the report, refresh and review the latest record.",
       "ledgerPending": "Awaiting ledger submission",
       "exportFailed": "Could not export the report. Try again."

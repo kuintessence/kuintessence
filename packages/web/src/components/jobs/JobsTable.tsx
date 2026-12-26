@@ -11,6 +11,7 @@ import type { JobRow } from "./types";
 
 export interface JobsTableProps {
   jobs: JobRow[];
+  filtered?: boolean;
   useCompletedTime?: boolean;
   onRowClick: (job: JobRow) => void;
 }
@@ -27,7 +28,12 @@ function completionTime(job: JobRow, language?: string) {
   });
 }
 
-export function JobsTable({ useCompletedTime = false, jobs, onRowClick }: JobsTableProps) {
+export function JobsTable({
+  useCompletedTime = false,
+  jobs,
+  filtered = false,
+  onRowClick,
+}: JobsTableProps) {
   const { t, i18n } = useTranslation();
   const language = i18n?.resolvedLanguage ?? i18n?.language;
   const fluent = useFluentAppearance();
@@ -110,7 +116,7 @@ export function JobsTable({ useCompletedTime = false, jobs, onRowClick }: JobsTa
       <div ref={measure} className="divide-y divide-border">
         {jobs.length === 0 ? (
           <div className=" border-border px-4 py-10 text-center text-sm text-muted-foreground">
-            {t("jobs.noMatches")}
+            {t(filtered ? "jobs.noMatches" : "jobs.empty")}
           </div>
         ) : (
           jobs.map((job) => (
@@ -157,7 +163,7 @@ export function JobsTable({ useCompletedTime = false, jobs, onRowClick }: JobsTa
         getRowId={(j) => j.id}
         rowDataTestId={(j) => `job-row-${j.id}`}
         onRowClick={onRowClick}
-        emptyState={t("jobs.noMatches")}
+        emptyState={t(filtered ? "jobs.noMatches" : "jobs.empty")}
       />
     </div>
   );

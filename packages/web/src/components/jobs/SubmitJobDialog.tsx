@@ -644,8 +644,8 @@ function SubmitJobForm({
         toast.error(t("jobs.submitFailed"));
         return;
       }
-      toast.success(t("jobs.submitted", { name: r.name, id: r.id.slice(0, 8) }), receipt);
-      onSubmitted?.(r);
+      if (onSubmitted) onSubmitted(r);
+      else toast.success(t("jobs.submitted", { name: r.name, id: r.id.slice(0, 8) }), receipt);
       queryClient.invalidateQueries({ queryKey: ["jobs-list"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       draftCleared.current = true;
@@ -792,7 +792,7 @@ function SubmitJobForm({
                   type="button"
                   variant="ghost"
                 >
-                  {t("jobs.discardDraft", { defaultValue: "Discard draft" })}
+                  {t("jobs.resetDraft", { defaultValue: "Clear form" })}
                 </Button>
               </div>
             ) : null}
@@ -1359,12 +1359,14 @@ function SubmitJobForm({
                 </label>
               </div>
               {placementSelection.mode === "auto" ? (
-                <p className="text-xs text-muted-foreground" data-testid="submit-job-queue-help">
-                  {t("jobs.queueAutoHelp", {
-                    defaultValue:
-                      "The Server selects a suitable Agent and that scheduler's current default queue.",
-                  })}
-                </p>
+                queuesQ.error ? (
+                  <p className="text-xs text-muted-foreground" data-testid="submit-job-queue-help">
+                    {t("jobs.queueAutoHelp", {
+                      defaultValue:
+                        "The Server selects a suitable Agent and that scheduler's current default queue.",
+                    })}
+                  </p>
+                ) : null
               ) : queuesQ.isLoading ? (
                 <div
                   className="flex min-h-11 items-center gap-2 border-border px-3 text-sm text-muted-foreground"
@@ -1381,7 +1383,6 @@ function SubmitJobForm({
                   role="alert"
                 >
                   <span>
-                    {t("jobs.queueLoadFailed", { defaultValue: "Queue list unavailable" })}:{" "}
                     {toUserFacingError(
                       queuesQ.error,
                       t("jobs.queueLoadFailed", { defaultValue: "Queue list unavailable" }),
@@ -1498,7 +1499,10 @@ function SubmitJobForm({
                     </NativeSelect>
                   </label>
                 )}
-              {!queuesQ.isLoading && !queuesQ.error && queues.length === 0 ? (
+              {placementSelection.mode === "auto" &&
+              !queuesQ.isLoading &&
+              !queuesQ.error &&
+              queues.length === 0 ? (
                 <p className="text-xs text-muted-foreground" data-testid="submit-job-queue-empty">
                   {t("jobs.queueEmptyDiagnostic", {
                     defaultValue:
@@ -1512,7 +1516,6 @@ function SubmitJobForm({
                   data-testid="submit-job-queue-error"
                   role="alert"
                 >
-                  {t("jobs.queueLoadFailed", { defaultValue: "Queue list unavailable" })}:{" "}
                   {toUserFacingError(
                     queuesQ.error,
                     t("jobs.queueLoadFailed", { defaultValue: "Queue list unavailable" }),
@@ -1604,7 +1607,7 @@ function SubmitJobForm({
               onOpenChange(false);
             }}
           >
-            {t("jobs.discardDraft", { defaultValue: "Discard draft" })}
+            {t("jobs.discardDraft", { defaultValue: "Discard and close" })}
           </Button>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}

@@ -754,6 +754,7 @@ export function NewWorkflowPage() {
           >
             {(!startOverlayOpen || !workflowName.trim()) && (
               <SubmissionReadinessStatus
+                emptyCanvas={parsed.ok && parsedNodeCount === 0 && Boolean(workflowName.trim())}
                 blocking={
                   !parsed.ok ||
                   malformedValues.length > 0 ||
@@ -957,9 +958,6 @@ export function NewWorkflowPage() {
           </DialogHeader>
           <DialogBody className="space-y-4">
             <WorkflowCostSummary estimate={workflowEstimate} budgetCap={placementDraft.budgetCap} />
-            <p className="text-sm text-muted-foreground">
-              {t("workflows.creation.review.submitConfirmHint")}
-            </p>
           </DialogBody>
           <DialogFooter className="flex flex-wrap gap-2 sm:justify-end">
             <Button
@@ -1107,18 +1105,26 @@ export function NewWorkflowPage() {
 }
 
 function SubmissionReadinessStatus({
+  emptyCanvas,
   ready,
   blocking,
   loading,
   message,
   t,
 }: {
+  emptyCanvas: boolean;
   ready: boolean;
   blocking: boolean;
   loading: boolean;
   message: string;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
+  if (emptyCanvas)
+    return (
+      <span className="text-sm fluent:sr-only" data-testid="workflow-readiness">
+        {message}
+      </span>
+    );
   if (loading) {
     return (
       <Badge

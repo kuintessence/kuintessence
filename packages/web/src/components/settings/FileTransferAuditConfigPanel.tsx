@@ -47,6 +47,11 @@ export function FileTransferAuditConfigPanel({
   const [form, setForm] = useState<FormState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [invalidField, setInvalidField] = useState<string | null>(null);
+  function showError(id: string) {
+    setInvalidField(id);
+    document.getElementById(id)?.focus();
+  }
 
   const loadFailedLabel = t("settings.operations.fileTransferAudit.loadFailed");
   useEffect(() => {
@@ -107,15 +112,20 @@ export function FileTransferAuditConfigPanel({
     const userPlatformRetentionDays = parseRetentionDays(form.userPlatformRetentionDays);
     const platformClusterRetentionDays = parseRetentionDays(form.platformClusterRetentionDays);
     if (userPlatformRetentionDays === null || platformClusterRetentionDays === null) {
-      toast.error(t("settings.operations.fileTransferAudit.invalidRetention"));
+      showError(
+        userPlatformRetentionDays === null
+          ? "user-platform-retention-days"
+          : "platform-cluster-retention-days",
+      );
       return;
     }
     const changeReason = form.changeReason.trim();
     if (changeReason.length < 3) {
-      toast.error(t("settings.operations.fileTransferAudit.invalidReason"));
+      showError("file-transfer-audit-change-reason");
       return;
     }
 
+    setInvalidField(null);
     setSaving(true);
     try {
       const updated = await api.put<FileTransferAuditConfigView>(
@@ -141,14 +151,12 @@ export function FileTransferAuditConfigPanel({
     <Card data-testid="file-transfer-audit-config">
       <CardHeader>
         <CardTitle>{t("settings.operations.fileTransferAudit.title")}</CardTitle>
-        <p className="text-sm text-muted-foreground">
-          {t("settings.operations.fileTransferAudit.description")}
-        </p>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4" onChange={() => setInvalidField(null)}>
         <div className="grid gap-4 md:grid-cols-2">
           <RetentionField
             id="user-platform-retention-days"
+            invalid={invalidField === "user-platform-retention-days"}
             label={t("settings.operations.fileTransferAudit.userRetention")}
             value={form.userPlatformRetentionDays}
             disabled={!canManage || saving}
@@ -160,6 +168,7 @@ export function FileTransferAuditConfigPanel({
           />
           <RetentionField
             id="platform-cluster-retention-days"
+            invalid={invalidField === "platform-cluster-retention-days"}
             label={t("settings.operations.fileTransferAudit.clusterRetention")}
             value={form.platformClusterRetentionDays}
             disabled={!canManage || saving}
@@ -202,9 +211,11 @@ export function FileTransferAuditConfigPanel({
               {t("settings.operations.fileTransferAudit.directAuthorizationOnly")}
             </option>
           </NativeSelect>
-          <p className="text-xs text-muted-foreground">
-            {t("settings.operations.fileTransferAudit.modeHelp")}
-          </p>
+          {form.downloadEvidenceMode === "controlled_gateway" && (
+            <p className="text-sm text-muted-foreground">
+              {t("settings.operations.fileTransferAudit.modeHelp")}
+            </p>
+          )}
         </div>
 
         {form.downloadEvidenceMode === "direct_authorization_only" ? (
@@ -226,17 +237,33 @@ export function FileTransferAuditConfigPanel({
               maxLength={500}
               value={form.changeReason}
               disabled={saving}
+              aria-invalid={invalidField === "file-transfer-audit-change-reason"}
+              aria-describedby={
+                invalidField === "file-transfer-audit-change-reason"
+                  ? "audit-reason-error"
+                  : undefined
+              }
               placeholder={t("settings.operations.fileTransferAudit.reasonPlaceholder")}
-              onChange={(event) =>
+              onChange={(event) => {
+                setInvalidField(null);
                 setForm((current) =>
                   current ? { ...current, changeReason: event.target.value } : current,
-                )
-              }
+                );
+              }}
             />
+            {invalidField === "file-transfer-audit-change-reason" && (
+              <p id="audit-reason-error" role="alert" className="text-sm text-status-failed">
+                {t("settings.operations.fileTransferAudit.invalidReason")}
+              </p>
+            )}
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">
-            {t("settings.operations.fileTransferAudit.readOnly")}
+            {t(
+              managementAllowed && mobileReadOnly
+                ? "settings.operations.fileTransferAudit.desktopOnly"
+                : "settings.operations.fileTransferAudit.readOnly",
+            )}
           </p>
         )}
 
@@ -265,17 +292,20 @@ export function FileTransferAuditConfigPanel({
 
 function RetentionField({
   id,
+  invalid,
   label,
   value,
   disabled,
   onChange,
 }: {
   id: string;
+  invalid: boolean;
   label: string;
   value: string;
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-1.5">
       <label className="text-sm font-medium" htmlFor={id}>
@@ -285,6 +315,8 @@ function RetentionField({
         id={id}
         data-testid={id}
         type="number"
+        aria-invalid={invalid}
+        aria-describedby={invalid ? `${id}-error` : undefined}
         min={1}
         max={3650}
         step={1}
@@ -292,6 +324,11 @@ function RetentionField({
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
       />
+      {invalid && (
+        <p id={`${id}-error`} role="alert" className="text-sm text-status-failed">
+          {t("settings.operations.fileTransferAudit.invalidRetention")}
+        </p>
+      )}
     </div>
   );
 }

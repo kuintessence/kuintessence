@@ -8,11 +8,11 @@ export interface AttentionOverviewItem {
   count: number | null;
   href?: string;
   external?: boolean;
+  details?: { id: string; label: string }[];
 }
 
 interface AttentionOverviewCardProps {
   title: string;
-  description: string;
   icon: LucideIcon;
   items: AttentionOverviewItem[];
   emptyLabel: string;
@@ -26,7 +26,6 @@ interface AttentionOverviewCardProps {
 
 export function AttentionOverviewCard({
   title,
-  description,
   icon: Icon,
   items,
   emptyLabel,
@@ -60,14 +59,9 @@ export function AttentionOverviewCard({
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <Icon className="h-5 w-5 shrink-0 text-brand" />
-            <div className="min-w-0">
-              <CardTitle className="kq-section-title text-base font-semibold text-foreground">
-                {title}
-              </CardTitle>
-              {!compact && (
-                <p className="mt-1 text-xs fluent:text-sm text-muted-foreground">{description}</p>
-              )}
-            </div>
+            <CardTitle className="kq-section-title min-w-0 text-base font-semibold text-foreground">
+              {title}
+            </CardTitle>
           </div>
           <Badge
             variant={badgeVariant}
@@ -103,6 +97,26 @@ export function AttentionOverviewCard({
                   <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground" />
                 </span>
               </a>
+            ) : item.details?.length ? (
+              <details key={item.key} className="min-w-0 text-sm">
+                <summary
+                  data-testid={`${testId}-${item.key}`}
+                  className="cursor-pointer rounded-md border border-border bg-background px-3 py-2 transition-colors hover:border-brand/45 hover:bg-muted/35"
+                >
+                  <span className="float-right font-semibold tabular-nums">{item.count}</span>
+                  {item.label}
+                </summary>
+                <ul className="mt-2 divide-y divide-border [overflow-wrap:anywhere]">
+                  {item.details.map((entry) => (
+                    <li className="py-2" key={entry.id}>
+                      {entry.label}
+                      {entry.label !== entry.id && (
+                        <div className="text-xs text-muted-foreground">{entry.id}</div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </details>
             ) : (
               <div
                 key={item.key}

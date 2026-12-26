@@ -112,15 +112,23 @@ describe("FileTransferAuditConfigPanel", () => {
       target: { value: "0" },
     });
     fireEvent.click(screen.getByTestId("file-transfer-audit-save"));
-    expect(toastError).toHaveBeenCalledWith(
+    expect(screen.getByRole("alert").textContent).toBe(
       "settings.operations.fileTransferAudit.invalidRetention",
+    );
+    expect(document.activeElement).toBe(
+      nativeControl(screen.getByTestId("user-platform-retention-days")),
     );
 
     fireEvent.change(nativeControl(screen.getByTestId("user-platform-retention-days")), {
       target: { value: "365" },
     });
     fireEvent.click(screen.getByTestId("file-transfer-audit-save"));
-    expect(toastError).toHaveBeenCalledWith("settings.operations.fileTransferAudit.invalidReason");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "settings.operations.fileTransferAudit.invalidReason",
+    );
+    expect(document.activeElement).toBe(
+      nativeControl(screen.getByTestId("file-transfer-audit-change-reason")),
+    );
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

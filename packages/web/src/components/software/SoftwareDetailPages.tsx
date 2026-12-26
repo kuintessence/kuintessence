@@ -627,7 +627,9 @@ export function SoftwareUsecaseDetailPage({ usecaseId }: { usecaseId: string }) 
                       slot.kind === "Text"
                         ? t("jobs.usecase.textInputs")
                         : t("jobs.usecase.fileInputs"),
-                      ...slot.refMaterials.map((ref) => ref.descriptor),
+                      ...slot.refMaterials
+                        .map((ref) => ref.descriptor)
+                        .filter((name) => name !== slot.descriptor),
                     ].join(" · "),
                   }))}
                 />

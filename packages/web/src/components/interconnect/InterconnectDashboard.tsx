@@ -1271,7 +1271,9 @@ function DashboardContent({
       {!resource && (
         <details className="text-xs text-muted-foreground">
           <summary className="cursor-pointer">{t("interconnect.counting")}</summary>
-          <p className="mt-2 leading-6">{t("interconnect.countingRules")}</p>
+          <p className="kq-prose mt-2 whitespace-pre-line leading-6">
+            {t("interconnect.countingRules")}
+          </p>
         </details>
       )}
       {selection && (selectedCluster || selectedLink) && (

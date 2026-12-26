@@ -1033,6 +1033,7 @@ export function CpQueuesPage({
                     : filteredQueues.length
                       ? "cp.queues.located"
                       : "cp.queues.linkUnavailable",
+                  { name: filteredQueues[0]?.name },
                 )}
               </span>
               <Button variant="outline" size="sm" type="button" onClick={onClearTarget}>

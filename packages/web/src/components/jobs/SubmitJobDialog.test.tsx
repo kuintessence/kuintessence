@@ -339,10 +339,8 @@ describe("SubmitJobDialog command workdir", () => {
       "Your unsent job draft has been restored",
     );
 
-    const discardButtons = screen.getAllByRole("button", { name: "Discard draft" });
-    const footerDiscard = discardButtons[1];
-    expect(footerDiscard).toBeDefined();
-    if (footerDiscard) fireEvent.click(footerDiscard);
+    expect(screen.getByRole("button", { name: "Clear form" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Discard and close" }));
     expect(closed).toBe(true);
     expect(sessionStorage.length).toBe(0);
     localStorage.removeItem("kq_email");

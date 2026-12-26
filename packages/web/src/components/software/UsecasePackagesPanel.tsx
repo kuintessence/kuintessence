@@ -124,6 +124,7 @@ export function UsecasePackagesPanel({
               })}
             </SoftwareCardGrid>
             <ServerPagination
+              footer
               hasNext={hasNext}
               page={page}
               setPage={setPage}
@@ -145,7 +146,7 @@ export function UsecasePackagesPanel({
           >
             <SheetHeader>
               <SheetTitle>{t("software.manage.publishUsecaseVersion")}</SheetTitle>
-              <SheetDescription>{editingUsecase.name}</SheetDescription>
+              <SheetDescription className="sr-only">{editingUsecase.name}</SheetDescription>
             </SheetHeader>
             <SheetBody>
               <UsecasePackageEditForm
@@ -485,7 +486,7 @@ function UsecasePackageEditForm({
           }
         >
           <Save />
-          {t("software.manage.publishUsecaseVersion")}
+          {t("software.manage.publishVersion")}
         </Button>
       </div>
     </form>

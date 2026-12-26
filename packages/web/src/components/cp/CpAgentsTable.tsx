@@ -29,20 +29,31 @@ function statusVariant(status: string): "running" | "cancelled" | "failed" | "de
   return "default";
 }
 
+function readClusterFilter(embedded: boolean) {
+  const status = new URLSearchParams(window.location.search).get("status");
+  if (!embedded && (status === "healthy" || status === "sick" || status === "offline")) {
+    return status;
+  }
+  return null;
+}
+
 export function CpAgentsTable({ embedded = false }: { embedded?: boolean }) {
   const Heading = embedded ? "h2" : "h1";
   const { t } = useTranslation();
   const q = useCpAgents();
   const organizationName = useOrganizationName();
-  const [alert, setAlert] = useState(() => {
-    const status = new URLSearchParams(window.location.search).get("status");
-    if (!embedded && (status === "sick" || status === "offline")) return status;
-    return null;
-  });
+  const [alert, setAlert] = useState(() => readClusterFilter(embedded));
+  useEffect(() => {
+    const syncFilter = () => setAlert(readClusterFilter(embedded));
+    window.addEventListener("popstate", syncFilter);
+    return () => window.removeEventListener("popstate", syncFilter);
+  }, [embedded]);
   const items = (q.data ?? []).filter((agent) => {
     if (!alert) return true;
     const status = agent.status.toLowerCase();
-    return status === alert || (alert === "sick" && status === "unhealthy");
+    if (alert === "healthy") return status === "online" || status === "healthy";
+    if (alert === "sick") return status === "unhealthy" || status === "sick";
+    return status === "offline";
   });
   function clearFilter() {
     setAlert(null);
@@ -106,7 +117,13 @@ export function CpAgentsTable({ embedded = false }: { embedded?: boolean }) {
           {alert && q.data?.length ? (
             <>
               <p className="text-base font-medium text-foreground">
-                {t(alert === "sick" ? "cp.agents.noSick" : "cp.agents.noOffline")}
+                {t(
+                  alert === "healthy"
+                    ? "cp.agents.noHealthy"
+                    : alert === "sick"
+                      ? "cp.agents.noSick"
+                      : "cp.agents.noOffline",
+                )}
               </p>
               {q.dataUpdatedAt > 0 && (
                 <span>

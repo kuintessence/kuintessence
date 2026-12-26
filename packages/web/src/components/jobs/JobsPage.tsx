@@ -187,6 +187,7 @@ export function JobsPage({
   const [openUsecasePicker, setOpenUsecasePicker] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const submitButton = useRef<HTMLButtonElement>(null);
   const originalOpener = useRef<HTMLElement | null>(null);
   const handleOpenJob = useCallback((job: Pick<JobRow, "id">) => {
     const active = document.activeElement;
@@ -245,6 +246,7 @@ export function JobsPage({
   }, [loadError]);
 
   const actions = {
+    submitButtonRef: submitButton,
     onSubmitJob: () => {
       if (loadError) return;
       setOpenUsecasePicker(false);
@@ -429,6 +431,9 @@ export function JobsPage({
               className="motion-safe:transition-opacity inert:opacity-50"
             >
               <JobsTable
+                filtered={Boolean(
+                  search.trim() || status !== "ALL" || scope !== "all" || agentId || jobView,
+                )}
                 useCompletedTime={jobView?.view === "failures"}
                 jobs={jobs}
                 onRowClick={handleOpenJob}
@@ -504,7 +509,7 @@ export function JobsPage({
       />
       <SubmitJobDialog
         open={submitOpen || Boolean(usecaseId) || retry?.scope === submissionScope}
-        returnFocus={retry ? originalOpener.current : null}
+        returnFocus={retry ? originalOpener.current : usecaseId ? submitButton.current : null}
         requestedUsecaseId={usecaseId}
         sourceJob={retry?.scope === submissionScope ? retry.job : undefined}
         onSubmitted={rememberSubmission}

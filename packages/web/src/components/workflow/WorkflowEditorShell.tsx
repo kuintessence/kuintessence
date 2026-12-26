@@ -170,8 +170,9 @@ export function WorkflowEditorShell({
     value: string;
     message: string;
   } | null>(null);
+  const showProperties = !fluent || graph.nodes.length > 0;
   const gridTemplateColumns = `${paletteCollapsed ? "36px 0px" : `${paletteWidth}px 6px`} minmax(0,1fr) ${
-    propsCollapsed ? "0px 36px" : `6px ${propertiesWidth}px`
+    !showProperties ? "0px 0px" : propsCollapsed ? "0px 36px" : `6px ${propertiesWidth}px`
   }`;
   const gridStyle = {
     "--workflow-editor-columns": gridTemplateColumns,
@@ -712,51 +713,56 @@ export function WorkflowEditorShell({
             />
           </ReactFlowProvider>
         </div>
-        <PanelResizeHandle
-          activeResize={activeResize}
-          side="right"
-          value={propertiesWidth}
-          limits={PROPERTIES_WIDTH}
-          onChange={setPropertiesWidth}
-          hidden={propsCollapsed}
-          label={t("workflow.editor.resizeProperties")}
-        />
-        <PropertiesPanel
-          catalogState={{
-            loading:
-              selectedNode?.data.kind === "Script" ? runtimesQ.isLoading : usecasesQ.isLoading,
-            error:
-              selectedNode?.data.kind === "Script"
-                ? runtimesQ.error
-                  ? toUserFacingError(runtimesQ.error, t("common.loadFailed"))
-                  : undefined
-                : usecasesQ.error
-                  ? toUserFacingError(usecasesQ.error, t("common.loadFailed"))
-                  : undefined,
-            onRetry: () => {
-              if (selectedNode?.data.kind === "Script") void runtimesQ.refetch();
-              else void usecasesQ.refetch();
-            },
-          }}
-          nodes={graph.nodes}
-          usecases={usecasesQ.data ?? []}
-          runtimes={(runtimesQ.data ?? []).map((profile) => ({
-            value: profile.id,
-            label: profile.name,
-            description: `${profile.language} ${profile.languageVersion}`,
-            disabled: profile.lifecycle !== "active",
-            disabledReason: profile.lifecycle !== "active" ? profile.lifecycle : undefined,
-          }))}
-          selected={selectedNode}
-          selectedEdge={selectedEdge}
-          onPatch={handlePatch}
-          onEdgePatch={handleEdgePatch}
-          collapsed={propsCollapsed}
-          onToggleCollapsed={() => {
-            if (compact && !propsCollapsed) canvasRef.current?.scrollIntoView({ block: "center" });
-            setPropsCollapsed(!propsCollapsed);
-          }}
-        />
+        {showProperties && (
+          <>
+            <PanelResizeHandle
+              activeResize={activeResize}
+              side="right"
+              value={propertiesWidth}
+              limits={PROPERTIES_WIDTH}
+              onChange={setPropertiesWidth}
+              hidden={propsCollapsed}
+              label={t("workflow.editor.resizeProperties")}
+            />
+            <PropertiesPanel
+              catalogState={{
+                loading:
+                  selectedNode?.data.kind === "Script" ? runtimesQ.isLoading : usecasesQ.isLoading,
+                error:
+                  selectedNode?.data.kind === "Script"
+                    ? runtimesQ.error
+                      ? toUserFacingError(runtimesQ.error, t("common.loadFailed"))
+                      : undefined
+                    : usecasesQ.error
+                      ? toUserFacingError(usecasesQ.error, t("common.loadFailed"))
+                      : undefined,
+                onRetry: () => {
+                  if (selectedNode?.data.kind === "Script") void runtimesQ.refetch();
+                  else void usecasesQ.refetch();
+                },
+              }}
+              nodes={graph.nodes}
+              usecases={usecasesQ.data ?? []}
+              runtimes={(runtimesQ.data ?? []).map((profile) => ({
+                value: profile.id,
+                label: profile.name,
+                description: `${profile.language} ${profile.languageVersion}`,
+                disabled: profile.lifecycle !== "active",
+                disabledReason: profile.lifecycle !== "active" ? profile.lifecycle : undefined,
+              }))}
+              selected={selectedNode}
+              selectedEdge={selectedEdge}
+              onPatch={handlePatch}
+              onEdgePatch={handleEdgePatch}
+              collapsed={propsCollapsed}
+              onToggleCollapsed={() => {
+                if (compact && !propsCollapsed)
+                  canvasRef.current?.scrollIntoView({ block: "center" });
+                setPropsCollapsed(!propsCollapsed);
+              }}
+            />
+          </>
+        )}
       </div>
       {!error && !graphValidation.ok ? (
         <div

@@ -120,7 +120,6 @@ export function CpAttentionCards({
       {management.allowed ? (
         <AttentionOverviewCard
           title={t("cp.dashboard.attention.approvals.title")}
-          description={t("cp.dashboard.attention.approvals.description")}
           icon={ClipboardCheck}
           items={approvals}
           emptyLabel={t("cp.dashboard.attention.approvals.empty")}
@@ -132,7 +131,6 @@ export function CpAttentionCards({
       ) : null}
       <AttentionOverviewCard
         title={t("cp.dashboard.attention.alerts.title")}
-        description={t("cp.dashboard.attention.alerts.description")}
         icon={BellRing}
         items={alerts}
         note={

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Database, HardDriveDownload, Network, ShieldCheck } from "lucide-react";
+import { ChevronDown, Database, HardDriveDownload, Network, ShieldCheck } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -12,6 +12,8 @@ import {
   dataMarketClient,
 } from "../../lib/data-market-client";
 import { useCpAgentClusterFileRoots, useCpAgents } from "../../lib/use-cp-agents";
+import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
+import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { PathPickerField, type PathPickerSelection } from "../files/PathPickerSheet";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
@@ -30,11 +32,11 @@ export function CpDataPage() {
   const cache = useQueryClient();
   const activeOrganizationId = useActiveOrganizationId();
   const previousOrganizationId = useRef(activeOrganizationId);
-  const activeOrganizationIdRef = useRef(activeOrganizationId);
+  const isCurrentView = useWorkspaceGuard();
+  const mobileReadOnly = useMobileMutationBlocked("/cp/data/assets");
   const selectedAssetIdRef = useRef<string | null>(null);
   const [asset, setAsset] = useState<DataAssetSummary | null>(null);
   const [selectedVersion, setSelectedVersion] = useState<DataAssetVersion | null>(null);
-  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [version, setVersion] = useState("v1");
   const [managedRootId, setManagedRootId] = useState("");
@@ -102,15 +104,6 @@ export function CpDataPage() {
     queryKey: ["cp-data", activeOrganizationId, "access-requests"],
     queryFn: () => dataMarketClient.cpAccessRequests(),
   });
-  const accessRequestDetail = useQuery({
-    enabled: Boolean(activeOrganizationId && selectedRequestId),
-    queryKey: ["cp-data", activeOrganizationId, "access-request", selectedRequestId],
-    queryFn: () => dataMarketClient.cpAccessRequest(selectedRequestId ?? ""),
-  });
-
-  useLayoutEffect(() => {
-    activeOrganizationIdRef.current = activeOrganizationId;
-  }, [activeOrganizationId]);
 
   useLayoutEffect(() => {
     selectedAssetIdRef.current = asset?.id ?? null;
@@ -122,7 +115,6 @@ export function CpDataPage() {
     if (previous === activeOrganizationId) return;
     setAsset(null);
     setSelectedVersion(null);
-    setSelectedRequestId(null);
     setAgentId("");
     setManagedRootId("");
     setRelativePath("");
@@ -140,8 +132,7 @@ export function CpDataPage() {
     try {
       await dataMarketClient.cancelCpImport(assetId, importId);
     } catch (err) {
-      if (organization === activeOrganizationIdRef.current)
-        toast.error(toUserFacingError(err, t("cp.data.cancelFailed")));
+      if (isCurrentView()) toast.error(toUserFacingError(err, t("cp.data.cancelFailed")));
     } finally {
       setCancelingId(null);
       await refreshOrganization(organization);
@@ -173,14 +164,14 @@ export function CpDataPage() {
         visibility: "organization",
       });
       await refreshOrganization(operationOrganizationId);
-      if (activeOrganizationIdRef.current !== operationOrganizationId) return;
+      if (!isCurrentView()) return;
       resetUpload();
       setAsset(created);
       setSelectedVersion(null);
       setName("");
       toast.success(t("cp.data.created"));
     } catch (error) {
-      if (activeOrganizationIdRef.current === operationOrganizationId) {
+      if (isCurrentView()) {
         toast.error(toUserFacingError(error, t("cp.data.failed")));
       }
     } finally {
@@ -208,11 +199,7 @@ export function CpDataPage() {
           version.trim(),
           uploadFile,
         );
-        if (
-          activeOrganizationIdRef.current !== operationOrganizationId ||
-          selectedAssetIdRef.current !== asset.id
-        )
-          return;
+        if (!isCurrentView() || selectedAssetIdRef.current !== asset.id) return;
         sessionId = uploaded.session.id;
         setUploadSessionId(sessionId);
       }
@@ -238,7 +225,7 @@ export function CpDataPage() {
       );
       importAttempt.current = null;
       await refreshOrganization(operationOrganizationId);
-      if (activeOrganizationIdRef.current !== operationOrganizationId) return;
+      if (!isCurrentView()) return;
       if (selectedAssetIdRef.current !== result.version.assetId) return;
       setSelectedVersion(result.version);
       if (result.replayed && result.dataImport.status === "failed") {
@@ -261,7 +248,7 @@ export function CpDataPage() {
         ),
       );
     } catch (error) {
-      if (activeOrganizationIdRef.current !== operationOrganizationId) return;
+      if (!isCurrentView()) return;
       const message = toUserFacingError(error, t("cp.data.failed"));
       toast.error(
         message.includes("DATA_IMPORT_UNAVAILABLE") ? t("cp.data.importUnavailable") : message,
@@ -271,90 +258,83 @@ export function CpDataPage() {
     }
   }
 
-  async function review(
-    request: DataAccessRequest,
-    decision: "approve" | "reject",
-    reason?: string,
-  ): Promise<void> {
+  async function review(request: DataAccessRequest, decision: AccessDecision): Promise<void> {
     if (!activeOrganizationId || accessRequests.isError || reviewingRequestId) return;
     const operationOrganizationId = activeOrganizationId;
     setReviewingRequestId(request.id);
     try {
-      await dataMarketClient.reviewCpAccessRequest(request.id, {
-        decision,
-        ...(decision === "reject" && reason ? { reason } : {}),
-      });
+      await dataMarketClient.reviewCpAccessRequest(request.id, decision);
       await refreshOrganization(operationOrganizationId);
-      if (activeOrganizationIdRef.current !== operationOrganizationId) return;
+      if (!isCurrentView()) return;
       await cache.invalidateQueries({
         queryKey: ["cp-data", operationOrganizationId, "access-request", request.id],
       });
-      toast.success(t("cp.data.reviewed"));
-    } catch (error) {
-      if (activeOrganizationIdRef.current === operationOrganizationId) {
-        toast.error(toUserFacingError(error, t("cp.data.failed")));
-      }
     } finally {
       setReviewingRequestId(null);
     }
   }
 
-  return (
-    <PageShell data-testid="cp-data-page">
-      <PageHeader title={t("cp.data.title")} subtitle={t("cp.data.subtitle")} />
-      <FunctionMaps ids={["G09"]} />
-      {!activeOrganizationId ? (
-        <p className="text-sm text-muted-foreground">{t("cp.data.organizationRequired")}</p>
-      ) : null}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <section>
-          <CardHeader>
-            <CardTitle>
-              <Database /> {t("cp.data.createAsset")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder={t("dataMarket.name")}
-            />
-            <Button
-              disabled={!activeOrganizationId || assets.isError || isCreatingAsset}
-              onClick={() => void createAsset()}
-            >
-              {t("cp.data.create")}
-            </Button>
-            <QueryFeedback query={assets} onRetry={() => void assets.refetch()} />
-            {!assets.isError ? (
-              <AssetList
-                assets={assets.data?.assets ?? []}
-                selected={asset?.id ?? null}
-                onSelect={(next) => {
-                  if (next.id !== asset?.id) resetUpload();
-                  setAsset(next);
-                  setSelectedVersion(null);
-                }}
+  const assetPanel = (
+    <div key="assets" className="min-w-0 space-y-5">
+      <section>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 [&_svg]:size-5">
+            <Database /> {t(mobileReadOnly ? "cp.data.assets" : "cp.data.createAsset")}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {!mobileReadOnly && (
+            <>
+              <Input
+                aria-label={t("dataMarket.name")}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder={t("dataMarket.name")}
               />
-            ) : null}
-          </CardContent>
-        </section>
+              <Button
+                disabled={
+                  !name.trim() || !activeOrganizationId || assets.isError || isCreatingAsset
+                }
+                onClick={() => void createAsset()}
+              >
+                {t("cp.data.create")}
+              </Button>
+            </>
+          )}
+          <QueryFeedback query={assets} onRetry={() => void assets.refetch()} />
+          {!assets.isError ? (
+            <AssetList
+              assets={assets.data?.assets ?? []}
+              selected={asset?.id ?? null}
+              onSelect={(next) => {
+                if (next.id !== asset?.id) resetUpload();
+                setAsset(next);
+                setSelectedVersion(null);
+              }}
+            />
+          ) : null}
+        </CardContent>
+      </section>
+      {!mobileReadOnly && (
         <section>
           <CardHeader>
-            <CardTitle>
+            <CardTitle className="flex items-center gap-2 [&_svg]:size-5">
               <HardDriveDownload /> {t("cp.data.import")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Input
-              value={version}
-              onChange={(event) => {
-                resetUpload();
-                setVersion(event.target.value);
-              }}
-              disabled={isImporting}
-              placeholder="v1"
-            />
+            <label className="grid gap-1 text-sm">
+              {t("dataMarket.version")}
+              <Input
+                value={version}
+                onChange={(event) => {
+                  resetUpload();
+                  setVersion(event.target.value);
+                }}
+                disabled={isImporting}
+                placeholder="v1"
+              />
+            </label>
             <label className="grid gap-1 text-sm">
               {t("cp.data.importSource")}
               <NativeSelect
@@ -461,12 +441,15 @@ export function CpDataPage() {
                 {agentId && !roots.isLoading && !roots.isError && enabledRoots.length === 0 ? (
                   <p className="text-xs text-muted-foreground">{t("cp.data.managedRootEmpty")}</p>
                 ) : null}
-                <Input
-                  value={relativePath}
-                  onChange={(event) => setRelativePath(event.target.value)}
-                  placeholder={t("cp.data.relativePath")}
-                />
-                <p className="text-xs text-muted-foreground">{t("cp.data.cpLocalHint")}</p>
+                <label className="grid gap-1 text-sm">
+                  {t("cp.data.relativePath")}
+                  <Input
+                    value={relativePath}
+                    onChange={(event) => setRelativePath(event.target.value)}
+                    placeholder={t("cp.data.relativePath")}
+                  />
+                  <span className="text-xs text-muted-foreground">{t("cp.data.cpLocalHint")}</span>
+                </label>
               </>
             )}
             <Button
@@ -488,77 +471,92 @@ export function CpDataPage() {
             </Button>
           </CardContent>
         </section>
-        <section>
-          <CardHeader>
-            <CardTitle>
-              <Network /> {t("cp.data.replica")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {!asset ? (
-              <p className="text-sm text-muted-foreground">{t("cp.data.selectAssetForVersions")}</p>
-            ) : null}
-            {asset && !versions.isError ? (
-              <VersionList
-                versions={versions.data?.versions ?? []}
-                selected={selectedVersion?.id ?? null}
-                onSelect={setSelectedVersion}
-              />
-            ) : null}
-            <QueryFeedback query={versions} onRetry={() => void versions.refetch()} />
-            <QueryFeedback query={replicas} onRetry={() => void replicas.refetch()} />
-            {asset && !selectedVersion && (versions.data?.versions.length ?? 0) > 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t("cp.data.selectVersionForReplicas")}
-              </p>
-            ) : null}
-            {selectedVersion && replicas.isSuccess ? (
-              <ReplicaList
-                key={`${activeOrganizationId}/${selectedVersion.id}`}
-                version={
-                  versions.data?.versions.find((v) => v.id === selectedVersion.id) ??
-                  selectedVersion
-                }
-                replicas={replicas.data?.replicas ?? []}
-                refresh={() => replicas.refetch()}
-              />
-            ) : null}
-            {activeOrganizationId && selectedVersion ? (
-              <DataDisclosurePolicyPanel
-                organizationId={activeOrganizationId}
-                versionId={selectedVersion.id}
-              />
-            ) : null}
-          </CardContent>
-        </section>
-        <section>
-          <CardHeader>
-            <CardTitle>
-              <ShieldCheck /> {t("cp.data.permissions")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-xs text-muted-foreground">{t("cp.data.permissionHint")}</p>
-            {!accessRequests.isError ? (
-              <AccessRequestList
-                key={activeOrganizationId}
-                requests={accessRequests.data?.requests ?? []}
-                onReview={review}
-                reviewDisabled={!activeOrganizationId || accessRequests.isError}
-                reviewingRequestId={reviewingRequestId}
-                onSelect={setSelectedRequestId}
-              />
-            ) : null}
-            <QueryFeedback query={accessRequests} onRetry={() => void accessRequests.refetch()} />
-            <QueryFeedback
-              query={accessRequestDetail}
-              onRetry={() => void accessRequestDetail.refetch()}
+      )}
+      <section>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 [&_svg]:size-5">
+            <Network /> {t("cp.data.replica")}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {!asset ? (
+            <p className="text-sm text-muted-foreground">{t("cp.data.selectAssetForVersions")}</p>
+          ) : null}
+          {asset && !versions.isError ? (
+            <VersionList
+              versions={versions.data?.versions ?? []}
+              selected={selectedVersion?.id ?? null}
+              onSelect={setSelectedVersion}
             />
-            {!accessRequestDetail.isError && accessRequestDetail.data ? (
-              <AccessRequestDetail request={accessRequestDetail.data} />
-            ) : null}
-          </CardContent>
-        </section>
+          ) : null}
+          <QueryFeedback query={versions} onRetry={() => void versions.refetch()} />
+          <QueryFeedback query={replicas} onRetry={() => void replicas.refetch()} />
+          {asset && !selectedVersion && (versions.data?.versions.length ?? 0) > 0 ? (
+            <p className="text-sm text-muted-foreground">{t("cp.data.selectVersionForReplicas")}</p>
+          ) : null}
+          {selectedVersion && replicas.isSuccess ? (
+            <ReplicaList
+              readOnly={mobileReadOnly}
+              key={`${activeOrganizationId}/${selectedVersion.id}`}
+              version={
+                versions.data?.versions.find((v) => v.id === selectedVersion.id) ?? selectedVersion
+              }
+              replicas={replicas.data?.replicas ?? []}
+              refresh={() => replicas.refetch()}
+            />
+          ) : null}
+          {activeOrganizationId && selectedVersion ? (
+            <DataDisclosurePolicyPanel
+              organizationId={activeOrganizationId}
+              versionId={selectedVersion.id}
+            />
+          ) : null}
+        </CardContent>
+      </section>
+    </div>
+  );
+
+  const requestPanel = (
+    <section key="requests" className="min-w-0">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 [&_svg]:size-5">
+          <ShieldCheck /> {t("cp.data.permissions")}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="divide-y divide-border">
+        <QueryFeedback query={accessRequests} onRetry={() => void accessRequests.refetch()} />
+        {activeOrganizationId &&
+          accessRequests.isSuccess &&
+          (accessRequests.data.requests.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("cp.data.noRequests")}</p>
+          ) : (
+            accessRequests.data.requests.map((request) => (
+              <AccessRequestRow
+                key={`${activeOrganizationId}:${request.id}`}
+                organizationId={activeOrganizationId}
+                assetName={assets.data?.assets.find((item) => item.id === request.assetId)?.name}
+                request={request}
+                onReview={review}
+                disabled={reviewingRequestId !== null}
+              />
+            ))
+          ))}
+      </CardContent>
+    </section>
+  );
+
+  return (
+    <PageShell data-testid="cp-data-page">
+      <PageHeader title={t("cp.data.title")} />
+      <FunctionMaps ids={["G09"]} />
+      {!activeOrganizationId ? (
+        <p className="text-sm text-muted-foreground">{t("cp.data.organizationRequired")}</p>
+      ) : null}
+      {mobileReadOnly && (
+        <p className="text-sm text-muted-foreground">{t("cp.data.desktopOnly")}</p>
+      )}
+      <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-2">
+        {mobileReadOnly ? [requestPanel, assetPanel] : [assetPanel, requestPanel]}
       </div>
       <section>
         <CardHeader>
@@ -569,7 +567,7 @@ export function CpDataPage() {
           {!imports.isError ? (
             <ImportList
               imports={imports.data?.imports ?? []}
-              onCancel={cancelImport}
+              onCancel={mobileReadOnly ? undefined : cancelImport}
               canceling={Boolean(cancelingId)}
             />
           ) : null}
@@ -632,7 +630,9 @@ function AssetList({
           <span className="shrink-0">
             {selected === asset.id
               ? t("cp.data.selected")
-              : t("dataMarket.lifecycle", { lifecycle: asset.lifecycle })}
+              : t(`dataMarket.lifecycleLabels.${asset.lifecycle}`, {
+                  defaultValue: asset.lifecycle,
+                })}
           </span>
         </button>
       ))}
@@ -684,7 +684,9 @@ function ReplicaList({
   replicas,
   version,
   refresh,
+  readOnly,
 }: {
+  readOnly: boolean;
   replicas: Awaited<ReturnType<typeof dataMarketClient.cpReplicas>>["replicas"];
   version: DataAssetVersion;
   refresh: () => Promise<unknown>;
@@ -723,7 +725,7 @@ function ReplicaList({
   }
   return (
     <div className="space-y-2">
-      {version.status === "ready" && (
+      {!readOnly && version.status === "ready" && (
         <>
           <NativeSelect
             aria-label={t("cp.data.replicaAgent")}
@@ -771,7 +773,7 @@ function ReplicaList({
             center: `${replica.siteId}/${replica.clusterId}`,
             status: replica.status,
           })}
-          {["pending", "syncing"].includes(replica.status) && (
+          {!readOnly && ["pending", "syncing"].includes(replica.status) && (
             <Button
               size="sm"
               variant="outline"
@@ -792,7 +794,7 @@ function ImportList({
   onCancel,
   canceling,
 }: {
-  onCancel: (assetId: string, importId: string) => Promise<void>;
+  onCancel?: (assetId: string, importId: string) => Promise<void>;
   canceling: boolean;
   imports: Awaited<ReturnType<typeof dataMarketClient.cpImports>>["imports"];
 }) {
@@ -822,7 +824,8 @@ function ImportList({
               <Badge variant={item.status === "failed" ? "failed" : "outline"}>
                 {t(statusKey)}
               </Badge>
-              {item.sourceKind === "cp-local" &&
+              {onCancel &&
+              item.sourceKind === "cp-local" &&
               (item.status === "pending" || item.status === "running") ? (
                 <Button
                   size="sm"
@@ -846,91 +849,207 @@ function ImportList({
   );
 }
 
-function AccessRequestList({
-  requests,
-  onReview,
-  reviewDisabled,
-  reviewingRequestId,
-  onSelect,
-}: {
-  requests: DataAccessRequest[];
-  onReview: (request: DataAccessRequest, decision: "approve" | "reject", reason?: string) => void;
-  reviewDisabled: boolean;
-  reviewingRequestId: string | null;
-  onSelect: (requestId: string) => void;
-}) {
-  const { t } = useTranslation();
-  const [rejection, setRejection] = useState<{ id: string; reason: string } | null>(null);
-  return (
-    <div className="space-y-2">
-      {requests.map((request) => (
-        <div className=" p-2 text-xs" key={request.id}>
-          <button className="w-full text-left" onClick={() => onSelect(request.id)} type="button">
-            <p>
-              {request.capability}, {request.status}
-            </p>
-            <p className="text-muted-foreground">{request.reason ?? t("cp.data.noReason")}</p>
-          </button>
-          {request.status === "pending" && rejection?.id === request.id ? (
-            <div className="mt-2 space-y-2">
-              <label className="grid gap-1.5 text-sm font-medium">
-                {t("cp.data.applicantReason")}
-                <Textarea
-                  maxLength={2000}
-                  value={rejection.reason}
-                  disabled={reviewDisabled || reviewingRequestId !== null}
-                  onChange={(event) => setRejection({ id: request.id, reason: event.target.value })}
-                />
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  disabled={reviewDisabled || reviewingRequestId !== null}
-                  onClick={() => onReview(request, "reject", rejection.reason.trim())}
-                >
-                  {t("cp.data.confirmReject")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={reviewingRequestId !== null}
-                  onClick={() => setRejection(null)}
-                >
-                  {t("common.cancel")}
-                </Button>
-              </div>
-            </div>
-          ) : request.status === "pending" ? (
-            <div className="mt-2 flex gap-2">
-              <Button
-                disabled={reviewDisabled || reviewingRequestId !== null}
-                onClick={() => onReview(request, "approve")}
-                size="sm"
-              >
-                {t("cp.data.approve")}
-              </Button>
-              <Button
-                disabled={reviewDisabled || reviewingRequestId !== null}
-                onClick={() => setRejection({ id: request.id, reason: "" })}
-                size="sm"
-                variant="outline"
-              >
-                {t("cp.data.reject")}
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      ))}
-    </div>
-  );
-}
+type AccessDecision = Parameters<typeof dataMarketClient.reviewCpAccessRequest>[1];
 
-function AccessRequestDetail({ request }: { request: DataAccessRequest }) {
-  const { t } = useTranslation();
+function AccessRequestRow({
+  organizationId,
+  assetName,
+  request,
+  onReview,
+  disabled,
+}: {
+  organizationId: string;
+  assetName?: string;
+  request: DataAccessRequest;
+  onReview: (request: DataAccessRequest, decision: AccessDecision) => Promise<void>;
+  disabled: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const [decision, setDecision] = useState<"approve" | "reject" | null>(null);
+  const [reason, setReason] = useState("");
+  const [expiry, setExpiry] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const summary = useRef<HTMLButtonElement>(null);
+  const note = useRef<HTMLTextAreaElement>(null);
+  const deadline = useRef<HTMLInputElement>(null);
+  const feedback = useRef<HTMLParagraphElement>(null);
+  const details = useQuery({
+    enabled: expanded,
+    queryKey: ["cp-data", organizationId, "access-request", request.id],
+    queryFn: () => dataMarketClient.cpAccessRequest(request.id),
+  });
+  const capability = t(`cp.data.capability.${request.capability}`);
+  const subject = t(`cp.data.subject.${request.subjectKind}`, { id: request.subjectId });
+  const pending = request.status === "pending";
+
+  useEffect(() => {
+    if (decision === "reject") note.current?.focus();
+    if (decision === "approve") deadline.current?.focus();
+  }, [decision]);
+  useEffect(() => {
+    if (error) feedback.current?.focus();
+  }, [error]);
+
+  function finish() {
+    setDecision(null);
+    setError(null);
+    setReason("");
+    setExpiry("");
+    summary.current?.focus();
+  }
+
+  async function confirm() {
+    if (!decision || disabled || !pending) return;
+    const end = expiry ? new Date(expiry) : null;
+    if (decision === "approve" && end && !(end.getTime() > Date.now())) {
+      setError(t("cp.data.invalidExpiry"));
+      return;
+    }
+    setError(null);
+    try {
+      await onReview(request, {
+        decision,
+        ...(decision === "approve" && end ? { expiresAt: end.toISOString() } : {}),
+        ...(decision === "reject" && reason.trim() ? { reason: reason.trim() } : {}),
+      });
+      finish();
+    } catch (cause) {
+      setError(toUserFacingError(cause, t("cp.data.reviewFailed")));
+    }
+  }
+
   return (
-    <div className=" p-2 text-xs" data-testid="cp-data-access-request-detail">
-      <p>{t("cp.data.requestSubject", { subject: request.subjectId })}</p>
-      <p>{t("cp.data.requestDecision", { decision: request.decisionReason ?? request.status })}</p>
-    </div>
+    <article
+      className="space-y-2 py-4 text-sm [overflow-wrap:anywhere]"
+      aria-labelledby={`request-${request.id}`}
+    >
+      <button
+        className="grid w-full gap-1 text-left"
+        type="button"
+        ref={summary}
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <span className="flex flex-wrap items-center gap-2">
+          <span id={`request-${request.id}`} className="min-w-0 flex-1 font-semibold">
+            {assetName || request.assetId}
+          </span>
+          <Badge variant="outline">{capability}</Badge>
+          <Badge variant={pending ? "pending" : "outline"}>
+            {t(`cp.data.status.${request.status}`)}
+          </Badge>
+          <ChevronDown aria-hidden className={expanded ? "size-4 rotate-180" : "size-4"} />
+        </span>
+        <span>{subject}</span>
+        {request.reason && (
+          <span className="whitespace-pre-line text-muted-foreground">{request.reason}</span>
+        )}
+      </button>
+      {expanded && (
+        <div
+          className="space-y-1 border-l-2 border-border pl-3"
+          data-testid="cp-data-access-request-detail"
+        >
+          <QueryFeedback query={details} onRetry={() => void details.refetch()} />
+          {details.data && (
+            <>
+              <p>{t("cp.data.requestAsset", { id: details.data.assetId })}</p>
+              <p>
+                {t("cp.data.requestedBy", {
+                  id: details.data.requesterUserId,
+                  time: new Date(details.data.createdAt).toLocaleString(i18n?.language),
+                })}
+              </p>
+              {details.data.decisionReason && (
+                <p>{t("cp.data.requestDecision", { decision: details.data.decisionReason })}</p>
+              )}
+              {details.data.status === "approved" && (
+                <p>
+                  {details.data.expiresAt
+                    ? t("dataMarket.expiresAt", {
+                        time: new Date(details.data.expiresAt).toLocaleString(i18n?.language),
+                      })
+                    : t("dataMarket.noExpiry")}
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      {pending && !decision && (
+        <div className="flex gap-2">
+          <Button disabled={disabled} size="sm" onClick={() => setDecision("approve")}>
+            {t("cp.data.approve")}
+          </Button>
+          <Button
+            disabled={disabled}
+            size="sm"
+            variant="outline"
+            onClick={() => setDecision("reject")}
+          >
+            {t("cp.data.reject")}
+          </Button>
+        </div>
+      )}
+      {pending && decision && (
+        <form
+          className="space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void confirm();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !disabled) finish();
+          }}
+        >
+          {decision === "approve" ? (
+            <label className="grid gap-1 font-medium">
+              {t("cp.data.expiry")}
+              <Input
+                ref={deadline}
+                type="datetime-local"
+                value={expiry}
+                disabled={disabled}
+                onChange={(event) => {
+                  setError(null);
+                  setExpiry(event.target.value);
+                }}
+              />
+              {!expiry && (
+                <span className="font-normal text-muted-foreground">{t("cp.data.openEnded")}</span>
+              )}
+            </label>
+          ) : (
+            <label className="grid gap-1 font-medium">
+              {t("cp.data.applicantReason")}
+              <Textarea
+                ref={note}
+                maxLength={2000}
+                value={reason}
+                disabled={disabled}
+                onChange={(event) => {
+                  setError(null);
+                  setReason(event.target.value);
+                }}
+              />
+            </label>
+          )}
+          {error && (
+            <p role="alert" ref={feedback} tabIndex={-1} className="text-status-failed">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={disabled}>
+              {t(decision === "approve" ? "cp.data.confirmApprove" : "cp.data.confirmReject")}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={finish}>
+              {t("common.cancel")}
+            </Button>
+          </div>
+        </form>
+      )}
+    </article>
   );
 }

@@ -133,6 +133,7 @@ export function JobsToolbar({
 }
 
 interface JobActionsProps {
+  submitButtonRef?: React.Ref<HTMLButtonElement>;
   onSubmitJob: () => void;
   onImportJson: () => void;
   onCreateFromUsecase: () => void;
@@ -140,6 +141,7 @@ interface JobActionsProps {
 }
 
 export function JobActions({
+  submitButtonRef,
   onSubmitJob,
   onImportJson,
   onCreateFromUsecase,
@@ -156,6 +158,7 @@ export function JobActions({
           className="kq-submit-primary min-w-0"
           onClick={onSubmitJob}
           disabled={actionsDisabled}
+          ref={submitButtonRef}
           data-testid="jobs-submit-button"
         >
           {t("jobs.submitJob")}
@@ -165,6 +168,7 @@ export function JobActions({
           className="min-w-0"
           onClick={onSubmitJob}
           disabled={actionsDisabled}
+          ref={submitButtonRef}
           data-testid="jobs-submit-button"
         >
           <Plus />
