@@ -51,10 +51,10 @@ describe("bundled Agent identity", () => {
     expect(dockerfile).toContain("FROM oven/bun:1.4.5 AS agent-binaries");
     expect(dockerfile).toContain("COPY packages/agent ./packages/agent");
     expect(dockerfile).toContain(
-      "COPY --from=agent-binaries /opt/kuintessence/agent /opt/kuintessence/agent",
+      "COPY --link --from=agent-binaries /opt/kuintessence/agent/kq-agent-* /opt/kuintessence/agent/",
     );
     expect(dockerfile).toContain(
-      'RUN bun scripts/build-agent-bundle.cjs /opt/kuintessence/agent "$KQ_BUILD_REVISION"',
+      'RUN bun scripts/build-agent-bundle.cjs /opt/kuintessence/agent "$KQ_BUILD_REVISION" --manifest-only',
     );
     const workflow = parse(readFileSync(join(root, ".github/workflows/build-images.yml"), "utf8"));
     const verification = workflow.jobs.images.steps.find((step) => step.env?.IMAGE_DIGEST);

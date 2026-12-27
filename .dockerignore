@@ -34,6 +34,7 @@ deploy/federation/*
 deploy/rustfs/*
 !deploy/rustfs/bootstrap-object-lock.sh
 *.md
+**/AGENTS.md
 !packages/*/README.md
 ignored
 plan
