@@ -1,5 +1,9 @@
 # Sent to the site's SSH shell with phase set to "fetch" or "activate".
 set -eu
+case "${phase:-}" in
+  fetch|activate) ;;
+  *) echo "Invalid deployment phase." >&2; exit 1 ;;
+esac
 umask 077
 cd /opt/deploy
 test -x /opt/deploy/run.sh
@@ -24,7 +28,7 @@ watch_pull() {
   previous=""
   idle=0
   while kill -0 "$1" 2>/dev/null; do
-    sleep 15 </dev/null >/dev/null 2>&1
+    sleep 15 >/dev/null 2>&1
     kill -0 "$1" 2>/dev/null || return 0
     counters=$(ss -Htin "sport = :$relay_port" | awk '
       { for (i = 1; i <= NF; i++) if ($i ~ /^bytes_acked:/) print $i }')

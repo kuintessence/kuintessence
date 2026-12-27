@@ -162,7 +162,9 @@ if [[ "$transport" == archive ]]; then
 else
   while true; do
     if remote_port=$("${ssh_control[@]}" -S "$state/control" -O forward -R "127.0.0.1:0:127.0.0.1:$local_port" "$MAIN_SSH_HOST" 2>"$state/transfer.err"); then
-      [[ "$remote_port" =~ ^[0-9]{1,5}$ ]] && (( remote_port >= 1 && remote_port <= 65535 )) || fail "Invalid remote registry port."
+      if [[ ! "$remote_port" =~ ^[0-9]{1,5}$ ]] || (( 10#$remote_port < 1 || 10#$remote_port > 65535 )); then
+        fail "Invalid remote registry port."
+      fi
       printf '%s\n' "$remote_port" > "$state/relay.port"
       while read -r image digest; do
         printf '%s 127.0.0.1:%s/%s\n' "$image" "$remote_port" "$digest"
