@@ -23,6 +23,7 @@ import {
   useCpReviewPreinstalledMapping,
   useCpSoftwareOperations,
 } from "../../lib/use-cp-software";
+import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -152,6 +153,7 @@ export function AgentDetailSheet({
   });
   const [operationSpec, setOperationSpec] = useState("");
   const [operationSpecFromCatalog, setOperationSpecFromCatalog] = useState(false);
+  const readOnly = useMobileMutationBlocked("/cp/software");
   const [operationAction, setOperationAction] = useState<SoftwareOperationAction>(initialAction);
   const [batchAction, setBatchAction] = useState<BulkSoftwareOperationAction>(initialAction);
   const [batchSpecText, setBatchSpecText] = useState("");
@@ -495,7 +497,15 @@ export function AgentDetailSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent width="max-w-3xl" data-testid="cp-software-agent-sheet">
+      <SheetContent
+        width="max-w-3xl"
+        data-testid="cp-software-agent-sheet"
+        onOpenAutoFocus={(event) => {
+          if (!(event.target instanceof HTMLElement)) return;
+          event.preventDefault();
+          event.target.focus({ preventScroll: true });
+        }}
+      >
         <SheetHeader>
           <SheetTitle>{agent?.agentId ?? ""}</SheetTitle>
           <SheetDescription>{agent?.cluster ?? ""}</SheetDescription>
@@ -536,8 +546,8 @@ export function AgentDetailSheet({
                   key={`${agent.agentId}:${agent.installedSpecs.join("\n")}`}
                   specs={agent.installedSpecs}
                   empty={t("cp.software.agent.noInstalled")}
-                  onLoad={(spec) => quickOperation("load", spec)}
-                  onUninstall={(spec) => quickOperation("uninstall", spec)}
+                  onLoad={readOnly ? undefined : (spec) => quickOperation("load", spec)}
+                  onUninstall={readOnly ? undefined : (spec) => quickOperation("uninstall", spec)}
                   actionRejection={(action, spec) =>
                     softwareOperationPolicyRejection(agent.effectivePolicy, action, spec)
                   }
@@ -545,201 +555,212 @@ export function AgentDetailSheet({
                 />
               </DetailSection>
               <DetailSection title={t("cp.software.operations.title")}>
-                <form
-                  className="grid gap-2 md:grid-cols-[160px_1fr_auto_auto]"
-                  onSubmit={submitOperation}
-                  data-testid="cp-software-operation-form"
-                >
-                  <NativeSelect
-                    value={operationAction}
-                    data-testid="cp-software-operation-action"
-                    onChange={(event) =>
-                      changeOperationAction(event.target.value as SoftwareOperationAction)
-                    }
-                  >
-                    {SOFTWARE_OPERATION_ACTIONS.map((action) => (
-                      <option key={action} value={action}>
-                        {t(`cp.software.operations.action.${action}`)}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                  <Input
-                    value={operationSpec}
-                    data-testid="cp-software-operation-spec"
-                    onChange={(event) => changeOperationSpec(event.target.value)}
-                    placeholder={t("cp.software.operations.specPlaceholder")}
-                    className="font-mono text-xs"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setCatalogTarget("single")}
-                    disabled={operationDisabled || operationSubmitting || !singleCatalogAvailable}
-                    title={
-                      singleCatalogAvailable
-                        ? t("cp.software.operations.catalogOpen")
-                        : t("cp.software.operations.catalogUnavailableForAction")
-                    }
-                  >
-                    <Search />
-                    {t("cp.software.operations.catalogOpen")}
-                  </Button>
-                  <Button
-                    type="submit"
-                    disabled={
-                      operationDisabled ||
-                      operationSubmitting ||
-                      operationSpec.trim().length === 0 ||
-                      operationPolicyRejection !== null
-                    }
-                  >
-                    {operationSubmitting ? <Loader2 className="animate-spin" /> : <Play />}
-                    {t("cp.software.operations.submit")}
-                  </Button>
-                </form>
-                {operationAction === "install" && operationSpec.trim() && canManage && (
-                  <InstallEstimate
-                    agentId={agent.agentId}
-                    spec={operationSpec.trim()}
-                    orgId={activeOrganizationId}
-                  />
-                )}
-                {operationPolicyRejection ? (
-                  <PolicyRejectionHint reason={operationPolicyRejection} />
-                ) : null}
-                <form
-                  className="border-b border-border p-3"
-                  onSubmit={submitBatchOperation}
-                  data-testid="cp-software-batch-form"
-                >
-                  <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h4 className="text-sm font-medium">{t(`${batchCopyPrefix}Title`)}</h4>
-                      <p className="text-xs text-muted-foreground">
-                        {t(`${batchCopyPrefix}Subtitle`)}
-                      </p>
-                    </div>
-                    <Badge variant="outline">
-                      {t("cp.software.operations.batchCount", { count: batchSpecs.length })}
-                    </Badge>
-                  </div>
-                  <div className="grid gap-2 md:grid-cols-[180px_1fr_auto]">
-                    <NativeSelect
-                      value={batchAction}
-                      onChange={(event) =>
-                        setBatchAction(event.target.value as BulkSoftwareOperationAction)
-                      }
-                      data-testid="cp-software-batch-action"
+                {!readOnly && (
+                  <>
+                    <form
+                      className="grid gap-2 md:grid-cols-[160px_1fr_auto_auto]"
+                      onSubmit={submitOperation}
+                      data-testid="cp-software-operation-form"
                     >
-                      {BULK_SOFTWARE_OPERATION_ACTIONS.map((action) => (
-                        <option key={action} value={action}>
-                          {t(`cp.software.operations.action.${action}`)}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                    <Textarea
-                      value={batchSpecText}
-                      onChange={(event) => setBatchSpecText(event.target.value)}
-                      placeholder={t(`${batchCopyPrefix}Placeholder`)}
-                      className="min-h-28 font-mono text-xs"
-                      data-testid="cp-software-batch-specs"
-                    />
-                    <div className="flex flex-col gap-2">
+                      <NativeSelect
+                        value={operationAction}
+                        data-testid="cp-software-operation-action"
+                        onChange={(event) =>
+                          changeOperationAction(event.target.value as SoftwareOperationAction)
+                        }
+                      >
+                        {SOFTWARE_OPERATION_ACTIONS.map((action) => (
+                          <option key={action} value={action}>
+                            {t(`cp.software.operations.action.${action}`)}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                      <Input
+                        value={operationSpec}
+                        data-testid="cp-software-operation-spec"
+                        onChange={(event) => changeOperationSpec(event.target.value)}
+                        placeholder={t("cp.software.operations.specPlaceholder")}
+                        className="font-mono text-xs"
+                      />
                       <Button
                         type="button"
                         variant="outline"
-                        onClick={() => setCatalogTarget("batch")}
-                        disabled={operationDisabled || operationSubmitting}
+                        onClick={() => setCatalogTarget("single")}
+                        disabled={
+                          operationDisabled || operationSubmitting || !singleCatalogAvailable
+                        }
+                        title={
+                          singleCatalogAvailable
+                            ? t("cp.software.operations.catalogOpen")
+                            : t("cp.software.operations.catalogUnavailableForAction")
+                        }
                       >
                         <Search />
-                        {t("cp.software.operations.catalogAdd")}
+                        {t("cp.software.operations.catalogOpen")}
                       </Button>
                       <Button
                         type="submit"
                         disabled={
                           operationDisabled ||
                           operationSubmitting ||
-                          batchSpecs.length === 0 ||
-                          batchLimitExceeded ||
-                          batchRawLineLimitExceeded ||
-                          batchPolicyRejectedSpecs.length > 0
+                          operationSpec.trim().length === 0 ||
+                          operationPolicyRejection !== null
                         }
                       >
-                        {operationSubmitting ? <Loader2 className="animate-spin" /> : <Upload />}
-                        {t("cp.software.operations.batchSubmit")}
+                        {operationSubmitting ? <Loader2 className="animate-spin" /> : <Play />}
+                        {t("cp.software.operations.submit")}
                       </Button>
-                    </div>
-                    <div className="text-xs text-muted-foreground md:col-start-2">
-                      {batchSummary.nonEmptyCount > 0 ? (
-                        <span>
-                          {t("cp.software.operations.batchParsedCount", {
-                            count: batchSpecs.length,
-                            raw: batchSummary.nonEmptyCount,
-                          })}
-                        </span>
-                      ) : (
-                        <span>{t("cp.software.operations.batchEmptyHint")}</span>
-                      )}
-                      {batchSummary.duplicateCount > 0 ? (
-                        <span className="ml-2 text-[var(--status-pending)]">
-                          {t("cp.software.operations.batchDuplicateCount", {
-                            count: batchSummary.duplicateCount,
-                          })}
-                        </span>
-                      ) : null}
-                      {batchPolicyRejectedSpecs.length > 0 ? (
-                        <span className="ml-2 text-status-failed">
-                          {t("cp.software.operations.batchPolicyRejectedCount", {
-                            count: batchPolicyRejectedSpecs.length,
-                            first: formatBatchPolicyRejection(batchPolicyRejectedSpecs[0], t),
-                          })}
-                        </span>
-                      ) : null}
-                      {batchLimitExceeded ? (
-                        <span className="ml-2 text-status-failed">
-                          {t("cp.software.operations.batchLimitExceeded", {
-                            count: batchSpecs.length,
-                            max: MAX_BATCH_SOFTWARE_OPERATION_SPECS,
-                          })}
-                        </span>
-                      ) : null}
-                      {batchRawLineLimitExceeded ? (
-                        <span className="ml-2 text-status-failed">
-                          {t("cp.software.operations.batchRawLimitExceeded", {
-                            count: batchSummary.lineCount,
-                            max: MAX_BATCH_SOFTWARE_OPERATION_RAW_LINES,
-                          })}
-                        </span>
-                      ) : null}
-                    </div>
-                    {batchPolicyRejectedSpecs.length > 0 ? (
-                      <div
-                        className=" p-2 text-xs text-status-failed md:col-start-2"
-                        data-testid="cp-software-batch-policy-rejections"
-                      >
-                        <div className="mb-1 font-medium">
-                          {t("cp.software.operations.batchPolicyRejectedPreview")}
+                    </form>
+                    {operationAction === "install" && operationSpec.trim() && canManage && (
+                      <InstallEstimate
+                        agentId={agent.agentId}
+                        spec={operationSpec.trim()}
+                        orgId={activeOrganizationId}
+                      />
+                    )}
+                    {operationPolicyRejection ? (
+                      <PolicyRejectionHint reason={operationPolicyRejection} />
+                    ) : null}
+                    <form
+                      className="border-b border-border p-3"
+                      onSubmit={submitBatchOperation}
+                      data-testid="cp-software-batch-form"
+                    >
+                      <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h4 className="text-sm font-medium">{t(`${batchCopyPrefix}Title`)}</h4>
+                          <p className="text-xs text-muted-foreground">
+                            {t(`${batchCopyPrefix}Subtitle`)}
+                          </p>
                         </div>
-                        <ul className="list-inside list-disc space-y-1">
-                          {batchPolicyRejectedSpecs
-                            .slice(0, BATCH_POLICY_REJECTION_PREVIEW_LIMIT)
-                            .map((item) => (
-                              <li key={item.spec}>{formatBatchPolicyRejection(item, t)}</li>
-                            ))}
-                        </ul>
-                        {batchPolicyRejectedSpecs.length > BATCH_POLICY_REJECTION_PREVIEW_LIMIT ? (
-                          <div className="mt-1 text-muted-foreground">
-                            {t("cp.software.operations.batchPolicyRejectedMore", {
-                              count:
-                                batchPolicyRejectedSpecs.length -
-                                BATCH_POLICY_REJECTION_PREVIEW_LIMIT,
-                            })}
+                        <Badge variant="outline">
+                          {t("cp.software.operations.batchCount", { count: batchSpecs.length })}
+                        </Badge>
+                      </div>
+                      <div className="grid gap-2 md:grid-cols-[180px_1fr_auto]">
+                        <NativeSelect
+                          value={batchAction}
+                          onChange={(event) =>
+                            setBatchAction(event.target.value as BulkSoftwareOperationAction)
+                          }
+                          data-testid="cp-software-batch-action"
+                        >
+                          {BULK_SOFTWARE_OPERATION_ACTIONS.map((action) => (
+                            <option key={action} value={action}>
+                              {t(`cp.software.operations.action.${action}`)}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                        <Textarea
+                          value={batchSpecText}
+                          onChange={(event) => setBatchSpecText(event.target.value)}
+                          placeholder={t(`${batchCopyPrefix}Placeholder`)}
+                          className="min-h-28 font-mono text-xs"
+                          data-testid="cp-software-batch-specs"
+                        />
+                        <div className="flex flex-col gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setCatalogTarget("batch")}
+                            disabled={operationDisabled || operationSubmitting}
+                          >
+                            <Search />
+                            {t("cp.software.operations.catalogAdd")}
+                          </Button>
+                          <Button
+                            type="submit"
+                            disabled={
+                              operationDisabled ||
+                              operationSubmitting ||
+                              batchSpecs.length === 0 ||
+                              batchLimitExceeded ||
+                              batchRawLineLimitExceeded ||
+                              batchPolicyRejectedSpecs.length > 0
+                            }
+                          >
+                            {operationSubmitting ? (
+                              <Loader2 className="animate-spin" />
+                            ) : (
+                              <Upload />
+                            )}
+                            {t("cp.software.operations.batchSubmit")}
+                          </Button>
+                        </div>
+                        <div className="text-xs text-muted-foreground md:col-start-2">
+                          {batchSummary.nonEmptyCount > 0 ? (
+                            <span>
+                              {t("cp.software.operations.batchParsedCount", {
+                                count: batchSpecs.length,
+                                raw: batchSummary.nonEmptyCount,
+                              })}
+                            </span>
+                          ) : (
+                            <span>{t("cp.software.operations.batchEmptyHint")}</span>
+                          )}
+                          {batchSummary.duplicateCount > 0 ? (
+                            <span className="ml-2 text-[var(--status-pending)]">
+                              {t("cp.software.operations.batchDuplicateCount", {
+                                count: batchSummary.duplicateCount,
+                              })}
+                            </span>
+                          ) : null}
+                          {batchPolicyRejectedSpecs.length > 0 ? (
+                            <span className="ml-2 text-status-failed">
+                              {t("cp.software.operations.batchPolicyRejectedCount", {
+                                count: batchPolicyRejectedSpecs.length,
+                                first: formatBatchPolicyRejection(batchPolicyRejectedSpecs[0], t),
+                              })}
+                            </span>
+                          ) : null}
+                          {batchLimitExceeded ? (
+                            <span className="ml-2 text-status-failed">
+                              {t("cp.software.operations.batchLimitExceeded", {
+                                count: batchSpecs.length,
+                                max: MAX_BATCH_SOFTWARE_OPERATION_SPECS,
+                              })}
+                            </span>
+                          ) : null}
+                          {batchRawLineLimitExceeded ? (
+                            <span className="ml-2 text-status-failed">
+                              {t("cp.software.operations.batchRawLimitExceeded", {
+                                count: batchSummary.lineCount,
+                                max: MAX_BATCH_SOFTWARE_OPERATION_RAW_LINES,
+                              })}
+                            </span>
+                          ) : null}
+                        </div>
+                        {batchPolicyRejectedSpecs.length > 0 ? (
+                          <div
+                            className=" p-2 text-xs text-status-failed md:col-start-2"
+                            data-testid="cp-software-batch-policy-rejections"
+                          >
+                            <div className="mb-1 font-medium">
+                              {t("cp.software.operations.batchPolicyRejectedPreview")}
+                            </div>
+                            <ul className="list-inside list-disc space-y-1">
+                              {batchPolicyRejectedSpecs
+                                .slice(0, BATCH_POLICY_REJECTION_PREVIEW_LIMIT)
+                                .map((item) => (
+                                  <li key={item.spec}>{formatBatchPolicyRejection(item, t)}</li>
+                                ))}
+                            </ul>
+                            {batchPolicyRejectedSpecs.length >
+                            BATCH_POLICY_REJECTION_PREVIEW_LIMIT ? (
+                              <div className="mt-1 text-muted-foreground">
+                                {t("cp.software.operations.batchPolicyRejectedMore", {
+                                  count:
+                                    batchPolicyRejectedSpecs.length -
+                                    BATCH_POLICY_REJECTION_PREVIEW_LIMIT,
+                                })}
+                              </div>
+                            ) : null}
                           </div>
                         ) : null}
                       </div>
-                    ) : null}
-                  </div>
-                </form>
+                    </form>
+                  </>
+                )}
                 <OperationHistory
                   key={agent.agentId}
                   controlChannelOnline={agent.controlChannelOnline}
@@ -751,7 +772,7 @@ export function AgentDetailSheet({
                   loading={operations.isLoading}
                   error={operations.error as Error | null}
                   onRefresh={() => operations.refetch()}
-                  onRetry={retryOperation}
+                  onRetry={readOnly ? undefined : retryOperation}
                   refreshing={operations.isFetching}
                 />
               </DetailSection>
@@ -828,7 +849,7 @@ export function AgentDetailSheet({
         onPageChange={setCatalogPage}
         onRefresh={() => catalog.refetch()}
         onSelect={selectCatalogSpec}
-        open={catalogTarget !== null}
+        open={!readOnly && catalogTarget !== null}
         search={catalogSearch}
         setSearch={setCatalogSearch}
         setSource={setCatalogSource}

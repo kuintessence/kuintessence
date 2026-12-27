@@ -112,7 +112,7 @@ function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
   const title = t(mode === "operator" ? "providers.title" : "providers.selfTitle");
   return (
     <PageShell data-testid="compute-providers-page">
-      <PageHeader title={title} subtitle={t("providers.centersHint")} />
+      <PageHeader title={title} />
       <div className="kq-fill-row">
         <form
           className="flex min-w-0 basis-full gap-2 sm:basis-80"

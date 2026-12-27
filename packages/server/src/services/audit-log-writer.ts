@@ -31,7 +31,7 @@ const logger = createLogger("audit-log-writer");
  * the caller's route error handling, preserving today's semantics.
  */
 export async function writeAudit(
-  db: PgDb,
+  db: Pick<PgDb, "select" | "insert">,
   entry: {
     actor: string;
     action: string;
@@ -54,7 +54,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * Resolve an audit-row `actor` string to the acting user's primary membership org.
  * Returns null on miss / lookup failure / null org membership.
  */
-export async function resolveActorOrgId(db: PgDb, actor: string): Promise<string | null> {
+export async function resolveActorOrgId(
+  db: Pick<PgDb, "select">,
+  actor: string,
+): Promise<string | null> {
   if (!actor) return null;
   try {
     const isUuid = UUID_RE.test(actor);

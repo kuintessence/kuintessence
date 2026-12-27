@@ -17,6 +17,7 @@ import {
   useCreateAgentRegistrationToken,
   useRevokeAgentRegistrationToken,
 } from "../../lib/use-cp-agent-registration";
+import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { type EditTarget, MetadataEditor } from "../interconnect/MetadataEditor";
 import { Badge } from "../ui/badge";
@@ -81,6 +82,7 @@ export function AgentRegistrationPage() {
 
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const mobileReadOnly = useMobileMutationBlocked("/cp/agent-registration-tokens");
   const context = useAgentRegistrationContext();
   const activeTokens = useActiveAgentRegistrationTokens();
   const createToken = useCreateAgentRegistrationToken();
@@ -206,7 +208,11 @@ export function AgentRegistrationPage() {
           <h1 className="break-words text-2xl font-semibold tracking-tight">
             {t("cp.agentRegistration.title")}
           </h1>
-          <p className="text-sm text-muted-foreground">{t("cp.agentRegistration.subtitle")}</p>
+          <p className="text-sm text-muted-foreground">
+            {t(
+              mobileReadOnly ? "cp.agentRegistration.desktopOnly" : "cp.agentRegistration.subtitle",
+            )}
+          </p>
         </div>
       </div>
 
@@ -228,13 +234,13 @@ export function AgentRegistrationPage() {
           {copyError}
         </div>
       ) : null}
-      {creating && resources.isError && (
+      {!mobileReadOnly && creating && resources.isError && (
         <p role="alert">
           {registrationError(resources.error, t("cp.agentRegistration.contextLoadFailed"))}{" "}
           <Button onClick={() => resources.refetch()}>{t("globalError.retry")}</Button>
         </p>
       )}
-      {creating && resources.data?.canManage && (
+      {!mobileReadOnly && creating && resources.data?.canManage && (
         <MetadataEditor
           key={providerOrgId + newResource.kind}
           target={newResource}
@@ -266,138 +272,168 @@ export function AgentRegistrationPage() {
         />
       )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)]">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("cp.agentRegistration.form.title")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form className="space-y-4" onSubmit={submit}>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">
-                <label
-                  className="space-y-1 text-sm sm:col-span-4"
-                  htmlFor="agent-registration-provider"
-                >
-                  <span className="text-muted-foreground">
-                    {t("cp.agentRegistration.form.providerOrgId")}
-                  </span>
-                  <ResourceSelectField
-                    resourceType="organizations"
-                    recent
-                    expandable
-                    id="agent-registration-provider"
-                    value={providerOrgId}
-                    onChange={(event) => setProviderOrgId(event.target.value)}
-                    data-testid="agent-registration-provider"
-                    className="w-full"
-                    disabled={context.isLoading || providerOrgs.length === 0}
-                    required
+        {!mobileReadOnly && (
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("cp.agentRegistration.form.title")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form className="space-y-4" onSubmit={submit}>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">
+                  <label
+                    className="min-w-0 space-y-1 text-sm sm:col-span-6"
+                    htmlFor="agent-registration-provider"
                   >
-                    {providerOrgs.length === 0 ? (
-                      <option value="">{t("cp.agentRegistration.form.noProviderOrgs")}</option>
-                    ) : null}
-                    {providerOrgs.map((org) => (
-                      <option key={org.id} value={org.id}>
-                        {org.name}
-                      </option>
-                    ))}
-                  </ResourceSelectField>
-                  {providerOrgId ? (
-                    <code
-                      className="block min-w-0 truncate px-2 py-1 text-xs text-muted-foreground"
-                      title={providerOrgId}
+                    <span className="text-muted-foreground">
+                      {t("cp.agentRegistration.form.providerOrgId")}
+                    </span>
+                    <ResourceSelectField
+                      resourceType="organizations"
+                      recent
+                      expandable
+                      id="agent-registration-provider"
+                      value={providerOrgId}
+                      onChange={(event) => setProviderOrgId(event.target.value)}
+                      data-testid="agent-registration-provider"
+                      className="w-full"
+                      disabled={context.isLoading || providerOrgs.length === 0}
+                      required
                     >
-                      {t("cp.agentRegistration.form.selectedProviderOrgId")}: {providerOrgId}
-                    </code>
-                  ) : null}
-                </label>
-                <label className="space-y-1 text-sm sm:col-span-4">
-                  {t("cp.agentRegistration.form.resourceCluster")}
-                  <NativeSelect
-                    required
-                    value={clusterId}
-                    onChange={(e) => setChosenCluster(e.target.value)}
+                      {providerOrgs.length === 0 ? (
+                        <option value="">{t("cp.agentRegistration.form.noProviderOrgs")}</option>
+                      ) : null}
+                      {providerOrgs.map((org) => (
+                        <option key={org.id} value={org.id}>
+                          {org.name}
+                        </option>
+                      ))}
+                    </ResourceSelectField>
+                    {providerOrgId ? (
+                      <code
+                        className="block min-w-0 truncate px-2 py-1 text-xs text-muted-foreground"
+                        title={providerOrgId}
+                      >
+                        {t("cp.agentRegistration.form.selectedProviderOrgId")}: {providerOrgId}
+                      </code>
+                    ) : null}
+                  </label>
+                  <div className="flex min-w-0 flex-wrap items-end gap-2 sm:col-span-6">
+                    <label className="grid min-w-0 flex-1 basis-52 gap-1 text-sm">
+                      <span className="text-muted-foreground">
+                        {t("cp.agentRegistration.form.resourceCluster")}
+                      </span>
+                      <NativeSelect
+                        className="w-full min-w-0"
+                        required
+                        value={clusterId}
+                        onChange={(e) => setChosenCluster(e.target.value)}
+                      >
+                        <option value="">{t("cp.agentRegistration.form.selectCluster")}</option>
+                        {clusters.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.center} · {c.name}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={!providerOrgId}
+                      onClick={() => setCreating(true)}
+                    >
+                      {t("cp.agentRegistration.form.manageClusters")}
+                    </Button>
+                  </div>
+                  <label
+                    className="space-y-1 text-sm sm:col-span-3"
+                    htmlFor="agent-registration-ttl"
                   >
-                    <option value="">{t("cp.agentRegistration.form.selectCluster")}</option>
-                    {clusters.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.center} · {c.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={!providerOrgId}
-                  onClick={() => setCreating(true)}
-                >
-                  {t("cp.agentRegistration.form.manageClusters")}
-                </Button>
-                <label className="space-y-1 text-sm sm:col-span-2" htmlFor="agent-registration-ttl">
-                  <span className="text-muted-foreground">
-                    {t("cp.agentRegistration.form.ttlSec")}
-                  </span>
-                  <Input
-                    id="agent-registration-ttl"
-                    type="number"
-                    min={60}
-                    max={30 * 24 * 60 * 60}
-                    step={1}
-                    aria-describedby="agent-registration-ttl-hint"
-                    value={ttlSec}
-                    onChange={(event) => setTtlSec(event.target.value)}
-                    data-testid="agent-registration-ttl"
-                    required
-                  />
-                  <span
-                    id="agent-registration-ttl-hint"
-                    className="block text-xs text-muted-foreground"
+                    <span className="text-muted-foreground">
+                      {t("cp.agentRegistration.form.ttlSec")}
+                    </span>
+                    <Input
+                      id="agent-registration-ttl"
+                      type="number"
+                      min={60}
+                      max={30 * 24 * 60 * 60}
+                      step={1}
+                      aria-describedby="agent-registration-ttl-hint"
+                      value={ttlSec}
+                      onChange={(event) => setTtlSec(event.target.value)}
+                      data-testid="agent-registration-ttl"
+                      required
+                    />
+                    <span
+                      id="agent-registration-ttl-hint"
+                      className="block text-xs text-muted-foreground"
+                    >
+                      {t("cp.agentRegistration.form.ttlHint")}
+                    </span>
+                  </label>
+                  <label
+                    className="min-w-0 space-y-1 text-sm sm:col-span-3"
+                    htmlFor="agent-registration-scheduler"
                   >
-                    {t("cp.agentRegistration.form.ttlHint")}
-                  </span>
-                </label>
-                <label
-                  className="space-y-1 text-sm sm:col-span-3"
-                  htmlFor="agent-registration-agent-id"
-                >
-                  <span className="text-muted-foreground">
-                    {t("cp.agentRegistration.form.agentId")}
-                  </span>
-                  <Input
-                    id="agent-registration-agent-id"
-                    value={agentId}
-                    onChange={(event) => setAgentId(event.target.value)}
-                    maxLength={255}
-                    data-testid="agent-registration-agent-id"
-                    placeholder="example-slurm-a"
-                    required
-                  />
-                </label>
-                <label
-                  className="space-y-1 text-sm sm:col-span-3"
-                  htmlFor="agent-registration-site-name"
-                >
-                  <span className="text-muted-foreground">
-                    {t("cp.agentRegistration.form.siteName")}
-                  </span>
-                  <Input
-                    id="agent-registration-site-name"
-                    value={siteName}
-                    onChange={(event) => setSiteName(event.target.value)}
-                    maxLength={255}
-                    data-testid="agent-registration-site-name"
-                    placeholder="example-site"
-                    required
-                  />
-                </label>
-              </div>
+                    <span className="text-muted-foreground">
+                      {t("cp.agentRegistration.form.scheduler")}
+                    </span>
+                    <NativeSelect
+                      id="agent-registration-scheduler"
+                      value={scheduler}
+                      onChange={(event) =>
+                        setScheduler(event.target.value as AgentRegistrationScheduler)
+                      }
+                      data-testid="agent-registration-scheduler"
+                      className="w-full"
+                    >
+                      {schedulers.map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </label>
+                  <label
+                    className="space-y-1 text-sm sm:col-span-3"
+                    htmlFor="agent-registration-agent-id"
+                  >
+                    <span className="text-muted-foreground">
+                      {t("cp.agentRegistration.form.agentId")}
+                    </span>
+                    <Input
+                      id="agent-registration-agent-id"
+                      value={agentId}
+                      onChange={(event) => setAgentId(event.target.value)}
+                      maxLength={255}
+                      data-testid="agent-registration-agent-id"
+                      placeholder="example-slurm-a"
+                      required
+                    />
+                  </label>
+                  <label
+                    className="space-y-1 text-sm sm:col-span-3"
+                    htmlFor="agent-registration-site-name"
+                  >
+                    <span className="text-muted-foreground">
+                      {t("cp.agentRegistration.form.siteName")}
+                    </span>
+                    <Input
+                      id="agent-registration-site-name"
+                      value={siteName}
+                      onChange={(event) => setSiteName(event.target.value)}
+                      maxLength={255}
+                      data-testid="agent-registration-site-name"
+                      placeholder="example-site"
+                      required
+                    />
+                  </label>
+                </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
-                <div className="grid grid-cols-1 gap-2 border-border p-3 sm:grid-cols-2">
-                  <div className="text-sm font-medium">
+                <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="text-sm font-medium sm:col-span-2">
                     {t("cp.agentRegistration.form.detectedUrls")}
                   </div>
-                  <div className="hidden sm:block" />
                   <ReadonlyUrlRow
                     label={t("cp.agentRegistration.form.serverHttpUrl")}
                     value={serverHttpUrl}
@@ -409,75 +445,58 @@ export function AgentRegistrationPage() {
                     testId="agent-registration-grpc-url"
                   />
                 </div>
-                <label className="space-y-1 text-sm" htmlFor="agent-registration-scheduler">
-                  <span className="text-muted-foreground">
-                    {t("cp.agentRegistration.form.scheduler")}
-                  </span>
-                  <NativeSelect
-                    id="agent-registration-scheduler"
-                    value={scheduler}
-                    onChange={(event) =>
-                      setScheduler(event.target.value as AgentRegistrationScheduler)
-                    }
-                    data-testid="agent-registration-scheduler"
-                    className="w-full"
-                  >
-                    {schedulers.map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </label>
-              </div>
 
-              {context.error ? (
-                <div
-                  className=" p-3 text-sm"
-                  role="alert"
-                  data-testid="agent-registration-context-error"
+                {context.error ? (
+                  <div
+                    className=" p-3 text-sm"
+                    role="alert"
+                    data-testid="agent-registration-context-error"
+                  >
+                    {registrationError(context.error, t("cp.agentRegistration.contextLoadFailed"))}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="mt-2"
+                      disabled={context.isFetching || activeTokens.isFetching}
+                      onClick={() => {
+                        void context.refetch();
+                        void activeTokens.refetch();
+                      }}
+                    >
+                      {t("globalError.retry")}
+                    </Button>
+                  </div>
+                ) : null}
+
+                {createToken.error ? (
+                  <div className=" p-3 text-sm" role="alert" data-testid="agent-registration-error">
+                    {toUserFacingError(
+                      createToken.error,
+                      t("cp.agentRegistration.form.createFailed"),
+                    )}
+                  </div>
+                ) : null}
+
+                <Button
+                  type="submit"
+                  disabled={
+                    !formValid ||
+                    context.isLoading ||
+                    Boolean(context.error) ||
+                    createToken.isPending
+                  }
+                  data-testid="agent-registration-submit"
                 >
-                  {registrationError(context.error, t("cp.agentRegistration.contextLoadFailed"))}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="mt-2"
-                    disabled={context.isFetching || activeTokens.isFetching}
-                    onClick={() => {
-                      void context.refetch();
-                      void activeTokens.refetch();
-                    }}
-                  >
-                    {t("globalError.retry")}
-                  </Button>
-                </div>
-              ) : null}
-
-              {createToken.error ? (
-                <div className=" p-3 text-sm" role="alert" data-testid="agent-registration-error">
-                  {toUserFacingError(
-                    createToken.error,
-                    t("cp.agentRegistration.form.createFailed"),
-                  )}
-                </div>
-              ) : null}
-
-              <Button
-                type="submit"
-                disabled={
-                  !formValid || context.isLoading || Boolean(context.error) || createToken.isPending
-                }
-                data-testid="agent-registration-submit"
-              >
-                <KeyRound className="h-4 w-4" />
-                {createToken.isPending
-                  ? t("cp.agentRegistration.form.creating")
-                  : t("cp.agentRegistration.form.submit")}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+                  <KeyRound className="h-4 w-4" />
+                  {createToken.isPending
+                    ? t("cp.agentRegistration.form.creating")
+                    : t("cp.agentRegistration.form.submit")}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader>
@@ -511,18 +530,22 @@ export function AgentRegistrationPage() {
                   <ActiveTokenCard
                     key={token.id}
                     token={token}
+                    providerName={providerOrgs.find((org) => org.id === token.providerOrgId)?.name}
                     clusterName={
                       context.data?.clusters?.find((c) => c.id === token.resourceClusterId)?.name
                     }
                     bind={
-                      !token.resourceClusterId && token.providerOrgId === providerOrgId && clusterId
+                      !mobileReadOnly &&
+                      !token.resourceClusterId &&
+                      token.providerOrgId === providerOrgId &&
+                      clusterId
                         ? async () => {
                             await bindRegistrationTarget(token.id, providerOrgId, clusterId);
                             await activeTokens.refetch();
                           }
                         : undefined
                     }
-                    onRevoke={() => revoke(token)}
+                    onRevoke={mobileReadOnly ? undefined : () => revoke(token)}
                     revokeDisabled={revokeToken.isPending}
                   />
                 ))}
@@ -531,19 +554,12 @@ export function AgentRegistrationPage() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("cp.agentRegistration.tokens.title")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {issuedTokens.length === 0 ? (
-              <div
-                className="flex min-h-32 items-center justify-center border-border text-sm text-muted-foreground"
-                data-testid="agent-registration-empty"
-              >
-                {t("cp.agentRegistration.tokens.empty")}
-              </div>
-            ) : (
+        {issuedTokens.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("cp.agentRegistration.tokens.title")}</CardTitle>
+            </CardHeader>
+            <CardContent>
               <div className="space-y-3">
                 {issuedTokens.map((token) => (
                   <div
@@ -555,10 +571,19 @@ export function AgentRegistrationPage() {
                       <div className="min-w-0 max-w-full break-words">
                         <div className="font-mono text-sm">{token.agentId}</div>
                         <div className="text-xs text-muted-foreground">
-                          {token.siteName}, {token.providerOrgId}
+                          {token.siteName} ·{" "}
+                          {providerOrgs.find((org) => org.id === token.providerOrgId)?.name ??
+                            token.providerOrgId}
                         </div>
                       </div>
-                      <Badge variant="default">{new Date(token.expiresAt).toLocaleString()}</Badge>
+                      <Badge
+                        variant="default"
+                        className="max-w-full whitespace-normal text-start tabular-nums"
+                      >
+                        {t("cp.agentRegistration.activeTokens.expiresAt", {
+                          time: new Date(token.expiresAt).toLocaleString(),
+                        })}
+                      </Badge>
                     </div>
 
                     <div className="mt-3 flex gap-2">
@@ -604,23 +629,25 @@ export function AgentRegistrationPage() {
                         )}
                         {t("cp.agentRegistration.tokens.copyCommand")}
                       </Button>
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        disabled={revokeToken.isPending}
-                        onClick={() => revoke(token)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                        {t("cp.agentRegistration.tokens.revoke")}
-                      </Button>
+                      {!mobileReadOnly && (
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          disabled={revokeToken.isPending}
+                          onClick={() => revoke(token)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          {t("cp.agentRegistration.tokens.revoke")}
+                        </Button>
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
-            )}
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );
@@ -628,15 +655,17 @@ export function AgentRegistrationPage() {
 
 function ActiveTokenCard({
   clusterName,
+  providerName,
   bind,
   token,
   onRevoke,
   revokeDisabled,
 }: {
   clusterName?: string;
+  providerName?: string;
   bind?: () => Promise<void>;
   token: ActiveAgentRegistrationToken;
-  onRevoke: () => void;
+  onRevoke?: () => void;
   revokeDisabled: boolean;
 }) {
   const { t } = useTranslation();
@@ -648,17 +677,22 @@ function ActiveTokenCard({
         <div className="min-w-0 max-w-full break-words">
           <div className="font-mono text-sm">{token.agentId}</div>
           <div className="text-xs text-muted-foreground">
-            {token.siteName}, {token.providerOrgId}
+            {token.siteName} ·{" "}
+            <span title={token.providerOrgId}>{providerName ?? token.providerOrgId}</span>
           </div>
         </div>
-        <Badge variant="default">{new Date(token.expiresAt).toLocaleString()}</Badge>
+        <Badge variant="default" className="max-w-full whitespace-normal text-start tabular-nums">
+          {t("cp.agentRegistration.activeTokens.expiresAt", {
+            time: new Date(token.expiresAt).toLocaleString(),
+          })}
+        </Badge>
       </div>
       <div className="mt-2 text-xs text-muted-foreground">
         {t("cp.agentRegistration.activeTokens.createdAt")}:{" "}
         {new Date(token.createdAt).toLocaleString()}
       </div>
       <div>
-        {clusterName ?? token.resourceClusterId ?? t("cp.agentRegistration.form.selectCluster")}
+        {clusterName ?? token.resourceClusterId ?? t("cp.agentRegistration.activeTokens.unbound")}
       </div>
       {bind && (
         <Button
@@ -679,19 +713,21 @@ function ActiveTokenCard({
         </Button>
       )}
       {error && <p role="alert">{error}</p>}
-      <div className="mt-2 flex justify-end">
-        <Button
-          type="button"
-          variant="destructive"
-          size="sm"
-          data-testid={`agent-registration-active-revoke-${token.id}`}
-          disabled={revokeDisabled}
-          onClick={onRevoke}
-        >
-          <Trash2 className="h-4 w-4" />
-          {t("cp.agentRegistration.tokens.revoke")}
-        </Button>
-      </div>
+      {onRevoke && (
+        <div className="mt-2 flex justify-end">
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            data-testid={`agent-registration-active-revoke-${token.id}`}
+            disabled={revokeDisabled}
+            onClick={onRevoke}
+          >
+            <Trash2 className="h-4 w-4" />
+            {t("cp.agentRegistration.tokens.revoke")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -708,10 +744,7 @@ function ReadonlyUrlRow({
   return (
     <div className="grid gap-1 text-xs">
       <span className="text-muted-foreground">{label}</span>
-      <code
-        className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"
-        data-testid={testId}
-      >
+      <code className="min-w-0 [overflow-wrap:anywhere]" data-testid={testId}>
         {value}
       </code>
     </div>

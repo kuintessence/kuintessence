@@ -12,7 +12,7 @@
 | D04 软件生态：资产类型与使用入口<br>`/software#workflow-templates` | 工作流模板组合用例与脚本，软件包提供环境基础。 | 资源依赖图 | `packages/web/src/components/workspace-navigation.ts`、`packages/web/src/lib/software-navigation.ts` |
 | D05 个人中心：账号、映射与偏好<br>`/settings#personal/account` | 个人设置为并列功能，不表示必须依次办理。 | 资源依赖图 | `packages/web/src/components/workspace-navigation.ts`、`packages/web/src/components/settings/SettingsPage.tsx` |
 | D06 联邦协同：跨机构业务全景<br>`/federation#tasks` | 本站、合作机构与共同证据分别保有各自的权限和状态。 | 资源依赖图 | `packages/web/src/components/workspace-navigation.ts`、`packages/web/src/lib/federation-navigation.ts`、`packages/web/src/components/federation/FederationPage.tsx` |
-| G01 计算任务：选择、提交与跟踪<br>`/jobs` | 本地集群与获准合作集群共用选择入口，实际执行按目标分派。 | 业务流程图 | `packages/web/src/components/jobs/JobsPage.tsx`、`packages/web/src/components/jobs/SubmitJobDialog.tsx`、`packages/web/src/lib/queue-selection.ts` |
+| G01 计算任务：选择、提交与跟踪<br>`/jobs` | 本地集群与获准合作集群共用选择入口，实际执行按目标分派。 | 业务流程图 | `packages/web/src/components/jobs/JobsPage.tsx`、`packages/web/src/components/jobs/SubmitJobPage.tsx`、`packages/web/src/lib/queue-selection.ts` |
 | G02 工作流：模板、编排与运行<br>`/workflows` | 输入映射与步骤关系属于工作流，运行许可仍由后端独立检查。 | 业务流程图 | `packages/web/src/components/workflows/NewWorkflowPage.tsx`、`packages/web/src/components/workflows/WorkflowRunGraph.tsx` |
 | G03 文件空间：云盘、集群与传输<br>`/files` | 文件位置和传输任务是不同实体；传输授权、进度和审计分开观察。 | 资源依赖图 | `packages/web/src/components/files/FilesPage.tsx`、`packages/web/src/components/files/NewTransferSheet.tsx`、`packages/web/src/components/files/TransfersTray.tsx` |
 | G04 数据市场：发现、许可与使用<br>`/data-market` | 数据版本、访问申请与实际材料准备分别处理。 | 业务流程图 | `packages/web/src/routes/data-market.tsx`、`packages/web/src/components/cp/CpDataPage.tsx` |
@@ -47,7 +47,7 @@
 | T03 账务专题：用量、结算与付款<br>`/federation#commercial` | 账单确认、结算与外部付款凭证不合并为一个已完成状态。 | 资源依赖图 | `packages/web/src/components/federation/CommercialUsagePanel.tsx`、`packages/web/src/components/federation/CommercialBillingPanel.tsx`、`packages/web/src/components/federation/CommercialSettlementPanel.tsx`、`packages/web/src/components/federation/CommercialPaymentPanel.tsx` |
 | T04 争议专题：冻结、裁决与执行<br>`/federation#commercial` | 开案、披露、裁决送达和实际执行保留各自的人员责任。 | 业务流程图 | `packages/web/src/components/federation/CommercialDisputePanel.tsx`、`packages/web/src/components/federation/CommercialArbitrationPanel.tsx`、`packages/web/src/components/federation/CommercialDisputeProgress.tsx` |
 | T05 联邦信任：机构、密钥与人员能力<br>`/settings#security/federation-trust` | 传输认证、消息验签、协议和人员能力共同约束跨站操作。 | 资源依赖图 | `packages/web/src/components/settings/FederationTrustPanel.tsx`、`packages/web/src/components/settings/FederationTrustForms.tsx`、`packages/web/src/components/settings/FederationPermissionsPanel.tsx` |
-| T06 合作集群：统一选择与远端执行<br>`/settings#security/federation-clusters` | 映射远端队列后，普通作业选择器显示获准合作集群。 | 业务流程图 | `packages/web/src/components/settings/FederationClustersPanel.tsx`、`packages/web/src/components/settings/FederationClusterProfiles.tsx`、`packages/web/src/components/jobs/SubmitJobDialog.tsx`、`packages/web/src/lib/queue-selection.ts` |
+| T06 合作集群：统一选择与远端执行<br>`/settings#security/federation-clusters` | 映射远端队列后，普通作业选择器显示获准合作集群。 | 业务流程图 | `packages/web/src/components/settings/FederationClustersPanel.tsx`、`packages/web/src/components/settings/FederationClusterProfiles.tsx`、`packages/web/src/components/jobs/SubmitJobPage.tsx`、`packages/web/src/lib/queue-selection.ts` |
 
 ## 实现组织
 
@@ -73,7 +73,7 @@
 
 点击节点弹出主要功能、入口位置，以及适用的前置条件、输入输出和运行状态；入口位置由现有一级／二级导航名称与页内功能名称组成。范围节点只列出当前权限允许显示的功能。弹窗限制在当前视口内，较长内容仅在弹窗正文滚动。关闭后焦点回到原节点。打开已有表单或入口时先关闭节点弹窗。界面不展示源码依据、画法说明及操作提示。点击“打开已有入口”才跳转：
 
-- 作业的资源选择和提交确认直接打开原 SubmitJobDialog，保留页面当前筛选和已有校验，不提交作业。
+- 作业的资源选择和提交确认进入 `/jobs/new`，保留列表筛选。用户确认后才会提交。
 - 商业合同内使用原 `setSection` 切换条款、用量、账单、结算、付款、争议等 Tab，保留当前合同 revisionId、组织和草稿状态；协调模式专属入口及免费合同不适用的付款入口不显示。
 - Agent 实例链接保留真实 Agent ID，进入原清单后定位对应行；没有新增 Agent 详情 API。
 - 其余跳转使用现有 route/hash，保留 `tenantId`、`projectId`、`region`、`providerOrgId`、`orgId` 字符串参数。活动组织继续由现有组织上下文保存，不因图跳转重新选择；不会复制 token、分页或无关对象 ID。

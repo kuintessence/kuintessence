@@ -1592,7 +1592,7 @@
     ],
     "sources": [
       "packages/web/src/components/jobs/JobsPage.tsx",
-      "packages/web/src/components/jobs/SubmitJobDialog.tsx",
+      "packages/web/src/components/jobs/SubmitJobPage.tsx",
       "packages/web/src/lib/queue-selection.ts",
       "packages/server/src/routes/jobs.ts",
       "packages/server/src/routes/federation-outbound.ts"
@@ -9744,7 +9744,7 @@
     "sources": [
       "packages/web/src/components/settings/FederationClustersPanel.tsx",
       "packages/web/src/components/settings/FederationClusterProfiles.tsx",
-      "packages/web/src/components/jobs/SubmitJobDialog.tsx",
+      "packages/web/src/components/jobs/SubmitJobPage.tsx",
       "packages/web/src/lib/queue-selection.ts"
     ]
   }

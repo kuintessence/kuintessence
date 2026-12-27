@@ -4,15 +4,16 @@ import * as React from "react";
 import { cn } from "../../lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium fluent:font-semibold motion-safe:transition-colors duration-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-brand text-brand-foreground hover:bg-brand/90",
+        default:
+          "bg-brand text-brand-foreground hover:bg-[var(--brand-hover)] active:bg-[var(--brand-pressed)]",
         secondary: "bg-muted text-foreground hover:bg-muted/70",
-        outline: "border border-border bg-card hover:bg-muted/50",
-        ghost: "hover:bg-muted/60",
-        destructive: "bg-status-failed text-background hover:opacity-90",
+        outline: "border border-[var(--control-border)] bg-card hover:bg-muted active:bg-border",
+        ghost: "hover:bg-muted active:bg-border",
+        destructive: "bg-status-failed text-white dark:text-black hover:opacity-90",
         link: "text-brand underline-offset-4 hover:underline",
       },
       size: {

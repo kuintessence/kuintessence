@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Edit3, Eye, FlaskConical, Save, Undo2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatVersion } from "../../lib/format";
 import type {
   SpackCatalog,
   SpackCatalogPackage,
@@ -35,7 +36,12 @@ import { CatalogPackagePickerField, SpackCatalogPickerDialog } from "./SpackCata
 import { SpackSpecConfigSheet, SpackSpecPickerField } from "./SpackSpecPicker";
 import { optionalText, suggestNextTemplateVersion } from "./software-fields";
 import { catalogPackageKey } from "./spack-catalog";
-import { makeUsecaseSpec } from "./spack-spec";
+import {
+  canEditSingleArgument,
+  makeSingleArgument,
+  makeSpackSoftwareSpec,
+  softwareSummary,
+} from "./spack-spec";
 
 export function UsecasePackagesPanel({
   canManage,
@@ -118,6 +124,7 @@ export function UsecasePackagesPanel({
               })}
             </SoftwareCardGrid>
             <ServerPagination
+              footer
               hasNext={hasNext}
               page={page}
               setPage={setPage}
@@ -139,7 +146,7 @@ export function UsecasePackagesPanel({
           >
             <SheetHeader>
               <SheetTitle>{t("software.manage.publishUsecaseVersion")}</SheetTitle>
-              <SheetDescription>{editingUsecase.name}</SheetDescription>
+              <SheetDescription className="sr-only">{editingUsecase.name}</SheetDescription>
             </SheetHeader>
             <SheetBody>
               <UsecasePackageEditForm
@@ -176,12 +183,7 @@ function UsecaseCard({
   pkg: UsecasePackage;
 }) {
   const { t } = useTranslation();
-  const softwareLabel =
-    pkg.spec.software.kind === "Spack"
-      ? [pkg.spec.software.name, ...pkg.spec.software.argumentList].join(" ")
-      : pkg.spec.software.kind === "Singularity"
-        ? `${pkg.spec.software.image}:${pkg.spec.software.tag}`
-        : "Bare";
+  const softwareLabel = softwareSummary(pkg);
   const moduleName = pkg.spec.software.kind === "Spack" ? pkg.spec.software.moduleName : null;
   const compiler = pkg.spec.software.kind === "Spack" ? pkg.spec.software.compiler : null;
   const variantRef = pkg.spec.software.kind === "Spack" ? pkg.spec.software.variantRef : null;
@@ -203,7 +205,7 @@ function UsecaseCard({
         </div>
         <div className={`flex shrink-0 items-center gap-1 ${cardActionLayerClass}`}>
           <FavoriteButton active={favorite} onClick={onToggleFavorite} />
-          <Badge variant="outline">v{pkg.version}</Badge>
+          <Badge variant="outline">{formatVersion(pkg.version)}</Badge>
         </div>
       </div>
       {pkg.description && (
@@ -269,6 +271,7 @@ function UsecasePackageEditForm({
   const [version, setVersion] = useState(() => suggestNextTemplateVersion(pkg.version));
   const [description, setDescription] = useState(pkg.description ?? "");
   const [commandFile, setCommandFile] = useState(pkg.spec.usecase.commandFile);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
   const [inputDescriptor, setInputDescriptor] = useState(pkg.spec.arguments[0]?.descriptor ?? "");
   const [argumentFormat, setArgumentFormat] = useState(pkg.spec.arguments[0]?.valueFormat ?? "{}");
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -288,29 +291,67 @@ function UsecasePackageEditForm({
   const [variants, setVariants] = useState(
     currentSoftware.kind === "Spack" ? currentSoftware.argumentList.join(" ") : "",
   );
+  const original = pkg.spec;
+  const canEditArgument = canEditSingleArgument(original);
+  const previousArgument = original.arguments[0];
+  const removing = canEditArgument && !!previousArgument && !inputDescriptor.trim();
+  const changedArgument =
+    canEditArgument &&
+    (inputDescriptor.trim() !== (previousArgument?.descriptor ?? "") ||
+      (inputDescriptor.trim() && argumentFormat !== previousArgument?.valueFormat));
+  const changedSoftware =
+    selectedPackage &&
+    (currentSoftware.kind !== "Spack" ||
+      !initialPackage ||
+      catalogPackageKey(initialPackage) !== catalogPackageKey(selectedPackage) ||
+      softwareVersion !== (currentSoftware.version ?? "") ||
+      compiler !== (currentSoftware.compiler ?? "") ||
+      moduleName !== (currentSoftware.moduleName ?? "") ||
+      variants !== currentSoftware.argumentList.join(" "));
+  const changes = [
+    name.trim() !== pkg.name && t("software.manage.usecaseName"),
+    description.trim() !== (pkg.description ?? "") && t("software.manage.description"),
+    commandFile.trim() !== original.usecase.commandFile && t("software.manage.commandFile"),
+    changedSoftware && t("software.manage.boundSoftware"),
+    changedArgument &&
+      t(removing ? "software.manage.removingInput" : "software.manage.inputDescriptor"),
+  ].filter(Boolean);
   return (
     <form
       className="grid min-w-0 grid-cols-1 content-start gap-3"
       data-testid={`software-usecase-edit-form-${pkg.id}`}
       onSubmit={(e) => {
         e.preventDefault();
-        if (!name.trim() || !version.trim() || !commandFile.trim() || !selectedPackage) return;
+        if (
+          !name.trim() ||
+          !version.trim() ||
+          !commandFile.trim() ||
+          (removing && !confirmRemoval) ||
+          isPending
+        )
+          return;
+        const spec = {
+          ...original,
+          usecase: { ...original.usecase, commandFile: commandFile.trim() },
+        };
+        if (changedSoftware && selectedPackage) {
+          spec.software = makeSpackSoftwareSpec(selectedPackage, {
+            compiler,
+            moduleName,
+            variants,
+            version: softwareVersion,
+          });
+        }
+        if (changedArgument) {
+          const binding = makeSingleArgument(commandFile.trim(), inputDescriptor, argumentFormat);
+          spec.usecase.inputSlots = binding.usecase.inputSlots;
+          spec.arguments = binding.arguments;
+        }
         onSubmit({
           name: name.trim(),
           version: version.trim(),
           description: optionalText(description),
-          spec: makeUsecaseSpec(
-            commandFile.trim(),
-            inputDescriptor.trim(),
-            argumentFormat,
-            selectedPackage,
-            {
-              compiler,
-              moduleName,
-              variants,
-              version: softwareVersion,
-            },
-          ),
+          spec,
         });
       }}
     >
@@ -372,34 +413,80 @@ function UsecasePackageEditForm({
         softwareVersion={softwareVersion}
         variants={variants}
       />
-      <div className="grid gap-2 md:grid-cols-2">
-        <FormField id={`${id}-inputDescriptor`} label={t("software.manage.inputDescriptor")}>
-          {(field) => (
-            <Input
-              {...field}
-              value={inputDescriptor}
-              onChange={(e) => setInputDescriptor(e.target.value)}
+      {canEditArgument ? (
+        <div className="grid gap-2 md:grid-cols-2">
+          <FormField id={`${id}-inputDescriptor`} label={t("software.manage.inputDescriptor")}>
+            {(field) => (
+              <Input
+                {...field}
+                value={inputDescriptor}
+                onChange={(e) => {
+                  setInputDescriptor(e.target.value);
+                  setConfirmRemoval(false);
+                }}
+              />
+            )}
+          </FormField>
+          <FormField id={`${id}-argumentFormat`} label={t("software.manage.argumentFormat")}>
+            {(field) => (
+              <Input
+                {...field}
+                value={argumentFormat}
+                onChange={(e) => setArgumentFormat(e.target.value)}
+              />
+            )}
+          </FormField>
+        </div>
+      ) : (
+        <div className="rounded-md border bg-muted/30 p-3 text-sm">
+          <p className="font-medium">{t("software.manage.preserveBindings")}</p>
+          <p className="mt-1 break-words text-muted-foreground">
+            {original.usecase.inputSlots.map((slot) => slot.descriptor).join(" · ")}
+          </p>
+        </div>
+      )}
+      <div className="grid gap-1 rounded-md bg-accent/50 p-3 text-sm" aria-live="polite">
+        <p className="font-medium">
+          {pkg.version} → {version}　{changes.join(" · ") || t("software.manage.versionOnly")}
+        </p>
+        <p className="text-muted-foreground">
+          {t("software.manage.specSummary", {
+            slots: changedArgument ? Number(!removing) : original.usecase.inputSlots.length,
+            arguments: changedArgument ? Number(!removing) : original.arguments.length,
+            env: original.environments.length,
+            filesIn: original.filesomeInputs.length,
+            filesOut: original.filesomeOutputs?.length ?? 0,
+          })}
+        </p>
+        {removing && (
+          <label className="flex items-center gap-2 text-status-failed">
+            <input
+              type="checkbox"
+              checked={confirmRemoval}
+              onChange={(event) => setConfirmRemoval(event.currentTarget.checked)}
             />
-          )}
-        </FormField>
-        <FormField id={`${id}-argumentFormat`} label={t("software.manage.argumentFormat")}>
-          {(field) => (
-            <Input
-              {...field}
-              value={argumentFormat}
-              onChange={(e) => setArgumentFormat(e.target.value)}
-            />
-          )}
-        </FormField>
+            {t("software.manage.confirmRemoveBinding", { name: previousArgument?.descriptor })}
+          </label>
+        )}
       </div>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onCancel} disabled={isPending}>
           <Undo2 />
           {t("software.manage.cancel")}
         </Button>
-        <Button type="submit" size="sm" disabled={!selectedPackage || isPending}>
+        <Button
+          type="submit"
+          size="sm"
+          disabled={
+            isPending ||
+            (removing && !confirmRemoval) ||
+            !version.trim() ||
+            !name.trim() ||
+            !commandFile.trim()
+          }
+        >
           <Save />
-          {t("software.manage.publishUsecaseVersion")}
+          {t("software.manage.publishVersion")}
         </Button>
       </div>
     </form>

@@ -8,7 +8,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { createRoot } from "react-dom/client";
-import { JobsPage } from "../../src/components/jobs/JobsPage";
+import { JobsPage, jobsListQuery } from "../../src/components/jobs/JobsPage";
 import { RuntimeAndMaterialPanel } from "../../src/components/software/EcosystemGovernancePanels";
 import { SoftwarePage } from "../../src/components/software/SoftwarePage";
 import { WorkflowsPage } from "../../src/components/workflows/WorkflowsPage";
@@ -17,7 +17,8 @@ import { setMobileManagementPolicy } from "../../src/lib/mobile-management-polic
 
 setLang(new URL(location.href).searchParams.get("lang") === "en" ? "en" : "zh");
 setMobileManagementPolicy(true);
-localStorage.setItem("kq_active_organization_id", "demo-provider");
+const organizationId = "demo-provider";
+localStorage.setItem("kq_active_organization_id", organizationId);
 const client = new QueryClient({
   defaultOptions: {
     queries: {
@@ -69,7 +70,11 @@ client.setQueryData(["software-usecases", "demo-provider", 1, ""], {
 });
 client.setQueryData(["software-spack-catalog", "", "all", 1], { packages: [], total: 0 });
 client.setQueryData(["software-access-requests", "mine"], []);
-client.setQueryData(["jobs-list", 0, "", "ALL", "all", null], { jobs: [], total: 0 });
+const initialJobs = jobsListQuery(
+  { pageIndex: 0, search: "", status: "ALL", scope: "all" },
+  organizationId,
+);
+client.setQueryData(initialJobs.queryKey, { jobs: [], total: 0 });
 client.setQueryData(["workflow-drafts"], { drafts: [] });
 client.setQueryData(["workflows-list", { offset: 0, search: "", status: "ALL" }], {
   runs: [

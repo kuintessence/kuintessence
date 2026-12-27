@@ -1,15 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Building2 } from "lucide-react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ACTIVE_ORGANIZATION_STORAGE_KEY,
-  getActiveOrganizationContext,
   getStoredActiveOrganizationId,
   setActiveOrganization,
   useActiveOrganizationId,
 } from "../../lib/active-organization";
 import { refreshOrganizationScope } from "../../lib/organization-query-scope";
+import { useOrganizationContext } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import { ResourceSelectField } from "../ui/resource-select-field";
@@ -30,11 +30,7 @@ export function ProviderOrganizationSelector() {
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [queryClient]);
-  const context = useQuery({
-    queryKey: ["me", "active-organization"],
-    queryFn: getActiveOrganizationContext,
-    staleTime: 60_000,
-  });
+  const context = useOrganizationContext();
   const update = useMutation({
     mutationFn: setActiveOrganization,
     onSuccess: (_data, organizationId) => refreshOrganizationScope(queryClient, organizationId),

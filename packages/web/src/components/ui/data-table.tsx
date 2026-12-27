@@ -83,6 +83,7 @@ export interface DataTableProps<TData extends RowData> {
   onSortingChange?: OnChangeFn<SortingState>;
   rowCount?: number;
   hidePagination?: boolean;
+  hideResultCount?: boolean;
   tableClassName?: string;
   renderRow?: (row: TData) => ReactNode;
   rowGridClassName?: string;
@@ -157,6 +158,7 @@ export function DataTable<TData extends RowData>({
   onSortingChange,
   rowCount,
   hidePagination = false,
+  hideResultCount = false,
   tableClassName,
   renderRow,
   rowGridClassName,
@@ -328,6 +330,11 @@ export function DataTable<TData extends RowData>({
                   {row.getVisibleCells().map((cell) => (
                     <TableCell
                       key={cell.id}
+                      data-label={
+                        typeof cell.column.columnDef.header === "string"
+                          ? cell.column.columnDef.header
+                          : undefined
+                      }
                       className={cn(
                         "px-4 py-3",
                         resizable && "[overflow-wrap:anywhere]",
@@ -369,9 +376,11 @@ export function DataTable<TData extends RowData>({
         renderTable()
       )}
 
-      <p className="text-xs text-muted-foreground" aria-live="polite">
-        {t("ui.resultCount", { count: total })}
-      </p>
+      {!hideResultCount && (
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          {t("ui.resultCount", { count: total })}
+        </p>
+      )}
       {!hidePagination &&
       total > 0 &&
       (total > pagination.pageSize || pagination.pageSize !== pageSize || total > pageSize) ? (

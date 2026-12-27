@@ -87,6 +87,14 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
       )
     : null;
   const cloudActionsDisabled = cloudQ.isLoading || Boolean(cloudError);
+  const outputRows = outputs.map((output) => ({
+    output,
+    files: job.fileOutputDescriptors?.includes(output.descriptor)
+      ? uniqueFilesByPath(findOutputCloudFiles(cloudFiles, job, output.path))
+      : null,
+  }));
+  const hasMissingFiles = cloudQ.isSuccess && outputRows.some(({ files }) => files?.length === 0);
+  const status = job.status.toLowerCase();
   const cloudFileById = new Map(cloudFiles.map((file) => [file.id, file]));
   const handleCloudDownload = async (fileId: string, filename: string) => {
     try {
@@ -300,14 +308,21 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
           <FileOutput className="h-4 w-4 text-muted-foreground" />
           {t("jobs.files.outputs", { defaultValue: "Expected outputs" })}
         </div>
+        {hasMissingFiles && status === "failed" && (
+          <p className="text-sm text-muted-foreground">
+            {t("jobs.files.notPublishedFailed", {
+              defaultValue: "作业失败。请查看日志，确认文件是否已生成。",
+            })}
+          </p>
+        )}
         {outputs.length === 0 ? (
           <div className=" border-border p-3 text-xs text-muted-foreground">
             {t("jobs.files.noOutputs", { defaultValue: "No output files declared." })}
           </div>
         ) : (
           <div className="grid min-w-0 grid-cols-1 divide-y divide-border">
-            {outputs.map((output) => {
-              if (!job.fileOutputDescriptors?.includes(output.descriptor)) {
+            {outputRows.map(({ output, files: actualFiles }) => {
+              if (!actualFiles) {
                 const value = job.collectedOutputs?.[output.descriptor];
                 return (
                   <div
@@ -333,9 +348,6 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
                   </div>
                 );
               }
-              const actualFiles = uniqueFilesByPath(
-                findOutputCloudFiles(cloudFiles, job, output.path),
-              );
               const outputPrefix = outputCloudPrefix(job, output.path);
               const canDownloadCluster = !!job.agentId && !!job.workingDir && !isGlob(output.path);
               return (
@@ -393,7 +405,7 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
                       ) : (
                         <OutputPublicationDiagnostic
                           descriptor={output.descriptor}
-                          job={job}
+                          status={status}
                           outputPrefix={outputPrefix}
                           netdriveLoading={cloudQ.isLoading}
                           netdriveError={cloudError}
@@ -442,20 +454,19 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
 
 function OutputPublicationDiagnostic({
   descriptor,
-  job,
+  status,
   outputPrefix,
   netdriveLoading,
   netdriveError,
 }: {
   descriptor: string;
-  job: JobDetail;
+  status: string;
   outputPrefix: string;
   netdriveLoading: boolean;
   netdriveError: string | null;
 }) {
   const { t } = useTranslation();
-  const status = job.status.toLowerCase();
-  let message: string;
+  let message: string | undefined;
   if (netdriveLoading) {
     message = t("jobs.files.notPublishedChecking", {
       defaultValue: "Checking NetDrive publication.",
@@ -463,14 +474,6 @@ function OutputPublicationDiagnostic({
   } else if (netdriveError) {
     message = t("jobs.files.notPublishedUnverified", {
       defaultValue: "NetDrive listing failed, so artifact publication cannot be verified.",
-    });
-  } else if (status === "failed" && job.errorMessage) {
-    message = t("jobs.files.notPublishedFailedReason", {
-      defaultValue: "作业在发布此输出前失败，请查看作业日志。",
-    });
-  } else if (status === "failed") {
-    message = t("jobs.files.notPublishedFailed", {
-      defaultValue: "Job failed before this output was published.",
     });
   } else if (status === "cancelled" || status === "canceled") {
     message = t("jobs.files.notPublishedCancelled", {
@@ -486,7 +489,7 @@ function OutputPublicationDiagnostic({
         "Job completed, but no matching NetDrive artifact was found under {{prefix}}. Check output collection logs or download from cluster storage.",
       prefix: outputPrefix,
     });
-  } else {
+  } else if (status !== "failed") {
     message = t("jobs.files.notPublishedUnknown", {
       defaultValue: "No matching NetDrive artifact was found.",
     });
@@ -501,7 +504,7 @@ function OutputPublicationDiagnostic({
           {t("jobs.files.notPublished", { defaultValue: "Not published" })}
         </div>
       ) : null}
-      <div className="mt-1 text-muted-foreground">{message}</div>
+      {message && <div className="mt-1 text-muted-foreground">{message}</div>}
     </div>
   );
 }

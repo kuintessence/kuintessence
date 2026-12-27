@@ -22,7 +22,13 @@ import { toUserFacingError } from "../lib/user-facing-error";
 
 const REFRESH_MS = 5_000;
 
-export function JobDetailPage({ jobId }: { jobId: string }) {
+export function JobDetailPage({
+  jobId,
+  onReuse,
+}: {
+  jobId: string;
+  onReuse?: (job: JobDetail) => void;
+}) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const detailQ = useQuery({
@@ -127,6 +133,7 @@ export function JobDetailPage({ jobId }: { jobId: string }) {
         <TabsContent value="overview">
           <JobOverviewTab
             job={job}
+            onReuse={onReuse}
             loading={false}
             placement={traceQ.isSuccess ? traceQ.data : undefined}
           />
@@ -195,7 +202,14 @@ function JobDetailError({
 
 function JobDetailRoutePage() {
   const { jobId } = Route.useParams();
-  return <JobDetailPage jobId={jobId} />;
+  const navigate = Route.useNavigate();
+  return (
+    <JobDetailPage
+      key={jobId}
+      jobId={jobId}
+      onReuse={() => navigate({ to: "/jobs/new", search: { retryId: jobId, fromDetail: true } })}
+    />
+  );
 }
 
 export const Route = createFileRoute("/jobs_/$jobId")({

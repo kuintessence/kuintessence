@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "patchright/test";
+import { serveWebFonts } from "./fixtures/web-fonts";
 
 const webRoot = resolve(import.meta.dirname, "..");
 let javascript = "";
@@ -42,6 +43,7 @@ async function open(page: Page, query: string, theme: string) {
     else await route.abort();
   });
   await page.goto(`https://visual-review.invalid/workflows/new?${query}`);
+  await serveWebFonts(page);
   await page.evaluate((value) => localStorage.setItem("kq.theme", value), theme);
   await page.addStyleTag({ content: css });
   await page.addScriptTag({ content: javascript });

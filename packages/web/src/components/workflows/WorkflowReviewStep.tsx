@@ -1,17 +1,8 @@
-import {
-  Check,
-  CircleDollarSign,
-  Clock3,
-  Cloud,
-  Copy,
-  FileInput,
-  FileOutput,
-  Link2,
-  UploadCloud,
-} from "lucide-react";
+import { Check, Cloud, Copy, FileInput, FileOutput, Link2, UploadCloud } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { queueDisplayName } from "../../lib/queue-selection";
 import type { WorkflowEstimate } from "../../lib/workflow-estimate";
 import type {
   WorkflowDatasetCandidate,
@@ -30,11 +21,17 @@ import {
   workflowOutputSlots,
 } from "../workflow/WorkflowSlotMappingDialog";
 import { WorkflowPanel } from "./WorkflowCreationLayout";
-import { formatCost, formatDuration } from "./WorkflowResourcesStep";
+import {
+  WorkflowCostSummary,
+  type WorkflowQueueIssue,
+  type WorkflowQueueOption,
+  workflowQueueIssueText,
+} from "./WorkflowResourcesStep";
 import { WorkflowReviewGraph } from "./WorkflowReviewGraph";
 
 export function WorkflowReviewStep({
   bindings,
+  budgetCap,
   datasetBindings,
   datasetValidity,
   edgeCount,
@@ -42,18 +39,32 @@ export function WorkflowReviewStep({
   model,
   nodeCount,
   prerequisites = [],
-  values,
+  placementSummary,
+  onEditResources,
   yaml,
 }: {
   bindings: Record<string, WorkflowFileCandidate[]>;
+  budgetCap: string;
   datasetBindings: Record<string, WorkflowDatasetCandidate | null>;
   datasetValidity: Record<string, boolean>;
   edgeCount: number;
   estimate: WorkflowEstimate;
   model: WorkflowInputModel;
   nodeCount: number;
+  placementSummary: Array<{
+    nodeId: string;
+    name: string;
+    strategy: "Manual" | "Prefer";
+    movement: "Allow" | "Forbid";
+    queues: Array<{
+      queueId: string;
+      queue?: WorkflowQueueOption;
+      issue?: WorkflowQueueIssue;
+      skipped: boolean;
+    }>;
+  }>;
+  onEditResources: (nodeId: string) => void;
   prerequisites?: Array<{ code: string; message: string; remediation?: string }>;
-  values: Record<string, string>;
   yaml: string;
 }) {
   const { t } = useTranslation();
@@ -65,7 +76,7 @@ export function WorkflowReviewStep({
       (bindings[requirement.key]?.length ?? requirement.bound.length) === 0,
   );
   const missingValues = model.values.filter(
-    (requirement) => requirement.required && !(values[requirement.key] ?? "").trim(),
+    (requirement) => requirement.required && !requirement.initialValue.trim(),
   );
   const invalidDatasets = model.datasets.filter((requirement) => {
     const selected = resolveWorkflowDatasetBinding(
@@ -133,7 +144,9 @@ export function WorkflowReviewStep({
       <WorkflowPanel className="rounded-md px-4 shadow-none">
         <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
           <div>
-            <CardTitle>{t("workflows.creation.review.title")}</CardTitle>
+            <CardTitle className="kq-section-title">
+              {t("workflows.creation.review.title")}
+            </CardTitle>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button
@@ -151,17 +164,8 @@ export function WorkflowReviewStep({
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2" data-testid="workflow-review-estimate">
-            <ReviewEstimate
-              icon={Clock3}
-              label={t("workflows.creation.resources.estimatedDuration")}
-              value={formatDuration(estimate.durationSec, t)}
-            />
-            <ReviewEstimate
-              icon={CircleDollarSign}
-              label={t("workflows.creation.resources.estimatedCost")}
-              value={formatCost(estimate.minCost, estimate.maxCost, t)}
-            />
+          <div data-testid="workflow-review-estimate">
+            <WorkflowCostSummary budgetCap={budgetCap} estimate={estimate} />
           </div>
           <dl className="flex flex-wrap gap-x-6 gap-y-2 border-y border-border py-3">
             <Summary label={t("workflows.creation.review.nodes")} value={nodeCount} />
@@ -172,6 +176,58 @@ export function WorkflowReviewStep({
             />
             <Summary label={t("workflows.creation.review.files")} value={model.files.length} />
           </dl>
+          {placementSummary.length > 0 ? (
+            <section className="space-y-2 text-sm" data-testid="workflow-review-placement">
+              <h3 className="font-semibold">{t("workflows.creation.resources.nodeTitle")}</h3>
+              {placementSummary.map((node) => (
+                <div
+                  className="grid items-baseline gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,3fr)_auto]"
+                  key={node.nodeId}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onEditResources(node.nodeId)}
+                    className="min-w-0 cursor-pointer text-left font-medium text-brand hover:underline [overflow-wrap:anywhere]"
+                  >
+                    {node.name}
+                  </button>
+                  <div className="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
+                    <span className="text-muted-foreground">
+                      {t(
+                        node.strategy === "Manual"
+                          ? "workflows.creation.resources.manual"
+                          : "workflows.creation.resources.prefer",
+                      )}
+                    </span>
+                    {node.queues.map(({ queueId, queue, issue, skipped }, index) => (
+                      <span
+                        key={queueId}
+                        className={
+                          issue && !skipped
+                            ? "text-status-failed [overflow-wrap:anywhere]"
+                            : "[overflow-wrap:anywhere]"
+                        }
+                      >
+                        {node.strategy === "Prefer" ? `${index + 1}. ` : ""}
+                        {queue ? queueDisplayName(queue) : queueId}
+                        {issue ? ` · ${workflowQueueIssueText(issue, t)}` : null}
+                        {skipped
+                          ? ` · ${t("workflows.creation.resources.skipped", { defaultValue: "将跳过" })}`
+                          : null}
+                      </span>
+                    ))}
+                  </div>
+                  <span className="text-muted-foreground">
+                    {t(
+                      node.movement === "Forbid"
+                        ? "workflows.creation.resources.forbid"
+                        : "workflows.creation.resources.allow",
+                    )}
+                  </span>
+                </div>
+              ))}
+            </section>
+          ) : null}
           {missingFiles.length > 0 || missingValues.length > 0 || invalidDatasets.length > 0 ? (
             <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
               <p className="font-medium">{t("workflows.creation.review.missingTitle")}</p>
@@ -210,7 +266,9 @@ export function WorkflowReviewStep({
           ) : null}
           {model.values.length > 0 && (
             <section className="space-y-2" data-testid="workflow-review-parameters">
-              <h3 className="text-sm font-semibold">{t("workflows.creation.review.parameters")}</h3>
+              <h3 className="text-sm fluent:text-base font-semibold">
+                {t("workflows.creation.review.parameters")}
+              </h3>
               <dl className="divide-y divide-border">
                 {model.values.map((parameter) => (
                   <div
@@ -221,8 +279,7 @@ export function WorkflowReviewStep({
                       {parameter.name}
                     </dt>
                     <dd className="max-h-48 overflow-auto whitespace-pre-wrap font-mono text-xs [overflow-wrap:anywhere]">
-                      {(values[parameter.key] ?? parameter.initialValue) ||
-                        t("workflows.creation.inputs.notSet")}
+                      {parameter.initialValue || t("workflows.creation.inputs.notSet")}
                     </dd>
                   </div>
                 ))}
@@ -230,12 +287,19 @@ export function WorkflowReviewStep({
             </section>
           )}
           <section className="space-y-2">
-            <h3 className="text-sm font-semibold">{t("workflows.creation.review.graphTitle")}</h3>
+            <h3 className="text-sm fluent:text-base font-semibold">
+              {t("workflows.creation.review.graphTitle")}
+            </h3>
             <WorkflowReviewGraph yaml={yaml} mode="resizable" />
           </section>
-          <section className="space-y-2">
-            <h3 className="text-sm font-semibold">{t("workflows.creation.review.ioTitle")}</h3>
-            <div className="grid gap-3 lg:grid-cols-2" data-testid="workflow-review-io">
+          <section className="space-y-2 fluent:has-[.kq-io-list:empty]:hidden">
+            <h3 className="text-sm fluent:text-base font-semibold">
+              {t("workflows.creation.review.ioTitle")}
+            </h3>
+            <div
+              className="kq-io-list grid gap-3 lg:grid-cols-2 fluent:[&>:only-child]:col-span-full"
+              data-testid="workflow-review-io"
+            >
               {parsedGraph.ok
                 ? parsedGraph.graph.nodes.map((node) => {
                     const inputs = workflowInputSlots(node);
@@ -274,10 +338,11 @@ export function WorkflowReviewStep({
                                 bindings,
                                 datasetBindings,
                                 datasetValidity,
-                                values,
                                 parsedGraph.graph.nodes,
                                 parsedGraph.graph.edges,
-                                t("workflows.creation.review.notConfigured"),
+                                slot.optional
+                                  ? t("workflows.creation.review.optional")
+                                  : t("workflows.creation.review.notConfigured"),
                               ),
                             }))}
                           />
@@ -311,28 +376,6 @@ export function WorkflowReviewStep({
   );
 }
 
-function ReviewEstimate({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof Clock3;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="flex items-center gap-3 py-2">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand">
-        <Icon className="h-4 w-4" />
-      </span>
-      <div className="min-w-0">
-        <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="truncate text-base font-semibold tabular-nums">{value}</p>
-      </div>
-    </div>
-  );
-}
-
 type InputState = "configured" | "connected" | "missing";
 
 function configuredInput(
@@ -342,7 +385,6 @@ function configuredInput(
   bindings: Record<string, WorkflowFileCandidate[]>,
   datasetBindings: Record<string, WorkflowDatasetCandidate | null>,
   datasetValidity: Record<string, boolean>,
-  values: Record<string, string>,
   nodes: GraphNode[],
   edges: GraphEdge[],
   fallback: string,
@@ -391,7 +433,7 @@ function configuredInput(
   const valueRequirement = model.values.find(
     (requirement) => requirement.nodeId === nodeId && requirement.descriptor === descriptor,
   );
-  const value = values[valueRequirement?.key ?? key];
+  const value = valueRequirement?.initialValue;
   return value?.trim() ? { state: "configured", value } : { state: "missing", value: fallback };
 }
 

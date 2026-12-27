@@ -108,6 +108,9 @@ namespace，也不要求创建或修改 ClusterRole/ClusterRoleBinding，或取�
 - 开发登录只允许经受保护的 gateway 访问。入口使用仓库 Secrets 中的
   `PREVIEW_USER` 和 `PREVIEW_PASSWORD`，人工访问与 CI HTTPS 运行检查使用同一组固定凭据；
   解锁后使用 HttpOnly/Secure cookie，不覆盖应用的 Bearer Authorization。
+  从工作流、作业、平台运营、算力中心、软件、设置或文件页进入时，解锁后返回本站原页面，保留查询和锚点。
+  首页、接口和身份回调仍使用默认解锁入口。解锁只通过预览网关，应用登录与角色授权单独校验。
+  开发登录需要手动选择角色。首次使用的邮箱会创建账号，已有账号的角色会随本次选择更新。
   不公开 Server gRPC、数据库、RustFS 控制台或 Agent 注册管理端点。
 
 部署前必须配置两个仓库 Actions Secrets；缺失或格式不合法时，在建立 SSH 隧道前

@@ -1,5 +1,5 @@
 import type { PlacementStageResult, PlacementTrace } from "@kuintessence/shared/browser";
-import { ChevronDown, ChevronRight, Trophy, XCircle } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleCheck, Trophy, XCircle } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../lib/utils";
@@ -80,20 +80,38 @@ export function PlacementPipelineView({
     return aIdx - bIdx;
   });
 
+  const stages = (
+    <ol className="space-y-2" data-testid="placement-stages">
+      {ordered.map((stage, idx) => (
+        <StageRow
+          key={stage.name}
+          index={idx + 1}
+          stage={stage}
+          onAgentPick={onAgentPick}
+          highlightAgentId={trace.finalDecision?.agentId ?? null}
+        />
+      ))}
+    </ol>
+  );
+
   return (
     <div className="space-y-3" data-testid="placement-pipeline">
       <FinalDecisionBanner trace={trace} onAgentPick={onAgentPick} />
-      <ol className="space-y-2" data-testid="placement-stages">
-        {ordered.map((stage, idx) => (
-          <StageRow
-            key={stage.name}
-            index={idx + 1}
-            stage={stage}
-            onAgentPick={onAgentPick}
-            highlightAgentId={trace.finalDecision?.agentId ?? null}
-          />
-        ))}
-      </ol>
+      {trace.preview && trace.finalDecision && ordered.length > 0 ? (
+        <details>
+          <summary className="cursor-pointer py-1 text-sm font-medium text-brand">
+            {t("scheduler.placement.checks")}
+          </summary>
+          {!onAgentPick && typeof trace.finalDecision.score === "number" && (
+            <p className="mb-2 text-sm text-muted-foreground">
+              {t("scheduler.placement.score")} {trace.finalDecision.score.toFixed(0)}
+            </p>
+          )}
+          {stages}
+        </details>
+      ) : (
+        stages
+      )}
     </div>
   );
 }
@@ -126,13 +144,33 @@ function FinalDecisionBanner({
     );
   }
   const id = trace.finalDecision.agentId;
+  if (trace.preview && !onAgentPick) {
+    const site = trace.finalDecision.siteName;
+    return (
+      <div
+        className="kq-placement-result flex items-start gap-2 p-3 text-sm"
+        data-testid="placement-final-decision"
+      >
+        <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <div className="min-w-0">
+          <div>{t("scheduler.placement.finalDecision.preview")}</div>
+          <div className="mt-1 font-semibold [overflow-wrap:anywhere]">{site || id}</div>
+          {site && site !== id && (
+            <div className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
+              {id}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <button
       type="button"
       onClick={onAgentPick ? () => onAgentPick(id) : undefined}
       disabled={!onAgentPick}
       className={cn(
-        "flex w-full flex-wrap items-center gap-3 p-3 text-left text-sm",
+        "kq-placement-result flex w-full flex-wrap items-center gap-3 p-3 text-left text-sm",
         onAgentPick ? "" : "cursor-default",
       )}
       data-testid="placement-final-decision"
@@ -140,7 +178,9 @@ function FinalDecisionBanner({
       <Trophy className="h-4 w-4 shrink-0 text-status-succeeded" />
       <div className="min-w-0 flex-1">
         <div className="font-medium">
-          {t("scheduler.placement.finalDecision.label", { defaultValue: "Final decision" })}:{" "}
+          {trace.preview
+            ? t("scheduler.placement.finalDecision.preview")
+            : t("scheduler.placement.finalDecision.label")}{" "}
           <span className="block font-mono [overflow-wrap:anywhere] sm:inline">{id}</span>
         </div>
         {trace.finalDecision.siteName ? (
@@ -211,7 +251,7 @@ function StageRow({
         </span>
       </button>
       {expanded ? (
-        <div className=" border-border p-3 space-y-2">
+        <div className="border-border p-3 space-y-2 fluent:pl-10 fluent:pt-0">
           {rejectedCount === 0 && passedCount === 0 ? (
             <div className="text-xs text-muted-foreground">
               {t("scheduler.placement.stage.skipped", {

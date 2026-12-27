@@ -4,6 +4,7 @@ import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { useActiveOrganizationId } from "../../lib/active-organization";
 import {
   getEffectiveSandboxPolicy,
   listSandboxAgentSecurityViews,
@@ -22,7 +23,8 @@ interface AgentEffectivePolicy {
   policy: EffectiveSandboxPolicy;
 }
 
-export function SandboxSecurityPanel() {
+export function SandboxSecurityPanel({ readiness }: { readiness?: "critical" | "degraded" }) {
+  const organizationId = useActiveOrganizationId();
   const { t } = useTranslation();
   const mobileReadOnly = useMobileMutationBlocked("/sandbox/policies/platform");
   const queryClient = useQueryClient();
@@ -34,6 +36,7 @@ export function SandboxSecurityPanel() {
     runtimePrecacheRequired: false,
   });
   const overlaysQuery = useQuery({
+    enabled: !readiness,
     queryKey: ["sandbox-policy-overlays"],
     queryFn: listSandboxPolicyOverlays,
     retry: false,
@@ -44,12 +47,19 @@ export function SandboxSecurityPanel() {
     refetchInterval: 15_000,
     retry: false,
   });
+  const agents = (agentsQuery.data ?? []).filter(
+    (agent) =>
+      !readiness ||
+      ((!organizationId || agent.providerOrgId === organizationId) &&
+        agent.sandboxCapabilities?.enabled !== false &&
+        agent.sandboxReadiness === readiness),
+  );
   const effectiveQuery = useQuery({
-    queryKey: ["sandbox-effective-policies", agentsQuery.data?.map((agent) => agent.agentId)],
+    queryKey: ["sandbox-effective-policies", agents.map((agent) => agent.agentId)],
     enabled: agentsQuery.isSuccess,
     queryFn: async (): Promise<AgentEffectivePolicy[]> =>
       Promise.all(
-        (agentsQuery.data ?? []).map(async (agent) => ({
+        agents.map(async (agent) => ({
           agentId: agent.agentId,
           policy: await getEffectiveSandboxPolicy(agent.agentId),
         })),
@@ -86,83 +96,94 @@ export function SandboxSecurityPanel() {
   const effectiveByAgent = new Map(
     (effectiveQuery.data ?? []).map((row) => [row.agentId, row.policy]),
   );
-  const agents = agentsQuery.data ?? [];
 
   return (
     <Card data-testid="sandbox-security-panel">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <ShieldAlert className="h-4 w-4" />
-          {t("sandbox.security.title")}
+          {readiness === "critical"
+            ? t("settings.operations.attention.alerts.sandboxCritical")
+            : readiness === "degraded"
+              ? t("settings.operations.attention.alerts.sandboxDegraded")
+              : t("sandbox.security.title")}
         </CardTitle>
       </CardHeader>
       <CardContent className="grid gap-5">
-        <p className="text-xs leading-5 text-muted-foreground">{t("sandbox.security.subtitle")}</p>
-        {mobileReadOnly && (
-          <p className="text-sm text-muted-foreground">{t("settings.desktopManage")}</p>
-        )}
-        <fieldset
-          disabled={
-            mobileReadOnly ||
-            saveMutation.isPending ||
-            overlaysQuery.isPending ||
-            overlaysQuery.isError
-          }
-          className="space-y-3"
-        >
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-            <PolicyToggle
-              checked={policy.sandboxEnabled}
-              label={t("sandbox.security.sandboxEnabled")}
-              onChange={(checked) =>
-                setPolicy((current) => ({ ...current, sandboxEnabled: checked }))
+        {!readiness && (
+          <>
+            <p className="text-xs leading-5 text-muted-foreground">
+              {t("sandbox.security.subtitle")}
+            </p>
+            {mobileReadOnly && (
+              <p className="text-sm text-muted-foreground">{t("settings.desktopManage")}</p>
+            )}
+            <fieldset
+              disabled={
+                mobileReadOnly ||
+                saveMutation.isPending ||
+                overlaysQuery.isPending ||
+                overlaysQuery.isError
               }
-            />
-            <PolicyToggle
-              checked={policy.impersonationEnabled}
-              label={t("sandbox.security.impersonation")}
-              onChange={(checked) =>
-                setPolicy((current) => ({ ...current, impersonationEnabled: checked }))
-              }
-            />
-            <PolicyToggle
-              checked={policy.degradedImpersonationAllowed}
-              label={t("sandbox.security.degraded")}
-              onChange={(checked) =>
-                setPolicy((current) => ({ ...current, degradedImpersonationAllowed: checked }))
-              }
-            />
-            <PolicyToggle
-              checked={policy.sharedServiceAllowed}
-              label={t("sandbox.security.shared")}
-              onChange={(checked) =>
-                setPolicy((current) => ({ ...current, sharedServiceAllowed: checked }))
-              }
-            />
-            <PolicyToggle
-              checked={policy.runtimePrecacheRequired}
-              label={t("sandbox.security.precache")}
-              onChange={(checked) =>
-                setPolicy((current) => ({ ...current, runtimePrecacheRequired: checked }))
-              }
-            />
-          </div>
-          <div className="flex justify-end">
-            <Button
-              size="sm"
-              onClick={() => saveMutation.mutate()}
-              disabled={saveMutation.isPending || overlaysQuery.isLoading || overlaysQuery.isError}
+              className="space-y-3"
             >
-              {t("sandbox.security.saveUpperBound")}
-            </Button>
-          </div>
-        </fieldset>
-        {overlaysQuery.error instanceof Error ||
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                <PolicyToggle
+                  checked={policy.sandboxEnabled}
+                  label={t("sandbox.security.sandboxEnabled")}
+                  onChange={(checked) =>
+                    setPolicy((current) => ({ ...current, sandboxEnabled: checked }))
+                  }
+                />
+                <PolicyToggle
+                  checked={policy.impersonationEnabled}
+                  label={t("sandbox.security.impersonation")}
+                  onChange={(checked) =>
+                    setPolicy((current) => ({ ...current, impersonationEnabled: checked }))
+                  }
+                />
+                <PolicyToggle
+                  checked={policy.degradedImpersonationAllowed}
+                  label={t("sandbox.security.degraded")}
+                  onChange={(checked) =>
+                    setPolicy((current) => ({ ...current, degradedImpersonationAllowed: checked }))
+                  }
+                />
+                <PolicyToggle
+                  checked={policy.sharedServiceAllowed}
+                  label={t("sandbox.security.shared")}
+                  onChange={(checked) =>
+                    setPolicy((current) => ({ ...current, sharedServiceAllowed: checked }))
+                  }
+                />
+                <PolicyToggle
+                  checked={policy.runtimePrecacheRequired}
+                  label={t("sandbox.security.precache")}
+                  onChange={(checked) =>
+                    setPolicy((current) => ({ ...current, runtimePrecacheRequired: checked }))
+                  }
+                />
+              </div>
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  onClick={() => saveMutation.mutate()}
+                  disabled={
+                    saveMutation.isPending || overlaysQuery.isLoading || overlaysQuery.isError
+                  }
+                >
+                  {t("sandbox.security.saveUpperBound")}
+                </Button>
+              </div>
+            </fieldset>
+          </>
+        )}
+        {(!readiness && overlaysQuery.error instanceof Error) ||
         agentsQuery.error instanceof Error ||
         effectiveQuery.error instanceof Error ? (
           <div className="text-sm text-[var(--status-failed)]">
             {toUserFacingError(
-              overlaysQuery.error ?? agentsQuery.error ?? effectiveQuery.error,
+              agentsQuery.error ?? effectiveQuery.error ?? overlaysQuery.error,
               t("sandbox.security.loadFailed"),
             )}
           </div>
@@ -170,7 +191,7 @@ export function SandboxSecurityPanel() {
           <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
         ) : agents.length === 0 ? (
           <div className=" border-border p-4 text-sm text-muted-foreground">
-            {t("sandbox.security.empty")}
+            {readiness ? t("common.empty") : t("sandbox.security.empty")}
           </div>
         ) : (
           <div className="overflow-x-auto border-border">

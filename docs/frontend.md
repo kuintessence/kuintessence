@@ -44,6 +44,7 @@ Web 导航分为业务域和域内菜单两层。
 - 前端按权限显示入口，请求由 Server RBAC/SpiceDB 校验。
 - `operator` 与 `org_admin` 是并行分支，不是等级链。`operator` 通过独立的 `workspace.platform.operate` 统一管理资源，不获得算力中心成员身份；`org_admin` 不自动获得平台运营或技术管理。
 - 计量、审计等交叉只读能力通过显式多身份集合授权，不提高 role rank 间接放行；算力中心自身写操作受组织关系约束；平台资源运营通过独立平台能力校验。
+- Web 客户端写请求在发起时记录当前机构与登录会话。登录续期后，只有两者均未改变才会重发请求。
 - 刷新页面时从 URL 恢复业务上下文；`/cp/*`、`/operations`、`/software/*` 分别对应算力中心、平台管理和软件生态。
 - `/federation#tasks` 进入联邦任务，其余七模块使用 `#market`、`#agreements`、`#assets`、`#commercial`、`#delivery`、`#cases`、`#logistics`；当前模块由 URL 恢复，页面不再重复提供模块导航。联邦权限、信任和存储设置归入该领域，沿用 `/settings#security/federation-*`。
 - `/settings#personal/account`、`/settings#personal/execution-accounts`、`/settings#personal/appearance` 分别对应账户、执行账号和外观；`/settings#security`、`/settings#infrastructure` 属于平台技术运维。
@@ -56,8 +57,11 @@ Web 导航分为业务域和域内菜单两层。
 
 1. 算力中心在“集群账号”目录登记并发布可申请账号。
 2. 用户在“个人中心 → 执行账号”选择站点和账号，提交映射申请。
-3. 算力中心批准后才可用于作业、Terminal 和 Sandbox；多个已批准映射可以选择默认项。
-4. 被拒绝、撤销或过期后允许再次申请；只有待审批或已批准映射占用候选账号。
+3. 在算力中心或平台运营的待办中打开申请，核对申请人和目标账号后批准或拒绝。停用的账号无法批准。
+4. 获批后才可用于作业、Terminal 和 Sandbox。多个已批准映射可以选择默认项。
+5. 被拒绝、撤销或过期后允许再次申请。只有待审批或已批准映射占用候选账号。
+
+审批或撤销时，`PATCH /sandbox/account-mappings/:id` 需要将当前记录的 `requestedAt` 原样传入 `expectedRequestedAt`。同一用户重新申请相同账号时会沿用映射 ID。状态或申请时间已变更时接口返回 409，重新加载后核对最新申请。
 
 未发布账号时，界面显示空列表和发布账号的说明，并为管理员提供集群账号目录入口。
 

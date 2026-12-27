@@ -6,6 +6,7 @@ import {
   type ResourceSelectProps,
 } from "../ui/resource-picker";
 import { FederationNodeFields } from "./FederationNodeFields";
+import { NodeResourceFields } from "./NodeResourceFields";
 import { QueueEnvironmentFields } from "./QueueEnvironmentFields";
 /**
  * Right-side panel for the selected workflow node.
@@ -25,8 +26,16 @@ import { QueueEnvironmentFields } from "./QueueEnvironmentFields";
  */
 
 import { workflowDsl } from "@kuintessence/shared/browser";
-import { Check, Copy, PanelRightClose, PanelRightOpen } from "lucide-react";
-import { type ChangeEvent, type ReactNode, useEffect, useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Copy,
+  MousePointerClick,
+  PanelRightClose,
+  PanelRightOpen,
+} from "lucide-react";
+import { type ChangeEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { GraphEdge, GraphNode, GraphNodeData } from "../../lib/yaml-graph-sync";
@@ -34,7 +43,7 @@ import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
 
 type UsecaseNode = Extract<workflowDsl.WorkflowNode, { type: "SoftwareUsecaseComputing" }>;
-type Requirements = NonNullable<UsecaseNode["requirements"]>;
+
 type ScriptNode = Extract<workflowDsl.WorkflowNode, { type: "Script" }>;
 type MilestoneNode = Extract<workflowDsl.WorkflowNode, { type: "Milestone" }>;
 type SwitchNode = Extract<workflowDsl.WorkflowNode, { type: "Switch" }>;
@@ -49,17 +58,6 @@ type SubWorkflowRef = SubWorkflowNode["ref"];
 type GenerateNode = Extract<workflowDsl.WorkflowNode, { type: "Generate" }>;
 type GenOutputAs = GenerateNode["output"]["as"];
 
-/** Numeric `requirements` fields, in the schema's declaration order. */
-const REQUIREMENT_FIELDS = [
-  "cpuCores",
-  "nodeCount",
-  "maxWallTime",
-  "maxCpuTime",
-  "stopTime",
-] as const satisfies ReadonlyArray<keyof Requirements>;
-
-type RequirementField = (typeof REQUIREMENT_FIELDS)[number];
-
 function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: form layout uses sibling association
@@ -71,6 +69,8 @@ export type NodePatch = Partial<GraphNodeData>;
 
 export interface PropertiesPanelProps {
   selected: GraphNode | null;
+  edges?: GraphEdge[];
+  onEditNested?: () => void;
   nodes?: GraphNode[];
   usecases?: UsecasePackage[];
   runtimes?: ResourceOption[];
@@ -84,17 +84,22 @@ export interface PropertiesPanelProps {
 
 interface FieldRowProps {
   label: string;
+  htmlFor?: string;
   testId?: string;
   hint?: string;
   children: ReactNode;
 }
 
-function FieldRow({ label, testId, hint, children }: FieldRowProps) {
+function FieldRow({ label, htmlFor, testId, hint, children }: FieldRowProps) {
   return (
     <div className="flex flex-col gap-1" data-testid={testId}>
-      <Label className="text-xs font-medium text-muted-foreground">{label}</Label>
+      <Label htmlFor={htmlFor} className="text-xs font-medium text-muted-foreground fluent:text-sm">
+        {label}
+      </Label>
       {children}
-      {hint ? <span className="text-[10px] text-muted-foreground">{hint}</span> : null}
+      {hint ? (
+        <span className="text-[10px] fluent:text-xs text-muted-foreground">{hint}</span>
+      ) : null}
     </div>
   );
 }
@@ -191,7 +196,9 @@ function ManifestSummary({ raw }: { raw: ScriptNode }) {
 
 export function PropertiesPanel({
   selected,
+  onEditNested,
   selectedEdge = null,
+  edges,
   nodes,
   usecases,
   runtimes,
@@ -229,7 +236,7 @@ export function PropertiesPanel({
   }
 
   const headerRow = (
-    <div className="flex items-center justify-between">
+    <div className="flex w-full items-center justify-between">
       <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
       {onToggleCollapsed ? (
         <Button
@@ -252,7 +259,11 @@ export function PropertiesPanel({
         className="flex max-h-72 w-full shrink-0 flex-col items-start gap-2 overflow-y-auto border-border p-4 text-xs text-muted-foreground lg:h-full lg:max-h-none "
       >
         {headerRow}
-        <p>
+        <p className="fluent:mx-auto fluent:max-w-44 fluent:text-center fluent:leading-6">
+          <MousePointerClick
+            aria-hidden="true"
+            className="hidden fluent:block mx-auto my-4 size-7 text-brand"
+          />
           {t("workflow.editor.properties.empty", {
             defaultValue: "Select a node or edge to inspect its properties.",
           })}
@@ -263,6 +274,7 @@ export function PropertiesPanel({
 
   return (
     <aside
+      key={selectedEdge?.id ?? selected?.id}
       data-testid="rf-properties"
       className="flex max-h-96 w-full shrink-0 flex-col gap-3 overflow-y-auto border-border p-4 lg:h-full lg:max-h-none "
     >
@@ -273,6 +285,8 @@ export function PropertiesPanel({
         <PropertiesForm
           key={selected.id}
           selected={selected}
+          edges={edges}
+          onEditNested={onEditNested}
           onPatch={onPatch}
           nodes={nodes}
           usecases={usecases}
@@ -353,6 +367,8 @@ function ReadOnlyValue({ value, mono = false }: { value: string; mono?: boolean 
 }
 
 interface PropertiesFormProps {
+  onEditNested?: () => void;
+  edges?: GraphEdge[];
   nodes?: GraphNode[];
   usecases?: UsecasePackage[];
   runtimes?: ResourceOption[];
@@ -363,6 +379,8 @@ interface PropertiesFormProps {
 
 function PropertiesForm({
   selected,
+  edges = [],
+  onEditNested,
   onPatch,
   nodes,
   usecases,
@@ -370,8 +388,15 @@ function PropertiesForm({
   catalogState,
 }: PropertiesFormProps) {
   const { t } = useTranslation();
+  const prefix = useId();
   const { id, data } = selected;
   const raw = data.raw;
+  const nestedBody =
+    raw.type === "Loop"
+      ? raw.body
+      : raw.type === "SubWorkflow" && raw.ref.kind === "Inline"
+        ? raw.ref.body
+        : undefined;
 
   const [name, setName] = useState(data.name);
   const [whenPred, setWhenPred] = useState(data.when?.expr ?? "");
@@ -404,40 +429,75 @@ function PropertiesForm({
 
   return (
     <div className="flex flex-col gap-3 text-xs">
-      <FieldRow label={t("workflow.editor.properties.id", { defaultValue: "Node id" })}>
-        <Input data-testid="rf-prop-id" value={id} readOnly className="font-mono text-[11px]" />
-      </FieldRow>
-      <FieldRow label={t("workflow.editor.properties.type", { defaultValue: "Node type" })}>
+      <div className="grid min-w-0 grid-cols-2 gap-2">
+        <FieldRow
+          htmlFor={`${prefix}-id`}
+          label={t("workflow.editor.properties.id", { defaultValue: "Node id" })}
+        >
+          <Input
+            id={`${prefix}-id`}
+            title={id}
+            data-testid="rf-prop-id"
+            value={id}
+            readOnly
+            className="font-mono text-[11px]"
+          />
+        </FieldRow>
+        <FieldRow
+          htmlFor={`${prefix}-type`}
+          label={t("workflow.editor.properties.type", { defaultValue: "Node type" })}
+        >
+          <Input
+            id={`${prefix}-type`}
+            title={t(`workflow.editor.nodeTypes.${data.kind}`)}
+            data-testid="rf-prop-type"
+            value={t(`workflow.editor.nodeTypes.${data.kind}`, { defaultValue: data.kind })}
+            readOnly
+            tabIndex={-1}
+            aria-readonly="true"
+            className="cursor-default border-border bg-muted/50 text-[11px] text-muted-foreground shadow-none focus-visible:ring-0"
+          />
+        </FieldRow>
+      </div>
+      <FieldRow
+        htmlFor={`${prefix}-name`}
+        label={t("workflow.editor.properties.name", { defaultValue: "Display name" })}
+      >
         <Input
-          data-testid="rf-prop-type"
-          value={t(`workflow.editor.nodeTypes.${data.kind}`, { defaultValue: data.kind })}
-          readOnly
-          tabIndex={-1}
-          aria-readonly="true"
-          className="cursor-default border-border bg-muted/50 text-[11px] text-muted-foreground shadow-none focus-visible:ring-0"
-        />
-      </FieldRow>
-      <FieldRow label={t("workflow.editor.properties.name", { defaultValue: "Display name" })}>
-        <Input
+          id={`${prefix}-name`}
           data-testid="rf-prop-name"
           value={name}
           onChange={(e: ChangeEvent<HTMLInputElement>) => setName(e.target.value)}
           onBlur={commitName}
         />
       </FieldRow>
-      <FieldRow
-        label={t("workflow.editor.properties.when", { defaultValue: "When guard (CEL)" })}
-        hint={t("workflow.editor.properties.whenHint", {
-          defaultValue: "CEL expression that gates execution",
-        })}
-      >
+      <FieldRow htmlFor={`${prefix}-when`} label={t("workflow.editor.properties.when")}>
         <Input
+          id={`${prefix}-when`}
           data-testid="rf-prop-when"
           value={whenPred}
           onChange={(e) => setWhenPred(e.target.value)}
           onBlur={commitWhen}
         />
       </FieldRow>
+      {onEditNested && nestedBody ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onEditNested}
+          data-testid="rf-edit-nested"
+        >
+          {t(
+            raw.type === "Loop"
+              ? "workflow.editor.properties.editLoop"
+              : "workflow.editor.properties.editNested",
+            {
+              count: nestedBody.nodeDrafts.length,
+            },
+          )}
+        </Button>
+      ) : null}
       {raw.type === "Federation" ? (
         <FederationNodeFields id={id} raw={raw} onPatch={onPatch} />
       ) : raw.type === "SoftwareUsecaseComputing" ? (
@@ -459,7 +519,7 @@ function PropertiesForm({
       ) : raw.type === "Milestone" ? (
         <MilestoneFields id={id} raw={raw} onPatch={onPatch} />
       ) : raw.type === "Switch" ? (
-        <SwitchFields id={id} raw={raw} onPatch={onPatch} nodes={nodes} />
+        <SwitchFields id={id} raw={raw} onPatch={onPatch} nodes={nodes} edges={edges} />
       ) : raw.type === "Loop" ? (
         <LoopFields id={id} raw={raw} onPatch={onPatch} />
       ) : raw.type === "Reduce" ? (
@@ -483,6 +543,113 @@ function PropertiesForm({
           </pre>
         </FieldRow>
       )}
+      {raw.type === "Script" || raw.type === "SoftwareUsecaseComputing" ? (
+        <>
+          {raw.type === "SoftwareUsecaseComputing" ? (
+            <NodeResourceFields
+              node={raw}
+              onChange={(requirements) => onPatch(id, { raw: { ...raw, requirements } })}
+            />
+          ) : null}
+          <NodeConnections node={raw} nodes={nodes} edges={edges} />
+          <details data-testid="rf-prop-body">
+            <summary className="cursor-pointer py-1 font-medium text-muted-foreground">
+              {t("workflow.editor.properties.fullDefinition")}
+            </summary>
+            <JsonDetails value={raw} />
+          </details>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function AssetReference({ reference }: { reference: NonNullable<UsecaseNode["usecaseRef"]> }) {
+  return (
+    <div className="break-words">
+      <div className="font-medium fluent:text-sm">
+        {reference.name} {reference.version}
+      </div>
+      <div className="text-xs text-muted-foreground">
+        {reference.source} {reference.providerOrgId}
+      </div>
+    </div>
+  );
+}
+
+function NodeConnections({
+  node,
+  nodes,
+  edges,
+}: {
+  node: UsecaseNode | ScriptNode;
+  nodes?: GraphNode[];
+  edges: GraphEdge[];
+}) {
+  const { t } = useTranslation();
+  const inputs = node.inputSlots ?? [];
+  const outputs = node.outputSlots ?? [];
+  if (!inputs.length && !outputs.length) return null;
+
+  function sourceLabel(nodeId: string, output: string) {
+    const name = nodes?.find((item) => item.id === nodeId)?.data.name ?? nodeId;
+    return `${name} · ${output}`;
+  }
+
+  function inputSource(slot: workflowDsl.NodeInputSlot) {
+    if (slot.from) {
+      if ("node" in slot.from) return sourceLabel(slot.from.node, slot.from.output);
+      if ("param" in slot.from)
+        return t("workflow.editor.properties.boundParameter", { name: slot.from.param });
+      return slot.from.expr;
+    }
+    if (slot.sources)
+      return slot.sources.map((source) => sourceLabel(source.node, source.output)).join(", ");
+    if (slot.contents != null) return t("workflow.editor.properties.boundValue");
+    const connections = edges
+      .filter((edge) => edge.target === node.id)
+      .flatMap((edge) =>
+        (edge.slotRelations ?? [])
+          .filter((mapping) => mapping.toSlot === slot.descriptor)
+          .map((mapping) => sourceLabel(edge.source, mapping.fromSlot)),
+      );
+    return connections.join(", ") || t("workflow.editor.properties.submissionInput");
+  }
+
+  return (
+    <div className="min-w-0 space-y-3" data-testid="rf-prop-input-slots">
+      {(
+        [
+          ["inputs", inputs],
+          ["outputs", outputs],
+        ] as const
+      ).map(([direction, slots]) =>
+        slots.length ? (
+          <div key={direction}>
+            <p className="font-semibold fluent:text-sm">
+              {t(`workflow.editor.properties.${direction}`)}
+            </p>
+            <ul className="divide-y divide-border">
+              {slots.map((slot) => (
+                <li key={slot.descriptor} className="space-y-0.5 break-words py-1.5">
+                  <div className="font-medium fluent:text-sm">{slot.descriptor}</div>
+                  <div className="text-muted-foreground">
+                    {t(
+                      `workflow.editor.properties.slotKind.${slot.type === "File" && slot.isBatch ? "FileBatch" : slot.type}`,
+                    )}
+                    {direction === "inputs"
+                      ? ` · ${t(slot.optional ? "workflow.editor.properties.optional" : "workflow.editor.properties.required")}`
+                      : null}
+                  </div>
+                  {direction === "inputs" ? (
+                    <div className="text-brand">{inputSource(slot)}</div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null,
+      )}
     </div>
   );
 }
@@ -496,28 +663,17 @@ interface UsecaseFieldsProps {
 }
 
 /** Reduce a draft's `requirements` to displayable string values (empty when unset). */
-function reqStrings(req: Requirements | null | undefined): Record<RequirementField, string> {
-  const out = {} as Record<RequirementField, string>;
-  for (const field of REQUIREMENT_FIELDS) {
-    const value = req?.[field];
-    out[field] = value === undefined || value === null ? "" : String(value);
-  }
-  return out;
-}
-
 /** Structured form for the `SoftwareUsecaseComputing` leaf execution node. */
 function UsecaseFields({ id, raw, onPatch, usecases, catalogState }: UsecaseFieldsProps) {
   const { t } = useTranslation();
   const namedReference = raw.usecaseRef !== undefined || raw.softwareRef !== undefined;
   const [usecaseVersionId, setUsecaseVersionId] = useState(raw.usecaseVersionId ?? "");
   const [softwareVersionId, setSoftwareVersionId] = useState(raw.softwareVersionId ?? "");
-  const [reqs, setReqs] = useState(() => reqStrings(raw.requirements));
 
   useEffect(() => {
     setUsecaseVersionId(raw.usecaseVersionId ?? "");
     setSoftwareVersionId(raw.softwareVersionId ?? "");
-    setReqs(reqStrings(raw.requirements));
-  }, [raw.usecaseVersionId, raw.softwareVersionId, raw.requirements]);
+  }, [raw.usecaseVersionId, raw.softwareVersionId]);
 
   function commitUsecaseVersionId() {
     const next = usecaseVersionId.trim();
@@ -531,30 +687,6 @@ function UsecaseFields({ id, raw, onPatch, usecases, catalogState }: UsecaseFiel
     onPatch(id, { raw: { ...raw, softwareVersionId: next } });
   }
 
-  function commitRequirement(field: RequirementField) {
-    const text = (reqs[field] ?? "").trim();
-    const parsed = text === "" ? undefined : Number(text);
-    if (!workflowDsl.RequirementsSchema.shape[field].safeParse(parsed).success) {
-      setReqs((prev) => ({ ...prev, [field]: String(raw.requirements?.[field] ?? "") }));
-      return;
-    }
-
-    const nextReqs: Record<string, number> = {};
-    for (const key of REQUIREMENT_FIELDS) {
-      const existing = raw.requirements?.[key];
-      if (key === field) {
-        if (parsed !== undefined) nextReqs[key] = parsed;
-      } else if (existing !== undefined && existing !== null) {
-        nextReqs[key] = existing;
-      }
-    }
-    const requirements =
-      Object.keys(nextReqs).length === 0 ? undefined : (nextReqs as Requirements);
-    onPatch(id, { raw: { ...raw, requirements } });
-  }
-
-  const inputSlotCount = raw.inputSlots?.length ?? 0;
-
   return (
     <>
       <FieldRow
@@ -563,7 +695,9 @@ function UsecaseFields({ id, raw, onPatch, usecases, catalogState }: UsecaseFiel
         })}
         testId="rf-prop-usecase-version"
       >
-        {usecases ? (
+        {raw.usecaseRef ? (
+          <AssetReference reference={raw.usecaseRef} />
+        ) : usecases ? (
           <ResourceSelect
             label={t("workflow.editor.properties.usecaseVersionId")}
             data-testid="rf-prop-usecase-version-select"
@@ -596,6 +730,7 @@ function UsecaseFields({ id, raw, onPatch, usecases, catalogState }: UsecaseFiel
           />
         ) : (
           <Input
+            aria-label={t("workflow.editor.properties.usecaseVersionId")}
             data-testid="rf-prop-usecase-version-id"
             value={usecaseVersionId}
             disabled={namedReference}
@@ -611,14 +746,20 @@ function UsecaseFields({ id, raw, onPatch, usecases, catalogState }: UsecaseFiel
         })}
         testId="rf-prop-software-version"
       >
-        <Input
-          data-testid="rf-prop-software-version-id"
-          value={softwareVersionId}
-          disabled={namedReference || usecases !== undefined}
-          className="font-mono text-[11px]"
-          onChange={(e: ChangeEvent<HTMLInputElement>) => setSoftwareVersionId(e.target.value)}
-          onBlur={commitSoftwareVersionId}
-        />
+        {raw.softwareRef ? (
+          <AssetReference reference={raw.softwareRef} />
+        ) : (
+          <Input
+            aria-label={t("workflow.editor.properties.softwareVersionId")}
+            data-testid="rf-prop-software-version-id"
+            value={softwareVersionId}
+            readOnly={usecases !== undefined}
+            title={softwareVersionId}
+            className="font-mono text-[11px]"
+            onChange={(e: ChangeEvent<HTMLInputElement>) => setSoftwareVersionId(e.target.value)}
+            onBlur={commitSoftwareVersionId}
+          />
+        )}
       </FieldRow>
       {usecases &&
         (raw.nativeProfileJobId ||
@@ -630,59 +771,6 @@ function UsecaseFields({ id, raw, onPatch, usecases, catalogState }: UsecaseFiel
             onChange={(patch) => onPatch(id, { raw: { ...raw, ...patch } })}
           />
         )}
-      <FieldRow
-        label={t("workflow.editor.properties.requirements", { defaultValue: "Requirements" })}
-        hint={t("workflow.editor.properties.requirementsHint", {
-          defaultValue: "Resource request overrides: leave blank to omit",
-        })}
-      >
-        <div className="flex flex-col gap-2">
-          {REQUIREMENT_FIELDS.map((field) => (
-            <div key={field} className="flex items-center gap-2">
-              <Label className="w-24 shrink-0 text-[11px] text-muted-foreground">{field}</Label>
-              <Input
-                data-testid={`rf-prop-req-${field}`}
-                type="number"
-                step={1}
-                min={field === "cpuCores" || field === "maxWallTime" ? 0 : 1}
-                value={reqs[field]}
-                onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                  setReqs((prev) => ({ ...prev, [field]: e.target.value }))
-                }
-                onBlur={() => commitRequirement(field)}
-              />
-            </div>
-          ))}
-        </div>
-      </FieldRow>
-      <FieldRow
-        label={t("workflow.editor.properties.inputSlots", { defaultValue: "Input slots" })}
-        hint={t("workflow.editor.properties.inputSlotsHint", {
-          defaultValue: "Connect nodes to map their output and input slots",
-        })}
-      >
-        <pre
-          data-testid="rf-prop-input-slots"
-          className="max-h-40 overflow-auto px-3 py-1 font-mono text-[11px]"
-        >
-          {inputSlotCount === 0
-            ? t("workflow.editor.properties.inputSlotsEmpty", { defaultValue: "(none)" })
-            : JSON.stringify(raw.inputSlots, null, 2)}
-        </pre>
-      </FieldRow>
-      <FieldRow
-        label={t("workflow.editor.properties.bodyExtra", { defaultValue: "Other fields" })}
-        hint={t("workflow.editor.properties.bodyExtraHint", {
-          defaultValue: "Fine-tune scheduling and slot mappings in YAML",
-        })}
-      >
-        <pre
-          data-testid="rf-prop-body"
-          className="max-h-48 overflow-auto px-3 py-1 font-mono text-[11px]"
-        >
-          {JSON.stringify(raw, null, 2)}
-        </pre>
-      </FieldRow>
     </>
   );
 }
@@ -811,11 +899,16 @@ function ScriptFields({ id, raw, onPatch, runtimes, catalogState }: ScriptFields
       >
         <Input
           data-testid="rf-prop-script-identity"
-          value={raw.executionIdentity.type}
+          aria-label={t("workflow.editor.properties.scriptIdentity")}
+          value={t(`workflow.editor.properties.identities.${raw.executionIdentity.type}`)}
           readOnly
-          className="font-mono text-[11px]"
+          className="text-sm"
         />
       </FieldRow>
+      <NodeResourceFields
+        node={raw}
+        onChange={(requirements) => onPatch(id, { raw: { ...raw, requirements } })}
+      />
       {inline ? (
         <>
           <FieldRow
@@ -849,7 +942,6 @@ function ScriptFields({ id, raw, onPatch, runtimes, catalogState }: ScriptFields
       >
         <ManifestSummary raw={raw} />
       </FieldRow>
-      <JsonDetails value={raw} />
     </>
   );
 }
@@ -863,6 +955,7 @@ interface MilestoneFieldsProps {
 /** Structured form for the `Milestone` notification node — two flat string fields. */
 function MilestoneFields({ id, raw, onPatch }: MilestoneFieldsProps) {
   const { t } = useTranslation();
+  const prefix = useId();
   const [url, setUrl] = useState(raw.url);
   const [customMessage, setCustomMessage] = useState(raw.customMessage);
 
@@ -885,12 +978,15 @@ function MilestoneFields({ id, raw, onPatch }: MilestoneFieldsProps) {
   return (
     <>
       <FieldRow
+        htmlFor={`${prefix}-url`}
         label={t("workflow.editor.properties.milestoneUrl", { defaultValue: "Notify URL" })}
         hint={t("workflow.editor.properties.milestoneUrlHint", {
           defaultValue: "Endpoint notified when the milestone is reached",
         })}
       >
         <Input
+          id={`${prefix}-url`}
+          type="url"
           data-testid="rf-prop-milestone-url"
           value={url}
           className="font-mono text-[11px]"
@@ -898,12 +994,27 @@ function MilestoneFields({ id, raw, onPatch }: MilestoneFieldsProps) {
           onBlur={commitUrl}
         />
       </FieldRow>
+      {url.trim() ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setUrl("");
+            onPatch(id, { raw: { ...raw, url: "" } });
+          }}
+        >
+          {t("workflow.editor.properties.resetWebhook")}
+        </Button>
+      ) : null}
       <FieldRow
+        htmlFor={`${prefix}-message`}
         label={t("workflow.editor.properties.milestoneMessage", {
           defaultValue: "Custom message",
         })}
       >
         <Textarea
+          id={`${prefix}-message`}
           data-testid="rf-prop-milestone-message"
           className="min-h-24 resize-y text-[11px]"
           value={customMessage}
@@ -922,12 +1033,7 @@ function ReadOnlyBody({ value }: { value: Record<string, unknown> }) {
   const { t } = useTranslation();
   if (Object.values(value).every((item) => item === undefined)) return null;
   return (
-    <FieldRow
-      label={t("workflow.editor.properties.bodyExtra", { defaultValue: "Other fields" })}
-      hint={t("workflow.editor.properties.controlFlowBodyHint", {
-        defaultValue: "Edit nested steps and rules in the workflow YAML file, then import it.",
-      })}
-    >
+    <FieldRow label={t("workflow.editor.properties.bodyExtra", { defaultValue: "Other fields" })}>
       <pre data-testid="rf-prop-body" className={PRE_CLASS}>
         {JSON.stringify(value, null, 2)}
       </pre>
@@ -936,15 +1042,40 @@ function ReadOnlyBody({ value }: { value: Record<string, unknown> }) {
 }
 
 interface SwitchFieldsProps {
+  edges: GraphEdge[];
   nodes?: GraphNode[];
   id: string;
   raw: SwitchNode;
   onPatch: (id: string, patch: NodePatch) => void;
 }
 
+// A branch cannot point upstream or take ownership of another switch's target.
+function switchTargetOptions(id: string, nodes: GraphNode[], edges: GraphEdge[]) {
+  const parents = new Map(
+    nodes.map((node) => [node.id, workflowDsl.inputSourceIds(node.data.raw)]),
+  );
+  const owned = new Set<string>();
+  for (const edge of edges) parents.get(edge.target)?.push(edge.source);
+  for (const node of nodes) {
+    if (node.id === id) continue;
+    for (const target of workflowDsl.switchTargets(node.data.raw)) {
+      parents.get(target)?.push(node.id);
+      owned.add(target);
+    }
+  }
+  const ancestors = new Set([id]);
+  for (const target of ancestors) {
+    for (const parent of parents.get(target) ?? []) ancestors.add(parent);
+  }
+  return nodes
+    .filter((node) => !ancestors.has(node.id) && !owned.has(node.id))
+    .map((node) => ({ value: node.id, label: node.data.name, description: node.id }));
+}
+
 /** Structured form for the `Switch` node — an editable case list plus a default slug. */
-function SwitchFields({ id, raw, onPatch, nodes }: SwitchFieldsProps) {
+function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
   const { t } = useTranslation();
+  const prefix = useId();
   const [cases, setCases] = useState<SwitchCase[]>(raw.cases);
   const [defaultTo, setDefaultTo] = useState(raw.default ?? "");
 
@@ -952,6 +1083,17 @@ function SwitchFields({ id, raw, onPatch, nodes }: SwitchFieldsProps) {
     setCases(raw.cases);
     setDefaultTo(raw.default ?? "");
   }, [raw.cases, raw.default]);
+
+  const targetOptions = nodes ? switchTargetOptions(id, nodes, edges) : [];
+
+  function moveCase(index: number, offset: number) {
+    const next = [...cases];
+    const [moved] = next.splice(index, 1);
+    if (moved) {
+      next.splice(index + offset, 0, moved);
+      commitCases(next);
+    }
+  }
 
   function commitCases(next: SwitchCase[]) {
     setCases(next);
@@ -1008,11 +1150,49 @@ function SwitchFields({ id, raw, onPatch, nodes }: SwitchFieldsProps) {
         <div className="flex flex-col gap-2">
           {cases.map((c, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: cases are positional, no stable id
-            <div key={index} className="flex flex-col gap-1 p-2">
+            <div key={index} className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor={`${prefix}-rf-case-${index}`}
+                  className="text-xs font-semibold fluent:text-sm"
+                >
+                  {t("workflow.editor.properties.branchIndex", { index: index + 1 })}
+                </label>
+                {cases.length > 1 ? (
+                  <div className="flex">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      disabled={index === 0}
+                      onClick={() => moveCase(index, -1)}
+                      aria-label={t("workflow.editor.properties.moveCaseUp", { index: index + 1 })}
+                    >
+                      <ArrowUp size={14} />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      disabled={index === cases.length - 1}
+                      onClick={() => moveCase(index, 1)}
+                      aria-label={t("workflow.editor.properties.moveCaseDown", {
+                        index: index + 1,
+                      })}
+                    >
+                      <ArrowDown size={14} />
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
               <Input
+                id={`${prefix}-rf-case-${index}`}
+                required
                 data-testid={`rf-prop-switch-case-when-${index}`}
                 value={c.when.expr}
-                placeholder="when (CEL)"
+                placeholder={t("workflow.editor.properties.expression")}
                 className="font-mono text-[11px]"
                 onChange={(e: ChangeEvent<HTMLInputElement>) => setCaseWhen(index, e.target.value)}
                 onBlur={() => commitCaseField(index)}
@@ -1020,22 +1200,16 @@ function SwitchFields({ id, raw, onPatch, nodes }: SwitchFieldsProps) {
               <div className="grid min-w-0 gap-1">
                 {nodes ? (
                   <ResourceSelect
-                    label={t("workflow.editor.properties.switchCases")}
+                    label={t("workflow.editor.properties.routeTo", { index: index + 1 })}
+                    placeholder={t("workflow.editor.properties.chooseTarget")}
                     data-testid={`rf-prop-switch-case-to-select-${index}`}
-                    options={nodes
-                      .filter((node) => node.id !== id)
-                      .map((node) => ({
-                        value: node.id,
-                        label: node.data.name,
-                        description: node.id,
-                      }))}
+                    options={targetOptions}
                     value={c.to}
                     onValueChange={(value) => {
                       const next = cases.map((item, i) =>
                         i === index ? { ...item, to: value } : item,
                       );
-                      setCases(next);
-                      onPatch(id, { raw: { ...raw, cases: next } });
+                      commitCases(next);
                     }}
                   />
                 ) : (
@@ -1084,9 +1258,7 @@ function SwitchFields({ id, raw, onPatch, nodes }: SwitchFieldsProps) {
           <ResourceSelect
             label={t("workflow.editor.properties.switchDefault")}
             clearable
-            options={nodes
-              .filter((node) => node.id !== id)
-              .map((node) => ({ value: node.id, label: node.data.name, description: node.id }))}
+            options={targetOptions}
             value={defaultTo}
             onValueChange={(value) => {
               setDefaultTo(value);
@@ -1118,7 +1290,7 @@ function intOrExprToString(value: LoopNode["maxIterations"]): string {
   return typeof value === "number" ? String(value) : value.expr;
 }
 
-/** Structured form for the `Loop` node — mode/iterations/guards; body stays read-only. */
+/** Loop bounds and termination conditions. */
 function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
   const { t } = useTranslation();
   const [maxIterations, setMaxIterations] = useState(intOrExprToString(raw.maxIterations));
@@ -1137,7 +1309,13 @@ function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
 
   function changeMode(mode: LoopMode) {
     if (mode === raw.mode) return;
-    const { over: _over, until: _until, ...rest } = raw;
+    const {
+      over: _over,
+      until: _until,
+      maxParallel: _parallel,
+      onExhausted: _exhausted,
+      ...rest
+    } = raw;
     const guard = (mode === "ForEach" ? over : until).trim();
     const next: LoopNode =
       mode === "ForEach"
@@ -1148,10 +1326,9 @@ function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
 
   function commitMaxIterations() {
     const text = maxIterations.trim();
-    if (text === "") return;
     const asNumber = Number(text);
     const next: LoopNode["maxIterations"] =
-      Number.isInteger(asNumber) && asNumber > 0 ? asNumber : { expr: text, lang: "cel" };
+      text && Number.isFinite(asNumber) ? asNumber : { expr: text, lang: "cel" };
     if (intOrExprToString(raw.maxIterations) === text) return;
     onPatch(id, { raw: { ...raw, maxIterations: next } });
   }
@@ -1159,14 +1336,14 @@ function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
   function commitOver() {
     if (raw.mode !== "ForEach") return;
     const next = over.trim();
-    if (next === (raw.over?.expr ?? "") || next === "") return;
+    if (next === (raw.over?.expr ?? "")) return;
     onPatch(id, { raw: { ...raw, over: { expr: next, lang: "cel" } } });
   }
 
   function commitUntil() {
     if (raw.mode !== "While") return;
     const next = until.trim();
-    if (next === (raw.until?.expr ?? "") || next === "") return;
+    if (next === (raw.until?.expr ?? "")) return;
     onPatch(id, { raw: { ...raw, until: { expr: next, lang: "cel" } } });
   }
 
@@ -1188,7 +1365,7 @@ function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
       return;
     }
     const parsed = Number(text);
-    if (!Number.isInteger(parsed) || parsed < 0 || parsed === raw.maxParallel) return;
+    if (parsed === raw.maxParallel) return;
     onPatch(id, { raw: { ...raw, maxParallel: parsed } });
   }
 
@@ -1201,8 +1378,8 @@ function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
           value={raw.mode}
           onChange={(e: ChangeEvent<HTMLSelectElement>) => changeMode(e.target.value as LoopMode)}
         >
-          <option value="While">While</option>
-          <option value="ForEach">ForEach</option>
+          <option value="While">{t("workflow.editor.properties.while")}</option>
+          <option value="ForEach">{t("workflow.editor.properties.forEach")}</option>
         </NativeSelect>
       </FieldRow>
       <FieldRow
@@ -1244,32 +1421,41 @@ function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
           />
         </FieldRow>
       )}
-      <FieldRow
-        label={t("workflow.editor.properties.loopOnExhausted", { defaultValue: "On exhausted" })}
-      >
-        <NativeSelect
-          data-testid="rf-prop-loop-on-exhausted"
-          className="text-xs"
-          value={raw.onExhausted ?? ""}
-          onChange={(e: ChangeEvent<HTMLSelectElement>) => changeOnExhausted(e.target.value)}
+      {raw.mode === "While" ? (
+        <FieldRow
+          label={t("workflow.editor.properties.loopOnExhausted", { defaultValue: "On exhausted" })}
         >
-          <option value="">{t("workflow.editor.properties.defaultOption")}</option>
-          <option value="Fail">Fail</option>
-          <option value="SucceedWithLast">SucceedWithLast</option>
-        </NativeSelect>
-      </FieldRow>
-      <FieldRow
-        label={t("workflow.editor.properties.loopMaxParallel", { defaultValue: "Max parallel" })}
-      >
-        <Input
-          data-testid="rf-prop-loop-max-parallel"
-          type="number"
-          value={maxParallel}
-          onChange={(e: ChangeEvent<HTMLInputElement>) => setMaxParallel(e.target.value)}
-          onBlur={commitMaxParallel}
-        />
-      </FieldRow>
-      <ReadOnlyBody value={{ body: raw.body, outputs: raw.outputs, carry: raw.carry }} />
+          <NativeSelect
+            data-testid="rf-prop-loop-on-exhausted"
+            className="text-xs"
+            value={raw.onExhausted ?? ""}
+            onChange={(e: ChangeEvent<HTMLSelectElement>) => changeOnExhausted(e.target.value)}
+          >
+            <option value="">{t("workflow.editor.properties.defaultOption")}</option>
+            <option value="Fail">{t("workflow.editor.properties.fail")}</option>
+            <option value="SucceedWithLast">{t("workflow.editor.properties.lastResult")}</option>
+          </NativeSelect>
+        </FieldRow>
+      ) : (
+        <FieldRow
+          label={t("workflow.editor.properties.loopMaxParallel", { defaultValue: "Max parallel" })}
+        >
+          <Input
+            data-testid="rf-prop-loop-max-parallel"
+            type="number"
+            value={maxParallel}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => setMaxParallel(e.target.value)}
+            min={1}
+            onBlur={commitMaxParallel}
+          />
+        </FieldRow>
+      )}
+      <details>
+        <summary className="cursor-pointer py-1 text-muted-foreground">
+          {t("workflow.editor.properties.fullDefinition")}
+        </summary>
+        <ReadOnlyBody value={{ body: raw.body, outputs: raw.outputs, carry: raw.carry }} />
+      </details>
     </>
   );
 }
@@ -1448,10 +1634,12 @@ function SubWorkflowFields({ id, raw, onPatch }: SubWorkflowFieldsProps) {
   const { t } = useTranslation();
   const { ref } = raw;
   const [versionId, setVersionId] = useState(ref.kind === "ByVersion" ? ref.workflowVersionId : "");
+  const [inlineBody, setInlineBody] = useState(ref.kind === "Inline" ? ref.body : EMPTY_SPEC);
   const [maxDepth, setMaxDepth] = useState(String(raw.maxDepth));
 
   useEffect(() => {
-    setVersionId(ref.kind === "ByVersion" ? ref.workflowVersionId : "");
+    if (ref.kind === "ByVersion") setVersionId(ref.workflowVersionId);
+    else setInlineBody(ref.body);
     setMaxDepth(String(raw.maxDepth));
   }, [ref, raw.maxDepth]);
 
@@ -1465,7 +1653,7 @@ function SubWorkflowFields({ id, raw, onPatch }: SubWorkflowFieldsProps) {
     const next: SubWorkflowRef =
       kind === "ByVersion"
         ? { kind: "ByVersion", workflowVersionId: versionId.trim() }
-        : { kind: "Inline", body: EMPTY_SPEC };
+        : { kind: "Inline", body: inlineBody };
     onPatch(id, { raw: { ...raw, ref: next } });
   }
 
@@ -1478,7 +1666,7 @@ function SubWorkflowFields({ id, raw, onPatch }: SubWorkflowFieldsProps) {
 
   function commitMaxDepth() {
     const parsed = Number(maxDepth.trim());
-    if (!Number.isInteger(parsed) || parsed <= 0 || parsed === raw.maxDepth) return;
+    if (parsed === raw.maxDepth) return;
     onPatch(id, { raw: { ...raw, maxDepth: parsed } });
   }
 
@@ -1507,8 +1695,8 @@ function SubWorkflowFields({ id, raw, onPatch }: SubWorkflowFieldsProps) {
             changeRefKind(e.target.value as SubWorkflowRef["kind"])
           }
         >
-          <option value="ByVersion">ByVersion</option>
-          <option value="Inline">Inline</option>
+          <option value="ByVersion">{t("workflow.editor.properties.byVersion")}</option>
+          <option value="Inline">{t("workflow.editor.properties.inline")}</option>
         </NativeSelect>
       </FieldRow>
       {ref.kind === "ByVersion" ? (
@@ -1530,13 +1718,15 @@ function SubWorkflowFields({ id, raw, onPatch }: SubWorkflowFieldsProps) {
           label={t("workflow.editor.properties.subworkflowInlineBody", {
             defaultValue: "Inline body",
           })}
-          hint={t("workflow.editor.properties.subworkflowInlineBodyHint", {
-            defaultValue: "Edit the embedded workflow in the YAML file, then import it.",
-          })}
         >
-          <pre data-testid="rf-prop-subworkflow-body" className={PRE_CLASS}>
-            {JSON.stringify(ref.body, null, 2)}
-          </pre>
+          <details>
+            <summary className="cursor-pointer py-1 text-muted-foreground">
+              {t("workflow.editor.properties.fullDefinition")}
+            </summary>
+            <pre data-testid="rf-prop-subworkflow-body" className={PRE_CLASS}>
+              {JSON.stringify(ref.body, null, 2)}
+            </pre>
+          </details>
         </FieldRow>
       )}
       <FieldRow
@@ -1547,6 +1737,7 @@ function SubWorkflowFields({ id, raw, onPatch }: SubWorkflowFieldsProps) {
           type="number"
           value={maxDepth}
           onChange={(e: ChangeEvent<HTMLInputElement>) => setMaxDepth(e.target.value)}
+          min={1}
           onBlur={commitMaxDepth}
         />
       </FieldRow>
@@ -1562,8 +1753,8 @@ function SubWorkflowFields({ id, raw, onPatch }: SubWorkflowFieldsProps) {
           onChange={(e: ChangeEvent<HTMLSelectElement>) => changeOnDepthExceeded(e.target.value)}
         >
           <option value="">{t("workflow.editor.properties.defaultOption")}</option>
-          <option value="Fail">Fail</option>
-          <option value="SucceedWithLast">SucceedWithLast</option>
+          <option value="Fail">{t("workflow.editor.properties.fail")}</option>
+          <option value="SucceedWithLast">{t("workflow.editor.properties.lastResult")}</option>
         </NativeSelect>
       </FieldRow>
       <ReadOnlyBody value={{ inputs: raw.inputs, outputs: raw.outputs }} />

@@ -1,4 +1,5 @@
 export * from "./agent-update";
+export * from "./audit-events";
 export * from "./auth/ownership";
 export * from "./compute-providers";
 export * from "./constants/errors";

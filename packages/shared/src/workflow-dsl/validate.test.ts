@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { workflowNodeEntries } from "./dependencies";
 import { validateWorkflow } from "./validate";
 import { type Workflow, WorkflowSchema } from "./workflow";
 
@@ -304,6 +305,50 @@ describe("validateWorkflow", () => {
       ],
     });
     expect(validateWorkflow(w).some((e) => e.toLowerCase().includes("cycle"))).toBe(true);
+  });
+
+  test("checks switch branches and defaults as execution dependencies", () => {
+    const branch = {
+      type: "Switch",
+      id: "pick",
+      name: "pick",
+      cases: [{ when: { expr: "x" }, to: "a" }],
+    };
+    const spec = { nodeDrafts: [branch, suc("a"), suc("b")] };
+    expect(validateWorkflow(wf(spec))).toEqual([]);
+    const cycle = wf({
+      ...spec,
+      nodeRelations: [{ fromId: "a", toId: "pick", slotRelations: [] }],
+    });
+    expect(validateWorkflow(cycle).join()).toContain("cycle");
+    const self = wf({ nodeDrafts: [{ ...branch, default: "pick" }, suc("a")] });
+    expect(validateWorkflow(self).join()).toContain("cycle");
+    const ambiguous = wf({ nodeDrafts: [...spec.nodeDrafts, { ...branch, id: "other" }] });
+    expect(validateWorkflow(ambiguous).join()).toContain("belongs to both");
+  });
+
+  test("identifies repeated compute IDs by their static scope", () => {
+    const wrap = {
+      type: "Loop",
+      id: "batch",
+      name: "Batch",
+      mode: "ForEach",
+      maxIterations: 2,
+      over: { expr: "[1,2]" },
+      body: {
+        nodeDrafts: [suc("compute"), suc("prepare")],
+      },
+    };
+    const workflow = wf({ nodeDrafts: [suc("compute"), wrap] });
+    const entries = workflowNodeEntries(workflow.spec);
+    expect(entries.map(({ key }) => key)).toEqual([
+      "compute",
+      "batch",
+      "batch/compute",
+      "batch/prepare",
+    ]);
+    expect(entries[2]?.legacyIdAllowed).toBe(false);
+    expect(entries[3]?.legacyIdAllowed).toBe(true);
   });
 
   test("flags a Switch target that does not exist", () => {

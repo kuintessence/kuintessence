@@ -2,6 +2,9 @@ import * as ToggleGroupPrimitive from "@radix-ui/react-toggle-group";
 import * as React from "react";
 import { cn } from "../../lib/utils";
 
+export const statusFilterClasses =
+  "kq-tab relative fluent:px-2.5 text-xs fluent:flex-none fluent:text-sm fluent:data-[state=on]:border-transparent fluent:data-[state=on]:bg-transparent fluent:data-[state=on]:font-semibold";
+
 export const ToggleGroup = React.forwardRef<
   React.ComponentRef<typeof ToggleGroupPrimitive.Root>,
   React.ComponentPropsWithoutRef<typeof ToggleGroupPrimitive.Root>

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
 import { parseVisibleQueues, queueEligibility } from "../../lib/queue-selection";
+import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import {
@@ -36,12 +37,25 @@ export interface ImportJobJsonDialogProps {
   onImported?: (job: JobResponse) => void;
 }
 
-function schemaErrorMessage(job: ReturnType<typeof JobSubmitSchema.safeParse>): string {
+function schemaErrorMessage(
+  job: ReturnType<typeof JobSubmitSchema.safeParse>,
+  t: ReturnType<typeof useTranslation>["t"],
+): string {
   if (job.success) return "";
   const issue = job.error.issues[0];
   if (!issue) return "";
   const path = issue.path.join(".");
-  return path ? `${path}: ${issue.message}` : issue.message;
+  if (!path) return "";
+  if (["resources.cpus", "resources.memoryMb", "resources.wallTimeSec"].includes(path)) {
+    return t("jobs.importJson.positiveInteger", { field: path });
+  }
+  if (path === "resources.gpus") {
+    return t("jobs.importJson.nonnegativeInteger", { field: path });
+  }
+  if (issue.code === "invalid_type") {
+    return t("jobs.importJson.invalidField", { field: path });
+  }
+  return `${path}: ${issue.message}`;
 }
 
 function queueSummary(job: JobSubmit): string | null {
@@ -73,6 +87,7 @@ function advancedFieldsOf(job: JobSubmit) {
 
 export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJobJsonDialogProps) {
   const { t } = useTranslation();
+  const isCurrentView = useWorkspaceGuard();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const selectionRevisionRef = useRef(0);
@@ -147,11 +162,12 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
 
     const result = JobSubmitSchema.safeParse(raw);
     if (!result.success) {
-      const details = schemaErrorMessage(result);
+      const details = schemaErrorMessage(result, t);
       setError(
-        t("jobs.importJson.invalidSchema", {
-          defaultValue: "This JSON does not contain a valid job submission.",
-        }) + (details ? ` ${details}` : ""),
+        details ||
+          t("jobs.importJson.invalidSchema", {
+            defaultValue: "This JSON does not contain a valid job submission.",
+          }),
       );
       return;
     }
@@ -163,21 +179,26 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
     if (!importedJob || submitting || checkingQueue || importedQueueBlocked) return;
     setSubmitError(null);
     setSubmitting(true);
+    const revision = selectionRevisionRef.current;
+    const currentImport = () => isCurrentView() && selectionRevisionRef.current === revision;
     try {
       const response = await api.post<JobResponse>("/jobs", importedJob.job);
-      toast.success(t("jobs.submitted", { name: response.name, id: response.id.slice(0, 8) }));
+      if (!currentImport()) return;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["jobs-list"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
       ]);
-      onImported?.(response);
+      if (!currentImport()) return;
+      if (onImported) onImported(response);
+      else toast.success(t("jobs.submitted", { name: response.name, id: response.id.slice(0, 8) }));
       close();
     } catch (cause) {
+      if (!currentImport()) return;
       setSubmitError(
         toUserFacingError(cause, t("jobs.submitFailed", { defaultValue: "Failed to submit job" })),
       );
     } finally {
-      setSubmitting(false);
+      if (currentImport()) setSubmitting(false);
     }
   };
 
@@ -381,7 +402,7 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
             {submitError}
           </p>
         ) : null}
-        <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end fluent:sm:[&>button]:flex-initial">
           <Button type="button" variant="outline" onClick={close} disabled={submitting}>
             {t("common.cancel", { defaultValue: "Cancel" })}
           </Button>

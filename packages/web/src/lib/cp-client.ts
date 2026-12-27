@@ -351,10 +351,13 @@ export interface AgentRegistrationProviderOrg {
   name: string;
 }
 
-export interface AgentRegistrationContext {
-  clusters?: Array<{ id: string; name: string; orgId: string; center: string }>;
+export interface ProviderOrganizationContext {
   providerOrgs: AgentRegistrationProviderOrg[];
   isPlatformWide: boolean;
+}
+
+export interface AgentRegistrationContext extends ProviderOrganizationContext {
+  clusters?: Array<{ id: string; name: string; orgId: string; center: string }>;
   schedulers: AgentRegistrationScheduler[];
 }
 

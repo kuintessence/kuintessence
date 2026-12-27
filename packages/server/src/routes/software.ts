@@ -1,5 +1,6 @@
 import {
   agents,
+  orgs,
   type PgDb,
   softwareAccessRequests,
   softwareAssetGrants,
@@ -7,6 +8,7 @@ import {
   softwareAssets,
   softwareMirrorCache,
   userCapabilities,
+  users,
 } from "@kuintessence/db";
 import type {
   OwnershipPrincipal,
@@ -32,7 +34,7 @@ import {
   SoftwareGrantSubjectSchema,
   UpstreamVersionSupersededReviewStateSchema,
 } from "@kuintessence/shared";
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import {
@@ -79,17 +81,24 @@ const SubmitAssetBodySchema = z.object({
   reason: z.string().optional(),
 });
 
+const ReviewQueueQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(500).default(500),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
 const ReviewAssetBodySchema = z.object({
+  expectedUpdatedAt: z.string().datetime().optional(),
   decision: z.enum(["approved", "rejected"]),
-  reason: z.string().min(1),
+  reason: z.string().trim().min(1),
 });
 
 const LifecycleBodySchema = z.object({
+  expectedUpdatedAt: z.string().datetime().optional(),
   lifecycle: SoftwareAssetLifecycleSchema,
   visibility: z
     .enum(["private", "shared-to-orgs", "platform-public", "pending-review", "hidden"])
     .optional(),
-  reason: z.string().min(1),
+  reason: z.string().trim().min(1),
 });
 
 const GrantInputSchema = z.object({
@@ -123,7 +132,7 @@ const AccessRequestCreateBodySchema = z.object({
 
 const AccessRequestReviewBodySchema = z.object({
   decision: z.enum(["approved", "rejected"]),
-  reason: z.string().min(1),
+  reason: z.string().trim().min(1),
 });
 
 async function parseJson(c: Context): Promise<unknown> {
@@ -324,6 +333,7 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
     const url = new URL(c.req.url);
     const mine = url.searchParams.get("mine") === "true";
     const status = url.searchParams.get("status");
+    const reviewerQueue = !mine && status === "pending" && hasPlatformRole(principal);
     const filters = [];
     if (status) filters.push(eq(softwareAccessRequests.status, status));
     if (mine || !hasPlatformRole(principal)) {
@@ -335,12 +345,18 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
       .from(softwareAccessRequests)
       .innerJoin(softwareAssets, eq(softwareAccessRequests.assetId, softwareAssets.id))
       .where(where)
-      .orderBy(desc(softwareAccessRequests.updatedAt))
+      .orderBy(
+        reviewerQueue
+          ? asc(softwareAccessRequests.createdAt)
+          : desc(softwareAccessRequests.updatedAt),
+        asc(softwareAccessRequests.id),
+      )
       .limit(500);
-    return c.json({
-      success: true,
-      data: rows.map(({ request, asset }) => accessRequestView(request, asset)),
-    });
+    const requests = rows.map(({ request, asset }) => accessRequestView(request, asset));
+    if (reviewerQueue && requests.length > 0) {
+      await addReviewerNames(db, requests);
+    }
+    return c.json({ success: true, data: requests });
   });
 
   r.post("/software/access-requests", async (c) => {
@@ -400,61 +416,84 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
       "manage",
       canManageGrants(loaded.asset, principal),
     );
-    if (loaded.request.status !== "pending") {
-      throw new AppError(ErrorCode.VALIDATION_ERROR, "Access request already reviewed", 400);
-    }
-    if (body.decision === "approved") {
-      await upsertGrant(
-        db,
-        loaded.asset.id,
-        {
-          subjectKind: loaded.request.subjectKind as "user" | "org",
-          subjectId: loaded.request.subjectId,
-          capabilities: [loaded.request.capability as SoftwareAssetCapability],
-          reason: `access request ${loaded.request.id}: ${body.reason}`,
-          createdBy: actorUserId,
+    const updated = await db.transaction(async (transaction) => {
+      // Claim the pending request before writing its grant, outbox entries or audit event.
+      const [reviewed] = await transaction
+        .update(softwareAccessRequests)
+        .set({
+          status: body.decision,
+          decisionReason: body.reason,
+          decidedBy: actorUserId,
+          decidedAt: new Date(),
+          updatedAt: sql`now()`,
+        })
+        .where(
+          and(
+            eq(softwareAccessRequests.id, loaded.request.id),
+            eq(softwareAccessRequests.status, "pending"),
+          ),
+        )
+        .returning();
+      if (!reviewed) {
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Access request already reviewed", 400);
+      }
+      if (body.decision === "approved") {
+        await upsertGrant(
+          transaction,
+          reviewed.assetId,
+          {
+            subjectKind: reviewed.subjectKind as "user" | "org",
+            subjectId: reviewed.subjectId,
+            capabilities: [reviewed.capability as SoftwareAssetCapability],
+            reason: `access request ${reviewed.id}: ${body.reason}`,
+            createdBy: actorUserId,
+          },
+          deps.authz,
+          "extend",
+        );
+      }
+      await writeAudit(transaction, {
+        actor: actorUserId,
+        action: "software.access_request.review",
+        target: loaded.asset.id,
+        diff: {
+          before: accessRequestView(loaded.request, loaded.asset),
+          after: accessRequestView(reviewed, loaded.asset),
         },
-        deps.authz,
-      );
-    }
-    const [updated] = await db
-      .update(softwareAccessRequests)
-      .set({
-        status: body.decision === "approved" ? "approved" : "rejected",
-        decisionReason: body.reason,
-        decidedBy: actorUserId,
-        decidedAt: new Date(),
-        updatedAt: sql`now()`,
-      })
-      .where(eq(softwareAccessRequests.id, loaded.request.id))
-      .returning();
-    if (!updated) throw new AppError(ErrorCode.NOT_FOUND, "Access request not found", 404);
-    await writeAudit(db, {
-      actor: actorUserId,
-      action: "software.access_request.review",
-      target: loaded.asset.id,
-      diff: {
-        before: accessRequestView(loaded.request, loaded.asset),
-        after: accessRequestView(updated, loaded.asset),
-      },
+      });
+      return reviewed;
     });
     return c.json({ success: true, data: accessRequestView(updated, loaded.asset) });
   });
 
   r.get("/software/review-queue", async (c) => {
     await requirePlatformPermission(c, deps.authz, "view", "software-review-queue");
-    const rows = await db
-      .select()
-      .from(softwareAssets)
-      .where(
-        or(
-          eq(softwareAssets.lifecycle, "submitted"),
-          eq(softwareAssets.visibility, "pending-review"),
-        ),
-      )
-      .orderBy(desc(softwareAssets.updatedAt))
-      .limit(500);
-    return c.json({ success: true, data: rows.map(assetSummary) });
+    const { limit, offset } = ReviewQueueQuerySchema.parse(c.req.query());
+    const submitted = eq(softwareAssets.lifecycle, "submitted");
+    const queue = or(
+      submitted,
+      and(
+        eq(softwareAssets.lifecycle, "approved"),
+        eq(softwareAssets.visibility, "pending-review"),
+      ),
+    );
+    const [rows, [totals]] = await Promise.all([
+      db
+        .select()
+        .from(softwareAssets)
+        .where(queue)
+        .orderBy(desc(submitted), asc(softwareAssets.updatedAt), asc(softwareAssets.id))
+        .limit(limit)
+        .offset(offset),
+      db
+        .select({
+          total: count(),
+          pending: sql<number>`count(*) filter (where ${submitted})`.mapWith(Number),
+        })
+        .from(softwareAssets)
+        .where(queue),
+    ]);
+    return c.json({ success: true, data: rows.map(assetSummary), ...totals });
   });
 
   r.get("/software/assets/:assetId/review-detail", async (c) => {
@@ -564,11 +603,16 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
           submittedAt: new Date().toISOString(),
           reason: body.reason ?? null,
         },
-        updatedAt: sql`now()`,
+        updatedAt: nextReviewTimestamp,
       })
-      .where(eq(softwareAssets.id, asset.id))
+      .where(and(eq(softwareAssets.id, asset.id), eq(softwareAssets.lifecycle, "draft")))
       .returning();
-    if (!updated) throw new AppError(ErrorCode.NOT_FOUND, "Asset not found", 404);
+    if (!updated)
+      throw new AppError(
+        ErrorCode.VALIDATION_ERROR,
+        "Only drafts can be submitted for review",
+        409,
+      );
     await writeAudit(db, {
       actor: actorUserId,
       action: "software.asset.submit",
@@ -582,184 +626,209 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
     const principal = requireBoundPrincipal(c);
     const actorUserId = requireCanonicalPrincipalUserId(principal);
     const body = ReviewAssetBodySchema.parse(await parseJson(c));
-    const asset = await loadAsset(db, c.req.param("assetId"));
+    const assetId = c.req.param("assetId");
     await checkSoftwareAssetPermission(
       c,
       deps.authz,
       principal,
-      asset.id,
+      assetId,
       "manage",
       hasPlatformRole(principal),
     );
-    const [updated] = await db
-      .update(softwareAssets)
-      .set({
-        lifecycle: body.decision === "approved" ? "approved" : "archived",
-        visibility: body.decision === "approved" ? "pending-review" : "hidden",
-        reviewState: {
-          ...(asset.reviewState ?? {}),
-          decision: body.decision,
-          reason: body.reason,
-          reviewedBy: actorUserId,
-          reviewedAt: new Date().toISOString(),
-        },
-        updatedAt: sql`now()`,
-      })
-      .where(eq(softwareAssets.id, asset.id))
-      .returning();
-    if (!updated) throw new AppError(ErrorCode.NOT_FOUND, "Asset not found", 404);
-    await enqueueSoftwareAssetDerivedReplacement(deps.authz, db, asset, updated);
-    await writeAudit(db, {
-      actor: actorUserId,
-      action: "software.asset.review",
-      target: asset.id,
-      diff: { before: assetSummary(asset), after: assetSummary(updated) },
+    return db.transaction(async (transaction) => {
+      const asset = await loadAsset(transaction, assetId, { forUpdate: true });
+      assertReviewState(asset, ["submitted"], body.expectedUpdatedAt);
+      const [updated] = await transaction
+        .update(softwareAssets)
+        .set({
+          lifecycle: body.decision === "approved" ? "approved" : "archived",
+          visibility: body.decision === "approved" ? "pending-review" : "hidden",
+          reviewState: {
+            ...(asset.reviewState ?? {}),
+            decision: body.decision,
+            reason: body.reason,
+            reviewedBy: actorUserId,
+            reviewedAt: new Date().toISOString(),
+          },
+          updatedAt: nextReviewTimestamp,
+        })
+        .where(eq(softwareAssets.id, asset.id))
+        .returning();
+      if (!updated) throw new AppError(ErrorCode.NOT_FOUND, "Asset not found", 404);
+      await enqueueSoftwareAssetDerivedReplacement(deps.authz, transaction, asset, updated);
+      await writeAudit(transaction, {
+        actor: actorUserId,
+        action: "software.asset.review",
+        target: asset.id,
+        diff: { before: assetSummary(asset), after: assetSummary(updated) },
+      });
+      return c.json({ success: true, data: assetSummary(updated) });
     });
-    return c.json({ success: true, data: assetSummary(updated) });
   });
 
   r.post("/software/assets/:assetId/fork-official", async (c) => {
     const principal = requireBoundPrincipal(c);
     const actorUserId = requireCanonicalPrincipalUserId(principal);
-    const source = await loadAsset(db, c.req.param("assetId"));
+    const assetId = c.req.param("assetId");
     await checkSoftwareAssetPermission(
       c,
       deps.authz,
       principal,
-      source.id,
+      assetId,
       "manage",
       hasPlatformRole(principal),
     );
-    const existing = await findOfficialFork(db, source.id);
-    if (existing) return c.json({ success: true, data: assetSummary(existing), reused: true });
-    const [fork] = await db
-      .insert(softwareAssets)
-      .values({
-        kind: source.kind,
-        name: source.name,
-        version: source.version,
-        source: "platform-fork",
-        lifecycle: "published",
-        visibility: "platform-public",
-        payload: source.payload,
+    const expectedUpdatedAt = z
+      .string()
+      .datetime()
+      .optional()
+      .parse(c.req.query("expectedUpdatedAt"));
+    return db.transaction(async (transaction) => {
+      const source = await loadAsset(transaction, assetId, { forUpdate: true });
+      const existing = await findOfficialFork(transaction, source.id);
+      if (existing) return c.json({ success: true, data: assetSummary(existing), reused: true });
+      assertReviewState(source, ["approved"], expectedUpdatedAt);
+      const [fork] = await transaction
+        .insert(softwareAssets)
+        .values({
+          kind: source.kind,
+          name: source.name,
+          version: source.version,
+          source: "platform-fork",
+          lifecycle: "published",
+          visibility: "platform-public",
+          payload: source.payload,
+          provenance: {
+            ...(source.provenance ?? {}),
+            source: "platform-fork",
+            officialForkOfAssetId: source.id,
+          },
+          trustedForGlobalUse: true,
+          officialForkOfAssetId: source.id,
+          createdBy: actorUserId,
+        })
+        .returning();
+      if (!fork) throw new AppError(ErrorCode.INTERNAL_ERROR, "Official fork insert failed", 500);
+      await deps.authz?.enqueueMany(softwareAssetDerivedTuples(fork, "create"), transaction);
+      const latest = await latestRevision(transaction, source.id);
+      await transaction.insert(softwareAssetRevisions).values({
+        assetId: fork.id,
+        revision: 1,
+        payload: latest?.payload ?? source.payload,
         provenance: {
-          ...(source.provenance ?? {}),
+          ...(latest?.provenance ?? source.provenance ?? {}),
           source: "platform-fork",
           officialForkOfAssetId: source.id,
         },
-        trustedForGlobalUse: true,
-        officialForkOfAssetId: source.id,
+        recipeSha256: latest?.recipeSha256 ?? null,
         createdBy: actorUserId,
-      })
-      .returning();
-    if (!fork) throw new AppError(ErrorCode.INTERNAL_ERROR, "Official fork insert failed", 500);
-    await enqueueSoftwareAssetDerivedCreate(deps.authz, fork);
-    const latest = await latestRevision(db, source.id);
-    await db.insert(softwareAssetRevisions).values({
-      assetId: fork.id,
-      revision: 1,
-      payload: latest?.payload ?? source.payload,
-      provenance: {
-        ...(latest?.provenance ?? source.provenance ?? {}),
-        source: "platform-fork",
-        officialForkOfAssetId: source.id,
-      },
-      recipeSha256: latest?.recipeSha256 ?? null,
-      createdBy: actorUserId,
-    });
-    await upsertGrant(
-      db,
-      fork.id,
-      {
-        subjectKind: "platform",
-        subjectId: "platform",
-        capabilities: ["view", "use", "install"],
-        reason: "official platform fork",
-        createdBy: actorUserId,
-      },
-      deps.authz,
-    );
-    const [updatedSource] = await db
-      .update(softwareAssets)
-      .set({
-        lifecycle: "forked",
-        visibility: "hidden",
-        reviewState: {
-          ...(source.reviewState ?? {}),
-          officialForkAssetId: fork.id,
-          forkedBy: actorUserId,
-          forkedAt: new Date().toISOString(),
+      });
+      await upsertGrant(
+        transaction,
+        fork.id,
+        {
+          subjectKind: "platform",
+          subjectId: "platform",
+          capabilities: ["view", "use", "install"],
+          reason: "official platform fork",
+          createdBy: actorUserId,
         },
-        updatedAt: sql`now()`,
-      })
-      .where(eq(softwareAssets.id, source.id))
-      .returning();
-    if (updatedSource) {
-      await enqueueSoftwareAssetDerivedReplacement(deps.authz, db, source, updatedSource);
-    }
-    await writeAudit(db, {
-      actor: actorUserId,
-      action: "software.asset.fork_official",
-      target: source.id,
-      diff: {
-        before: assetSummary(source),
-        after: {
-          source: updatedSource ? assetSummary(updatedSource) : null,
-          fork: assetSummary(fork),
+        deps.authz,
+        "extend",
+      );
+      const [updatedSource] = await transaction
+        .update(softwareAssets)
+        .set({
+          lifecycle: "forked",
+          visibility: "hidden",
+          reviewState: {
+            ...(source.reviewState ?? {}),
+            officialForkAssetId: fork.id,
+            forkedBy: actorUserId,
+            forkedAt: new Date().toISOString(),
+          },
+          updatedAt: nextReviewTimestamp,
+        })
+        .where(eq(softwareAssets.id, source.id))
+        .returning();
+      if (updatedSource) {
+        await enqueueSoftwareAssetDerivedReplacement(
+          deps.authz,
+          transaction,
+          source,
+          updatedSource,
+        );
+      }
+      await writeAudit(transaction, {
+        actor: actorUserId,
+        action: "software.asset.fork_official",
+        target: source.id,
+        diff: {
+          before: assetSummary(source),
+          after: {
+            source: updatedSource ? assetSummary(updatedSource) : null,
+            fork: assetSummary(fork),
+          },
         },
-      },
+      });
+      return c.json({ success: true, data: assetSummary(fork), reused: false });
     });
-    return c.json({ success: true, data: assetSummary(fork), reused: false });
   });
 
   r.post("/software/assets/:assetId/lifecycle", async (c) => {
     const principal = requireBoundPrincipal(c);
     const actorUserId = requireCanonicalPrincipalUserId(principal);
     const body = LifecycleBodySchema.parse(await parseJson(c));
-    const asset = await loadAsset(db, c.req.param("assetId"));
+    const assetId = c.req.param("assetId");
     await checkSoftwareAssetPermission(
       c,
       deps.authz,
       principal,
-      asset.id,
+      assetId,
       "manage",
       hasPlatformRole(principal),
     );
-    const visibility = body.visibility ?? lifecycleVisibility(body.lifecycle);
-    if (isGovernedSupersededUpstreamAsset(asset)) {
-      if (body.lifecycle === "archived" && visibility === "hidden") {
-        return c.json({ success: true, data: assetSummary(asset) });
+    return db.transaction(async (transaction) => {
+      const asset = await loadAsset(transaction, assetId, { forUpdate: true });
+      if (body.expectedUpdatedAt) {
+        assertReviewState(asset, ["submitted", "approved"], body.expectedUpdatedAt);
       }
-      throw new AppError(
-        ErrorCode.VALIDATION_ERROR,
-        "A superseded upstream asset must remain archived and hidden",
-        409,
-      );
-    }
-    const [updated] = await db
-      .update(softwareAssets)
-      .set({
-        lifecycle: body.lifecycle,
-        visibility,
-        reviewState: {
-          ...(asset.reviewState ?? {}),
-          lifecycleReason: body.reason,
-          lifecycleChangedBy: actorUserId,
-          lifecycleChangedAt: new Date().toISOString(),
-        },
-        updatedAt: sql`now()`,
-      })
-      .where(eq(softwareAssets.id, asset.id))
-      .returning();
-    if (!updated) throw new AppError(ErrorCode.NOT_FOUND, "Asset not found", 404);
-    await enqueueSoftwareAssetDerivedReplacement(deps.authz, db, asset, updated);
-    await writeAudit(db, {
-      actor: actorUserId,
-      action: "software.asset.lifecycle",
-      target: asset.id,
-      diff: { before: assetSummary(asset), after: assetSummary(updated) },
+      const visibility = body.visibility ?? lifecycleVisibility(body.lifecycle);
+      if (isGovernedSupersededUpstreamAsset(asset)) {
+        if (body.lifecycle === "archived" && visibility === "hidden") {
+          return c.json({ success: true, data: assetSummary(asset) });
+        }
+        throw new AppError(
+          ErrorCode.VALIDATION_ERROR,
+          "A superseded upstream asset must remain archived and hidden",
+          409,
+        );
+      }
+      const [updated] = await transaction
+        .update(softwareAssets)
+        .set({
+          lifecycle: body.lifecycle,
+          visibility,
+          reviewState: {
+            ...(asset.reviewState ?? {}),
+            lifecycleReason: body.reason,
+            lifecycleChangedBy: actorUserId,
+            lifecycleChangedAt: new Date().toISOString(),
+          },
+          updatedAt: nextReviewTimestamp,
+        })
+        .where(eq(softwareAssets.id, asset.id))
+        .returning();
+      if (!updated) throw new AppError(ErrorCode.NOT_FOUND, "Asset not found", 404);
+      await enqueueSoftwareAssetDerivedReplacement(deps.authz, transaction, asset, updated);
+      await writeAudit(transaction, {
+        actor: actorUserId,
+        action: "software.asset.lifecycle",
+        target: asset.id,
+        diff: { before: assetSummary(asset), after: assetSummary(updated) },
+      });
+      return c.json({ success: true, data: assetSummary(updated) });
     });
-    return c.json({ success: true, data: assetSummary(updated) });
   });
 
   r.get("/software/assets/:assetId/grants", async (c) => {
@@ -889,6 +958,28 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
 
 type SoftwareAssetRow = typeof softwareAssets.$inferSelect;
 
+// The queue serializes timestamps to milliseconds. A resubmission must advance its version
+// even when two transitions occur within one JavaScript clock tick.
+const nextReviewTimestamp = sql`greatest(clock_timestamp() at time zone 'UTC', ${softwareAssets.updatedAt} + interval '1 millisecond')`;
+
+function assertReviewState(
+  asset: SoftwareAssetRow,
+  allowedStates: string[],
+  expectedUpdatedAt: string | undefined,
+) {
+  // Legacy imports have no submission metadata. A new submission always sets submittedAt.
+  const currentVersion = expectedUpdatedAt
+    ? asset.updatedAt.getTime() === Date.parse(expectedUpdatedAt)
+    : !asset.reviewState.submittedAt && !asset.reviewState.lifecycleChangedAt;
+  if (!allowedStates.includes(asset.lifecycle) || !currentVersion) {
+    throw new AppError(
+      ErrorCode.VALIDATION_ERROR,
+      "Software submission changed or already processed",
+      409,
+    );
+  }
+}
+
 function requireBoundPrincipal(c: Context): BoundPrincipal {
   const principal = c.get("principal" as never) as BoundPrincipal | undefined;
   if (!principal) throw new AppError(ErrorCode.UNAUTHORIZED, "Missing bound principal", 401);
@@ -902,12 +993,13 @@ function requireCanonicalPrincipalUserId(principal: BoundPrincipal): string {
   return principal.userId;
 }
 
-async function loadAsset(db: PgDb, assetId: string): Promise<SoftwareAssetRow> {
-  const [asset] = await db
-    .select()
-    .from(softwareAssets)
-    .where(eq(softwareAssets.id, assetId))
-    .limit(1);
+async function loadAsset(
+  db: Pick<PgDb, "select">,
+  assetId: string,
+  options?: { forUpdate: boolean },
+): Promise<SoftwareAssetRow> {
+  const query = db.select().from(softwareAssets).where(eq(softwareAssets.id, assetId)).limit(1);
+  const [asset] = await (options?.forUpdate ? query.for("update") : query);
   if (!asset) throw new AppError(ErrorCode.NOT_FOUND, "Software asset not found", 404);
   return asset;
 }
@@ -972,7 +1064,10 @@ function canManageGrants(asset: SoftwareAssetRow, principal: BoundPrincipal): bo
   return false;
 }
 
-async function findOfficialFork(db: PgDb, assetId: string): Promise<SoftwareAssetRow | null> {
+async function findOfficialFork(
+  db: Pick<PgDb, "select">,
+  assetId: string,
+): Promise<SoftwareAssetRow | null> {
   const [row] = await db
     .select()
     .from(softwareAssets)
@@ -981,7 +1076,7 @@ async function findOfficialFork(db: PgDb, assetId: string): Promise<SoftwareAsse
   return row ?? null;
 }
 
-async function latestRevision(db: PgDb, assetId: string) {
+async function latestRevision(db: Pick<PgDb, "select">, assetId: string) {
   const [row] = await db
     .select()
     .from(softwareAssetRevisions)
@@ -1224,6 +1319,43 @@ function assetSummary(row: SoftwareAssetRow): SoftwareAssetSummary {
   };
 }
 
+async function addReviewerNames(db: PgDb, requests: SoftwareAccessRequest[]) {
+  // Legacy subject IDs can be external strings. Only look up canonical IDs in UUID columns.
+  const userIds = new Set<string>();
+  const orgIds = new Set<string>();
+  for (const request of requests) {
+    userIds.add(request.requesterUserId);
+    if (request.requesterOrgId) orgIds.add(request.requesterOrgId);
+    if (request.subject.kind === "org") orgIds.add(request.subject.orgId);
+    else userIds.add(request.subject.userId);
+  }
+  const uuid = z.uuid();
+  const canonicalUserIds = [...userIds].filter((id) => uuid.safeParse(id).success);
+  const [people, organizations] = await Promise.all([
+    db
+      .select({ id: users.id, name: users.displayName })
+      .from(users)
+      .where(inArray(users.id, canonicalUserIds)),
+    db
+      .select({ id: orgs.id, name: orgs.name })
+      .from(orgs)
+      .where(inArray(orgs.id, [...orgIds])),
+  ]);
+  const userNames = new Map(people.map((person) => [person.id, person.name]));
+  const orgNames = new Map(organizations.map((org) => [org.id, org.name]));
+  for (const request of requests) {
+    request.requesterName = userNames.get(request.requesterUserId) ?? null;
+    request.requesterOrgName = request.requesterOrgId
+      ? (orgNames.get(request.requesterOrgId) ?? null)
+      : null;
+    const subject = request.subject;
+    request.subjectName =
+      subject.kind === "org"
+        ? (orgNames.get(subject.orgId) ?? null)
+        : (userNames.get(subject.userId) ?? null);
+  }
+}
+
 function accessRequestView(
   row: typeof softwareAccessRequests.$inferSelect,
   asset: SoftwareAssetRow,
@@ -1271,7 +1403,7 @@ function subjectColumns(subject: z.infer<typeof SoftwareGrantSubjectSchema>) {
 }
 
 async function upsertGrant(
-  db: PgDb,
+  db: Pick<PgDb, "select" | "insert">,
   assetId: string,
   grant: {
     subjectKind: "user" | "org" | "provider-org" | "platform";
@@ -1281,28 +1413,38 @@ async function upsertGrant(
     createdBy?: string | null;
   },
   authz?: AuthzService,
+  mode: "replace" | "extend" = "replace",
 ): Promise<typeof softwareAssetGrants.$inferSelect> {
-  const [existing] = await db
-    .select()
-    .from(softwareAssetGrants)
-    .where(
-      and(
-        eq(softwareAssetGrants.assetId, assetId),
-        eq(softwareAssetGrants.subjectKind, grant.subjectKind),
-        eq(softwareAssetGrants.subjectId, grant.subjectId),
-      ),
-    )
-    .limit(1);
-  if (existing) {
-    await authz?.enqueueMany(softwareGrantTuples(existing, "delete"));
+  if (mode === "replace") {
+    const [existing] = await db
+      .select()
+      .from(softwareAssetGrants)
+      .where(
+        and(
+          eq(softwareAssetGrants.assetId, assetId),
+          eq(softwareAssetGrants.subjectKind, grant.subjectKind),
+          eq(softwareAssetGrants.subjectId, grant.subjectId),
+        ),
+      )
+      .limit(1);
+    if (existing) {
+      await authz?.enqueueMany(softwareGrantTuples(existing, "delete"));
+    }
   }
+  const capabilities = mergeCapabilities([], grant.capabilities);
+  // Separate approvals for the same asset and subject can arrive concurrently.
+  // Merge against the locked row so neither approval can revoke the other.
+  const mergedCapabilities = sql<string[]>`(
+    select jsonb_agg(distinct capability order by capability)
+    from jsonb_array_elements_text(${softwareAssetGrants.capabilities} || excluded.capabilities) as merged(capability)
+  )`;
   const [updated] = await db
     .insert(softwareAssetGrants)
     .values({
       assetId,
       subjectKind: grant.subjectKind,
       subjectId: grant.subjectId,
-      capabilities: mergeCapabilities([], grant.capabilities),
+      capabilities,
       reason: grant.reason ?? null,
       createdBy: grant.createdBy ?? null,
     })
@@ -1313,13 +1455,18 @@ async function upsertGrant(
         softwareAssetGrants.subjectId,
       ],
       set: {
-        capabilities: mergeCapabilities([], grant.capabilities),
+        capabilities: mode === "extend" ? mergedCapabilities : capabilities,
         reason: grant.reason ?? null,
       },
     })
     .returning();
   if (!updated) throw new AppError(ErrorCode.INTERNAL_ERROR, "Software grant upsert failed", 500);
-  await authz?.enqueueMany(softwareGrantTuples(updated, "create"));
+  const creations = softwareGrantTuples({ ...updated, capabilities }, "create");
+  if (mode === "extend") {
+    await authz?.enqueueMany(creations, db);
+  } else {
+    await authz?.enqueueMany(creations);
+  }
   return updated;
 }
 
@@ -1336,16 +1483,9 @@ function softwareGrantTuples(
   });
 }
 
-async function enqueueSoftwareAssetDerivedCreate(
-  authz: AuthzService | undefined,
-  asset: SoftwareAssetRow,
-): Promise<void> {
-  await authz?.enqueueMany(softwareAssetDerivedTuples(asset, "create"));
-}
-
 async function enqueueSoftwareAssetDerivedReplacement(
   authz: AuthzService | undefined,
-  db: PgDb,
+  db: Pick<PgDb, "select" | "insert">,
   before: SoftwareAssetRow,
   after: SoftwareAssetRow,
 ): Promise<void> {
@@ -1354,11 +1494,14 @@ async function enqueueSoftwareAssetDerivedReplacement(
     .select()
     .from(softwareAssetGrants)
     .where(eq(softwareAssetGrants.assetId, after.id));
-  await authz.enqueueMany([
-    ...softwareAssetDerivedTuples(before, "delete"),
-    ...softwareAssetDerivedTuples(after, "create"),
-    ...grants.flatMap((grant) => softwareGrantTuples(grant, "create")),
-  ]);
+  await authz.enqueueMany(
+    [
+      ...softwareAssetDerivedTuples(before, "delete"),
+      ...softwareAssetDerivedTuples(after, "create"),
+      ...grants.flatMap((grant) => softwareGrantTuples(grant, "create")),
+    ],
+    db,
+  );
 }
 
 function softwareAssetDerivedTuples(

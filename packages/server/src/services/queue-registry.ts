@@ -1,4 +1,4 @@
-import { federationClusterQueues, type PgDb, schedulerQueues } from "@kuintessence/db";
+import { auditLog, federationClusterQueues, type PgDb, schedulerQueues } from "@kuintessence/db";
 import {
   AppError,
   ErrorCode,
@@ -23,6 +23,7 @@ import {
   type AuthzService,
   type AuthzTuple,
 } from "../authz/service";
+import type { OrgMembershipRole } from "../middleware/principal-binder";
 import {
   type AgentQueueInventory,
   type QueueInventoryService,
@@ -35,6 +36,7 @@ export interface QueueAccessContext {
   role: RoleName;
   orgId: string | null;
   orgIds?: string[];
+  activeOrgRole?: OrgMembershipRole;
   userId?: string | null;
   email?: string | null;
   sub?: string | null;
@@ -69,6 +71,20 @@ export interface PreferredQueueResolution {
 
 type QueueRow = typeof schedulerQueues.$inferSelect;
 
+function queueAuditDetails(row: QueueRow) {
+  return {
+    name: row.name,
+    agentId: row.agentId,
+    schedulerType: row.schedulerType,
+    targetMode: row.targetMode,
+    queueName: row.queueName,
+    qos: row.qos,
+    policyTags: row.policyTags,
+    visibleOrgIds: row.visibleOrgIds,
+    enabled: row.enabled,
+  };
+}
+
 export interface QueueRegistryOptions {
   inventory?: QueueInventoryService;
   validationMode?: QueueValidationMode;
@@ -102,15 +118,18 @@ function isVisible(row: QueueRow, ctx: QueueAccessContext): boolean {
   return row.visibleOrgIds.some((orgId) => orgIds.includes(orgId));
 }
 
-function assertProviderManagement(rowOrProviderOrgId: QueueRow | string, ctx: QueueAccessContext) {
-  if (isPlatformWide(ctx.role)) return;
-  if (!hasRole(ctx.role, "org_admin")) {
-    throw new AppError(ErrorCode.FORBIDDEN, "Queue management requires org_admin", 403);
-  }
-  const providerOrgId =
-    typeof rowOrProviderOrgId === "string" ? rowOrProviderOrgId : rowOrProviderOrgId.providerOrgId;
-  if (!contextOrgIds(ctx).includes(providerOrgId)) {
-    throw new AppError(ErrorCode.FORBIDDEN, "Cannot manage queues outside your provider org", 403);
+function canManageProviderQueues(providerOrgId: string | null, ctx: QueueAccessContext): boolean {
+  if (isPlatformWide(ctx.role)) return true;
+  if (!providerOrgId || !contextOrgIds(ctx).includes(providerOrgId)) return false;
+  if (hasRole(ctx.role, "org_admin")) return true;
+  return (
+    providerOrgId === ctx.orgId && (ctx.activeOrgRole === "owner" || ctx.activeOrgRole === "admin")
+  );
+}
+
+export function assertProviderManagement(providerOrgId: string | null, ctx: QueueAccessContext) {
+  if (!canManageProviderQueues(providerOrgId, ctx)) {
+    throw new AppError(ErrorCode.FORBIDDEN, "Cannot manage queues for this provider", 403);
   }
 }
 
@@ -163,30 +182,56 @@ export class QueueRegistryService {
       queueName: target.queueName,
     });
 
-    const now = new Date();
-    const [row] = await this.db
-      .insert(schedulerQueues)
-      .values({
-        queueId: input.queueId,
-        name: input.name,
-        providerOrgId,
-        visibleOrgIds: input.visibleOrgIds,
-        agentId: input.agentId,
-        schedulerType: boundSchedulerType ?? input.schedulerType,
-        targetMode: target.targetMode,
-        queueName: target.queueName,
-        qos: input.qos ?? null,
-        enabled: input.enabled,
-        policyTags: input.policyTags,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning();
-    if (!row) {
-      throw new AppError(ErrorCode.INTERNAL_ERROR, "Queue insert returned no rows", 500);
+    const created = await this.db.transaction(async (tx) => {
+      const now = new Date();
+      const [row] = await tx
+        .insert(schedulerQueues)
+        .values({
+          queueId: input.queueId,
+          name: input.name,
+          providerOrgId,
+          visibleOrgIds: input.visibleOrgIds,
+          agentId: input.agentId,
+          schedulerType: boundSchedulerType ?? input.schedulerType,
+          targetMode: target.targetMode,
+          queueName: target.queueName,
+          qos: input.qos ?? null,
+          enabled: input.enabled,
+          policyTags: input.policyTags,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+      if (!row) {
+        throw new AppError(ErrorCode.INTERNAL_ERROR, "Queue insert returned no rows", 500);
+      }
+      await this.recordChange(tx, ctx, row);
+      return row;
+    });
+    return this.toView(created);
+  }
+
+  private async recordChange(
+    tx: Pick<PgDb, "insert">,
+    ctx: QueueAccessContext,
+    after: QueueRow,
+    before?: QueueRow,
+  ): Promise<void> {
+    if (ctx.userId) {
+      await tx.insert(auditLog).values({
+        actor: ctx.userId,
+        orgId: after.providerOrgId,
+        action: before ? "queue.registry.update" : "queue.registry.create",
+        target: after.queueId,
+        diff: {
+          before: before ? queueAuditDetails(before) : undefined,
+          after: queueAuditDetails(after),
+        },
+      });
     }
-    await this.authz?.enqueueMany(queueTuples(row, "create"));
-    return this.toView(row);
+    const changes = before ? queueTuples(before, "delete") : [];
+    changes.push(...queueTuples(after, "create"));
+    await this.authz?.enqueueMany(changes, tx);
   }
 
   async listAdmin(ctx: QueueAccessContext): Promise<QueueRegistryView[]> {
@@ -194,8 +239,7 @@ export class QueueRegistryService {
     const visible: QueueRow[] = [];
     for (const row of rows) {
       if (isPlatformWide(ctx.role) && ctx.orgId && row.providerOrgId !== ctx.orgId) continue;
-      const localAllowed =
-        isPlatformWide(ctx.role) || contextOrgIds(ctx).includes(row.providerOrgId);
+      const localAllowed = canManageProviderQueues(row.providerOrgId, ctx);
       if (await this.filterThroughSpice(row, "manage", ctx, localAllowed)) {
         visible.push(row);
       }
@@ -224,7 +268,7 @@ export class QueueRegistryService {
     const row = await this.getRow(queueId);
     const localAllowed = isPlatformWide(ctx.role) || contextOrgIds(ctx).includes(row.providerOrgId);
     if (this.authz?.mode !== "enforce") {
-      assertProviderManagement(row, ctx);
+      assertProviderManagement(row.providerOrgId, ctx);
     }
     await this.assertThroughSpice(row, "manage", ctx, localAllowed);
     const target = resolveUpdatedQueueTarget(row, patch);
@@ -242,29 +286,44 @@ export class QueueRegistryService {
       targetMode: target.targetMode,
       queueName: target.queueName,
     });
-    const [updated] = await this.db
-      .update(schedulerQueues)
-      .set({
-        name: patch.name,
-        visibleOrgIds: patch.visibleOrgIds,
-        agentId: nextAgentId,
-        schedulerType: boundSchedulerType ?? nextSchedulerType,
-        targetMode: target.targetMode,
-        queueName: target.queueName,
-        qos: patch.qos,
-        enabled: patch.enabled,
-        policyTags: patch.policyTags,
-        updatedAt: new Date(),
-      })
-      .where(eq(schedulerQueues.queueId, queueId))
-      .returning();
-    if (!updated) {
-      throw new AppError(ErrorCode.NOT_FOUND, `Queue ${queueId} not found`, 404);
-    }
-    await this.authz?.enqueueMany([
-      ...queueTuples(row, "delete"),
-      ...queueTuples(updated, "create"),
-    ]);
+    const updated = await this.db.transaction(async (tx) => {
+      // Lock only after the external authorization and inventory checks have completed.
+      const [current] = await tx
+        .select()
+        .from(schedulerQueues)
+        .where(eq(schedulerQueues.queueId, queueId))
+        .for("update");
+      if (!current) {
+        throw new AppError(ErrorCode.NOT_FOUND, `Queue ${queueId} not found`, 404);
+      }
+      if (
+        current.providerOrgId !== row.providerOrgId ||
+        current.updatedAt.getTime() !== row.updatedAt.getTime()
+      ) {
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Queue changed. Reload and try again.", 409);
+      }
+      const [saved] = await tx
+        .update(schedulerQueues)
+        .set({
+          name: patch.name,
+          visibleOrgIds: patch.visibleOrgIds,
+          agentId: nextAgentId,
+          schedulerType: boundSchedulerType ?? nextSchedulerType,
+          targetMode: target.targetMode,
+          queueName: target.queueName,
+          qos: patch.qos,
+          enabled: patch.enabled,
+          policyTags: patch.policyTags,
+          updatedAt: new Date(),
+        })
+        .where(eq(schedulerQueues.queueId, queueId))
+        .returning();
+      if (!saved) {
+        throw new AppError(ErrorCode.NOT_FOUND, `Queue ${queueId} not found`, 404);
+      }
+      await this.recordChange(tx, ctx, saved, current);
+      return saved;
+    });
     return this.toView(updated);
   }
 

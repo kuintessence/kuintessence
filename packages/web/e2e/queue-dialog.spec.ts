@@ -70,7 +70,7 @@ for (const viewport of [
             ],
           },
         });
-      if (path === "/platform/api/cp/agent-registration-context")
+      if (path === "/platform/api/cp/queue-context")
         return route.fulfill({
           json: {
             isPlatformWide: true,
@@ -78,10 +78,9 @@ for (const viewport of [
               { id: provider, name: "算力中心 A" },
               { id: otherProvider, name: "算力中心 B" },
             ],
-            schedulers: ["slurm"],
           },
         });
-      if (path.endsWith("/queue-inventory"))
+      if (path.endsWith("/inventory"))
         return route.fulfill({
           json: {
             agentId: path.split("/").at(-2),
@@ -182,8 +181,8 @@ test("queue list sorts, filters and resizes while keeping actions readable", asy
     const path = new URL(request.url()).pathname;
     if (path.endsWith("/admin/queues")) return route.fulfill({ json: { queues } });
     if (path.endsWith("/cp/agents")) return route.fulfill({ json: { items: [] } });
-    if (path.endsWith("/cp/agent-registration-context"))
-      return route.fulfill({ json: { providerOrgs: [], schedulers: ["slurm"] } });
+    if (path.endsWith("/cp/queue-context"))
+      return route.fulfill({ json: { providerOrgs: [], isPlatformWide: false } });
     if (path.endsWith("/me/active-organization"))
       return route.fulfill({ json: { activeOrganizationId: null, organizations: [] } });
     return route.abort();

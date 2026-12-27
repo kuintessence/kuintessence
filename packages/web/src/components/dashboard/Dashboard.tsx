@@ -11,9 +11,9 @@ import {
   activeJobCount,
   activeWorkflowCount,
   bucketHourly,
-  isPlatformBootstrap,
   type JobRow,
   onlineAgentCount,
+  type ThroughputBucket,
   type WorkflowRunRow,
 } from "../../lib/dashboard-data";
 import { isLocalMode, useLocalCapabilities } from "../../lib/local-mode";
@@ -21,6 +21,7 @@ import { usePlatformCapability } from "../../lib/platform-capabilities";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { CardContent, CardHeader, CardTitle } from "../ui/card";
+import { LoadingState } from "../ui/content-state";
 import { PageHeader, PageShell } from "../ui/page";
 import { AgentsTable } from "./AgentsTable";
 import { EventsList } from "./EventsList";
@@ -32,9 +33,19 @@ const REFETCH_MS = 10_000;
 
 interface JobsResp {
   jobs: JobRow[];
+  total?: number;
+  summary?: {
+    active: number;
+    total: number;
+    from: string;
+    to: string;
+    buckets: ThroughputBucket[];
+  };
 }
 interface WorkflowsResp {
   runs: WorkflowRunRow[];
+  total?: number;
+  summary?: { active: number };
 }
 interface AgentsResp {
   agents: AgentRow[];
@@ -65,7 +76,7 @@ export function Dashboard() {
 
   const jobsQ = useQuery({
     queryKey: ["dashboard", "jobs"],
-    queryFn: () => api.get<JobsResp>("/jobs"),
+    queryFn: () => api.get<JobsResp>(local ? "/jobs" : "/jobs?summary=1"),
     refetchInterval: REFETCH_MS,
   });
   const workflowsQ = useQuery({
@@ -101,18 +112,41 @@ export function Dashboard() {
   const agents = agentsQ.data?.agents ?? [];
   const dashboardError = jobsQ.error ?? workflowsQ.error ?? agentsQ.error;
 
-  const buckets = useMemo(() => bucketHourly(jobs), [jobs]);
+  const summary = jobsQ.data?.summary;
+  const totalJobs = jobsQ.data?.total ?? jobs?.length ?? 0;
+  const totalRuns = workflowsQ.data?.total ?? runs?.length ?? 0;
+  const partialJobs = !summary && totalJobs > (jobs?.length ?? 0);
+  const partialRuns = !workflowsQ.data?.summary && totalRuns > (runs?.length ?? 0);
+  const buckets = useMemo(() => summary?.buckets ?? bucketHourly(jobs), [jobs, summary]);
+  const submissionSearch = summary
+    ? new URLSearchParams({ view: "submissions", from: summary.from, to: summary.to })
+    : null;
   const hourlyTotal = useMemo(() => buckets.reduce((acc, b) => acc + b.count, 0), [buckets]);
 
-  const bootstrap = isPlatformBootstrap(jobs, runs);
-  const showThroughput = jobsQ.isPending || Boolean(jobsQ.error) || hourlyTotal > 0;
+  // The map applies the default view once per visit. Wait for a real history
+  // result so a slow request is never treated as an empty workspace.
+  const noHistory = totalJobs === 0 && totalRuns === 0;
+  const waitingForHistory = jobsQ.isPending || workflowsQ.isPending;
+  const waitingForResources = !local && agentsQ.isPending;
+  if (noHistory && !dashboardError && (waitingForHistory || waitingForResources)) {
+    return (
+      <PageShell className="kq-list-page kq-overview space-y-6" data-testid="dashboard">
+        <PageHeader title={t("dashboard.title")} />
+        <LoadingState>{t("common.loading")}</LoadingState>
+      </PageShell>
+    );
+  }
+  const bootstrap = noHistory && jobs !== undefined && runs !== undefined;
+  const resourcesKnown = local || agentsQ.data !== undefined;
+  const showThroughput =
+    !partialJobs && (jobsQ.isPending || Boolean(jobsQ.error) || hourlyTotal > 0);
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["dashboard"] });
   };
 
   return (
-    <PageShell className="space-y-6" data-testid="dashboard">
+    <PageShell className="kq-list-page kq-overview space-y-6" data-testid="dashboard">
       <PageHeader title={t("dashboard.title")} />
       <FunctionMaps
         ids={["D01"]}
@@ -129,23 +163,31 @@ export function Dashboard() {
               </div>
             ) : null}
 
-            {!dashboardError && bootstrap && !jobsQ.isLoading && !workflowsQ.isLoading ? (
-              <QuickStart onSubmitted={refresh} />
+            {bootstrap && resourcesKnown ? (
+              <QuickStart
+                onSubmitted={refresh}
+                checkResources={!local && onlineAgentCount(agents) === 0}
+              />
             ) : null}
           </>
         }
         dashboard={
           <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <div className="kq-stats grid grid-cols-2 gap-3 fluent:md:gap-4 xl:grid-cols-4">
               <StatCard
                 title={t("dashboard.activeJobs")}
                 icon={ListTodo}
                 tone="running"
-                value={jobsQ.error ? "—" : activeJobCount(jobs)}
+                href={summary ? "/jobs?view=active" : undefined}
+                value={
+                  !jobsQ.isSuccess || partialJobs ? "—" : (summary?.active ?? activeJobCount(jobs))
+                }
                 hint={
-                  jobsQ.error
+                  !jobsQ.isSuccess
                     ? t("dashboard.unavailable")
-                    : t("common.total", { count: jobs?.length ?? 0 })
+                    : partialJobs
+                      ? t("dashboard.partial", { count: totalJobs })
+                      : t("common.total", { count: totalJobs })
                 }
                 testId="stat-active-jobs"
               />
@@ -153,11 +195,17 @@ export function Dashboard() {
                 title={t("dashboard.workflowsInFlight")}
                 icon={GitBranch}
                 tone="running"
-                value={workflowsQ.error ? "—" : activeWorkflowCount(runs)}
+                value={
+                  !workflowsQ.isSuccess || partialRuns
+                    ? "—"
+                    : (workflowsQ.data?.summary?.active ?? activeWorkflowCount(runs))
+                }
                 hint={
-                  workflowsQ.error
+                  !workflowsQ.isSuccess
                     ? t("dashboard.unavailable")
-                    : t("common.total", { count: runs?.length ?? 0 })
+                    : partialRuns
+                      ? t("dashboard.partial", { count: totalRuns })
+                      : t("common.total", { count: totalRuns })
                 }
                 testId="stat-active-workflows"
               />
@@ -175,20 +223,29 @@ export function Dashboard() {
               <StatCard
                 title={t("dashboard.submissions24h")}
                 icon={Activity}
-                value={jobsQ.error ? "—" : hourlyTotal}
-                hint={jobsQ.error ? t("dashboard.unavailable") : t("dashboard.hourlyBuckets")}
+                href={submissionSearch ? `/jobs?${submissionSearch}` : undefined}
+                value={!jobsQ.isSuccess || partialJobs ? "—" : hourlyTotal}
+                hint={
+                  !jobsQ.isSuccess || partialJobs
+                    ? t("dashboard.unavailable")
+                    : t("dashboard.hourlyBuckets")
+                }
                 testId="stat-throughput-total"
               />
             </div>
             <div
               className={
-                showThroughput ? "grid grid-cols-1 items-start gap-4 lg:grid-cols-3" : "space-y-4"
+                showThroughput
+                  ? "grid grid-cols-1 items-start fluent:items-stretch gap-4 lg:grid-cols-3"
+                  : "space-y-4"
               }
             >
               {showThroughput ? (
-                <section className="lg:col-span-2" data-testid="throughput-card">
+                <section className="kq-list-surface lg:col-span-2" data-testid="throughput-card">
                   <CardHeader>
-                    <CardTitle>{t("dashboard.submissionsLast24h")}</CardTitle>
+                    <CardTitle className="kq-section-title">
+                      {t("dashboard.submissionsLast24h")}
+                    </CardTitle>
                   </CardHeader>
                   <CardContent>
                     {jobsQ.error ? (
@@ -202,9 +259,9 @@ export function Dashboard() {
                 </section>
               ) : null}
 
-              <section data-testid="agents-card">
+              <section className="kq-list-surface fluent:self-stretch" data-testid="agents-card">
                 <CardHeader>
-                  <CardTitle>{t("dashboard.agents")}</CardTitle>
+                  <CardTitle className="kq-section-title">{t("dashboard.agents")}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   {agentsQ.error ? (
@@ -218,9 +275,11 @@ export function Dashboard() {
               </section>
             </div>
             {canViewAuditLog ? (
-              <section data-testid="events-card">
+              <section className="kq-list-surface" data-testid="events-card">
                 <CardHeader>
-                  <CardTitle>{t("dashboard.recentActivity")}</CardTitle>
+                  <CardTitle className="kq-section-title">
+                    {t("dashboard.recentActivity")}
+                  </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <EventsList

@@ -68,14 +68,21 @@ if ! sinfo -h -o "%T" 2>/dev/null | grep -Eq "idle|alloc|mix"; then
   exit 1
 fi
 
-/usr/local/bin/kq-register-compose-agent
+agent_command=()
+if [[ "${KQ_PREVIEW_SLURM:-0}" == 1 ]]; then
+  # Existing preview releases keep the Agent database, TLS bundle and private job roots on one PVC.
+  # Migrate only root-owned state, without following links or changing file modes.
+  chown -hR --from=root kq-preview:kq-preview /var/lib/kuintessence
+  agent_command=(runuser -u kq-preview --)
+fi
+
+"${agent_command[@]}" /usr/local/bin/kq-register-compose-agent
 
 if [[ "${KQ_AIO_MANAGED_RUNTIME:-0}" == 1 ]]; then
   chown -R kq:kq /var/lib/kuintessence /var/cache/bun
-  runuser -u kq --preserve-environment -- /usr/local/bin/kq-start-agent &
-else
-  /usr/local/bin/kq-start-agent &
+  agent_command=(runuser -u kq --preserve-environment --)
 fi
+"${agent_command[@]}" /usr/local/bin/kq-start-agent &
 agent_pid="$!"
 
 children=("${slurmctld_pid}" "${slurmd_pid}" "${agent_pid}")

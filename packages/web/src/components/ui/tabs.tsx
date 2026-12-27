@@ -11,7 +11,7 @@ export const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "inline-flex min-h-9 max-w-full flex-wrap items-center gap-1 rounded-md bg-muted/60 p-1 text-muted-foreground",
+      "inline-flex min-h-9 max-w-full flex-wrap items-center gap-1 rounded-md bg-muted/60 p-1 fluent:bg-transparent fluent:p-1 text-muted-foreground",
       className,
     )}
     {...props}
@@ -26,8 +26,8 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex cursor-pointer appearance-none items-center justify-center whitespace-nowrap rounded-sm bg-transparent px-3 py-1.5 text-xs font-medium ring-offset-background transition-[background-color,border-color,color] hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-      "disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm",
+      "kq-tab relative inline-flex cursor-pointer appearance-none items-center justify-center whitespace-nowrap rounded-sm bg-transparent px-3 py-1.5 text-xs font-medium fluent:py-2 fluent:text-sm ring-offset-background transition-[background-color,border-color,color] hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+      "disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm fluent:data-[state=active]:bg-transparent fluent:data-[state=active]:shadow-none",
       className,
     )}
     {...props}

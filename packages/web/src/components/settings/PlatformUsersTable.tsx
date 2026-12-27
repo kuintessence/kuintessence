@@ -2,7 +2,7 @@ import { ApiError } from "@kuintessence/shared/browser";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PaginationState, SortingState } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
@@ -107,13 +107,17 @@ export function PlatformUsersTable() {
       setAction(null);
     },
   });
-  function open(intent: UserAction) {
-    update.reset();
-    setEmail(intent.type === "create" ? "" : intent.user.email);
-    setDisplayName(intent.type === "edit" ? (intent.user.displayName ?? "") : "");
-    setReason("");
-    setAction(intent);
-  }
+  const resetUpdate = update.reset;
+  const open = useCallback(
+    (intent: UserAction) => {
+      resetUpdate();
+      setEmail(intent.type === "create" ? "" : intent.user.email);
+      setDisplayName(intent.type === "edit" ? (intent.user.displayName ?? "") : "");
+      setReason("");
+      setAction(intent);
+    },
+    [resetUpdate],
+  );
   const editingProfile = action?.type === "create" || action?.type === "edit";
   const title =
     action?.type === "status"
@@ -124,91 +128,95 @@ export function PlatformUsersTable() {
     typeof errorDetails === "object" && errorDetails && "reason" in errorDetails
       ? errorDetails.reason
       : null;
-  const columns: DataTableColumn<PlatformUser>[] = [
-    {
-      id: "member",
-      accessorFn: (user) => user.displayName || user.email,
-      header: t("cp.users.col.email"),
-      size: 225,
-      cell: ({ row: { original: user } }) => (
-        <>
-          <div className="font-medium">{user.displayName || user.email}</div>
-          {user.displayName && <div className="text-xs text-muted-foreground">{user.email}</div>}
-        </>
-      ),
-    },
-    {
-      id: "organization",
-      accessorFn: (user) => user.organizations.map((org) => org.name).join(", ") || "—",
-      header: t("operations.resources.provider"),
-      size: 155,
-    },
-    {
-      accessorKey: "role",
-      header: t("cp.users.col.role"),
-      size: 126,
-      cell: ({ row }) =>
-        t(`cp.users.roles.${row.original.role}`, { defaultValue: row.original.role }),
-    },
-    {
-      id: "status",
-      accessorFn: (user) => user.suspended,
-      header: t("operations.users.status"),
-      size: 108,
-      cell: ({ row }) => (
-        <Badge variant={row.original.suspended ? "cancelled" : "running"}>
-          {t(row.original.suspended ? "cp.common.disabled" : "cp.common.enabled")}
-        </Badge>
-      ),
-    },
-    {
-      id: "actions",
-      header: t("cp.agents.col.actions"),
-      size: 182,
-      enableResizing: false,
-      cell: ({ row: { original: user } }) =>
-        !mobileReadOnly && (user.canManage || user.canEdit) ? (
-          <div className="flex items-center gap-1">
-            {user.canEdit && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="px-2"
-                onClick={() => open({ type: "edit", user })}
-              >
-                {t("operations.users.editAction")}
-              </Button>
-            )}
-            {user.canManage && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="px-2"
-                onClick={() => open({ type: "status", user })}
-              >
-                {t(
-                  user.suspended
-                    ? "operations.users.enableAction"
-                    : "operations.users.disableAction",
-                )}
-              </Button>
-            )}
-            {user.canEdit && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="px-2 text-status-failed"
-                onClick={() => open({ type: "delete", user })}
-              >
-                {t("operations.users.deleteAction")}
-              </Button>
-            )}
-          </div>
-        ) : (
-          "—"
+  // Stable cell renderers keep the invoking button mounted while its dialog is open.
+  const columns = useMemo<DataTableColumn<PlatformUser>[]>(() => {
+    const columns: DataTableColumn<PlatformUser>[] = [
+      {
+        id: "member",
+        accessorFn: (user) => user.displayName || user.email,
+        header: t("cp.users.col.email"),
+        size: 225,
+        cell: ({ row: { original: user } }) => (
+          <>
+            <div className="font-medium">{user.displayName || user.email}</div>
+            {user.displayName && <div className="text-xs text-muted-foreground">{user.email}</div>}
+          </>
         ),
-    },
-  ];
+      },
+      {
+        id: "organization",
+        accessorFn: (user) => user.organizations.map((org) => org.name).join(", ") || "—",
+        header: t("operations.resources.provider"),
+        size: 155,
+      },
+      {
+        accessorKey: "role",
+        header: t("cp.users.col.role"),
+        size: 126,
+        cell: ({ row }) =>
+          t(`cp.users.roles.${row.original.role}`, { defaultValue: row.original.role }),
+      },
+      {
+        id: "status",
+        accessorFn: (user) => user.suspended,
+        header: t("operations.users.status"),
+        size: 108,
+        cell: ({ row }) => (
+          <Badge variant={row.original.suspended ? "cancelled" : "running"}>
+            {t(row.original.suspended ? "cp.common.disabled" : "cp.common.enabled")}
+          </Badge>
+        ),
+      },
+      {
+        id: "actions",
+        header: t("cp.agents.col.actions"),
+        size: 182,
+        enableResizing: false,
+        cell: ({ row: { original: user } }) =>
+          !mobileReadOnly && (user.canManage || user.canEdit) ? (
+            <div className="flex items-center gap-1">
+              {user.canEdit && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="px-2"
+                  onClick={() => open({ type: "edit", user })}
+                >
+                  {t("operations.users.editAction")}
+                </Button>
+              )}
+              {user.canManage && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="px-2"
+                  onClick={() => open({ type: "status", user })}
+                >
+                  {t(
+                    user.suspended
+                      ? "operations.users.enableAction"
+                      : "operations.users.disableAction",
+                  )}
+                </Button>
+              )}
+              {user.canEdit && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="px-2 text-status-failed"
+                  onClick={() => open({ type: "delete", user })}
+                >
+                  {t("operations.users.deleteAction")}
+                </Button>
+              )}
+            </div>
+          ) : (
+            "—"
+          ),
+      },
+    ];
+    return mobileReadOnly ? columns.filter((column) => column.id !== "actions") : columns;
+  }, [mobileReadOnly, open, t]);
   return (
     <div className="space-y-4" data-testid="platform-users">
       <PageHeader
@@ -283,7 +291,32 @@ export function PlatformUsersTable() {
           getRowId={(user) => user.id}
           caption={t("operations.resources.users")}
           resizable
-          pinnedEndColumn="actions"
+          pinnedEndColumn={mobileReadOnly ? undefined : "actions"}
+          renderRow={
+            mobileReadOnly
+              ? (user) => (
+                  <div className="space-y-2 border-b border-border px-2 py-3 text-sm [overflow-wrap:anywhere]">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="font-semibold">{user.displayName || user.email}</div>
+                        {user.displayName && (
+                          <div className="text-muted-foreground">{user.email}</div>
+                        )}
+                      </div>
+                      <Badge variant={user.suspended ? "cancelled" : "running"}>
+                        {t(user.suspended ? "cp.common.disabled" : "cp.common.enabled")}
+                      </Badge>
+                    </div>
+                    <div>{t(`cp.users.roles.${user.role}`, { defaultValue: user.role })}</div>
+                    {user.organizations.length > 0 && (
+                      <p className="text-muted-foreground">
+                        {user.organizations.map((org) => org.name).join(", ")}
+                      </p>
+                    )}
+                  </div>
+                )
+              : undefined
+          }
           pagination={pagination}
           onPaginationChange={setPagination}
           sorting={sorting}

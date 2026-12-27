@@ -23,16 +23,28 @@ export interface JobSubmitDraftWorkdirEntry {
   size: number | null;
 }
 
+export interface UsecaseDraft {
+  id: string;
+  version: string;
+  inputs: JobUsecaseInputs;
+  dataInputs: JobDataInputs;
+}
+
 export interface JobSubmitDraft {
   mode: JobSubmitDraftMode;
   name: string;
   command: string;
-  cpus: number;
-  memMb: number;
+  cpus: number | string;
+  memMb: number | string;
+  gpus?: number | string;
+  nodeCount?: number | string;
+  wallTimeSec?: number | string;
   placementSelection: PlacementSelection;
   legacyQueueId?: string;
   nativeProfileJobId?: string;
   selectedUsecaseId: string | null;
+  selectedUsecaseVersion?: string;
+  otherUsecases?: UsecaseDraft[];
   usecaseInputs: JobUsecaseInputs;
   usecaseDataInputs: JobDataInputs;
   commandWorkdirEntries: JobSubmitDraftWorkdirEntry[];
@@ -44,21 +56,32 @@ interface StoredJobSubmitDraft extends JobSubmitDraft {
   savedAt: number;
 }
 
-const SENSITIVE_INPUT_DESCRIPTOR = /(token|secret|password|credential|api[_-]?key)/i;
+const SENSITIVE_INPUT_DESCRIPTOR =
+  /(token|secret|password|passphrase|credential|authorization|(?:api|private|access|ssh)[_-]?key)/i;
 const PRESIGNED_URL_MARKER = /(?:[?&](?:x-amz-|signature=|token=)|[?&]se=)/i;
 const SENSITIVE_COMMAND_MARKER =
   /(?:--(?:token|secret|password|credential|api[_-]?key)\b|(?:token|secret|password|credential|api[_-]?key)\s*=)/i;
 
 function containsPersistableSecret(value: string): boolean {
-  return PRESIGNED_URL_MARKER.test(value) || SENSITIVE_COMMAND_MARKER.test(value);
+  return (
+    PRESIGNED_URL_MARKER.test(value) ||
+    SENSITIVE_COMMAND_MARKER.test(value) ||
+    /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bBearer\s+\S+/i.test(value)
+  );
+}
+
+export function sensitiveJobInput(descriptor: string, value: unknown): boolean {
+  return (
+    SENSITIVE_INPUT_DESCRIPTOR.test(descriptor) ||
+    (typeof value === "string" && containsPersistableSecret(value))
+  );
 }
 
 function hasSensitiveDraftValue(draft: JobSubmitDraft): boolean {
   if (containsPersistableSecret(draft.command)) return true;
-  return Object.entries(draft.usecaseInputs).some(
-    ([descriptor, value]) =>
-      SENSITIVE_INPUT_DESCRIPTOR.test(descriptor) ||
-      (typeof value === "string" && containsPersistableSecret(value)),
+  const inputs = [draft.usecaseInputs, ...(draft.otherUsecases ?? []).map((item) => item.inputs)];
+  return inputs.some((values) =>
+    Object.entries(values).some(([descriptor, value]) => sensitiveJobInput(descriptor, value)),
   );
 }
 
@@ -86,10 +109,15 @@ export function loadJobSubmitDraft(key: string | null): JobSubmitDraft | null {
       command: stored.command,
       cpus: stored.cpus,
       memMb: stored.memMb,
+      gpus: stored.gpus,
+      nodeCount: stored.nodeCount,
+      wallTimeSec: stored.wallTimeSec,
       placementSelection: stored.placementSelection,
       ...(stored.nativeProfileJobId ? { nativeProfileJobId: stored.nativeProfileJobId } : {}),
       ...(stored.legacyQueueId ? { legacyQueueId: stored.legacyQueueId } : {}),
       selectedUsecaseId: stored.selectedUsecaseId,
+      selectedUsecaseVersion: stored.selectedUsecaseVersion,
+      otherUsecases: stored.otherUsecases,
       usecaseInputs: stored.usecaseInputs,
       usecaseDataInputs: stored.usecaseDataInputs,
       commandWorkdirEntries: stored.commandWorkdirEntries,
@@ -101,12 +129,12 @@ export function loadJobSubmitDraft(key: string | null): JobSubmitDraft | null {
   }
 }
 
-export function saveJobSubmitDraft(key: string | null, draft: JobSubmitDraft): void {
-  if (!key || typeof sessionStorage === "undefined") return;
+export function saveJobSubmitDraft(key: string | null, draft: JobSubmitDraft): boolean {
+  if (!key || typeof sessionStorage === "undefined") return false;
   const parsed = parseDraft(draft);
   if (!parsed || hasSensitiveDraftValue(parsed)) {
     sessionStorage.removeItem(key);
-    return;
+    return false;
   }
   const stored: StoredJobSubmitDraft = {
     ...parsed,
@@ -115,8 +143,9 @@ export function saveJobSubmitDraft(key: string | null, draft: JobSubmitDraft): v
   };
   try {
     sessionStorage.setItem(key, JSON.stringify(stored));
+    return true;
   } catch {
-    // Draft recovery is optional when browser storage is unavailable or full.
+    return false;
   }
 }
 
@@ -144,8 +173,11 @@ function parseDraft(value: unknown): JobSubmitDraft | null {
     (value.mode !== "command" && value.mode !== "usecase") ||
     !isStringWithin(value.name, 255) ||
     !isStringWithin(value.command, 100_000) ||
-    !isPositiveInteger(value.cpus) ||
-    !isPositiveInteger(value.memMb) ||
+    !isResourceInput(value.cpus) ||
+    !isResourceInput(value.memMb) ||
+    (value.gpus !== undefined && !isResourceInput(value.gpus)) ||
+    (value.nodeCount !== undefined && !isResourceInput(value.nodeCount)) ||
+    (value.wallTimeSec !== undefined && !isResourceInput(value.wallTimeSec)) ||
     !isPlacementSelection(value.placementSelection) ||
     !(value.selectedUsecaseId === null || isStringWithin(value.selectedUsecaseId, 255)) ||
     !Array.isArray(value.commandWorkdirEntries) ||
@@ -164,6 +196,9 @@ function parseDraft(value: unknown): JobSubmitDraft | null {
     command: value.command,
     cpus: value.cpus,
     memMb: value.memMb,
+    gpus: value.gpus,
+    nodeCount: value.nodeCount,
+    wallTimeSec: value.wallTimeSec,
     placementSelection: value.placementSelection,
     ...(typeof value.nativeProfileJobId === "string" &&
     /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(value.nativeProfileJobId) &&
@@ -174,11 +209,30 @@ function parseDraft(value: unknown): JobSubmitDraft | null {
       ? { legacyQueueId: value.legacyQueueId }
       : {}),
     selectedUsecaseId: value.selectedUsecaseId,
+    selectedUsecaseVersion: isStringWithin(value.selectedUsecaseVersion, 255)
+      ? value.selectedUsecaseVersion
+      : undefined,
+    otherUsecases: Array.isArray(value.otherUsecases)
+      ? value.otherUsecases.flatMap(parseUsecaseDraft)
+      : undefined,
     usecaseInputs: usecaseInputs.data,
     usecaseDataInputs: usecaseDataInputs.data,
     commandWorkdirEntries: value.commandWorkdirEntries,
     commandWorkdirFolders: value.commandWorkdirFolders,
   };
+}
+
+function parseUsecaseDraft(value: unknown): UsecaseDraft[] {
+  if (!isRecord(value) || !isStringWithin(value.id, 255) || !isStringWithin(value.version, 255)) {
+    return [];
+  }
+  const inputs = JobUsecaseInputsSchema.safeParse(value.inputs);
+  const dataInputs = JobDataInputsSchema.safeParse(value.dataInputs);
+  if (!inputs.success || !dataInputs.success) return [];
+  if (Object.entries(inputs.data).some(([key, input]) => sensitiveJobInput(key, input))) return [];
+  return [
+    { id: value.id, version: value.version, inputs: inputs.data, dataInputs: dataInputs.data },
+  ];
 }
 
 function parseLegacyDraft(value: Record<string, unknown>): JobSubmitDraft | null {
@@ -200,8 +254,9 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function isPositiveInteger(value: unknown): value is number {
-  return isFiniteNumber(value) && Number.isInteger(value) && value > 0;
+// Keep partially edited numeric fields in drafts. Submission validates the actual limits.
+function isResourceInput(value: unknown): value is number | string {
+  return isFiniteNumber(value) || (typeof value === "string" && /^[0-9eE.+-]{0,64}$/.test(value));
 }
 
 function isStringWithin(value: unknown, max: number): value is string {

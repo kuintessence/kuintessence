@@ -1,9 +1,22 @@
 import { describe, expect, test } from "vitest";
-import { isWorkflowQueueUuid } from "./WorkflowResourcesStep";
+import { isWorkflowQueueSelectable } from "./WorkflowResourcesStep";
 
-describe("isWorkflowQueueUuid", () => {
-  test("accepts queue registry UUIDs and rejects scheduler slugs", () => {
-    expect(isWorkflowQueueUuid("88888888-8888-4888-8888-888888888301")).toBe(true);
-    expect(isWorkflowQueueUuid("torque-workq")).toBe(false);
+describe("isWorkflowQueueSelectable", () => {
+  test("accepts registry IDs and honors queue availability", () => {
+    expect(isWorkflowQueueSelectable({ queueId: "88888888-8888-4888-8888-888888888301" })).toBe(
+      true,
+    );
+    expect(isWorkflowQueueSelectable({ queueId: "torque-workq" })).toBe(true);
+    expect(isWorkflowQueueSelectable({ queueId: "x".repeat(256) })).toBe(false);
+    expect(
+      isWorkflowQueueSelectable({
+        queueId: "maintenance",
+        submitEligibility: {
+          state: "blocked",
+          reason: "queue_not_accepting",
+          retryable: true,
+        },
+      }),
+    ).toBe(false);
   });
 });

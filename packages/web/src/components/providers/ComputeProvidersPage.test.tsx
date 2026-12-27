@@ -65,9 +65,9 @@ test.each(["provider", "operator"] as const)(
     expect(link.getAttribute("href")).toBe(
       `${mode === "operator" ? "/interconnect" : "/cp/interconnect"}?organizationId=org-a#availability-zones`,
     );
-    expect(
-      screen.getByText("算力中心下设可用区，集群归属于可用区。点击数量查看或配置。"),
-    ).toBeTruthy();
+    expect(link.textContent).toBe("0");
+    link.focus();
+    expect(document.activeElement).toBe(link);
     unmount();
     client.clear();
   },

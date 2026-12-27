@@ -164,6 +164,7 @@ export function SpackSpecConfigSheet({
                 <Input
                   {...field}
                   value={softwareVersion}
+                  placeholder="2312"
                   onChange={(e) => onSoftwareVersionChange(e.target.value)}
                   data-testid="software-usecase-spec-version"
                 />
@@ -194,6 +195,7 @@ export function SpackSpecConfigSheet({
                 <Input
                   {...field}
                   value={variants}
+                  placeholder="+mpi precision=double"
                   onChange={(e) => onVariantsChange(e.target.value)}
                   data-testid="software-usecase-spec-variants"
                 />

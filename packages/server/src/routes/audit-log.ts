@@ -1,11 +1,12 @@
 import { auditLog, type PgDb } from "@kuintessence/db";
-import { and, count, desc, gte, ilike, lte, or, sql } from "drizzle-orm";
+import { type AuditSearchFields, auditSubjectGroups } from "@kuintessence/shared";
+import { and, count, desc, eq, gte, ilike, inArray, lt, lte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { requireAuditReadPermission } from "../authz/audit-read-guard";
 import type { AuthzService } from "../authz/service";
 import { makeAliasRecorder } from "../desensitize/alias-recorder";
 import { loadDesensitizeConfig } from "../desensitize/config-loader";
-import { decideAction } from "../desensitize/decision";
+import { type DesensitizeConfig, decideAction } from "../desensitize/decision";
 import { applyDesensitizationToBody } from "../middleware/desensitize";
 import type { BoundPrincipal } from "../middleware/principal-binder";
 import { AuditLogQuerySchema, auditSearchPattern } from "./audit-log-query";
@@ -14,6 +15,48 @@ export interface AuditLogRouteOptions {
   /** Stable salt used by the `alias` action. Default: "kq-audit-v1". */
   aliasSalt?: string;
   authz?: AuthzService;
+}
+
+// Mirror the response walker, including every ancestor. Searching a masked
+// value, even when it only changes the total count, would disclose it.
+function searchableFields(config: DesensitizeConfig): AuditSearchFields {
+  const visible = (fieldPath: string) => decideAction(config, { fieldPath }) === "passthrough";
+  function allowed(field: string) {
+    if (!visible("entries")) return false;
+    const keys = field.split(".");
+    return keys.every((_, index) => {
+      const prefix = keys.slice(0, index + 1).join(".");
+      return visible(prefix) && visible(`entries.${prefix}`);
+    });
+  }
+  const action = allowed("action");
+  const target = allowed("target");
+  return {
+    action,
+    actor: allowed("actor"),
+    target,
+    createdAt: allowed("createdAt"),
+    subject:
+      action &&
+      target &&
+      auditSubjectGroups.every((group) => group.paths.every((path) => allowed(`diff.${path}`))),
+  };
+}
+
+function matchDisplayedSubject(value: string) {
+  return or(
+    ...auditSubjectGroups.map(({ actions, paths }) => {
+      const names = paths.map((path) => {
+        const keys = sql`string_to_array(${path}, '.')`;
+        return sql`case when jsonb_typeof(${auditLog.diff} #> ${keys}) = 'string'
+        then nullif(${auditLog.diff} #>> ${keys}, '') end`;
+      });
+      return and(
+        inArray(auditLog.action, actions),
+        ilike(sql`coalesce(${sql.join(names, sql`, `)})`, auditSearchPattern(value)),
+      );
+    }),
+  );
 }
 
 export function createAuditLogRoutes(db: PgDb, opts: AuditLogRouteOptions = {}) {
@@ -27,27 +70,39 @@ export function createAuditLogRoutes(db: PgDb, opts: AuditLogRouteOptions = {}) 
     await requireAuditReadPermission(c, opts.authz, "audit_read", "audit-log");
     const q = AuditLogQuerySchema.parse(c.req.query());
     const config = await loadDesensitizeConfig(db);
-    // Searching hidden raw values would reveal them through matching counts.
+    const searchable = searchableFields(config);
     const match = (field: "action" | "actor" | "target", value: string) =>
-      decideAction(config, { fieldPath: field }) === "passthrough"
-        ? ilike(auditLog[field], auditSearchPattern(value))
-        : sql`false`;
+      searchable[field] ? ilike(auditLog[field], auditSearchPattern(value)) : sql`false`;
     const filter = and(
       q.search
-        ? or(match("action", q.search), match("actor", q.search), match("target", q.search))
+        ? or(
+            match("action", q.search),
+            match("actor", q.search),
+            match("target", q.search),
+            searchable.action && q.searchActions
+              ? inArray(auditLog.action, q.searchActions)
+              : undefined,
+            searchable.subject ? matchDisplayedSubject(q.search) : undefined,
+          )
+        : undefined,
+      q.sameAction
+        ? searchable.action
+          ? eq(auditLog.action, q.sameAction)
+          : sql`false`
+        : undefined,
+      q.sameTarget
+        ? searchable.target
+          ? eq(auditLog.target, q.sameTarget)
+          : sql`false`
         : undefined,
       q.action ? match("action", q.action) : undefined,
       q.actor ? match("actor", q.actor) : undefined,
       q.target ? match("target", q.target) : undefined,
-      q.from
-        ? decideAction(config, { fieldPath: "createdAt" }) === "passthrough"
-          ? gte(auditLog.createdAt, new Date(q.from))
-          : sql`false`
-        : undefined,
-      q.to
-        ? decideAction(config, { fieldPath: "createdAt" }) === "passthrough"
-          ? lte(auditLog.createdAt, new Date(q.to))
-          : sql`false`
+      !searchable.createdAt && (q.from || q.to || q.toExclusive) ? sql`false` : undefined,
+      searchable.createdAt && q.from ? gte(auditLog.createdAt, new Date(q.from)) : undefined,
+      searchable.createdAt && q.to ? lte(auditLog.createdAt, new Date(q.to)) : undefined,
+      searchable.createdAt && q.toExclusive
+        ? lt(auditLog.createdAt, new Date(q.toExclusive))
         : undefined,
     );
     const { list, total } = await db.transaction(
@@ -81,7 +136,7 @@ export function createAuditLogRoutes(db: PgDb, opts: AuditLogRouteOptions = {}) 
         recordAlias,
       },
     );
-    return c.json(body);
+    return c.json({ ...body, searchable });
   });
 
   return r;

@@ -1443,15 +1443,20 @@ describe("software routes", () => {
       undefined,
       ROUTE_USER_ID,
     );
-    const reviewRes = await platform.app.request(
-      `/api/software/access-requests/${createBody.data.id}/review`,
-      {
+    await dbHandle.insert(softwareAssetGrants).values({
+      assetId: asset.id,
+      subjectKind: "user",
+      subjectId: ROUTE_USER_ID,
+      capabilities: ["view"],
+    });
+    const review = () =>
+      platform.app.request(`/api/software/access-requests/${createBody.data.id}/review`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ decision: "approved", reason: "approved for test" }),
-      },
-    );
-    expect(reviewRes.status).toBe(200);
+      });
+    const reviews = await Promise.all([review(), review()]);
+    expect(reviews.map((response) => response.status).sort()).toEqual([200, 400]);
     const grants = await dbHandle
       .select()
       .from(softwareAssetGrants)
@@ -1461,6 +1466,7 @@ describe("software routes", () => {
         (grant) =>
           grant.subjectKind === "user" &&
           grant.subjectId === ROUTE_USER_ID &&
+          grant.capabilities.includes("view") &&
           grant.capabilities.includes("install"),
       ),
     ).toBe(true);
@@ -1468,7 +1474,9 @@ describe("software routes", () => {
       .select()
       .from(auditLog)
       .where(eq(auditLog.action, "software.access_request.review"));
-    const reviewAudit = reviewAudits.find((row) => row.target === asset.id);
+    const matchingAudits = reviewAudits.filter((row) => row.target === asset.id);
+    expect(matchingAudits).toHaveLength(1);
+    const [reviewAudit] = matchingAudits;
     expect(reviewAudit?.actor).toBe(ROUTE_USER_ID);
     expect(reviewAudit?.actor).not.toBe(reviewerSub);
   });

@@ -179,7 +179,7 @@ function installFetch(platformWide = false) {
         ),
       );
     }
-    if (url === "/platform/api/cp/agent-registration-context" && method === "GET") {
+    if (url === "/platform/api/cp/queue-context" && method === "GET") {
       return Promise.resolve(
         new Response(
           JSON.stringify({
@@ -188,19 +188,18 @@ function installFetch(platformWide = false) {
               { id: "33333333-3333-4333-8333-333333333333", name: "Consumer" },
             ],
             isPlatformWide: platformWide,
-            schedulers: ["slurm", "pbs-pro"],
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         ),
       );
     }
-    if (url === "/platform/api/admin/agents/agent-slurm/queue-inventory" && method === "GET") {
+    if (url === "/platform/api/admin/queues/agents/agent-slurm/inventory" && method === "GET") {
       return inventoryResponse("agent-slurm", "slurm", "normal", true);
     }
-    if (url === "/platform/api/admin/agents/agent-gpu/queue-inventory" && method === "GET") {
+    if (url === "/platform/api/admin/queues/agents/agent-gpu/inventory" && method === "GET") {
       return inventoryResponse("agent-gpu", "pbs-pro", "gpu");
     }
-    if (url === "/platform/api/admin/agents/agent-other/queue-inventory" && method === "GET") {
+    if (url === "/platform/api/admin/queues/agents/agent-other/inventory" && method === "GET") {
       return inventoryResponse("agent-other", "torque", "other");
     }
     if (url === "/platform/api/admin/queues" && method === "POST") {
@@ -476,9 +475,9 @@ describe("CpQueuesPage", () => {
             }),
           );
         }
-        if (url === "/platform/api/cp/agent-registration-context" && method === "GET") {
+        if (url === "/platform/api/cp/queue-context" && method === "GET") {
           return Promise.resolve(
-            new Response(JSON.stringify({ providerOrgs: [], schedulers: [] }), {
+            new Response(JSON.stringify({ providerOrgs: [], isPlatformWide: false }), {
               status: 200,
               headers: { "Content-Type": "application/json" },
             }),
@@ -618,15 +617,15 @@ describe("CpQueuesPage", () => {
             ),
           );
         }
-        if (url === "/platform/api/cp/agent-registration-context" && method === "GET") {
+        if (url === "/platform/api/cp/queue-context" && method === "GET") {
           return Promise.resolve(
-            new Response(JSON.stringify({ providerOrgs: [], schedulers: [] }), {
+            new Response(JSON.stringify({ providerOrgs: [], isPlatformWide: false }), {
               status: 200,
               headers: { "Content-Type": "application/json" },
             }),
           );
         }
-        if (url === "/platform/api/admin/agents/agent-pbs/queue-inventory" && method === "GET") {
+        if (url === "/platform/api/admin/queues/agents/agent-pbs/inventory" && method === "GET") {
           return queueInventoryResponse({
             agentId: "agent-pbs",
             providerOrgId: "11111111-1111-4111-8111-111111111111",
@@ -664,7 +663,10 @@ describe("CpQueuesPage", () => {
             managedTargets: [],
           });
         }
-        if (url === "/platform/api/admin/agents/agent-torque/queue-inventory" && method === "GET") {
+        if (
+          url === "/platform/api/admin/queues/agents/agent-torque/inventory" &&
+          method === "GET"
+        ) {
           return queueInventoryResponse({
             agentId: "agent-torque",
             providerOrgId: "11111111-1111-4111-8111-111111111111",
@@ -747,15 +749,15 @@ describe("CpQueuesPage", () => {
             ),
           );
         }
-        if (url === "/platform/api/cp/agent-registration-context" && method === "GET") {
+        if (url === "/platform/api/cp/queue-context" && method === "GET") {
           return Promise.resolve(
-            new Response(JSON.stringify({ providerOrgs: [], schedulers: [] }), {
+            new Response(JSON.stringify({ providerOrgs: [], isPlatformWide: false }), {
               status: 200,
               headers: { "Content-Type": "application/json" },
             }),
           );
         }
-        if (url === "/platform/api/admin/agents/agent-stale/queue-inventory" && method === "GET") {
+        if (url === "/platform/api/admin/queues/agents/agent-stale/inventory" && method === "GET") {
           return queueInventoryResponse({
             agentId: "agent-stale",
             providerOrgId: "11111111-1111-4111-8111-111111111111",
@@ -833,18 +835,18 @@ describe("CpQueuesPage", () => {
           ),
         );
       }
-      if (url === "/platform/api/cp/agent-registration-context" && method === "GET") {
+      if (url === "/platform/api/cp/queue-context" && method === "GET") {
         return Promise.resolve(
           new Response(
             JSON.stringify({
               providerOrgs: [{ id: "11111111-1111-4111-8111-111111111111", name: "Provider" }],
-              schedulers: ["pbs-pro"],
+              isPlatformWide: false,
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           ),
         );
       }
-      if (url === "/platform/api/admin/agents/agent-stale/queue-inventory" && method === "GET") {
+      if (url === "/platform/api/admin/queues/agents/agent-stale/inventory" && method === "GET") {
         return queueInventoryResponse({
           agentId: "agent-stale",
           providerOrgId: "11111111-1111-4111-8111-111111111111",
@@ -994,15 +996,15 @@ describe("CpQueuesPage", () => {
           ),
         );
       }
-      if (url === "/platform/api/cp/agent-registration-context" && method === "GET") {
+      if (url === "/platform/api/cp/queue-context" && method === "GET") {
         return Promise.resolve(
-          new Response(JSON.stringify({ providerOrgs: [], schedulers: [] }), {
+          new Response(JSON.stringify({ providerOrgs: [], isPlatformWide: false }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
           }),
         );
       }
-      if (url === "/platform/api/admin/agents/agent-slurm/queue-inventory" && method === "GET") {
+      if (url === "/platform/api/admin/queues/agents/agent-slurm/inventory" && method === "GET") {
         return inventoryResponse("agent-slurm", "slurm", "batch", true);
       }
       if (url === "/platform/api/admin/queues/queue-default" && method === "PATCH") {

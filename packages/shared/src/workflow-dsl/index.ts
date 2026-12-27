@@ -23,6 +23,14 @@ export {
   type Uuid,
   UuidSchema,
 } from "./common";
+export {
+  inputSourceIds,
+  scopedNodeId,
+  switchEdges,
+  switchTargets,
+  type WorkflowNodeEntry,
+  workflowNodeEntries,
+} from "./dependencies";
 export { expandGenerate } from "./expand-generate";
 export {
   type Expr,
@@ -121,7 +129,7 @@ export {
   type SlotRelation,
   SlotRelationSchema,
 } from "./slot";
-export { validateWorkflow } from "./validate";
+export { requirementIssue, validateWorkflow } from "./validate";
 export {
   type Advanced,
   AdvancedSchema,

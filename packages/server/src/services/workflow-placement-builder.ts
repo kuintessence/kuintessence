@@ -6,6 +6,7 @@ import {
   sandboxRuntimeProfiles,
   softwareAssetRevisions,
   workflowArtifacts,
+  workflowExecutionJobs,
   workflowRuns,
 } from "@kuintessence/db";
 import {
@@ -20,6 +21,7 @@ import {
 import { eq, inArray } from "drizzle-orm";
 import { loadFederationWorkflowBinding } from "../federation/execution-binding";
 import type { SandboxPlannerCandidate, SandboxPlannerNode } from "../scheduler/sandbox-planner";
+import { plannedNodeId } from "../workflow/execution-jobs";
 import { parseWorkflowYaml } from "../workflow/parser";
 import { sandboxRuntimeContractKey } from "./license-runtime-governance";
 import type { PlacementPlanBuilder, PlacementPlanBuildInput } from "./placement-plan";
@@ -113,11 +115,12 @@ function executionIdentity(
 }
 
 function constraint(
-  node: Workflow["spec"]["nodeDrafts"][number],
+  { node, key, legacyIdAllowed }: workflowDsl.WorkflowNodeEntry,
   config: WorkflowPlacementConfig,
 ): PlacementConstraint | null {
   if (node.type === "Script" && node.placementConstraint) return node.placementConstraint;
-  return config.nodeConstraints[node.id] ?? config.runConstraint;
+  const legacy = legacyIdAllowed ? config.nodeConstraints[node.id] : undefined;
+  return config.nodeConstraints[key] ?? legacy ?? config.runConstraint;
 }
 
 function assertInlineIdentity(
@@ -196,10 +199,19 @@ export function createWorkflowPlacementBuilder(db: PgDb): PlacementPlanBuilder {
         ),
     );
     // Server control flow and remote federation calls do not consume local scheduler slots.
-    const localNodes = workflow.spec.nodeDrafts
-      .map((node) => workflowDsl.commandExecutionNode(node) ?? node)
-      .filter((node) => node.type === "Script" || node.type === "SoftwareUsecaseComputing");
-    const scriptNodes = localNodes.filter(isResolvedScriptNode);
+    const localNodes = workflowDsl.workflowNodeEntries(workflow.spec).flatMap((entry) => {
+      const node = workflowDsl.commandExecutionNode(entry.node) ?? entry.node;
+      if (node.type !== "Script" && node.type !== "SoftwareUsecaseComputing") return [];
+      return [{ ...entry, node }];
+    });
+    const scriptNodes = localNodes.map((entry) => entry.node).filter(isResolvedScriptNode);
+    const scopes = new Map(localNodes.map((entry) => [entry.scope, entry.spec]));
+    const relations = [...scopes].flatMap(([scope, spec]) =>
+      spec.nodeRelations.map(({ fromId, toId }) => ({
+        fromId: workflowDsl.scopedNodeId(scope, fromId),
+        toId: workflowDsl.scopedNodeId(scope, toId),
+      })),
+    );
     const profileIds = [
       ...new Set(
         scriptNodes.flatMap((node) => (node.runtimeProfileId ? [node.runtimeProfileId] : [])),
@@ -260,26 +272,48 @@ export function createWorkflowPlacementBuilder(db: PgDb): PlacementPlanBuilder {
         replica.siteId,
       ]);
     }
+    // Job paths disambiguate same-named producers without changing immutable artifacts.
+    const pathsByJob = new Map<string, string>();
+    if (
+      localNodes.some((entry) => entry.scope) &&
+      artifacts.some((artifact) => artifact.producerJobId)
+    ) {
+      const producers = await db
+        .select({ jobId: workflowExecutionJobs.jobId, path: workflowExecutionJobs.path })
+        .from(workflowExecutionJobs)
+        .where(eq(workflowExecutionJobs.runId, workflowRunId));
+      for (const job of producers) pathsByJob.set(job.jobId, job.path);
+    }
+    const legacyKeys = new Map(
+      localNodes
+        .filter((entry) => entry.legacyIdAllowed)
+        .map((entry) => [entry.node.id, entry.key]),
+    );
     const artifactsByProducer = new Map<string, typeof artifacts>();
     for (const artifact of artifacts) {
-      artifactsByProducer.set(artifact.producerNodeId, [
-        ...(artifactsByProducer.get(artifact.producerNodeId) ?? []),
-        artifact,
-      ]);
+      const path = artifact.producerJobId ? pathsByJob.get(artifact.producerJobId) : undefined;
+      const key = path
+        ? plannedNodeId(artifact.producerNodeId, path)
+        : legacyKeys.get(artifact.producerNodeId);
+      if (!key) continue;
+      const produced = artifactsByProducer.get(key) ?? [];
+      produced.push(artifact);
+      artifactsByProducer.set(key, produced);
     }
     const identities: Record<string, ExecutionIdentity> = {};
     const histories: SandboxOutputHistories = new Map();
     const nodes: SandboxPlannerNode[] = await Promise.all(
-      localNodes.map(async (node) => {
+      localNodes.map(async (entry) => {
+        const { node, key } = entry;
         const identity = executionIdentity(node, config);
         assertInlineIdentity(node, identity);
-        identities[node.id] = identity;
+        identities[key] = identity;
         if (
           node.type === "Script" &&
           (!node.source ||
             (node.runtimeProfileId === undefined && node.runtimeContractRef === undefined))
         ) {
-          throw new Error(`Script node '${node.id}' has unresolved asset or runtime references`);
+          throw new Error(`Script node '${key}' has unresolved asset or runtime references`);
         }
         const profile =
           node.type === "Script" && node.runtimeProfileId
@@ -290,7 +324,7 @@ export function createWorkflowPlacementBuilder(db: PgDb): PlacementPlanBuilder {
           node.runtimeProfileId &&
           (!profile || profile.lifecycle !== "active")
         ) {
-          throw new Error(`Script node '${node.id}' runtime profile is unavailable`);
+          throw new Error(`Script node '${key}' runtime profile is unavailable`);
         }
         const candidates = agentRows.flatMap((agent) => {
           const candidate = baseCandidate(agent);
@@ -324,9 +358,7 @@ export function createWorkflowPlacementBuilder(db: PgDb): PlacementPlanBuilder {
           if (!digest || !cachedDigest(agent.sandboxRuntimeCache, digest)) return [];
           return [{ ...candidate, runtimeCached: true }];
         });
-        const incoming = workflow.spec.nodeRelations.filter(
-          (relation) => relation.toId === node.id,
-        );
+        const incoming = relations.filter((relation) => relation.toId === key);
         const inputs = incoming.flatMap((relation) =>
           (artifactsByProducer.get(relation.fromId) ?? []).map((artifact) => ({
             bytes: artifact.sizeBytes,
@@ -356,9 +388,9 @@ export function createWorkflowPlacementBuilder(db: PgDb): PlacementPlanBuilder {
             : estimatedOutputBytes;
         const site = targetSite(node);
         return {
-          id: node.id,
+          id: key,
           candidates,
-          constraint: constraint(node, config),
+          constraint: constraint(entry, config),
           ...(inputs.length > 0 ? { inputs } : {}),
           ...(correctedOutputBytes > 0
             ? {
@@ -378,7 +410,7 @@ export function createWorkflowPlacementBuilder(db: PgDb): PlacementPlanBuilder {
       config,
       request: {
         nodes,
-        edges: workflow.spec.nodeRelations
+        edges: relations
           .filter(
             (relation) =>
               estimatedByNode.has(relation.fromId) && estimatedByNode.has(relation.toId),

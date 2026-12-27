@@ -28,6 +28,7 @@ const ChemicalElementsSchema = z
 
 const CatalogQuerySchema = z
   .object({
+    scope: z.enum(["catalog", "private"]).optional(),
     query: z.string().trim().min(1).max(200).optional(),
     tag: z.string().trim().min(1).max(100).optional(),
     limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -300,6 +301,7 @@ function requireIdempotencyKey(c: Context): string {
 
 function parseQuery<T extends z.ZodType>(c: Context, schema: T): z.output<T> {
   const result = schema.safeParse({
+    scope: c.req.query("scope"),
     query: c.req.query("query"),
     tag: c.req.query("tag"),
     limit: c.req.query("limit"),

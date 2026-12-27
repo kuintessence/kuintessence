@@ -1,12 +1,14 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
-import { StrictMode } from "react";
+import { StrictMode, useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { GlobalErrorPage } from "./components/GlobalErrorPage";
 import { ThemeProvider } from "./components/ThemeProvider";
 import "./lib/i18n";
+import { useActiveOrganizationId } from "./lib/active-organization";
+import { getAuthSessionKey, subscribeAuthState } from "./lib/auth";
 import { ensureLocalSession } from "./lib/local-mode";
-import { queryClient } from "./lib/query-client";
+import { createQueryClient } from "./lib/query-client";
 import { routeTree } from "./routeTree.gen";
 import "./styles/app.css";
 
@@ -26,15 +28,31 @@ declare module "@tanstack/react-router" {
   }
 }
 
+function SessionRouter() {
+  const [queryClient] = useState(createQueryClient);
+  useEffect(() => () => queryClient.clear(), [queryClient]);
+  return (
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  );
+}
+
+function Workspace() {
+  const session = useSyncExternalStore(subscribeAuthState, getAuthSessionKey);
+  const organizationId = useActiveOrganizationId();
+  // Reset cached data and local state (open details, receipts, selected rows)
+  // together. A late response can only update the previous session's client.
+  return <SessionRouter key={JSON.stringify([session, organizationId])} />;
+}
+
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Missing #root");
 
 createRoot(rootElement).render(
   <StrictMode>
     <ThemeProvider>
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
+      <Workspace />
     </ThemeProvider>
   </StrictMode>,
 );

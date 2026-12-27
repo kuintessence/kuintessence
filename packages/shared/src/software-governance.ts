@@ -356,6 +356,9 @@ export const SoftwareAccessRequestSchema = z.strictObject({
   capability: z.enum(["view", "use", "install"]),
   requesterUserId: z.string(),
   requesterOrgId: z.string().uuid().nullable(),
+  requesterName: z.string().nullable().optional(),
+  requesterOrgName: z.string().nullable().optional(),
+  subjectName: z.string().nullable().optional(),
   subject: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("user"), userId: z.string() }),
     z.strictObject({ kind: z.literal("org"), orgId: z.string().uuid() }),

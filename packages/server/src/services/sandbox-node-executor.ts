@@ -23,10 +23,11 @@ import {
   WorkflowExecutionInterrupted,
   workflowDsl,
   workflowJobResources,
+  workflowJobSchedulingStrategy,
 } from "@kuintessence/shared";
 import type { FederationExecutionTarget } from "@kuintessence/shared/federation";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { bindWorkflowExecutionJob } from "../workflow/execution-jobs";
+import { bindWorkflowExecutionJob, plannedNodeId } from "../workflow/execution-jobs";
 import type { LeasedWorkflowJournal } from "../workflow/execution-journal";
 import {
   constrainWorkflowResources,
@@ -336,7 +337,9 @@ export class SandboxNodeExecutor {
       this.options.orgId ?? undefined,
     );
     const runtimeContractRef = node.runtimeContractRef ?? source.runtimeContractRef;
-    const preferredAgentIds = await this.options.resolvePlannedAgents?.(node.id);
+    const preferredAgentIds = await this.options.resolvePlannedAgents?.(
+      plannedNodeId(node.id, invocation?.path),
+    );
     const plannedAgentId = preferredAgentIds?.[0];
     const runtime = node.runtimeProfileId
       ? await this.options.resolver.resolveRuntime(node.runtimeProfileId)
@@ -399,6 +402,7 @@ export class SandboxNodeExecutor {
     const materials = node.licensedMaterials?.length
       ? { licensedMaterials: node.licensedMaterials }
       : {};
+    const schedulingStrategy = workflowJobSchedulingStrategy(node.schedulingStrategy);
     const jobData: JobSubmit = {
       ...materials,
       name: node.name,
@@ -418,9 +422,7 @@ export class SandboxNodeExecutor {
           path: `outputs/${descriptor}`,
           isBatch: false,
         })),
-      ...(node.schedulingStrategy.type === "Manual" && node.schedulingStrategy.queues[0]
-        ? { schedulingStrategy: { queueId: node.schedulingStrategy.queues[0] } }
-        : {}),
+      ...(schedulingStrategy ? { schedulingStrategy } : {}),
     };
     const jobOptions: JobSubmitOptions = {
       ...(this.options.orgId !== undefined ? { orgId: this.options.orgId } : {}),
@@ -452,6 +454,7 @@ export class SandboxNodeExecutor {
         inputStaging: preparedInputs.inputStaging,
         dataInputs: preparedInputs.dataInputs,
         expectedOutputs: jobData.expectedOutputs ?? [],
+        // Existing leases keep preferences in sandbox.node, with only a hard queue duplicated here.
         ...(jobData.schedulingStrategy?.queueId
           ? { schedulingStrategy: { queueId: jobData.schedulingStrategy.queueId } }
           : {}),
@@ -519,7 +522,11 @@ export class SandboxNodeExecutor {
         envVars: {},
         inputStaging: preparedInputs.inputStaging,
         expectedOutputs: job.expectedOutputs ?? [],
-        ...(job.queueId ? { schedulingStrategy: { queueId: job.queueId } } : {}),
+        ...(job.queueId
+          ? { schedulingStrategy: { queueId: job.queueId } }
+          : schedulingStrategy
+            ? { schedulingStrategy }
+            : {}),
       },
       userId: this.options.submittedBy,
       userRole: this.options.userRole,

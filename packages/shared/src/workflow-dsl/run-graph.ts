@@ -1,3 +1,4 @@
+import { switchEdges } from "./dependencies";
 import type { Workflow } from "./workflow";
 
 /** One graph node for the run-detail React Flow view. */
@@ -38,5 +39,8 @@ export function extractRunGraph(workflow: Workflow): WorkflowRunGraph {
     target: r.toId,
     ...(r.when !== undefined ? { when: r.when.expr } : {}),
   }));
+  for (const { source, target } of switchEdges(workflow.spec.nodeDrafts, edges)) {
+    edges.push({ source, target });
+  }
   return { nodes, edges };
 }

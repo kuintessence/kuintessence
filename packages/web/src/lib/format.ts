@@ -92,3 +92,7 @@ export function compactUuid(value: string): string {
     (id) => `${id.slice(0, 8)}…${id.slice(-4)}`,
   );
 }
+
+export function formatVersion(version: string): string {
+  return /^[0-9]/.test(version) ? `v${version}` : version;
+}

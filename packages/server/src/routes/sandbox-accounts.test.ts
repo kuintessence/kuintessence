@@ -214,7 +214,7 @@ describe("sandbox execution account routes", () => {
     const review = await app.request(`/api/sandbox/account-mappings/${mapping?.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "approved" }),
+      body: JSON.stringify({ status: "approved", expectedRequestedAt: mapping?.requestedAt }),
     });
     expect(review.status).toBe(200);
     expect(
@@ -272,9 +272,10 @@ describe("sandbox execution account routes", () => {
       app.request(`/api/sandbox/account-mappings/${mapping?.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "approved" }),
+        body: JSON.stringify({ status: "approved", expectedRequestedAt: mapping?.requestedAt }),
       });
     expect((await review()).status).toBe(200);
+    expect((await review()).status).toBe(409);
     expect(
       await (await app.request("/api/sandbox/account-mapping-review-queue")).json(),
     ).toMatchObject({ data: [] });

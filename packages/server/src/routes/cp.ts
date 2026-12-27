@@ -1345,6 +1345,12 @@ export function buildCpRouter(deps: CpRoutesDeps) {
     return c.json({ success: true });
   });
 
+  r.get("/queue-context", async (context) => {
+    const scope = context.get("cpScope") as CpScope;
+    const providerOrgs = await deps.consoleService.listRegistrationProviderOrgs(scope);
+    return context.json({ providerOrgs, isPlatformWide: scope.isPlatformWide });
+  });
+
   r.get("/agent-registration-context", async (c) => {
     const scope = c.get("cpScope") as CpScope;
     const providerOrgs = await deps.consoleService.listRegistrationProviderOrgs(scope);

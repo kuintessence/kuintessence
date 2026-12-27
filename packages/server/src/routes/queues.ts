@@ -21,17 +21,18 @@ import {
   indexModuleBindings,
   providerModules,
 } from "../services/module-inventory";
-import type { QueueAccessContext, QueueRegistryService } from "../services/queue-registry";
+import {
+  assertProviderManagement,
+  type QueueAccessContext,
+  type QueueRegistryService,
+} from "../services/queue-registry";
 
-async function resolveQueueContext(
-  _db: PgDb,
-  principal: BoundPrincipal | undefined,
-  requestedOrganizationId: string | undefined,
-): Promise<QueueAccessContext> {
+function resolveQueueContext(c: Context): QueueAccessContext {
+  const principal = c.get("principal" as never) as BoundPrincipal | undefined;
   if (!principal?.userId) {
     throw new AppError(ErrorCode.FORBIDDEN, "Authorization principal is not bound", 403);
   }
-  const requestedOrgId = requestedOrganizationId?.trim() || null;
+  const requestedOrgId = c.req.header("x-kq-active-organization")?.trim() || null;
   const isPlatformWide =
     principal.role === "operator" ||
     principal.role === "platform_admin" ||
@@ -55,10 +56,12 @@ async function resolveQueueContext(
     );
   }
   const orgIds = activeOrgId ? [activeOrgId] : isPlatformWide ? [] : principal.orgIds;
+  const orgId = activeOrgId ?? orgIds[0] ?? null;
   return {
     role: principal.role as RoleName,
-    orgId: activeOrgId ?? orgIds[0] ?? null,
+    orgId,
     orgIds,
+    activeOrgRole: principal.memberships.find((membership) => membership.orgId === orgId)?.role,
     userId: principal.userId,
     email: principal.email,
     sub: principal.sub,
@@ -79,11 +82,7 @@ export function createQueueRoutes(
   const routes = new Hono();
 
   routes.get("/queues/visible", async (c) => {
-    const ctx = await resolveQueueContext(
-      db,
-      c.get("principal" as never) as BoundPrincipal | undefined,
-      c.req.header("x-kq-active-organization"),
-    );
+    const ctx = resolveQueueContext(c);
     const [local, remote] = await Promise.all([
       service.listVisible(ctx),
       options.federationClusters?.listVisible(ctx) ?? [],
@@ -106,11 +105,7 @@ export function createQueueRoutes(
 
   routes.get("/queues/:id/native-environment", async (c) => {
     const id = QueueIdSchema.parse(c.req.param("id"));
-    const ctx = await resolveQueueContext(
-      db,
-      c.get("principal" as never) as BoundPrincipal | undefined,
-      c.req.header("x-kq-active-organization"),
-    );
+    const ctx = resolveQueueContext(c);
     const queue = (await service.listVisible(ctx)).find((q) => q.queueId === id);
     if (!queue) throw new AppError(ErrorCode.FORBIDDEN, "Queue outside visible scope", 403);
     const [row] = await db
@@ -137,38 +132,26 @@ export function createQueueRoutes(
   });
 
   routes.get("/admin/queues", async (c) => {
-    await assertQueueAdminRouteAccess(c, options);
-    const ctx = await resolveQueueContext(
-      db,
-      c.get("principal" as never) as BoundPrincipal | undefined,
-      c.req.header("x-kq-active-organization"),
-    );
+    const ctx = await resolveQueueAdminContext(c, options);
     const queues = await service.listAdmin(ctx);
     return c.json({ queues });
   });
 
-  routes.get("/admin/agents/:agentId/queue-inventory", async (c) => {
-    await assertQueueAdminRouteAccess(c, options);
-    const agentId = QueueIdSchema.parse(c.req.param("agentId"));
-    const ctx = await resolveQueueContext(
-      db,
-      c.get("principal" as never) as BoundPrincipal | undefined,
-      c.req.header("x-kq-active-organization"),
-    );
-    const inventory = await service.getAgentInventoryForAdmin(agentId, ctx);
-    return c.json(inventory);
-  });
+  async function readQueueInventory(context: Context) {
+    const access = await resolveQueueAdminContext(context, options);
+    const agentId = QueueIdSchema.parse(context.req.param("agentId"));
+    const inventory = await service.getAgentInventoryForAdmin(agentId, access);
+    return context.json(inventory);
+  }
+
+  routes.get("/admin/queues/agents/:agentId/inventory", readQueueInventory);
+  routes.get("/admin/agents/:agentId/queue-inventory", readQueueInventory);
 
   routes.post(
     "/admin/queues",
     kqValidator("json", QueueRegistryCreateSchema, "Invalid queue body"),
     async (c) => {
-      await assertQueueAdminRouteAccess(c, options);
-      const ctx = await resolveQueueContext(
-        db,
-        c.get("principal" as never) as BoundPrincipal | undefined,
-        c.req.header("x-kq-active-organization"),
-      );
+      const ctx = await resolveQueueAdminContext(c, options);
       const queue = await service.create(c.req.valid("json"), ctx);
       return c.json(queue, 201);
     },
@@ -178,13 +161,8 @@ export function createQueueRoutes(
     "/admin/queues/:queueId",
     kqValidator("json", QueueRegistryUpdateSchema, "Invalid queue patch body"),
     async (c) => {
-      await assertQueueAdminRouteAccess(c, options);
+      const ctx = await resolveQueueAdminContext(c, options);
       const queueId = QueueIdSchema.parse(c.req.param("queueId"));
-      const ctx = await resolveQueueContext(
-        db,
-        c.get("principal" as never) as BoundPrincipal | undefined,
-        c.req.header("x-kq-active-organization"),
-      );
       const queue = await service.update(queueId, c.req.valid("json"), ctx);
       return c.json(queue);
     },
@@ -193,14 +171,18 @@ export function createQueueRoutes(
   return routes;
 }
 
-async function assertQueueAdminRouteAccess(c: Context, options: QueueRouteOptions): Promise<void> {
-  const principal = c.get("principal" as never) as BoundPrincipal | undefined;
-  if (principal?.role === "operator") {
+async function resolveQueueAdminContext(
+  c: Context,
+  options: QueueRouteOptions,
+): Promise<QueueAccessContext> {
+  const ctx = resolveQueueContext(c);
+  if (ctx.role === "operator") {
     await requirePlatformPermission(c, options.authz, "operate", "queue-operations");
-    return;
+  } else if (options.authz?.mode !== "enforce") {
+    assertRole(c, "org_admin");
+    assertProviderManagement(ctx.orgId, ctx);
   }
-  if (options.authz?.mode === "enforce") return;
-  assertRole(c, "org_admin");
+  return ctx;
 }
 
 function isUuid(value: string): boolean {

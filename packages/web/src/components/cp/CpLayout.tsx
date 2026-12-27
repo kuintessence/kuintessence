@@ -33,7 +33,7 @@ export function CpLayout({ children }: CpLayoutProps) {
   }
 
   return (
-    <div className="space-y-4" data-testid="cp-layout">
+    <div className="kq-ops space-y-4" data-testid="cp-layout">
       <Fragment key={organizationId ?? "all"}>{children}</Fragment>
     </div>
   );

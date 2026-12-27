@@ -11,7 +11,10 @@ export function WorkflowStartOverlay({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="mx-auto w-full max-w-lg py-4 sm:py-8" data-testid="workflow-start-overlay">
+    <div
+      className="kq-flow-start mx-auto w-full max-w-lg py-4 sm:py-8"
+      data-testid="workflow-start-overlay"
+    >
       <h2 className="text-lg font-semibold">{t("workflows.creation.start.title")}</h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Button
@@ -22,7 +25,12 @@ export function WorkflowStartOverlay({
           data-testid="workflow-start-scratch"
         >
           <Blocks className="text-brand" />
-          <span className="font-semibold">{t("workflows.creation.start.scratchTitle")}</span>
+          <span className="font-semibold">
+            {t("workflows.creation.start.scratchTitle")}
+            <span className="hidden fluent:block mt-1 text-sm leading-6 font-normal text-muted-foreground">
+              {t("workflows.creation.start.scratchDescription")}
+            </span>
+          </span>
         </Button>
         <Button
           variant="outline"
@@ -32,7 +40,12 @@ export function WorkflowStartOverlay({
           data-testid="workflow-start-template"
         >
           <LayoutTemplate className="text-brand" />
-          <span className="font-semibold">{t("workflows.creation.start.templateTitle")}</span>
+          <span className="font-semibold">
+            {t("workflows.creation.start.templateTitle")}
+            <span className="hidden fluent:block mt-1 text-sm leading-6 font-normal text-muted-foreground">
+              {t("workflows.creation.start.templateDescription")}
+            </span>
+          </span>
         </Button>
       </div>
     </div>

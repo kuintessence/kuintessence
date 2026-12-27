@@ -61,11 +61,23 @@ function OperationsOverview() {
     {
       label: "cp.nav.agents",
       value: k ? k.agentsHealthy + k.agentsSick + k.agentsOffline : null,
-      href: "#clusters",
+      href: "/operations#clusters",
     },
-    { label: "cp.dashboard.kpi.agentsHealthy", value: k?.agentsHealthy, href: "#clusters" },
-    { label: "cp.dashboard.kpi.agentsOffline", value: k?.agentsOffline, href: "#clusters" },
-    { label: "cp.dashboard.kpi.agentsSick", value: k?.agentsSick, href: "#clusters" },
+    {
+      label: "cp.dashboard.kpi.agentsHealthy",
+      value: k?.agentsHealthy,
+      href: "/operations?status=healthy#clusters",
+    },
+    {
+      label: "cp.dashboard.kpi.agentsOffline",
+      value: k?.agentsOffline,
+      href: "/operations?status=offline#clusters",
+    },
+    {
+      label: "cp.dashboard.kpi.agentsSick",
+      value: k?.agentsSick,
+      href: "/operations?status=sick#clusters",
+    },
   ];
   return (
     <div className="space-y-6">
@@ -88,6 +100,7 @@ function OperationsOverview() {
               <a
                 className="rounded-sm hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                 href={item.href}
+                aria-label={`${t(item.label)} ${query.error ? "—" : (item.value ?? "—")}`}
               >
                 {query.error ? "—" : (item.value ?? "—")}
               </a>

@@ -111,7 +111,7 @@ try {
   await page.getByRole("button", { name: "sample.bam", exact: true }).click();
   await page.getByTestId("path-picker-confirm").click();
   await filePicker.waitFor({ state: "hidden" });
-  assert.ok((await page.getByRole("dialog").textContent()).includes("sample.bam"));
+  assert.ok((await page.getByTestId("submit-job-page").textContent()).includes("sample.bam"));
   await page.screenshot({ path: path.join(project, ".impeccable/review/job-usecase-inputs.png") });
   assert.equal(await page.locator("body").getAttribute("data-preview-error"), null);
   assert.deepEqual(errors, []);

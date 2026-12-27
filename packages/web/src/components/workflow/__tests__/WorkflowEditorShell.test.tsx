@@ -17,6 +17,7 @@ import { api } from "../../../lib/api-client";
 
 vi.mock("../../ThemeProvider", () => ({
   useTheme: () => ({ resolved: "light" }),
+  useFluentAppearance: () => false,
 }));
 
 const { getSandboxScript, listSandboxScripts, listUsecasePackages, listSandboxRuntimeProfiles } =

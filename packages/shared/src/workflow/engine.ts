@@ -103,14 +103,6 @@ type Edge = {
 type Spec = workflowDsl.WorkflowSpec;
 type ScopeResult = { status: Record<string, NodeStatus>; nodes: Record<string, NodeCtxEntry> };
 
-function switchTargets(node: workflowDsl.WorkflowNode): string[] {
-  if (node.type !== "Switch") {
-    return [];
-  }
-  const targets = node.cases.map((c) => c.to);
-  return node.default === undefined ? targets : [...targets, node.default];
-}
-
 export async function runWorkflow(
   wf: workflowDsl.Workflow,
   executor: NodeExecutor,
@@ -193,7 +185,7 @@ async function executeScope(
   const targetToSwitch = new Map<string, string>();
   const switchEdges: Edge[] = [];
   for (const node of nodes) {
-    for (const t of switchTargets(node)) {
+    for (const t of workflowDsl.switchTargets(node)) {
       switchEdges.push({ fromId: node.id, toId: t });
       targetToSwitch.set(t, node.id);
     }
@@ -206,7 +198,7 @@ async function executeScope(
   }));
   const edges: Edge[] = [...explicitEdges, ...switchEdges];
   // A data binding orders producers before readers without propagating branch skips as hard edges.
-  const inputSources = new Map(nodes.map((node) => [node.id, inputSourceIds(node)]));
+  const inputSources = new Map(nodes.map((node) => [node.id, workflowDsl.inputSourceIds(node)]));
   const orderingEdges = [...inputSources].flatMap(([toId, sources]) =>
     sources.map((fromId) => ({ fromId, toId })),
   );
@@ -514,29 +506,6 @@ async function executeScope(
   if (waiting.length) throw new WorkflowExecutionWaiting(waiting);
 
   return { status: Object.fromEntries(status), nodes: nodeCtx };
-}
-
-function inputSourceIds(node: workflowDsl.WorkflowNode): string[] {
-  const ids = new Set<string>();
-  const addBinding = (ref: workflowDsl.NodeInputSlot["from"]) => {
-    if (ref && "node" in ref) ids.add(ref.node);
-  };
-  if ("inputSlots" in node) {
-    for (const slot of node.inputSlots ?? []) {
-      addBinding(slot.from);
-      for (const source of slot.sources ?? []) ids.add(source.node);
-    }
-  }
-  if (node.type === "SubWorkflow") {
-    for (const input of node.inputs ?? []) addBinding(input.from);
-  }
-  if (node.type === "Loop") {
-    for (const carry of node.carry ?? []) addBinding(carry.initial);
-  }
-  if (node.type === "Generate" && node.rule.kind === "FromFile" && node.rule.source !== "upload")
-    addBinding(node.rule.source);
-  if (node.type === "Reduce") ids.add(node.from.loop);
-  return [...ids];
 }
 
 type InputReadiness = "Ready" | "Skipped" | "Failed";

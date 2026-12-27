@@ -50,6 +50,7 @@ vi.mock("../../lib/data-market-client", () => ({
 
 vi.mock("../../lib/active-organization", () => ({
   useActiveOrganizationId: () => activeOrganization.current,
+  getStoredActiveOrganizationId: () => activeOrganization.current,
 }));
 
 vi.mock("../../lib/use-cp-agents", () => ({
@@ -684,6 +685,7 @@ describe("CpDataPage", () => {
     client.reviewCpAccessRequest.mockImplementation(() => deferred.promise);
     const result = render(<CpDataPage />, { wrapper });
     fireEvent.click(await screen.findByRole("button", { name: "cp.data.approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "cp.data.confirmApprove" }));
 
     activeOrganization.current = "org-b";
     result.rerender(<CpDataPage />);
@@ -710,12 +712,13 @@ describe("CpDataPage", () => {
     client.reviewCpAccessRequest.mockResolvedValue({ request: approved });
 
     render(<CpDataPage />, { wrapper });
-    fireEvent.click(await screen.findByText("view, pending"));
+    fireEvent.click(await screen.findByText("cp.data.capability.view"));
     await waitFor(() => expect(client.cpAccessRequest).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: "cp.data.approve" }));
+    fireEvent.click(screen.getByRole("button", { name: "cp.data.confirmApprove" }));
 
-    await waitFor(() => expect(notifications.success).toHaveBeenCalledWith("cp.data.reviewed"));
-    expect(client.cpAccessRequest).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(client.cpAccessRequest).toHaveBeenCalledTimes(2));
+    expect(notifications.success).not.toHaveBeenCalled();
   });
 });
 

@@ -1,7 +1,9 @@
 import { Check } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatVersion } from "../../lib/format";
 import type { UsecasePackage } from "../../lib/software-client";
+import { softwareSummary } from "../software/spack-spec";
 import { Badge } from "../ui/badge";
 import {
   Dialog,
@@ -15,10 +17,10 @@ import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { SearchInput } from "../ui/search-input";
 import {
+  changedUsecaseFields,
   datasetInputs,
   isBatchFileSlot,
   isStdinTextSlot,
-  softwareSummary,
   usecaseInputCount,
   visibleInputSlots,
 } from "./job-usecase-inputs";
@@ -101,6 +103,7 @@ export function UsecasePickerDialog({
   error,
   loading,
   onOpenChange,
+  onCloseAutoFocus,
   onSelect,
   open,
   packages,
@@ -109,6 +112,7 @@ export function UsecasePickerDialog({
   error: boolean;
   loading: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
   onSelect: (id: string) => void;
   open: boolean;
   packages: UsecasePackage[];
@@ -119,6 +123,7 @@ export function UsecasePickerDialog({
   const [runtime, setRuntime] = useState<UsecaseRuntimeFilter>("all");
   const [input, setInput] = useState<UsecaseInputFilter>("all");
   const [software, setSoftware] = useState("");
+  const active = packages.find((candidate) => candidate.id === selectedId);
   const filtered = useMemo(
     () =>
       packages.filter(
@@ -139,6 +144,7 @@ export function UsecasePickerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="h-[min(88vh,900px)] w-[min(calc(100vw-1rem),1120px)]"
+        onCloseAutoFocus={onCloseAutoFocus}
         data-testid="submit-usecase-picker-dialog"
       >
         <DialogHeader>
@@ -212,6 +218,10 @@ export function UsecasePickerDialog({
             ) : (
               filtered.map((pkg) => {
                 const selected = pkg.id === selectedId;
+                const changed =
+                  active && active.name === pkg.name && active.version !== pkg.version
+                    ? changedUsecaseFields(active, pkg)
+                    : [];
                 const inputLabels = Array.from(usecaseInputKinds(pkg)).map((kind) =>
                   inputFilterLabel(t, kind),
                 );
@@ -219,8 +229,8 @@ export function UsecasePickerDialog({
                   <button
                     key={pkg.id}
                     type="button"
-                    className={`grid min-h-36 min-w-0 content-between gap-3 p-3 text-left transition-colors ${
-                      selected ? "text-brand font-semibold" : ""
+                    className={`kq-usecase-option grid min-h-36 min-w-0 content-between gap-3 p-3 text-left transition-colors ${
+                      selected ? "text-brand font-semibold fluent:font-normal" : ""
                     }`}
                     onClick={() => choose(pkg)}
                     data-testid={`submit-usecase-option-${pkg.id}`}
@@ -228,24 +238,24 @@ export function UsecasePickerDialog({
                   >
                     <div className="min-w-0">
                       <div className="flex min-w-0 items-start justify-between gap-2">
-                        <span className="min-w-0 truncate text-sm font-semibold text-foreground">
+                        <span className="min-w-0 truncate text-sm font-semibold text-foreground fluent:whitespace-normal fluent:line-clamp-2 fluent:[overflow-wrap:anywhere]">
                           {pkg.name}
                         </span>
                         <Badge variant={pkg.spec.software.kind === "Spack" ? "brand" : "outline"}>
                           {pkg.spec.software.kind}
                         </Badge>
                       </div>
-                      <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground">
+                      <p className="mt-1 truncate font-mono text-[11px] fluent:text-xs text-muted-foreground">
                         {softwareSummary(pkg)}
                       </p>
-                      <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">
+                      <p className="kq-prose mt-2 line-clamp-2 fluent:line-clamp-3 text-xs text-muted-foreground">
                         {pkg.description ??
                           t("software.card.noDescription", {
                             defaultValue: "No description",
                           })}
                       </p>
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        <Badge variant="outline">v{pkg.version}</Badge>
+                      <div className="kq-usecase-facts mt-2 flex flex-wrap gap-1">
+                        <Badge variant="outline">{formatVersion(pkg.version)}</Badge>
                         <Badge variant="outline">
                           {t("jobs.usecase.inputCount", {
                             count: usecaseInputCount(pkg),
@@ -264,6 +274,11 @@ export function UsecasePickerDialog({
                           </Badge>
                         ))}
                       </div>
+                      {changed.length > 0 ? (
+                        <p className="mt-2 text-sm text-foreground [overflow-wrap:anywhere]">
+                          {t("jobs.usecaseChanges", { fields: changed.join(", ") })}
+                        </p>
+                      ) : null}
                     </div>
                     <div className="flex justify-end text-xs">
                       {selected ? (

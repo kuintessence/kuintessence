@@ -107,19 +107,7 @@ export interface SandboxAccountMappingView {
     requestedAt: string;
     expiresAt: string | null;
   };
-  account: {
-    id: string;
-    providerOrgId: string;
-    agentId: string;
-    displayName: string;
-    backendType: "unix" | "kubernetes";
-    username: string | null;
-    schedulerAccount: string | null;
-    allowedQueues: string[];
-    namespace: string | null;
-    serviceAccount: string | null;
-    enabled: boolean;
-  };
+  account: SandboxExecutionAccount;
 }
 
 export interface SandboxAgentSecurityView {
@@ -288,10 +276,13 @@ export async function listSandboxMappingReviewQueue(): Promise<SandboxMappingRev
 }
 
 export async function reviewSandboxAccountMapping(
-  mappingId: string,
+  mapping: Pick<SandboxAccountMappingView["mapping"], "id" | "requestedAt">,
   status: "approved" | "rejected" | "revoked",
 ): Promise<void> {
-  await api.patch(`/sandbox/account-mappings/${mappingId}`, { status });
+  await api.patch(`/sandbox/account-mappings/${mapping.id}`, {
+    status,
+    expectedRequestedAt: mapping.requestedAt,
+  });
 }
 
 export async function listSandboxAgentSecurityViews(): Promise<SandboxAgentSecurityView[]> {

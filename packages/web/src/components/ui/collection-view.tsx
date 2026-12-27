@@ -21,6 +21,7 @@ interface CollectionViewProps<T extends object> {
   error?: ReactNode;
   errorTestId?: string;
   emptyTestId?: string;
+  emptyDescription?: ReactNode;
   onRetry?: () => void;
   table?: Omit<DataTableProps<T>, "columns" | "data">;
   contentClassName?: string;
@@ -43,6 +44,7 @@ export function CollectionView<T extends object>({
   onRetry,
   errorTestId,
   emptyTestId,
+  emptyDescription,
   table,
   contentClassName,
   ...props
@@ -107,6 +109,7 @@ export function CollectionView<T extends object>({
       ) : (
         <EmptyState
           data-testid={emptyTestId}
+          description={query ? undefined : emptyDescription}
           title={query ? t("ui.noMatches") : t("common.empty")}
           actions={
             query ? (

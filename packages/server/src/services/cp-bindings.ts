@@ -63,6 +63,7 @@ import {
   ilike,
   inArray,
   isNull,
+  lt,
   lte,
   max,
   or,
@@ -142,11 +143,11 @@ function makeOrganizationsPort(deps: CpBindingsDeps): OrganizationDirectoryPort 
 function makeJobsPort(deps: CpBindingsDeps): JobsServicePort {
   const { db } = deps;
   return {
-    async countCompletedSince(orgIds, since) {
-      return countJobsByStatus(db, orgIds, since, "completed");
+    async countCompletedSince(orgIds, since, until) {
+      return countJobsByStatus(db, orgIds, since, until, "completed");
     },
-    async countFailedSince(orgIds, since) {
-      return countJobsByStatus(db, orgIds, since, "failed");
+    async countFailedSince(orgIds, since, until) {
+      return countJobsByStatus(db, orgIds, since, until, "failed");
     },
     async topUsersByJobs(orgIds, since, limit) {
       // Migration 0013 — `jobs.org_id` is the authoritative scope column;
@@ -201,9 +202,11 @@ async function countJobsByStatus(
   db: PgDb,
   orgIds: string[],
   since: Date,
+  until: Date | undefined,
   status: "completed" | "failed",
 ): Promise<number> {
   const filters = [eq(jobs.status, status), gte(jobs.completedAt, since)];
+  if (until) filters.push(lte(jobs.completedAt, until));
   const orgCond = orgScopeOnJobs(orgIds);
   if (orgCond) filters.push(orgCond);
   const rows = await db
@@ -298,7 +301,9 @@ function makeAuditPort(deps: CpBindingsDeps): AuditServicePort {
     async search({ orgIds, from, to, text, limit, offset }) {
       // Migration 0013 — `audit_log.org_id` is stamped at write time, so
       // the previous actor-IN-(subquery on users) workaround is gone.
-      const filters = [gte(auditLog.createdAt, from), lte(auditLog.createdAt, to)];
+      // Include PostgreSQL's sub-millisecond timestamps in the final millisecond.
+      const endExclusive = new Date(to.getTime() + 1);
+      const filters = [gte(auditLog.createdAt, from), lt(auditLog.createdAt, endExclusive)];
       if (orgIds.length > 0) {
         filters.push(inArray(auditLog.orgId, orgIds));
       }

@@ -90,7 +90,8 @@ test.each(cases)("$id is read-only under mobile configuration policy", async (it
   render(item.form);
   await waitFor(() => expect(api.get).toHaveBeenCalled());
   if (item.id === "file-transfer-audit-config") {
-    await screen.findByText("settings.operations.fileTransferAudit.readOnly");
+    await screen.findByText("settings.operations.fileTransferAudit.desktopOnly");
+    expect(screen.queryByText("settings.operations.fileTransferAudit.readOnly")).toBeNull();
     expect(screen.queryByTestId(item.save)).toBeNull();
   } else {
     const save = await screen.findByTestId(item.save);

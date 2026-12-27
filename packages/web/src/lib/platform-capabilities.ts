@@ -3,7 +3,7 @@ import {
   MeCapabilitiesSchema,
   type PlatformCapability,
 } from "@kuintessence/shared/browser";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { useActiveOrganizationId } from "./active-organization";
 import { api } from "./api-client";
@@ -17,7 +17,6 @@ export type CapabilityLoadState =
   | { status: "error"; data: null; error: Error };
 
 export function useMeCapabilities(enabled: boolean) {
-  const queryClient = useQueryClient();
   const auth = getAuthState();
   const identity = `${auth.email ?? "anonymous"}:${auth.revision ?? "legacy"}`;
   const activeOrganizationId = useActiveOrganizationId(enabled);
@@ -45,15 +44,6 @@ export function useMeCapabilities(enabled: boolean) {
       setMobileManagementPolicy(query.data.devicePolicy.mobileMode === "observe-approve");
     }
   }, [auth.isAuthenticated, enabled, query.data]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    const reload = () => {
-      void queryClient.resetQueries({ queryKey: ["me", "capabilities"] });
-    };
-    window.addEventListener("kq:active-organization-change", reload);
-    return () => window.removeEventListener("kq:active-organization-change", reload);
-  }, [enabled, queryClient]);
 
   const retry = useCallback(() => {
     void query.refetch();

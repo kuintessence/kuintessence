@@ -4,7 +4,7 @@ import { statusLabel } from "../../lib/format";
 import { FunctionMapRegion } from "../function-maps/FunctionMapRegion";
 import { FunctionMapView } from "../function-maps/FunctionMapView";
 import type { FunctionMap, MapNode, MapText } from "../function-maps/model";
-import type { JobDetail } from "./types";
+import { type JobDetail, requestedResources } from "./types";
 
 const bilingual = (zh: string, en = zh): MapText => ({ zh, en });
 
@@ -30,11 +30,12 @@ export function jobResourceMap(job: JobDetail, placement?: PlacementTrace): Func
       .flat()
       .map((file) => file.fileMetadataName),
   ];
+  const { cpus, memoryMb, gpus, wallTimeSec } = requestedResources(job);
   const resources = [
-    job.resources?.cpus === undefined ? null : `${job.resources.cpus} CPU`,
-    job.resources?.memoryMb === undefined ? null : `${job.resources.memoryMb} MiB`,
-    job.resources?.gpus === undefined ? null : `${job.resources.gpus} GPU`,
-    job.resources?.wallTimeSec === undefined ? null : `${job.resources.wallTimeSec} s`,
+    cpus == null ? null : `${cpus} CPU`,
+    memoryMb == null ? null : `${memoryMb} MiB`,
+    gpus ? `${gpus} GPU` : null,
+    wallTimeSec == null ? null : `${wallTimeSec} s`,
   ]
     .filter(Boolean)
     .join(", ");
@@ -71,7 +72,7 @@ export function jobResourceMap(job: JobDetail, placement?: PlacementTrace): Func
     node(
       "software",
       bilingual("软件", "Software"),
-      software ? bilingual(software) : unknown,
+      software ? bilingual(software) : bilingual("未指定软件依赖", "No software specified"),
       "package",
     ),
     node(

@@ -190,6 +190,10 @@ export interface DataAssetListQuery {
   offset: number;
 }
 
+export interface DataCatalogQuery extends DataAssetListQuery {
+  scope?: "catalog" | "private";
+}
+
 export interface DataAssetPageQuery {
   limit: number;
   offset: number;
@@ -227,7 +231,11 @@ export interface CpDataImportInput {
 
 export interface DataMarketRepository {
   isFederationDataset(assetId: string): Promise<boolean>;
-  listCatalogCandidates(query: Pick<DataAssetListQuery, "query" | "tag">): Promise<DataAsset[]>;
+  listCatalogCandidates(
+    query: Pick<DataAssetListQuery, "query" | "tag"> & {
+      privateOwnerId?: string;
+    },
+  ): Promise<DataAsset[]>;
   listProviderAssets(
     providerOrgIds: string[],
     query: DataAssetListQuery,
@@ -255,7 +263,11 @@ export interface DataMarketRepository {
     requesterUserId: string;
     orgIds: string[];
     assetIds: string[];
-  }): Promise<{ requests: DataAccessRequest[]; activeUseAssetIds: string[] }>;
+  }): Promise<{
+    requests: DataAccessRequest[];
+    activeUseAssetIds: string[];
+    activeUseExpiresAt?: Record<string, Date | null>;
+  }>;
   getAccessRequest(requestId: string): Promise<DataAccessRequest | null>;
   getAccessGrant(grantId: string): Promise<DataAccessGrant | null>;
   reviewAccessRequest(input: {
@@ -397,11 +409,22 @@ export class DataMarketService {
     await this.assertAuthorized(actor, await this.requireAsset(assetId), "manage");
   }
 
-  async listCatalog(actor: DataMarketActor, query: DataAssetListQuery) {
-    const candidates = await this.deps.repository.listCatalogCandidates(query);
-    const visible = await filterAsync(candidates, async (asset) =>
-      this.authorize(actor, asset, "view"),
-    );
+  async listCatalog(actor: DataMarketActor, query: DataCatalogQuery) {
+    const privateOwnerId = query.scope === "private" ? actor.userId : undefined;
+    const candidates = await this.deps.repository.listCatalogCandidates({
+      query: query.query,
+      tag: query.tag,
+      privateOwnerId,
+    });
+    const visible = await filterAsync(candidates, async (asset) => {
+      if (
+        privateOwnerId &&
+        (asset.visibility !== "private" || asset.ownerUserId !== privateOwnerId)
+      ) {
+        return false;
+      }
+      return this.authorize(actor, asset, "view");
+    });
     return {
       assets: visible.slice(query.offset, query.offset + query.limit),
       total: visible.length,
@@ -633,11 +656,27 @@ export class DataMarketService {
   }
 
   async getMyAccessState(actor: DataMarketActor, assetIds: string[]) {
-    return this.deps.repository.getAccessState({
+    const state = await this.deps.repository.getAccessState({
       requesterUserId: actor.userId,
       orgIds: actor.orgIds,
       assetIds: [...new Set(assetIds)],
     });
+    // Only return the applicant-facing fields. Reviewer identity and notes
+    // from other decisions do not belong on the applicant's screen.
+    return {
+      activeUseAssetIds: state.activeUseAssetIds,
+      ...(state.activeUseExpiresAt ? { activeUseExpiresAt: state.activeUseExpiresAt } : {}),
+      requests: state.requests
+        .filter((request) => request.requesterUserId === actor.userId)
+        .map(({ id, assetId, status, createdAt, decisionReason, expiresAt }) => ({
+          id,
+          assetId,
+          status,
+          createdAt,
+          expiresAt,
+          decisionReason: status === "rejected" ? decisionReason : null,
+        })),
+    };
   }
 
   async getProviderAccessRequest(actor: DataMarketActor, requestId: string) {

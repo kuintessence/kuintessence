@@ -1,5 +1,6 @@
 import { workflowDsl } from "@kuintessence/shared/browser";
 import { parse } from "yaml";
+import { workflowConnectionCount } from "./yaml-graph-sync";
 
 type Workflow = workflowDsl.Workflow;
 
@@ -83,7 +84,7 @@ export function summarize(workflow: Workflow): WorkflowSummary {
   for (const n of drafts) types.add(n.type);
   return {
     nodeCount: drafts.length,
-    edgeCount: workflow.spec.nodeRelations.length,
+    edgeCount: workflowConnectionCount(workflow.spec),
     nodeTypes: [...types].sort((a, b) => a.localeCompare(b)),
   };
 }

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  cpAccessRequests: vi.fn(),
   getSoftwareOverview: vi.fn(),
   listSandboxMappingReviewQueue: vi.fn(),
 }));
@@ -16,6 +17,14 @@ const management = vi.hoisted(() => ({
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+vi.mock("../../lib/active-organization", () => ({
+  useActiveOrganizationId: () => "org-a",
+}));
+
+vi.mock("../../lib/data-market-client", () => ({
+  dataMarketClient: { cpAccessRequests: mocks.cpAccessRequests },
 }));
 
 vi.mock("../../lib/cp-client", () => ({
@@ -49,6 +58,7 @@ beforeEach(() => {
 
 describe("CpAttentionCards", () => {
   test("shows scoped approvals and operational alerts", async () => {
+    mocks.cpAccessRequests.mockResolvedValue({ requests: [{ id: "one" }], total: 11 });
     mocks.listSandboxMappingReviewQueue.mockResolvedValue([
       { mapping: { id: "one" } },
       { mapping: { id: "two" } },
@@ -69,6 +79,8 @@ describe("CpAttentionCards", () => {
     await waitFor(() => {
       expect(screen.getByTestId("cp-approval-attention-accounts").textContent).toContain("2");
     });
+    expect(mocks.cpAccessRequests).toHaveBeenCalledWith({ status: "pending", limit: 1 });
+    expect(screen.getByTestId("cp-approval-attention-data").textContent).toContain("11");
     expect(screen.getByTestId("cp-approval-attention-software").textContent).toContain("1");
     expect(screen.getByTestId("cp-alert-attention-failedJobs").textContent).toContain("5");
     expect(screen.getByTestId("cp-alert-attention-sickAgents").textContent).toContain("1");
@@ -83,5 +95,6 @@ describe("CpAttentionCards", () => {
     expect(screen.queryByTestId("cp-approval-attention")).toBeNull();
     expect(mocks.listSandboxMappingReviewQueue).not.toHaveBeenCalled();
     expect(mocks.getSoftwareOverview).not.toHaveBeenCalled();
+    expect(mocks.cpAccessRequests).not.toHaveBeenCalled();
   });
 });

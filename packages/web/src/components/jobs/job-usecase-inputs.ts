@@ -1,26 +1,71 @@
-import type { JobDataInputs, JobUsecaseInputs } from "@kuintessence/shared/browser";
+import {
+  type JobDataInputs,
+  type JobUsecaseInputs,
+  JobUsecaseInputValueSchema,
+} from "@kuintessence/shared/browser";
+import { sensitiveJobInput } from "../../lib/job-submit-draft";
 import type { TypedUsecaseInput, UsecasePackage } from "../../lib/software-client";
 
 export type UsecaseInputs = JobUsecaseInputs;
 
-export function softwareSummary(pkg: UsecasePackage): string {
-  const software = pkg.spec.software;
-  if (software.kind === "Spack") {
-    return [
-      `${software.name}${software.version ? `@${software.version}` : ""}`,
-      ...software.argumentList,
-    ]
-      .filter(Boolean)
-      .join(" ");
+export function initialUsecaseInputs(
+  pkg: UsecasePackage,
+  source?: Record<string, unknown> | null,
+): UsecaseInputs {
+  const inputs: UsecaseInputs = {};
+  for (const slot of visibleInputSlots(pkg)) {
+    const key = slot.descriptor;
+    const contract = pkg.spec.inputs?.find((input) => input.descriptor === key);
+    if (source !== undefined) {
+      const previous = source?.[key];
+      if (sensitiveJobInput(key, previous)) continue;
+      const parsed = JobUsecaseInputValueSchema.safeParse(previous);
+      if (!parsed.success) continue;
+      if (
+        slot.kind === "Text" &&
+        typeof parsed.data === "string" &&
+        validTextInput(parsed.data, contract)
+      ) {
+        inputs[key] = parsed.data;
+      } else if (
+        slot.kind === "File" &&
+        typeof parsed.data !== "string" &&
+        isBatchFileSlot(pkg, key) === Array.isArray(parsed.data)
+      ) {
+        inputs[key] = parsed.data;
+      }
+    } else if (
+      slot.kind === "Text" &&
+      ["string", "number", "boolean"].includes(typeof contract?.default)
+    ) {
+      inputs[key] = String(contract?.default);
+    }
   }
-  if (software.kind === "Singularity") return `${software.image}:${software.tag}`;
-  return "Bare";
+  return inputs;
+}
+
+export function changedUsecaseFields(previous: UsecasePackage, next: UsecasePackage): string[] {
+  function fields(pkg: UsecasePackage) {
+    const result = new Map<string, string>();
+    for (const slot of visibleInputSlots(pkg)) {
+      result.set(slot.descriptor, isBatchFileSlot(pkg, slot.descriptor) ? "FileBatch" : slot.kind);
+    }
+    for (const input of pkg.spec.inputs ?? []) {
+      result.set(input.descriptor, JSON.stringify(input));
+    }
+    return result;
+  }
+  const before = fields(previous);
+  const after = fields(next);
+  return [...new Set([...before.keys(), ...after.keys()])].filter(
+    (key) => before.get(key) !== after.get(key),
+  );
 }
 
 export function isBatchFileSlot(pkg: UsecasePackage, descriptor: string): boolean {
   const slot = pkg.spec.usecase.inputSlots.find((item) => item.descriptor === descriptor);
   const fileRef = slot?.refMaterials.find((ref) => ref.kind === "FileInputRef");
-  if (!fileRef || fileRef.kind !== "FileInputRef")
+  if (fileRef?.kind !== "FileInputRef")
     return (
       pkg.spec.inputs?.some(
         (input) => input.descriptor === descriptor && input.type === "FileBatch",

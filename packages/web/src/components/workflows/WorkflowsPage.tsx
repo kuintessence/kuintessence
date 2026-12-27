@@ -6,15 +6,17 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
-import { FunctionMaps } from "../function-maps/FunctionMaps";
+import { ListPageHeader } from "../ListPageHeader";
+import { useFluentAppearance } from "../ThemeProvider";
 import { Button } from "../ui/button";
 import { CardContent } from "../ui/card";
 import { ErrorState } from "../ui/content-state";
 import { ListToolbar } from "../ui/list-toolbar";
-import { PageHeader, PageShell } from "../ui/page";
+import { NativeSelect } from "../ui/native-select";
+import { PageShell } from "../ui/page";
 import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
-import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
+import { statusFilterClasses, ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { DeleteWorkflowDraftDialog } from "./DeleteWorkflowDraftDialog";
 import { type WorkflowRunRow, WorkflowsTable } from "./WorkflowsTable";
 
@@ -72,6 +74,7 @@ function countByBucket(runs: WorkflowRunRow[], bucket: WorkflowBucket): number {
 
 export function WorkflowsPage() {
   const { t } = useTranslation();
+  const fluent = useFluentAppearance();
   const [search, setSearch] = useState<string>("");
   const [status, setStatus] = useState<WorkflowFilter>("ALL");
   const [offset, setOffset] = useState(0);
@@ -94,6 +97,17 @@ export function WorkflowsPage() {
   const runsQ = useQuery({
     queryKey: ["workflows-list", { offset, search: search.trim(), status }],
     queryFn: () => api.get<WorkflowsResp>(listPath),
+    placeholderData: (previous, previousQuery) => {
+      const previousFilter = previousQuery?.queryKey[1];
+      if (
+        typeof previousFilter === "object" &&
+        previousFilter &&
+        previousFilter.offset === offset
+      ) {
+        return previous;
+      }
+      return undefined;
+    },
     refetchInterval: (q) => {
       const data = q.state.data;
       const hasActive = data?.runs?.some((r) => isActiveWorkflowStatus(r.status));
@@ -139,6 +153,16 @@ export function WorkflowsPage() {
     CANCELLED: cancelled,
   };
 
+  function selectStatus(next: string) {
+    if (!next) return;
+    setStatus(next as WorkflowFilter);
+    setOffset(0);
+  }
+
+  function filterLabel(filter: WorkflowFilter) {
+    return filter === "ALL" ? t("common.all") : t(`workflows.filters.${filter.toLowerCase()}`);
+  }
+
   const deleteTargetVerified = Boolean(
     deletingDraft &&
       draftsQ.isSuccess &&
@@ -164,8 +188,46 @@ export function WorkflowsPage() {
     }
   }
 
+  const count = (
+    <span
+      className="text-xs fluent:text-sm tabular-nums text-muted-foreground"
+      data-testid="workflows-count"
+    >
+      {t("workflows.countHint", { visible: visibleValue, total: totalValue })}
+    </span>
+  );
+  const filters = (
+    <ToggleGroup
+      className="fluent:max-sm:hidden"
+      type="single"
+      role="radiogroup"
+      value={status}
+      onValueChange={selectStatus}
+      aria-label={t("dashboard.status")}
+      data-testid="workflows-status-filter"
+    >
+      {WORKFLOW_FILTERS.map((filter) => (
+        <ToggleGroupItem
+          key={filter}
+          value={filter}
+          data-testid={`workflows-chip-${filter.toLowerCase()}`}
+          className={statusFilterClasses}
+        >
+          {filterLabel(filter)}
+          {filter !== "ALL" ? (
+            <span
+              className="tabular-nums"
+              data-testid={`workflows-summary-${filter.toLowerCase()}`}
+            >
+              {loadError ? "—" : statusCounts[filter]}
+            </span>
+          ) : null}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
   return (
-    <PageShell data-testid="workflows-page">
+    <PageShell className="kq-list-page" data-testid="workflows-page">
       <DeleteWorkflowDraftDialog
         draft={deletingDraft}
         pending={deletePending}
@@ -184,16 +246,12 @@ export function WorkflowsPage() {
           )?.focus()
         }
       />
-      <PageHeader
+      <ListPageHeader
+        mapId="G02"
         title={t("workflows.title")}
         actions={
           <>
-            <span
-              className="text-xs tabular-nums text-muted-foreground"
-              data-testid="workflows-count"
-            >
-              {t("workflows.countHint", { visible: visibleValue, total: totalValue })}
-            </span>
+            {!fluent && count}
             <RefreshButton
               type="button"
               variant="outline"
@@ -222,10 +280,9 @@ export function WorkflowsPage() {
           </>
         }
       />
-      <FunctionMaps ids={["G02"]} />
 
       {!draftsQ.error && (draftsQ.data?.drafts.length ?? 0) > 0 ? (
-        <section data-testid="workflow-drafts">
+        <section className="kq-list-surface" data-testid="workflow-drafts">
           <CardContent className="space-y-3 py-4">
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -298,9 +355,10 @@ export function WorkflowsPage() {
         </div>
       ) : null}
 
-      <section>
-        <CardContent className="space-y-4 py-4">
+      <section className="kq-list-surface">
+        <CardContent className="space-y-4 py-4 fluent:space-y-2 fluent:py-0">
           <ListToolbar
+            filters={fluent && filters}
             search={{
               "aria-label": t("workflows.searchPlaceholder"),
               value: search,
@@ -309,11 +367,12 @@ export function WorkflowsPage() {
                 setOffset(0);
               },
               placeholder: t("workflows.searchPlaceholder"),
-              className: "h-10 rounded-lg bg-background",
+              className:
+                "h-10 rounded-lg bg-background fluent:h-9 fluent:rounded-md fluent:bg-card",
               "data-testid": "workflows-search",
             }}
             actions={
-              hasFilters ? (
+              hasFilters || fluent ? (
                 <Button
                   type="button"
                   variant="ghost"
@@ -323,6 +382,7 @@ export function WorkflowsPage() {
                     setStatus("ALL");
                     setOffset(0);
                   }}
+                  disabled={!hasFilters}
                   data-testid="workflows-clear-filters"
                 >
                   <X />
@@ -331,37 +391,20 @@ export function WorkflowsPage() {
               ) : null
             }
           >
-            <ToggleGroup
-              type="single"
-              role="radiogroup"
-              value={status}
-              onValueChange={(value) => {
-                if (!value) return;
-                setStatus(value as WorkflowFilter);
-                setOffset(0);
-              }}
+            <NativeSelect
               aria-label={t("dashboard.status")}
-              data-testid="workflows-status-filter"
+              className="hidden fluent:max-sm:block"
+              value={status}
+              onChange={(event) => selectStatus(event.target.value)}
             >
-              {WORKFLOW_FILTERS.map((s) => (
-                <ToggleGroupItem
-                  key={s}
-                  value={s}
-                  data-testid={`workflows-chip-${s.toLowerCase()}`}
-                  className="text-xs"
-                >
-                  {s === "ALL" ? t("common.all") : t(`workflows.filters.${s.toLowerCase()}`)}
-                  {s !== "ALL" ? (
-                    <span
-                      className="tabular-nums"
-                      data-testid={`workflows-summary-${s.toLowerCase()}`}
-                    >
-                      {loadError ? "—" : statusCounts[s]}
-                    </span>
-                  ) : null}
-                </ToggleGroupItem>
+              {WORKFLOW_FILTERS.map((filter) => (
+                <option key={filter} value={filter}>
+                  {filterLabel(filter)}
+                  {filter !== "ALL" && !loadError ? ` (${statusCounts[filter]})` : ""}
+                </option>
               ))}
-            </ToggleGroup>
+            </NativeSelect>
+            {!fluent && filters}
           </ListToolbar>
 
           {loadError ? (
@@ -374,12 +417,23 @@ export function WorkflowsPage() {
           ) : null}
 
           {loadError ? null : (
-            <WorkflowsTable
-              runs={runs}
-              globalFilter=""
-              onRowClick={(r) => navigate({ to: "/workflows/$runId", params: { runId: r.id } })}
-              emptyState={emptyState}
-            />
+            <div
+              aria-busy={runsQ.isPlaceholderData}
+              inert={runsQ.isPlaceholderData}
+              className="motion-safe:transition-opacity inert:opacity-50"
+            >
+              <WorkflowsTable
+                runs={runs}
+                globalFilter=""
+                onRowClick={(r) => navigate({ to: "/workflows/$runId", params: { runId: r.id } })}
+                emptyState={emptyState}
+              />
+            </div>
+          )}
+          {fluent && (
+            <div aria-live="polite" className="kq-list-summary">
+              {count}
+            </div>
           )}
           {!loadError && total > PAGE_SIZE ? (
             <div

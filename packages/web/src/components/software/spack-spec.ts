@@ -1,4 +1,8 @@
-import type { SpackCatalogPackage, UsecasePackageSpec } from "../../lib/software-client";
+import type {
+  SpackCatalogPackage,
+  UsecasePackage,
+  UsecasePackageSpec,
+} from "../../lib/software-client";
 import { optionalText } from "./software-fields";
 import { catalogPackageKey } from "./spack-catalog";
 
@@ -24,7 +28,7 @@ export function makeSpackSpecPreview(
   return tail ? `${head} ${tail}` : head;
 }
 
-function makeSpackSoftwareSpec(
+export function makeSpackSoftwareSpec(
   pkg: SpackCatalogPackage,
   config: SpackSpecConfig,
 ): UsecasePackageSpec["software"] {
@@ -52,6 +56,21 @@ export function makeUsecaseSpec(
   software: SpackCatalogPackage,
   specConfig: SpackSpecConfig,
 ): UsecasePackageSpec {
+  return {
+    ...makeSingleArgument(commandFile, inputDescriptor, argumentFormat),
+    software: makeSpackSoftwareSpec(software, specConfig),
+    environments: [],
+    filesomeInputs: [],
+    filesomeOutputs: [],
+    valueOutputs: [],
+  };
+}
+
+export function makeSingleArgument(
+  commandFile: string,
+  inputDescriptor: string,
+  argumentFormat: string,
+): Pick<UsecasePackageSpec, "arguments" | "usecase"> {
   const descriptor = inputDescriptor.trim();
   const hasInput = descriptor.length > 0;
   return {
@@ -67,11 +86,38 @@ export function makeUsecaseSpec(
           ]
         : [],
     },
-    software: makeSpackSoftwareSpec(software, specConfig),
     arguments: hasInput ? [{ descriptor, valueFormat: argumentFormat.trim() || "{}" }] : [],
-    environments: [],
-    filesomeInputs: [],
-    filesomeOutputs: [],
-    valueOutputs: [],
   };
+}
+
+// Only edit a binding here if the compact editor can reproduce every reference.
+export function canEditSingleArgument(spec: UsecasePackageSpec): boolean {
+  if (spec.inputs || spec.usecase.inputSlots.length > 1 || spec.arguments.length > 1) return false;
+  const [slot] = spec.usecase.inputSlots;
+  const [argument] = spec.arguments;
+  if (!slot || !argument) return !slot && !argument;
+  const [reference] = slot.refMaterials;
+  return (
+    slot.kind === "Text" &&
+    slot.descriptor === argument.descriptor &&
+    slot.refMaterials.length === 1 &&
+    reference?.kind === "ArgRef" &&
+    reference.descriptor === argument.descriptor &&
+    reference.sort === 0
+  );
+}
+
+export function softwareSummary(pkg: UsecasePackage): string {
+  const software = pkg.spec.software;
+  if (software.kind === "Singularity") return `${software.image}:${software.tag}`;
+  if (software.kind === "Bare") return "Bare";
+
+  // A compiler suffix may contain its own version, for example %gcc@13.
+  const name = software.name.trim();
+  const packagePart = name.split(/[%+~\s]/, 1)[0] ?? "";
+  const displayName =
+    software.version && !packagePart.includes("@")
+      ? `${packagePart}@${software.version}${name.slice(packagePart.length)}`
+      : name;
+  return [displayName, ...software.argumentList].filter(Boolean).join(" ");
 }
