@@ -15,7 +15,63 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    name: Check production changes
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      deployments: read
+      actions: read
+    outputs:
+      publish: ${{ steps.scope.outputs.publish }}
+    steps:
+      - id: scope
+        uses: actions/github-script@v9
+        with:
+          script: |
+            core.setOutput("publish", "true");
+            if (context.eventName !== "push") return;
+
+            // Compare with the last actual deployment, including changes left by failed pushes.
+            const repo = context.repo;
+            const docsOnly = /^(?:AGENTS\.md|DESIGN\.md|packages\/(?:server|web)\/AGENTS\.md|docs\/.+\.md)$/;
+            try {
+              const { data: [deployment] } = await github.rest.repos.listDeployments({
+                ...repo, environment: "production", per_page: 1,
+              });
+              if (!deployment || deployment.task !== "deploy") return;
+              const { data: [status] } = await github.rest.repos.listDeploymentStatuses({
+                ...repo, deployment_id: deployment.id, per_page: 1,
+              });
+              const jobId = status?.log_url?.match(/\/actions\/runs\/\d+\/job\/(\d+)$/)?.[1];
+              if (status?.state !== "success" || !jobId) return;
+              const { data: job } = await github.rest.actions.getJobForWorkflowRun({
+                ...repo, job_id: Number(jobId),
+              });
+              if (job.workflow_name !== context.workflow || job.name !== "Deploy main via SSH" ||
+                  job.conclusion !== "success" || job.head_branch !== "main" ||
+                  job.head_sha !== deployment.sha) return;
+
+              const { data: diff } = await github.rest.repos.compareCommitsWithBasehead({
+                ...repo, basehead: deployment.sha + "..." + context.sha, per_page: 1,
+              });
+              // GitHub caps changed files at 300. An incomplete comparison must publish.
+              if (diff.status !== "ahead" || !diff.files?.length || diff.files.length >= 300) return;
+              for (const file of diff.files) {
+                if (!docsOnly.test(file.filename)) return;
+                if (file.status === "renamed" && !file.previous_filename) return;
+                if (file.previous_filename && !docsOnly.test(file.previous_filename)) return;
+              }
+              await core.summary.addRaw("Documentation only. No production deployment. " +
+                "Last deployed revision: " + deployment.sha).write();
+              core.setOutput("publish", "false");
+            } catch {
+              core.warning("Production baseline unavailable. Publishing the full revision.");
+            }
+
   images:
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -122,7 +178,7 @@ jobs:
     needs: images
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: read
@@ -140,8 +196,16 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
+      - name: Install registry copy tool if missing
+        if: vars.MAIN_IMAGE_TRANSPORT != 'archive'
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
       - name: Upload verified images and Compose configuration, then deploy
         env:
+          GH_TOKEN: ${{ github.token }}
           MAIN_IMAGE_TRANSPORT: ${{ vars.MAIN_IMAGE_TRANSPORT || 'relay' }}
           MAIN_SSH_HOST: ${{ secrets.MAIN_SSH_HOST }}
           MAIN_SSH_PORT: ${{ secrets.MAIN_SSH_PORT }}

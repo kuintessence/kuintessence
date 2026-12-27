@@ -229,7 +229,7 @@ ready 时 epoch 缺失/不匹配均拒绝材料 runtime。新的 pause 更换 ep
 | 工作流 | 触发与范围 |
 |---|---|
 | `CI` | 独立入口自动静态检查；手动完整模式或由 `PR preview tests` 调用时执行 protobuf、类型、Helm、数据库及容器测试 |
-| `Build production images` | 推送 `main` 或发布 GitHub Release 时构建生产镜像并推送 GHCR；仅 main 在全部镜像成功后通过 SSH 部署 |
+| `Build production images` | 主分支按实际生产变更发布，GitHub Release 始终构建镜像。只有主分支执行 SSH 部署 |
 | `Verify Server Agent bundle` | 相关 PR 构建 Server 镜像，提取并校验两种架构的 Agent、提交号与 SHA-256，执行 Linux x64 空配置 smoke |
 | `PR preview tests` | 同仓库非草稿 PR 固定 head SHA，按完整 PR diff 选择 Spack 和 scheduler 重型测试；手动触发强制全部组，全部必测组成功后允许进入部署门禁 |
 | `Build Agent binary` / `Build CLI binary` | 仅手动构建并运行 binary smoke，默认只保存 Actions artifact；在 `v*` tag 上手动触发且勾选 `publish_release` 才上传 Release |
@@ -259,7 +259,8 @@ main 的 SSH 交付默认通过临时镜像仓库和反向隧道传输镜像层�
 | Web | `kuintessence-web` | `web.image` |
 | 数据库迁移 | `kuintessence-db-migrate` | `migration.image` |
 
-- 每次推送 `main`，从该事件的 commit 构建并更新固定 `main` tag，不更新 `latest`。
+- 主分支需要发布时，从事件提交构建 `main` 和 `sha-<完整提交>`，不更新 `latest`。
+  纯文档变更跳过时不创建镜像标签，按上次实际发布的 SHA 引用镜像。
 - 发布 GitHub Release（`release.published`）时，从对应 tag 的 commit 构建，
   镜像 tag 完整保留 Git tag，例如 `v1.2.3`。单独推送 Git tag 不触发构建。
 - 正式 Release 同时将 `latest` 指向本次构建；预发布只推送 Git tag，不更新 `latest`。
@@ -285,7 +286,7 @@ Server Dockerfile 使用独立的 glibc Bun 构建阶段，从同一源码编译
 Agent（Server 运行镜像仍为 Alpine），存放在
 `/opt/kuintessence/agent/`，文件名分别为 `kq-agent-bun-linux-x64`、
 `kq-agent-bun-linux-arm64`，附带 `manifest.json` 与 `SHA256SUMS`。
-CI 将精确构建提交写入 manifest；本地未传 `KQ_BUILD_REVISION` 时为 `unknown`。
+Agent 可执行文件与版本清单分层存放。CI 按提交生成清单，并核对两个可执行文件的哈希。本地未传 `KQ_BUILD_REVISION` 时为 `unknown`。
 
 公开只读接口 `GET /api/agent-binaries` 返回版本、提交、文件大小和 SHA-256；
 `GET|HEAD /api/agent-binaries/:filename` 下载上述四个文件。Web 入口前缀为
@@ -300,14 +301,20 @@ ARM64 未在此工作流中执行，目标节点的 OS、调度器及 mTLS 兼�
 
 ### main SSH 部署
 
-推送 `main` 时，镜像 workflow 在四个镜像全部构建和推送成功后执行 `deploy-main`。
+`Check production changes` 核对最近一次 production 部署、对应主分支作业和成功状态，
+从该次实际发布的提交比较到本次提交。仅改动 `docs/` 下的 Markdown、根目录的 `AGENTS.md`、
+`DESIGN.md` 或 Server、Web 包的 `AGENTS.md` 时，工作流摘要记录上次发布的 SHA，
+跳过构建和部署。重命名同时检查新旧路径。部署失败、记录缺失、比较不完整或混入其他变更时完整发布。
+因此前一次尚未发布的代码不会被后续文档提交跳过。
+
+发布时，8 个镜像全部构建和推送成功后执行 `deploy-main`，其中 4 个应用镜像交付给站点。
 该 job 使用唯一的 GitHub `production` environment，由 Actions 自动记录部署版本及
 成功、失败或取消状态；构建镜像和发布 Release 镜像本身不创建 Deployment。
 PR 预览继续通过固定评论和 Actions 检查报告状态，不再新增 Deployment。
 Release（包括正式发布与预发布）只发布镜像。部署步骤使用同一个 commit 的
 [`deploy/main/compose.yml`](../deploy/main/compose.yml) 和
 [`env.example`](../deploy/main/env.example)，避免构建期间 main 前进造成配置错配。
-工作流串行执行，后续推送不会中断正在进行的部署。
+工作流串行执行。准备镜像前、传输重试时以及切换前都核对主分支，过期作业停止。已开始的站点发布不会被新推送中断。
 
 在 GitHub 仓库 Actions secrets 中配置：
 
@@ -318,11 +325,12 @@ Release（包括正式发布与预发布）只发布镜像。部署步骤使用�
 | `MAIN_SSH_USER` | SSH 用户，须能写入 `/opt/deploy`、执行 Docker 命令及部署脚本 |
 | `MAIN_SSH_KEY` | 该用户的 SSH 私钥完整内容，使用无需交互解密的专用部署密钥 |
 
-[`remote.sh`](../deploy/main/remote.sh) 在 runner 登录 GHCR 并拉取四个应用镜像，核对
-`linux/amd64`、项目来源和本次 commit，再将镜像压缩归档与 Compose 配置通过 SSH
-一并上传。临时部署 runner 启用 BBR 和从 1200 字节 MSS 开始的 MTU 探测，
-减少跨网链路丢包造成的传输降速；不修改部署服务器的网络参数。
-服务器校验归档 SHA-256、加载镜像并核对平台、提交、来源及文件层摘要后，才覆盖
+[`remote.sh`](../deploy/main/remote.sh) 默认先建立 SSH 控制连接。
+[`copy-image.sh`](../deploy/main/copy-image.sh) 从本次提交标签选择唯一的 `linux/amd64` 清单，
+通过 Skopeo 按 digest 将压缩层复制到本机临时仓库，校验清单、镜像配置、来源、架构和提交。
+工作流保留 runner 侧的 BBR 和 MTU 探测。站点只通过 SSH 回环转发按摘要拉取缺失的层。
+[`receive.sh`](../deploy/main/receive.sh) 在预取完成和切换前分别核对四个镜像的文件层与版本。
+归档模式仍校验 SHA-256 并加载镜像。所有镜像核对通过后才更新
 `/opt/deploy/compose.yml` 和 `/opt/deploy/env.example`；如果仓库没有示例环境文件，
 只更新 Compose。随后从 `/opt/deploy` 执行服务器已有的
 `/opt/deploy/run.sh deploy --expected-revision <commit>`，其退出码直接决定部署 job 成败。
@@ -330,7 +338,7 @@ Release（包括正式发布与预发布）只发布镜像。部署步骤使用�
 私钥和本次 known_hosts 存在 runner 临时目录，退出时清理。
 镜像内容核对兼容 classic 与 containerd 存储；二者的 `.Id` 可能分别表示配置或 manifest 摘要，不能直接跨存储比较。
 
-传输前，CI 用实际压缩包与解压字节数调用站点
+中继模式按临时仓库占用和各镜像逐层解压的实际字节数预算空间，共享层在每个镜像中计入展开大小。归档模式测量压缩包和解压后的字节数。传输前，CI 调用站点
 `run.sh prepare-space --expected-revision <commit> --archive-bytes <bytes> --expanded-bytes <bytes>`。
 站点须先实现此子命令；不支持或容量不足时直接失败，不传镜像或改配置。
 当前站点按“压缩包 + 两倍展开大小 + 6 GiB 余量”保守估算，覆盖镜像内容存储与展开快照；
@@ -344,7 +352,12 @@ Release（包括正式发布与预发布）只发布镜像。部署步骤使用�
 package 权限下载私有镜像。`run.sh` 仍负责站点认证、版本核对、数据库备份、升级和
 健康验证，CI 不自动回滚。站点脚本如果再次拉取相同镜像，可复用加载后的本地镜像层；
 注册表元数据访问仍需要站点网络及相应凭据。此传输方式不包含 PostgreSQL 等基础服务镜像。
-重新运行失败的部署 job 会重新传输并校验镜像，然后调用脚本；未完成的迁移仍应按站点维护流程处理。
+
+部署作业上限为 60 分钟。日志分别记录准备、单镜像复制与拉取、站点发布和总时长。
+中继连接或预取阶段发生瞬时网络错误时最多退避重试两次，复用已准备的镜像。
+可读取回环连接计数时，连续 5 分钟没有传输进展会中止本次拉取。身份、摘要或空间检查失败时停止。
+进入切换阶段后禁止自动重试。若连接在切换期间中断，先确认站点版本、迁移进度和发布回执，
+已切换且仅缺检查时使用单独的验收入口。未完成的迁移按站点维护流程处理。
 
 若版本已部署、只需要重新运行检查，在 Actions 选择
 [Retry main acceptance](../.github/workflows/retry-main-acceptance.yml)，分支选 main，

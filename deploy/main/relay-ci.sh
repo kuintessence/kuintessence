@@ -8,9 +8,11 @@ source_dir="$(cd "$(dirname "$0")" && pwd)"
 state=$(mktemp -d "$RUNNER_TEMP/kq-relay-ci.XXXXXX")
 remote_root="/opt/kq-relay-ci-$$"
 fixture_id=""
+source_registry=""
 cleanup() {
   code=$?
   if [[ -f "$state/sshd.pid" ]]; then sudo kill "$(sudo cat "$state/sshd.pid")" || true; fi
+  if [[ -n "$source_registry" ]]; then docker rm -fv "$source_registry" >/dev/null; fi
   if [[ -n "$fixture_id" ]]; then docker image rm -f "$fixture_id" > /dev/null || true; fi
   sudo rm -rf -- "$remote_root"
   rm -rf -- "$state"
@@ -57,28 +59,32 @@ esac
 STUB
 chmod 700 "$remote_root/run.sh"
 owner="kq-ci-relay-$$"
-export KQ_RELAY_CI_OWNER="$owner"
-export KQ_RELAY_CI_DOCKER
-KQ_RELAY_CI_DOCKER=$(command -v docker)
-cat > "$state/bin/docker" <<'WRAPPER'
+# Use an isolated registry for the source digest and the actual relay for the copy.
+source_registry=$(docker run --detach --publish 127.0.0.1::5000 registry:2.8.3)
+address=$(docker port "$source_registry" 5000/tcp)
+curl -fsS --retry 5 --retry-connrefused "http://$address/v2/" >/dev/null
+cat > "$state/bin/gh" <<'STUB'
 #!/bin/sh
-# The fixture has no public GHCR tag. Every registry and SSH operation below is real.
-if [ "$1" = pull ]; then
-  case "$4" in "ghcr.io/$KQ_RELAY_CI_OWNER/"*) exit 0 ;; esac
-fi
-if [ "$1" = save ]; then printf '%s\n' 'Relay must not export an archive.' >&2; exit 1; fi
-exec "$KQ_RELAY_CI_DOCKER" "$@"
-WRAPPER
-chmod 700 "$state/bin/docker"
+echo "$GITHUB_SHA"
+STUB
+chmod 700 "$state/bin/gh"
 printf 'FROM busybox:1.37.0\n' | docker build --quiet \
   --label "org.opencontainers.image.revision=$GITHUB_SHA" \
   --label "org.opencontainers.image.source=https://github.com/$owner/fixture" \
   --iidfile "$state/image-id" - > /dev/null
 fixture_id=$(cat "$state/image-id")
 for component in server registry web db-migrate; do
-  docker tag "$fixture_id" "ghcr.io/$owner/kuintessence-$component:main"
+  fixture="$address/$owner/kuintessence-$component:sha-$GITHUB_SHA"
+  docker tag "$fixture_id" "$fixture"
+  docker push "$fixture"
 done
-sed "s@/opt/deploy@$remote_root@g" "$source_dir/remote.sh" > "$state/source/remote.sh"
+for script in remote.sh receive.sh; do
+  sed "s@/opt/deploy@$remote_root@g" "$source_dir/$script" > "$state/source/$script"
+done
+sed -e "s@docker://ghcr.io/@docker://$address/@g" \
+  -e 's/skopeo inspect /skopeo inspect --tls-verify=false /' \
+  -e 's/skopeo copy /skopeo copy --src-tls-verify=false /' \
+  "$source_dir/copy-image.sh" > "$state/source/copy-image.sh"
 cp "$source_dir/compose.yml" "$source_dir/env.example" "$state/source/"
 PATH="$state/bin:$PATH" RUNNER_TEMP="$state/runner" \
   GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main GITHUB_REPOSITORY="$owner/fixture" \

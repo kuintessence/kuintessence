@@ -61,24 +61,60 @@ if [[ -e "$source_dir/env.example" ]]; then
   files+=(env.example)
 fi
 
+require_current_main() {
+  local current
+  current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+  [[ "$current" == "$GITHUB_SHA" ]] || fail "main has advanced. Refusing to deploy this revision."
+}
+
+# Only connection and transfer errors before activation are safe to retry.
+retries=0
+retry_transfer() {
+  local code=$1
+  cat "$state/transfer.err" >&2
+  if (( retries >= 2 )) || ! grep -Eqi 'connection (reset|closed|refused|timed out)|broken pipe|i/o timeout|unexpected EOF|relay stalled|client_loop: send disconnect' "$state/transfer.err"; then
+    exit "$code"
+  fi
+  retries=$((retries + 1))
+  printf 'Transient connection failure. Retry %s of 2.\n' "$retries"
+  sleep $((retries * 3))
+  require_current_main
+}
+
+open_tunnel() {
+  while true; do
+    if "${ssh_control[@]}" -M -S "$state/control" -o ExitOnForwardFailure=yes -fNT "$MAIN_SSH_HOST" 2>"$state/transfer.err"; then
+      break
+    else
+      retry_transfer "$?"
+    fi
+  done
+}
+
+send_stage() {
+  local phase=$1
+  tar -C "$source_dir" -cf - "${files[@]}" -C "$state" "${transfer_files[@]}" delivery.sha256 |
+    "${ssh_command[@]}" "phase=$phase
+$receive_script"
+}
+
+require_current_main
+receive_script=$(cat "$source_dir/receive.sh")
 owner="${GITHUB_REPOSITORY%%/*}"
 images=()
 for component in server registry web db-migrate; do
-  image="ghcr.io/${owner,,}/kuintessence-$component:main"
-  docker pull --platform linux/amd64 "$image"
-  identity="$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .Config.Labels "org.opencontainers.image.source"}}' "$image")"
-  [[ "$identity" == "linux/amd64 $GITHUB_SHA ${GITHUB_SERVER_URL:-https://github.com}/$GITHUB_REPOSITORY" ]] ||
-    fail "Published image does not match this build: $image"
-  layers="$(docker image inspect --format '{{json .RootFS.Layers}}' "$image")"
-  printf '%s %s %s\n' "$image" "$identity" "$layers" >> "$state/images.identities"
-  images+=("$image")
+  images+=("ghcr.io/${owner,,}/kuintessence-$component:main")
 done
 printf '%s\n' "$GITHUB_SHA" > "$state/revision"
 printf '%s\n' "$transport" > "$state/transport"
 transfer_files=(images.identities revision transport)
 checksum_files=(images.identities revision transport)
+
 if [[ "$transport" == relay ]]; then
-  # Docker only requests missing registry blobs; the registry is reachable over SSH loopback.
+  ssh_control=("${ssh_command[@]:0:${#ssh_command[@]}-1}")
+  ssh_command=("${ssh_control[@]}" -S "$state/control" "$MAIN_SSH_HOST")
+  open_tunnel
+  printf 'SSH connected in %ss. Preparing the image relay.\n' "$SECONDS"
   relay_container=$(docker run --detach --publish 127.0.0.1::5000 registry:2.8.3)
   local_port=$(docker port "$relay_container" 5000/tcp)
   local_port="${local_port##*:}"
@@ -92,31 +128,24 @@ if [[ "$transport" == relay ]]; then
     sleep 1
   done
   [[ "$ready" == true ]] || fail "Temporary image relay did not become ready."
-  expanded_bytes=0
   for image in "${images[@]}"; do
-    repository="${image#ghcr.io/}"
-    relay_image="127.0.0.1:$local_port/${repository%:*}:sha-$GITHUB_SHA"
-    docker tag "$image" "$relay_image"
-    docker push "$relay_image"
-    image_bytes=$(docker image inspect --format '{{.Size}}' "$image")
-    [[ "$image_bytes" =~ ^[1-9][0-9]*$ ]] || fail "Invalid image size."
-    expanded_bytes=$((expanded_bytes + image_bytes))
+    bash "$source_dir/copy-image.sh" "$image" "$local_port" "$state"
   done
+  expanded_bytes=$(awk '{total += $1} END {printf "%.0f", total}' "$state/expanded")
   archive_kib=$(docker exec "$relay_container" du -sk /var/lib/registry | awk '{print $1}')
-  [[ "$archive_kib" =~ ^[1-9][0-9]*$ ]] || fail "Invalid registry size."
+  [[ "$archive_kib" =~ ^[1-9][0-9]*$ && "$expanded_bytes" =~ ^[1-9][0-9]*$ ]] || fail "Invalid relay size."
   archive_bytes=$((archive_kib * 1024))
-  ssh_control=("${ssh_command[@]:0:${#ssh_command[@]}-1}")
-  "${ssh_control[@]}" -M -S "$state/control" -o ExitOnForwardFailure=yes -fNT "$MAIN_SSH_HOST"
-  remote_port=$("${ssh_control[@]}" -S "$state/control" -O forward -R "127.0.0.1:0:127.0.0.1:$local_port" "$MAIN_SSH_HOST")
-  [[ "$remote_port" =~ ^[0-9]{1,5}$ ]] && (( remote_port >= 1 && remote_port <= 65535 )) || fail "Invalid remote registry port."
-  printf '%s\n' "$remote_port" > "$state/relay.port"
-  for image in "${images[@]}"; do
-    repository="${image#ghcr.io/}"
-    printf '%s %s\n' "$image" "127.0.0.1:$remote_port/${repository%:*}:sha-$GITHUB_SHA" >> "$state/relay.images"
-  done
   transfer_files+=(relay.port relay.images)
   checksum_files+=(relay.port relay.images)
 else
+  for image in "${images[@]}"; do
+    docker pull --platform linux/amd64 "$image"
+    identity="$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .Config.Labels "org.opencontainers.image.source"}}' "$image")"
+    [[ "$identity" == "linux/amd64 $GITHUB_SHA ${GITHUB_SERVER_URL:-https://github.com}/$GITHUB_REPOSITORY" ]] ||
+      fail "Published image does not match this build: $image"
+    layers="$(docker image inspect --format '{{json .RootFS.Layers}}' "$image")"
+    printf '%s %s %s\n' "$image" "$identity" "$layers" >> "$state/images.identities"
+  done
   docker save "${images[@]}" | gzip -1 > "$state/images.tar.gz"
   (cd "$state" && sha256sum images.tar.gz > images.sha256)
   archive_bytes=$(wc -c < "$state/images.tar.gz")
@@ -124,65 +153,38 @@ else
   transfer_files+=(images.tar.gz images.sha256)
   checksum_files+=(images.sha256)
 fi
-"${ssh_command[@]}" "cd /opt/deploy && /opt/deploy/run.sh prepare-space --expected-revision '$GITHUB_SHA' --archive-bytes '$archive_bytes' --expanded-bytes '$expanded_bytes'" < /dev/null
-(cd "$state" && sha256sum "${checksum_files[@]}" > delivery.sha256)
-transfer_files+=(delivery.sha256)
 
-# Accept the first host key for this job; keep it in the private temporary state.
-tar -C "$source_dir" -cf - "${files[@]}" -C "$state" "${transfer_files[@]}" |
-  "${ssh_command[@]}" '
-set -eu
-umask 077
-mkdir -p /opt/deploy
-cd /opt/deploy
-test -x /opt/deploy/run.sh
-stage=$(mktemp -d /opt/deploy/.main-deploy.XXXXXX)
-trap '\''rm -rf -- "$stage"'\'' EXIT
-tar -xf - -C "$stage"
-test -f "$stage/compose.yml"
-(cd "$stage" && sha256sum --check delivery.sha256)
-transport=$(cat "$stage/transport")
-if [ "$transport" = relay ]; then
-  relay_port=$(cat "$stage/relay.port")
-  listeners=$(ss -H -ltn "sport = :$relay_port")
-  [ -n "$listeners" ] || exit 1
-  printf "%s\n" "$listeners" | awk '\''{print $4}'\'' | while read -r address; do
-    case "$address" in
-      "127.0.0.1:$relay_port"|"[::1]:$relay_port") ;;
-      *) printf "%s\n" "Image relay must listen only on loopback." >&2; exit 1 ;;
-    esac
-  done
-  while read -r image relay_image; do
-    docker pull --platform linux/amd64 "$relay_image"
-    expected_identity=$(grep -F "$image " "$stage/images.identities")
-    actual_identity=$(docker image inspect --format '\''{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .Config.Labels "org.opencontainers.image.source"}} {{json .RootFS.Layers}}'\'' "$relay_image")
-    if [ "$image $actual_identity" != "$expected_identity" ]; then
-      printf "Relayed image content does not match this build: %s\n" "$image" >&2
-      exit 1
-    fi
-  done < "$stage/relay.images"
-  while read -r image relay_image; do
-    docker tag "$relay_image" "$image"
-    docker image rm "$relay_image" > /dev/null
-  done < "$stage/relay.images"
-elif [ "$transport" = archive ]; then
-  (cd "$stage" && sha256sum --check images.sha256)
-  docker load -i "$stage/images.tar.gz"
+printf 'Images ready in %ss. Checking target space.\n' "$SECONDS"
+space_check="cd /opt/deploy && /opt/deploy/run.sh prepare-space --expected-revision '$GITHUB_SHA' --archive-bytes '$archive_bytes' --expanded-bytes '$expanded_bytes'"
+if [[ "$transport" == archive ]]; then
+  "${ssh_command[@]}" "$space_check" < /dev/null
+  (cd "$state" && sha256sum "${checksum_files[@]}" > delivery.sha256)
 else
-  exit 1
+  while true; do
+    if remote_port=$("${ssh_control[@]}" -S "$state/control" -O forward -R "127.0.0.1:0:127.0.0.1:$local_port" "$MAIN_SSH_HOST" 2>"$state/transfer.err"); then
+      [[ "$remote_port" =~ ^[0-9]{1,5}$ ]] && (( remote_port >= 1 && remote_port <= 65535 )) || fail "Invalid remote registry port."
+      printf '%s\n' "$remote_port" > "$state/relay.port"
+      while read -r image digest; do
+        printf '%s 127.0.0.1:%s/%s\n' "$image" "$remote_port" "$digest"
+      done < "$state/digests" > "$state/relay.images"
+      (cd "$state" && sha256sum "${checksum_files[@]}" > delivery.sha256)
+      if "${ssh_command[@]}" "$space_check" < /dev/null 2>"$state/transfer.err" &&
+         send_stage fetch 2>>"$state/transfer.err"; then
+        cat "$state/transfer.err" >&2
+        break
+      else
+        retry_transfer "$?"
+      fi
+    else
+      retry_transfer "$?"
+    fi
+    "${ssh_control[@]}" -S "$state/control" -O exit "$MAIN_SSH_HOST" >/dev/null 2>&1 || true
+    rm -f "$state/control"
+    open_tunnel
+  done
 fi
-# Docker stores can expose a config or manifest digest as Id; compare portable content instead.
-while read -r image expected_identity; do
-  actual_identity=$(docker image inspect --format '\''{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}} {{index .Config.Labels "org.opencontainers.image.source"}} {{json .RootFS.Layers}}'\'' "$image")
-  if [ "$actual_identity" != "$expected_identity" ]; then
-    printf "Loaded image content does not match this build: %s\n" "$image" >&2
-    exit 1
-  fi
-done < "$stage/images.identities"
-revision=$(cat "$stage/revision")
-mv -f "$stage/compose.yml" /opt/deploy/compose.yml
-if [ -f "$stage/env.example" ]; then
-  mv -f "$stage/env.example" /opt/deploy/env.example
-fi
-/opt/deploy/run.sh deploy --expected-revision "$revision"
-'
+
+require_current_main
+printf 'Starting activation after %ss of preparation and transfer.\n' "$SECONDS"
+send_stage activate
+printf 'Deployment completed in %ss.\n' "$SECONDS"
