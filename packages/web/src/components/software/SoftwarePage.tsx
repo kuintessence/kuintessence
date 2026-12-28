@@ -673,7 +673,7 @@ export function SoftwarePage() {
             }}
           />
 
-          <FunctionMaps ids={["G18"]} />
+          {canManageOrganization || canManagePlatform ? <FunctionMaps ids={["G18"]} /> : null}
           <LicenseEntitlementPanel
             canReview={canManagePlatform}
             canSubmit={canManageOrganization}
@@ -919,7 +919,11 @@ function SoftwareStickyControls({
       data-testid="software-sticky-controls"
     >
       <TabsList className="flex h-auto w-full flex-wrap justify-start fluent:max-sm:grid fluent:max-sm:grid-cols-2 fluent:[&>button]:gap-1.5 fluent:[&>button]:whitespace-normal fluent:[&>button]:px-2 fluent:[&_svg]:size-4 fluent:[&_svg]:shrink-0">
-        <TabsTrigger value="templates" data-testid="software-tab-templates">
+        <TabsTrigger
+          value="templates"
+          data-flow-target="g02.n1"
+          data-testid="software-tab-templates"
+        >
           <Workflow />
           {t("software.tabs.templates")}
         </TabsTrigger>
@@ -927,7 +931,11 @@ function SoftwareStickyControls({
           <FlaskConical />
           {t("software.tabs.usecases")}
         </TabsTrigger>
-        <TabsTrigger value="spack" data-testid="software-tab-spack">
+        <TabsTrigger
+          value="spack"
+          data-flow-target="g17.n1 g08.n1"
+          data-testid="software-tab-spack"
+        >
           <Boxes />
           {t("software.tabs.spack")}
         </TabsTrigger>
@@ -1027,7 +1035,7 @@ function SoftwareRoleFlowPanel({
       className={cn("grid gap-3 sm:grid-cols-2", showOperations && "2xl:grid-cols-4")}
       data-testid="software-role-flow-panel"
     >
-      <div className=" border-border p-3">
+      <div className="border-border p-3" tabIndex={-1} data-flow-target="g17.n5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">{t("software.roles.user")}</h3>
           <Badge variant="outline">{accessRequests.length}</Badge>
@@ -1061,7 +1069,11 @@ function SoftwareRoleFlowPanel({
           </Button>
         ) : null}
       </div>
-      <div className=" border-border p-3">
+      <div
+        className="border-border p-3"
+        tabIndex={-1}
+        data-flow-fallback={showOperations ? undefined : "g17.n2 g17.n3 g17.n4"}
+      >
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">{t("software.roles.publisher")}</h3>
           <Badge variant="outline">{publisherAssets.length}</Badge>
@@ -1075,7 +1087,7 @@ function SoftwareRoleFlowPanel({
         </div>
       </div>
       {showOperations ? (
-        <div className=" border-border p-3">
+        <div className="border-border p-3" tabIndex={-1} data-flow-fallback="g17.n2 g17.n3 g17.n4">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">{t("software.roles.operator")}</h3>
             <Badge variant="outline">{pendingCount}</Badge>
@@ -1192,7 +1204,12 @@ function SoftwareGovernancePanel({
 
   if (!selected && !isLoading && assets.length === 0) return null;
   return (
-    <section className="space-y-3 py-3" data-testid="software-governance-panel">
+    <section
+      className="space-y-3 py-3"
+      data-testid="software-governance-panel"
+      data-flow-target="g17.n2 g17.n3 g17.n4"
+      tabIndex={-1}
+    >
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="text-sm font-semibold text-foreground">

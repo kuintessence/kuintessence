@@ -2,7 +2,7 @@
   "version": 1,
   "title": "软件管理：申请、审核与生命周期",
   "layout": "wrap",
-  "targetHeight": 300,
+  "targetHeight": 194,
   "maxHeight": 360,
   "density": "compact",
   "steps": [
@@ -41,12 +41,12 @@
     {
       "from": "g17.n1",
       "to": "g17.n2",
-      "label": "申请"
+      "label": "提交"
     },
     {
       "from": "g17.n2",
       "to": "g17.n3",
-      "label": "审批"
+      "label": "通过"
     },
     {
       "from": "g17.n3",
@@ -56,12 +56,12 @@
     {
       "from": "g17.n3",
       "to": "g17.n5",
-      "label": "独立授权"
+      "label": "单独授权"
     },
     {
       "from": "g17.n2",
       "to": "g17.n1",
-      "label": "拒绝：按审核意见修正"
+      "label": "驳回后修改"
     }
   ]
 }

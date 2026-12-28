@@ -53,6 +53,7 @@ export function ProcessFlow({
       {...model.flowOptions}
       title={mapText(model.title, language)}
       locale={language}
+      appearance={{ ...model.flowOptions?.appearance, grid: false }}
       maxHeight={Math.min(360, heightLimit, model.flowOptions?.maxHeight ?? 360)}
       nodes={nodes}
       edges={edges}
@@ -67,7 +68,11 @@ export function ProcessFlow({
         "z-index": "49",
       }}
       animateEdges={appearance.flow}
-      styles={{ edge: { animationDuration: `${appearance.duration}s` } }}
+      styles={{
+        // A read-only scope may retain only the original request and its retry loop.
+        inline: nodes.length === 1 ? { maxWidth: "22rem", marginInline: "auto" } : undefined,
+        edge: { animationDuration: `${appearance.duration}s` },
+      }}
       renderNode={({ node }) => (
         <>
           {node.icon}

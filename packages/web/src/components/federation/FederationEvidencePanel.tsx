@@ -128,7 +128,12 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
       />
     );
   return (
-    <section className="space-y-5">
+    <section
+      className="space-y-5"
+      data-flow-target="g27.n2 g27.n3 g27.n4 t04.n4"
+      data-flow-fallback="g27.n1"
+      tabIndex={-1}
+    >
       <FederationRefreshNotice query={capabilities} onRetry={() => void capabilities.refetch()} />
       <FederationRefreshNotice query={list} onRetry={() => void list.refetch()} />
       <FederationPanelHeader title={t("federation.evidence.title")}>
@@ -137,7 +142,11 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
             {t("federation.evidence.back")}
           </Button>
         ) : allowed.current ? (
-          <Button disabled={register.isPending} onClick={() => setCreating(!creating)}>
+          <Button
+            data-flow-target="g27.n1"
+            disabled={register.isPending}
+            onClick={() => setCreating(!creating)}
+          >
             {t(creating ? "federation.cancel" : "federation.evidence.register")}
           </Button>
         ) : null}
@@ -210,6 +219,7 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
             {list.data.data.map((row) => (
               <li key={row.caseId}>
                 <button
+                  data-flow-entry=""
                   className="federation-list-row flex w-full flex-wrap justify-between gap-3 p-4 text-left hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                   type="button"
                   onClick={() => setSelected(row)}

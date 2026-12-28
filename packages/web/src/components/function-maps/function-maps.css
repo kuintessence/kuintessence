@@ -117,6 +117,8 @@
 }
 .function-map-process.helpful-flow-inline [data-helpful-flow="viewport"] {
   overscroll-behavior: auto;
+}
+.helpful-flow.function-map-process [data-helpful-flow="viewport"] {
   background: transparent;
 }
 .function-map-process [data-helpful-flow="viewport"] [data-helpful-flow="node"] {
@@ -129,11 +131,16 @@
   line-height: 20px;
   box-shadow: none;
 }
+.function-map-process [data-helpful-flow="node"] span {
+  text-wrap: balance;
+}
 .function-map-process .function-map-icon {
   width: 18px;
   height: 18px;
 }
 .function-map-process .helpful-flow-edge-label {
-  color: var(--muted-foreground);
+  color: var(--foreground);
+  font-size: 12px;
+  text-wrap: balance;
   padding-inline: 4px;
 }

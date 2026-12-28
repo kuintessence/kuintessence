@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { CpCapabilityError } from "../components/cp/CpCapabilityError";
 import { SoftwarePolicyTable } from "../components/cp/SoftwarePolicyTable";
@@ -7,7 +7,15 @@ import { SpackMaterialsPanel } from "../components/software/SpackMaterialsPanel"
 import { usePlatformCapability } from "../lib/platform-capabilities";
 import { useMobileMutationBlocked } from "../lib/use-mobile-mutation-blocked";
 
-export function CpSoftwarePage({ agentId }: { agentId?: string }) {
+export function CpSoftwarePage({
+  agentId,
+  onViewChange,
+}: {
+  agentId?: string;
+  onViewChange?: (view: string) => void;
+}) {
+  const hash = useRouterState({ select: (state) => state.location.hash });
+  const view = hash === "runtime" || hash === "preview" ? hash : "clusters";
   const { t } = useTranslation();
   const mobileReadOnly = useMobileMutationBlocked("/cp/software");
   const management = usePlatformCapability("workspace.provider.manage");
@@ -15,7 +23,13 @@ export function CpSoftwarePage({ agentId }: { agentId?: string }) {
   if (management.error) return <CpCapabilityError retry={management.retry} />;
   return (
     <div className="space-y-4">
-      <SoftwarePolicyTable key={agentId} initialAgentId={agentId} canManage={management.allowed} />
+      <SoftwarePolicyTable
+        key={agentId}
+        initialAgentId={agentId}
+        canManage={management.allowed}
+        view={view}
+        onViewChange={onViewChange}
+      />
       <details
         open={!mobileReadOnly}
         className="border-b border-border"
@@ -37,5 +51,19 @@ export const Route = createFileRoute("/cp/software")({
   validateSearch: (search: Record<string, unknown>): { agentId?: string } => ({
     agentId: typeof search.agentId === "string" ? search.agentId : undefined,
   }),
-  component: () => <CpSoftwarePage agentId={Route.useSearch().agentId} />,
+  component: function SoftwareRoute() {
+    const navigate = Route.useNavigate();
+    return (
+      <CpSoftwarePage
+        agentId={Route.useSearch().agentId}
+        onViewChange={(view) => {
+          void navigate({
+            hash: view === "clusters" ? "" : view,
+            search: true,
+            resetScroll: false,
+          });
+        }}
+      />
+    );
+  },
 });

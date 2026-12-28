@@ -242,6 +242,8 @@ export function DataMarketPage() {
             </ToggleGroup>
             <Input
               ref={searchInput}
+              data-flow-target="g04.n1 g09.n5"
+              data-flow-fallback="g04.n2 g04.n3"
               type="search"
               maxLength={200}
               value={query}
@@ -570,7 +572,13 @@ function DataAssetDetail({
       ? "inactive"
       : request?.status;
   return (
-    <Card data-testid="data-asset-detail" id="asset-details" className="fluent:px-3">
+    <Card
+      data-testid="data-asset-detail"
+      data-flow-target="g04.n2 g04.n3"
+      tabIndex={-1}
+      id="asset-details"
+      className="fluent:px-3"
+    >
       {!fluent && (
         <CardHeader>
           <CardTitle className="[overflow-wrap:anywhere]">{asset.name}</CardTitle>

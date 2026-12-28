@@ -18,6 +18,7 @@ import {
 export function FunctionMapRegion({
   page,
   title,
+  selector,
   type,
   diagram,
   dashboard,
@@ -29,6 +30,7 @@ export function FunctionMapRegion({
 }: {
   page: string;
   title: string;
+  selector?: ReactNode;
   type: "process" | "dependency" | "runtime";
   diagram: ReactNode;
   dashboard?: ReactNode;
@@ -159,6 +161,7 @@ export function FunctionMapRegion({
               value="diagram"
               className="map-region-diagram data-[state=inactive]:hidden"
             >
+              {selector && <div className="mb-2">{selector}</div>}
               {diagram}
             </TabsContent>
           ) : null}
@@ -174,6 +177,8 @@ export function FunctionMapRegion({
     );
   }
   const expanded = current === "expanded";
+  const heading =
+    expanded && selector ? selector : <h2 className="text-sm font-semibold">{title}</h2>;
   return (
     <section
       className={
@@ -184,7 +189,7 @@ export function FunctionMapRegion({
       data-map-region={page}
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        {common ?? <h2 className="text-sm font-semibold">{title}</h2>}
+        {common ?? heading}
         <div className="flex items-center gap-1">
           {settings}
           <Button
@@ -203,7 +208,7 @@ export function FunctionMapRegion({
         </div>
       </div>
       <div id={panelId} hidden={!expanded} className="pt-3">
-        {common && <h2 className="text-sm font-semibold">{title}</h2>}
+        {common && heading}
         {diagram}
       </div>
     </section>

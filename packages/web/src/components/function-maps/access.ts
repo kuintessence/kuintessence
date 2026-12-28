@@ -26,9 +26,15 @@ const FEDERATION_READ: Record<string, string> = {
   cases: "disclosure.receive",
   logistics: "media.logistics",
 };
+export function mapNavigationPath(path: string) {
+  if (path === "/jobs/new") return "/jobs";
+  if (path === "/workflows/new") return "/workflows";
+  return path;
+}
+
 export function canSeeMapRoute(route: string, access: MapAccess): boolean {
   if (!access.ready) return false;
-  const [path, hash = ""] = route.split("#");
+  const [path = "", hash = ""] = route.split("#");
   if (path === "/federation") {
     return !access.local && access.federation.has(FEDERATION_READ[hash] ?? "agreement.read");
   }
@@ -58,7 +64,7 @@ export function canSeeMapRoute(route: string, access: MapAccess): boolean {
       identity.sections.some((section) =>
         section.items.some(
           (item) =>
-            (item.to === path || (path === "/workflows/new" && item.to === "/workflows")) &&
+            item.to === mapNavigationPath(path) &&
             (!hash || !item.hash || hash === item.hash) &&
             canUseWorkspaceNavItem(
               item,
@@ -72,11 +78,25 @@ export function canSeeMapRoute(route: string, access: MapAccess): boolean {
   );
 }
 export function visibleMap(model: FunctionMap, access: MapAccess): FunctionMap {
-  const nodes = model.nodes.filter(
-    (node) =>
-      canSeeMapRoute(node.route, access) &&
-      (!node.capability || access.federation.has(node.capability)),
-  );
+  // A link to another workspace cannot grant access to the current federation panel.
+  if (model.host.startsWith("/federation#") && !canSeeMapRoute(model.host, access)) {
+    return { ...model, nodes: [], edges: [] };
+  }
+  const canReviewSoftware = access.role === "platform_admin" || access.role === "super_admin";
+  const nodes: MapNode[] = [];
+  for (const node of model.nodes) {
+    if (node.capability && !access.federation.has(node.capability)) continue;
+    if (canSeeMapRoute(node.route, access)) {
+      if (node.applicantSection && !canReviewSoftware) {
+        nodes.push({ ...node, section: node.applicantSection });
+      } else {
+        nodes.push(node);
+      }
+    } else if (node.reviewStatus && canSeeMapRoute(node.reviewStatus.route, access)) {
+      // Applicants follow the same approval step in their own request history.
+      nodes.push({ ...node, ...node.reviewStatus });
+    }
+  }
   const ids = new Set(nodes.map((node) => node.id));
   return {
     ...model,
@@ -91,5 +111,6 @@ export function mapDestination(node: MapNode, search: Record<string, unknown>) {
   for (const key of ["tenantId", "projectId", "region", "providerOrgId", "orgId"]) {
     if (typeof search[key] === "string") scope[key] = search[key];
   }
+  if (node.id === "g04.n4") scope.picker = true;
   return { to, hash, search: scope };
 }

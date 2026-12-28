@@ -31,7 +31,9 @@ export function FederationEmpty({ children }: { children: ReactNode }) {
   return (
     <div className="federation-empty" role="status">
       <Inbox aria-hidden="true" className="size-6 text-muted-foreground" />
-      <p className="text-sm text-muted-foreground">{children}</p>
+      <p tabIndex={-1} data-flow-entry="" className="text-sm text-muted-foreground">
+        {children}
+      </p>
     </div>
   );
 }

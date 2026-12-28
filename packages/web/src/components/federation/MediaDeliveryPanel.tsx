@@ -167,7 +167,12 @@ function MediaInventory({
       ? { kind: "export", ...exportFrom }
       : { kind: "register", workflowRunId: exportFrom?.workflowRunId };
   return (
-    <section className="space-y-5" aria-label={t("federation.delivery.title")}>
+    <section
+      className="space-y-5"
+      aria-label={t("federation.delivery.title")}
+      data-flow-fallback="g26.n2 g26.n4 g26.n5 g28.n4"
+      tabIndex={-1}
+    >
       <FederationRefreshNotice query={list} onRetry={reload} />
       <FederationSectionTitle title={t("federation.delivery.title")} />
       {exportFrom ? (
@@ -192,10 +197,14 @@ function MediaInventory({
           }}
         >
           <TabsList className="federation-subnav" aria-label={t("federation.delivery.title")}>
-            <TabsTrigger value="exports" disabled={!!action}>
+            <TabsTrigger value="exports" data-flow-target="g26.n2" disabled={!!action}>
               {t("federation.delivery.outgoing")}
             </TabsTrigger>
-            <TabsTrigger value="packages" disabled={!!action}>
+            <TabsTrigger
+              value="packages"
+              data-flow-target="g26.n4 g26.n5 g28.n4"
+              disabled={!!action}
+            >
               {t("federation.delivery.incoming")}
             </TabsTrigger>
           </TabsList>

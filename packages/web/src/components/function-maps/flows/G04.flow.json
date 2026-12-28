@@ -2,7 +2,7 @@
   "version": 1,
   "title": "数据市场：发现、许可与使用",
   "layout": "wrap",
-  "targetHeight": 300,
+  "targetHeight": 222,
   "maxHeight": 360,
   "density": "compact",
   "steps": [
@@ -15,47 +15,47 @@
     {
       "id": "g04.n2",
       "label": "申请访问",
-      "description": "按策略提交依据",
+      "description": "选择数据版本并填写使用目的。在原申请中查看审核意见。",
       "href": "/data-market"
     },
     {
       "id": "g04.n3",
       "label": "提供方审批",
       "description": "按资源范围决定",
-      "href": "/cp/data"
+      "href": "/cp/data#data-requests"
     },
     {
       "id": "g04.n4",
-      "label": "获得材料",
-      "description": "按获准版本取用",
-      "href": "/files"
+      "label": "作业使用",
+      "description": "提交作业时，在“数据输入”中选择可用的数据版本。",
+      "href": "/jobs/new"
     }
   ],
   "paths": [
     {
       "from": "g04.n1",
       "to": "g04.n2",
-      "label": "申请入口"
+      "label": "需要许可"
     },
     {
       "from": "g04.n2",
       "to": "g04.n3",
-      "label": "审批"
+      "label": "提交申请"
     },
     {
       "from": "g04.n3",
       "to": "g04.n4",
-      "label": "按许可取用"
+      "label": "授权生效"
     },
     {
       "from": "g04.n1",
       "to": "g04.n4",
-      "label": "已具有效使用权／自有非许可材料"
+      "label": "已有使用权"
     },
     {
       "from": "g04.n3",
       "to": "g04.n2",
-      "label": "拒绝或授权未生效：核查原申请"
+      "label": "驳回或未生效"
     }
   ]
 }

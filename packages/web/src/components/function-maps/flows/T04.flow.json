@@ -2,7 +2,7 @@
   "version": 1,
   "title": "争议专题：冻结、裁决与执行",
   "layout": "wrap",
-  "targetHeight": 300,
+  "targetHeight": 132,
   "maxHeight": 360,
   "density": "compact",
   "steps": [
@@ -27,13 +27,13 @@
     {
       "id": "t04.n4",
       "label": "仲裁裁决",
-      "description": "R 按获准范围签发",
+      "description": "仲裁机构根据获准披露的证据签发裁决。",
       "href": "/federation#cases"
     },
     {
       "id": "t04.n5",
       "label": "本站执行",
-      "description": "批准、入账和结案分开",
+      "description": "按和解协议或裁决核对执行金额，本站批准后再入账。",
       "href": "/federation#commercial"
     }
   ],
@@ -61,7 +61,7 @@
     {
       "from": "t04.n2",
       "to": "t04.n5",
-      "label": "通用和解路径：无需 R 裁决"
+      "label": "和解免裁决"
     }
   ]
 }

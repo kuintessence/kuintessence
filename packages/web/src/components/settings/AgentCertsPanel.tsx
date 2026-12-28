@@ -110,6 +110,7 @@ export function AgentCertsPanel() {
             onChange={(event) => setAgentId(event.target.value)}
             placeholder={t("settings.agentCerts.agentPlaceholder")}
             data-testid="agent-certs-agent-id"
+            data-flow-target="g30.n2 g30.n3"
           />
           <RefreshButton
             type="submit"

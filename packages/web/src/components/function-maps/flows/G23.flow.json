@@ -2,7 +2,7 @@
   "version": 1,
   "title": "合作协议：条款、双签与有效范围",
   "layout": "wrap",
-  "targetHeight": 300,
+  "targetHeight": 112,
   "maxHeight": 360,
   "density": "compact",
   "steps": [
@@ -46,22 +46,22 @@
     {
       "from": "g23.n1",
       "to": "g23.n3",
-      "label": "同文条款的对方批准"
+      "label": "对方签署"
     },
     {
       "from": "g23.n2",
       "to": "g23.n4",
-      "label": "本站签名有效"
+      "label": "签名有效"
     },
     {
       "from": "g23.n3",
       "to": "g23.n4",
-      "label": "对方签名有效"
+      "label": "签名有效"
     },
     {
       "from": "g23.n4",
       "to": "g23.n5",
-      "label": "双方、范围和时限均有效"
+      "label": "范围及时限有效"
     }
   ]
 }

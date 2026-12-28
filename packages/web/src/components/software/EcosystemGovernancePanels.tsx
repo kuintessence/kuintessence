@@ -103,7 +103,12 @@ export function LicenseEntitlementPanel({
 
   if (!canSubmit && !canReview) return null;
   return (
-    <section className="space-y-3 py-4" data-testid="license-entitlement-panel">
+    <section
+      className="space-y-3 py-4"
+      data-testid="license-entitlement-panel"
+      data-flow-fallback="g18.n1 g18.n2 g18.n3 g18.n4"
+      tabIndex={-1}
+    >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -119,6 +124,7 @@ export function LicenseEntitlementPanel({
       {canSubmit ? (
         <form className="grid gap-2 lg:grid-cols-2" onSubmit={submitClaim}>
           <Input
+            data-flow-target="g18.n1"
             value={licenseSubject}
             onChange={(event) => setLicenseSubject(event.target.value)}
             placeholder={t("software.license.subjectPlaceholder")}
@@ -127,6 +133,7 @@ export function LicenseEntitlementPanel({
           <NativeSelect
             aria-label={t("software.license.entitlement")}
             className="flex w-full"
+            data-flow-target="g18.n3 g18.n4"
             value={entitlement}
             onChange={(event) =>
               setEntitlement(event.target.value as "provider-source-install" | "consumer-use")
@@ -192,9 +199,13 @@ function ClaimReviewList({
   const { t } = useTranslation();
   if (loading) return <p className="text-xs text-muted-foreground">{t("common.loading")}</p>;
   if (claims.length === 0)
-    return <p className="text-xs text-muted-foreground">{t("software.license.noClaims")}</p>;
+    return (
+      <p data-flow-target="g18.n2" tabIndex={-1} className="text-xs text-muted-foreground">
+        {t("software.license.noClaims")}
+      </p>
+    );
   return (
-    <div className="grid gap-2">
+    <div data-flow-target="g18.n2" tabIndex={-1} className="grid gap-2">
       {claims.map((claim) => (
         <article
           key={claim.id}

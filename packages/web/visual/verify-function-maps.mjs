@@ -335,6 +335,10 @@ try {
   await page.setViewportSize({ width: 1440, height: 770 });
   await page.getByLabel("Map", { exact: true }).selectOption("G04");
   await page.setViewportSize({ width: 768, height: 420 });
+  // Compact access conditions now fit inline. Exercise the full-flow dialog with both job paths.
+  await page.locator('[data-map-id="G04"] [data-fit="fit"]').waitFor();
+  await page.getByLabel("Map", { exact: true }).selectOption("G01");
+  await page.setViewportSize({ width: 768, height: 350 });
   const openFull = page.locator('button[data-helpful-flow="trigger"]');
   const fullNode = page
     .locator('[data-helpful-flow="panel"] button[data-helpful-flow="node"]')

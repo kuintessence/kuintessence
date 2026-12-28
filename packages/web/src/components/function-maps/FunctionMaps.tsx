@@ -18,6 +18,42 @@ import { type MapNode, type MapRuntime, mapText } from "./model";
 import type { MapDisplay } from "./preferences";
 
 export { FUNCTION_MAPS };
+
+// Destination panels own their form state and can mount after the route resolves.
+function focusProcessTarget(node: MapNode) {
+  const destination = window.location.href;
+  requestAnimationFrame(() => {
+    const main = document.getElementById("main-content");
+    if (!main || window.location.href !== destination) return;
+
+    const focusEntry = () => {
+      const target =
+        main.querySelector<HTMLElement>(`[data-flow-target~="${node.id}"]:not(:disabled)`) ??
+        main.querySelector<HTMLElement>(`[data-flow-fallback~="${node.id}"]`);
+      if (!target) return false;
+      const disclosure = target.closest("details");
+      if (disclosure) disclosure.open = true;
+      const entry = target.querySelector<HTMLElement>("[data-flow-entry]:not(:disabled)") ?? target;
+      entry.focus({ preventScroll: true });
+      entry.scrollIntoView({ block: "center", inline: "nearest" });
+      return true;
+    };
+
+    if (focusEntry()) return;
+    if (document.activeElement === document.body) main.focus({ preventScroll: true });
+    if (document.activeElement !== main) return;
+
+    // Stop waiting if the user moves on or the destination takes focus itself.
+    const observer = new MutationObserver(() => {
+      if (window.location.href !== destination || document.activeElement !== main || focusEntry()) {
+        observer.disconnect();
+      }
+    });
+    observer.observe(main, { childList: true, subtree: true });
+    window.setTimeout(() => observer.disconnect(), 3000);
+  });
+}
+
 export interface FunctionMapsProps {
   ids: readonly string[];
   runtime?: MapRuntime;
@@ -106,7 +142,11 @@ function ScopedMaps({
     federation: new Set(grants),
     ready: local ? !!localCapabilities : platform.status === "ready",
   };
-  const allowed = models.filter((model) => visibleMap(model, access).nodes.length > 0);
+  const allowed = models.filter((model) => {
+    const visible = visibleMap(model, access);
+    if (model.type === "process") return visible.edges.length > 0;
+    return visible.nodes.length > 0;
+  });
   const [chosen, setChosen] = useState(() => {
     const target = models.find((model) => model.nodes.some((node) => node.id === search.mapNode));
     return target?.id ?? ids[0];
@@ -171,6 +211,22 @@ function ScopedMaps({
       key={ids.join("+")}
       page={ids.join("+")}
       title={mapText(model.title, i18n.language)}
+      selector={
+        allowed.length > 1 ? (
+          <NativeSelect
+            aria-label={t("functionMaps.choose")}
+            value={model.id}
+            onChange={(event) => setChosen(event.target.value)}
+            className="max-w-full font-medium sm:max-w-md"
+          >
+            {allowed.map((item) => (
+              <option key={item.id} value={item.id}>
+                {mapText(item.title, i18n.language)}
+              </option>
+            ))}
+          </NativeSelect>
+        ) : null
+      }
       type={model.type}
       dashboard={dashboard}
       common={common}
@@ -190,22 +246,6 @@ function ScopedMaps({
       }
       diagram={
         <section aria-label={t("functionMaps.portal")} data-function-maps={ids.join(" ")}>
-          {allowed.length > 1 ? (
-            <label className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-              <span>{t("functionMaps.choose")}</span>
-              <NativeSelect
-                value={model.id}
-                onChange={(event) => setChosen(event.target.value)}
-                className="max-w-full sm:max-w-md"
-              >
-                {allowed.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {mapText(item.title, i18n.language)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </label>
-          ) : null}
           {needsFederation && (federation.isPending || federation.isError) ? (
             <p role="status" className="mb-2 text-sm text-muted-foreground">
               {t("functionMaps.partialAccess")}
@@ -219,7 +259,17 @@ function ScopedMaps({
             language={i18n.language}
             runtime={model.type === "runtime" ? runtime : undefined}
             onOpen={(node) => {
-              if (!onOpen?.(node)) void navigate(mapDestination(node, location.search));
+              const handled = onOpen?.(node);
+              const destination = mapDestination(node, location.search);
+              const samePage =
+                destination.to === location.pathname && destination.hash === location.hash;
+              if (model.type !== "process") {
+                if (!handled) void navigate(destination);
+              } else if (handled || samePage) {
+                focusProcessTarget(node);
+              } else {
+                void navigate(destination).then(() => focusProcessTarget(node));
+              }
             }}
           />
         </section>

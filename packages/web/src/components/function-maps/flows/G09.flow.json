@@ -7,15 +7,15 @@
   "density": "compact",
   "steps": [
     {
-      "id": "g09.n1",
-      "label": "文件来源",
-      "description": "选定集群与文件根",
+      "id": "g09.n2",
+      "label": "数据资产",
+      "description": "先创建或选择数据资产，再为它导入版本。",
       "href": "/cp/data"
     },
     {
-      "id": "g09.n2",
-      "label": "数据资产",
-      "description": "描述与归属",
+      "id": "g09.n1",
+      "label": "选择来源",
+      "description": "选择集群文件、上传文件或网盘中的文件。",
       "href": "/cp/data"
     },
     {
@@ -28,7 +28,7 @@
       "id": "g09.n4",
       "label": "发布与审批",
       "description": "可见范围、访问申请",
-      "href": "/cp/data"
+      "href": "/cp/data#data-requests"
     },
     {
       "id": "g09.n5",
@@ -39,24 +39,24 @@
   ],
   "paths": [
     {
-      "from": "g09.n1",
-      "to": "g09.n2",
-      "label": "登记"
+      "from": "g09.n2",
+      "to": "g09.n1",
+      "label": "选定资产"
     },
     {
-      "from": "g09.n2",
+      "from": "g09.n1",
       "to": "g09.n3",
-      "label": "版本"
+      "label": "导入"
     },
     {
       "from": "g09.n3",
       "to": "g09.n4",
-      "label": "管理许可"
+      "label": "发布"
     },
     {
       "from": "g09.n4",
       "to": "g09.n5",
-      "label": "获准可见"
+      "label": "可见"
     }
   ]
 }

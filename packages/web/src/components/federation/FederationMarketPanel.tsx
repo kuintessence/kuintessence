@@ -431,7 +431,7 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
       />
     );
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" data-flow-fallback="g22.n1 g22.n3 g22.n4 t02.n4" tabIndex={-1}>
       <FederationPanelHeader title={t("federation.market.title")}>
         {enabled &&
         localSiteId &&
@@ -511,8 +511,12 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
           }}
         >
           <TabsList className="federation-subnav" aria-label={t("federation.market.title")}>
-            <TabsTrigger value="directory">{t("federation.market.directory")}</TabsTrigger>
-            <TabsTrigger value="operations">{t("federation.market.operations")}</TabsTrigger>
+            <TabsTrigger value="directory" data-flow-target="g22.n1 g22.n3 t02.n4">
+              {t("federation.market.directory")}
+            </TabsTrigger>
+            <TabsTrigger value="operations" data-flow-target="g22.n4">
+              {t("federation.market.operations")}
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="directory" className="space-y-4">
             <FederationRefreshNotice query={directory} onRetry={() => void directory.refetch()} />

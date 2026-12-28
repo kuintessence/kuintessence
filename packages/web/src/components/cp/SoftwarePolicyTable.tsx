@@ -1,5 +1,5 @@
 import { Boxes, ChevronDown, Eye, Lock, Pencil, RefreshCw, Save, ShieldAlert } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type {
@@ -96,9 +96,13 @@ interface PolicyDraft {
 export function SoftwarePolicyTable({
   canManage: managementAllowed = true,
   initialAgentId,
+  view,
+  onViewChange,
 }: {
   canManage?: boolean;
   initialAgentId?: string;
+  view?: string;
+  onViewChange?: (view: string) => void;
 }) {
   const mobileReadOnly = useMobileMutationBlocked("/cp/software");
   const canManage = managementAllowed && !mobileReadOnly;
@@ -113,6 +117,23 @@ export function SoftwarePolicyTable({
   const [rawSpec, setRawSpec] = useState("");
   const [previewUsecase, setPreviewUsecase] = useState("");
   const [previewUsecaseVersion, setPreviewUsecaseVersion] = useState("");
+
+  const viewTabs = useRef<HTMLDivElement>(null);
+  const previousView = useRef(view);
+  useEffect(() => {
+    if (previousView.current === view) return;
+    previousView.current = view;
+    // Wait for the previous panel to unmount before restoring focus after history navigation.
+    const frame = requestAnimationFrame(() => {
+      if (
+        document.activeElement === document.body ||
+        viewTabs.current?.contains(document.activeElement)
+      ) {
+        viewTabs.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus();
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [view]);
 
   const overview = overviewQuery.error ? undefined : overviewQuery.data;
   const selectedAgent = useMemo(
@@ -235,6 +256,7 @@ export function SoftwarePolicyTable({
           </RefreshButton>
         }
       />
+      <FunctionMaps ids={["G08"]} />
       {mobileReadOnly && (
         <p className="text-sm text-muted-foreground">{t("cp.software.desktopManage")}</p>
       )}
@@ -248,11 +270,15 @@ export function SoftwarePolicyTable({
       {overviewQuery.isLoading ? (
         <div className="text-sm text-muted-foreground">{t("cp.common.loading")}</div>
       ) : overview ? (
-        <Tabs defaultValue="clusters">
-          <TabsList aria-label={t("cp.software.title")}>
-            <TabsTrigger value="clusters">{t("cp.software.views.clusters")}</TabsTrigger>
+        <Tabs value={view} onValueChange={onViewChange} defaultValue="clusters">
+          <TabsList ref={viewTabs} aria-label={t("cp.software.title")}>
+            <TabsTrigger value="clusters" data-flow-target="g08.n2" data-flow-fallback="g08.n4">
+              {t("cp.software.views.clusters")}
+            </TabsTrigger>
             <TabsTrigger value="preview">{t("cp.software.preview.title")}</TabsTrigger>
-            <TabsTrigger value="runtime">{t("cp.software.views.runtime")}</TabsTrigger>
+            <TabsTrigger value="runtime" data-flow-target="g08.n3 g18.n5">
+              {t("cp.software.views.runtime")}
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="clusters" className="min-w-0 space-y-4">
             <ControlChannelNotice overview={overview} />
@@ -291,7 +317,6 @@ export function SoftwarePolicyTable({
           </TabsContent>
         </Tabs>
       ) : null}
-      <FunctionMaps ids={["G08"]} />
 
       <AgentDetailSheet
         agent={selectedAgent}
@@ -455,6 +480,8 @@ function ClusterAgentTable({
       <div
         className="flex h-32 items-center justify-center border-border text-sm text-muted-foreground"
         data-testid="cp-software-empty"
+        data-flow-target="g08.n4"
+        tabIndex={-1}
       >
         {t("cp.software.empty")}
       </div>
@@ -462,7 +489,7 @@ function ClusterAgentTable({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-flow-target="g08.n4" tabIndex={-1}>
       {overview.clusters.map((cluster) => (
         <div
           key={`${cluster.providerOrgId}:${cluster.cluster}`}

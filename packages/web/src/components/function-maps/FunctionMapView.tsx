@@ -14,6 +14,7 @@ import {
 } from "../ui/dialog";
 import { RefreshButton } from "../ui/refresh-button";
 import { WORKSPACE_DOMAINS, WORKSPACE_IDENTITIES } from "../workspace-navigation";
+import { mapNavigationPath } from "./access";
 import { FunctionMapIcon } from "./icons";
 import {
   type FunctionMap,
@@ -134,6 +135,7 @@ export function FunctionMapView({
   const { prefs } = useMapPreferences();
   const { flow, color, lineWidth, duration } = prefs.appearance;
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const openingDestination = useRef(false);
   const [flowKey, setFlowKey] = useState(0);
   const [selected, setSelected] = useState<string | null>(() =>
     window.matchMedia("(min-width: 768px)").matches ? (initialNodeId ?? null) : null,
@@ -163,15 +165,14 @@ export function FunctionMapView({
     );
     const match =
       routes.find(({ entry }) => entry.to === path && (entry.hash ?? "") === (hash ?? "")) ??
-      routes.find(({ entry }) => entry.to === path) ??
-      routes.find(({ entry }) => path === "/workflows/new" && entry.to === "/workflows");
+      routes.find(({ entry }) => entry.to === mapNavigationPath(path ?? ""));
     const domain = WORKSPACE_DOMAINS.find((domain) => domain.id === match?.identity.domain);
     return [
       domain ? t(domain.labelKey) : null,
       match ? t(match.entry.labelKey) : text(model.title),
       item.section.zh ? text(item.section) : null,
     ]
-      .filter(Boolean)
+      .filter((part, index, parts) => part && part !== parts[index - 1])
       .join(" / ");
   }
   return (
@@ -363,7 +364,8 @@ export function FunctionMapView({
           <DialogContent
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              trigger.current?.focus();
+              if (!openingDestination.current) trigger.current?.focus();
+              openingDestination.current = false;
             }}
           >
             <DialogHeader>
@@ -371,7 +373,7 @@ export function FunctionMapView({
               <DialogDescription>{text(model.title)}</DialogDescription>
             </DialogHeader>
             <DialogBody className="space-y-4">
-              <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
+              <dl className="grid items-baseline gap-x-4 gap-y-3 text-sm leading-6 sm:grid-cols-[7rem_minmax(0,1fr)]">
                 <dt className="text-muted-foreground">{t("functionMaps.mainFunction")}</dt>
                 <dd className="leading-6">
                   {node.id.endsWith(".scope")
@@ -415,6 +417,7 @@ export function FunctionMapView({
                   variant="outline"
                   size="sm"
                   onClick={() => {
+                    openingDestination.current = true;
                     setSelected(null);
                     // A same-page action can leave the full workflow open above its target.
                     if (trigger.current?.closest('[data-helpful-flow="panel"]')) {
