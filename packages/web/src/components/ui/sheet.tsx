@@ -102,7 +102,7 @@ export const SheetContent = React.forwardRef<
           <DialogPrimitive.Close
             aria-label={t("common.close")}
             disabled={!dismissible}
-            className="absolute right-2 top-2 flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted-foreground opacity-80 transition-colors hover:bg-muted hover:text-foreground hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-[var(--ring)] sm:right-3 sm:top-3"
+            className="absolute right-2 top-2 flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted-foreground opacity-80 transition-colors hover:bg-muted hover:text-foreground hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-[var(--ring)] sm:right-3"
           >
             <X className="h-4 w-4" />
           </DialogPrimitive.Close>
@@ -146,7 +146,7 @@ export const SheetDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn("kq-prose min-w-0 text-xs leading-5 text-muted-foreground", className)}
+    className={cn("kq-prose mt-1 min-w-0 text-xs leading-5 text-muted-foreground", className)}
     {...props}
   />
 ));
@@ -154,7 +154,10 @@ SheetDescription.displayName = "SheetDescription";
 
 export function SheetBody({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5", className)} {...props} />
+    <div
+      className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:px-5", className)}
+      {...props}
+    />
   );
 }
 
@@ -162,7 +165,7 @@ export function SheetFooter({ className, ...props }: React.HTMLAttributes<HTMLDi
   return (
     <div
       className={cn(
-        "kq-fill-row items-stretch shrink-0 border-t border-border bg-card/95 px-4 py-3 backdrop-blur sm:items-center sm:px-5",
+        "flex min-w-0 shrink-0 flex-wrap items-stretch justify-end gap-2 border-t border-border px-4 py-3 sm:items-center sm:px-5 max-sm:[&_button]:min-h-11",
         className,
       )}
       {...props}

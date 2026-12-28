@@ -210,13 +210,15 @@ export function OperationsMap({
         {areas.map((area) => (
           <div
             key={area}
-            id={area}
+            id={focused ? undefined : area}
             data-testid={`operations-area-${area}`}
             className="min-w-0 scroll-mt-4 space-y-2"
           >
-            <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              {t(`settings.operations.area.${area}`)}
-            </div>
+            {!focused && (
+              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                {t(`settings.operations.area.${area}`)}
+              </div>
+            )}
             <div
               className={cn(
                 "grid min-w-0 grid-cols-1 gap-2",
@@ -335,12 +337,14 @@ export function SettingsPage() {
 
   useEffect(() => {
     if (!requestedSection || activeTab !== requestedPlatformTab) return;
-    window.requestAnimationFrame(() => {
-      document.getElementById(requestedSection)?.scrollIntoView({ block: "start" });
+    // Each deep link shows a single section. Keep its title and section navigation in view.
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById("settings-page")?.scrollIntoView({ block: "start" });
     });
+    return () => window.cancelAnimationFrame(frame);
   }, [activeTab, requestedPlatformTab, requestedSection]);
   return (
-    <PageShell data-testid="settings-page">
+    <PageShell id="settings-page" data-testid="settings-page" className="scroll-mt-4">
       {restrictedPlatformPage || invalidSection ? (
         <div data-testid="settings-restricted-deep-link" className="space-y-4">
           <PageHeader
@@ -610,7 +614,7 @@ export function SettingsPage() {
               ) : null}
               {selectedSection === "cost-rates" && canManageCost ? (
                 <section id="cost-rates" className="min-w-0 scroll-mt-4">
-                  <CostRatesForm />
+                  <CostRatesForm showHeading={false} />
                 </section>
               ) : null}
             </div>

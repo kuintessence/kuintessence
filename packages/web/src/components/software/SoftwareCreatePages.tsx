@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronLeft, FlaskConical, PackagePlus, Workflow } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,12 +27,10 @@ import { WorkflowTemplateForm } from "./WorkflowTemplateForm";
 
 function CreatePageShell({
   children,
-  icon,
   section,
   title,
 }: {
   children: ReactNode;
-  icon: ReactNode;
   section: SoftwareSection;
   title: string;
 }) {
@@ -40,12 +38,7 @@ function CreatePageShell({
   return (
     <PageShell data-testid="software-create-page">
       <PageHeader
-        title={
-          <span className="flex items-center gap-2">
-            <span className="[&_svg]:h-5 [&_svg]:w-5 [&_svg]:text-muted-foreground">{icon}</span>
-            {title}
-          </span>
-        }
+        title={title}
         actions={
           <Button asChild variant="outline" size="sm">
             <Link {...softwareCatalogDestination(section)}>
@@ -55,7 +48,7 @@ function CreatePageShell({
           </Button>
         }
       />
-      <div className="max-w-5xl">{children}</div>
+      <div className="min-w-0 max-w-5xl">{children}</div>
     </PageShell>
   );
 }
@@ -74,11 +67,7 @@ export function SoftwareWorkflowTemplateCreatePage() {
     onError: (err) => toast.error(toUserFacingError(err, t("software.manage.createFailed"))),
   });
   return (
-    <CreatePageShell
-      icon={<Workflow />}
-      section="templates"
-      title={t("software.manage.createTemplatePage")}
-    >
+    <CreatePageShell section="templates" title={t("software.manage.createTemplatePage")}>
       <WorkflowTemplateForm
         isPending={createTemplate.isPending}
         onSubmit={(payload: WorkflowTemplateCreate) => createTemplate.mutate(payload)}
@@ -105,7 +94,6 @@ export function SoftwareUsecaseCreatePage() {
         spackCatalogPage,
       ),
     staleTime: 5 * 60_000,
-    placeholderData: (previousData) => previousData,
     retry: false,
   });
   const spackCatalogError = spackCatalogQ.error instanceof Error ? spackCatalogQ.error : null;
@@ -128,11 +116,7 @@ export function SoftwareUsecaseCreatePage() {
     onError: (err) => toast.error(toUserFacingError(err, t("software.manage.createFailed"))),
   });
   return (
-    <CreatePageShell
-      icon={<FlaskConical />}
-      section="usecases"
-      title={t("software.manage.createUsecasePage")}
-    >
+    <CreatePageShell section="usecases" title={t("software.manage.createUsecasePage")}>
       <UsecasePackageForm
         catalog={spackCatalogError ? null : (spackCatalogQ.data ?? null)}
         catalogError={spackCatalogError}
@@ -168,11 +152,7 @@ export function SoftwareSpackCatalogCreatePage() {
     onError: (err) => toast.error(toUserFacingError(err, t("software.manage.createFailed"))),
   });
   return (
-    <CreatePageShell
-      icon={<PackagePlus />}
-      section="spack"
-      title={t("software.manage.createCatalogPackagePage")}
-    >
+    <CreatePageShell section="spack" title={t("software.manage.createCatalogPackagePage")}>
       <SpackCatalogPackageForm
         isPending={createPackage.isPending}
         requiresActiveOrganizationForVendor={

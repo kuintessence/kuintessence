@@ -103,7 +103,7 @@ export function MarketDemandForm({
             </label>
           );
         })}
-        <label htmlFor={`${id}-description`} className="space-y-1 text-sm sm:col-span-2">
+        <label htmlFor={`${id}-description`} className="kq-form-field sm:col-span-2">
           <span>{t("federation.market.fields.description")}</span>
           <textarea
             id={`${id}-description`}

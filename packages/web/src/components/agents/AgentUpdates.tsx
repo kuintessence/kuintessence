@@ -6,7 +6,7 @@ import { api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
+import { Input, Textarea } from "../ui/input";
 
 import { MaintenanceEvidence } from "./MaintenanceEvidence";
 
@@ -105,29 +105,31 @@ export function AgentUpdates({ agentId, slurm }: { agentId: string; slurm?: bool
                 mutation.mutate("update");
               }}
             >
-              <label htmlFor={`${id}-release`} className="text-sm">
-                {t("agents.updater.release")}
-              </label>
-              <Input
-                id={`${id}-release`}
-                value={release}
-                required
-                pattern="[a-f0-9]{64}"
-                maxLength={64}
-                className="font-mono"
-                onChange={(event) => setRelease(event.target.value.trim())}
-              />
-              <label htmlFor={`${id}-message`} className="text-sm">
-                {t("agents.updater.message")}
-              </label>
-              <textarea
-                id={`${id}-message`}
-                className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
-                maxLength={500}
-                value={message}
-                onChange={(event) => setMessage(event.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">{t("agents.updater.safety")}</p>
+              <div className="kq-form-field">
+                <label htmlFor={`${id}-release`}>{t("agents.updater.release")}</label>
+                <Input
+                  id={`${id}-release`}
+                  value={release}
+                  required
+                  pattern="[a-f0-9]{64}"
+                  maxLength={64}
+                  className="font-mono"
+                  onChange={(event) => setRelease(event.target.value.trim())}
+                />
+              </div>
+              <div className="kq-form-field">
+                <label htmlFor={`${id}-message`}>{t("agents.updater.message")}</label>
+                <Textarea
+                  id={`${id}-message`}
+                  aria-describedby={`${id}-safety`}
+                  maxLength={500}
+                  value={message}
+                  onChange={(event) => setMessage(event.target.value)}
+                />
+                <p id={`${id}-safety`} className="text-xs text-muted-foreground">
+                  {t("agents.updater.safety")}
+                </p>
+              </div>
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="submit"

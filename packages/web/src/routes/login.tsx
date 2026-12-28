@@ -224,7 +224,7 @@ export function Login({
           <Card>
             <CardContent className="p-0">
               <form onSubmit={onSubmit} className="space-y-4" data-testid="login-form">
-                <div className="space-y-1.5">
+                <div className="kq-form-field">
                   <label
                     htmlFor="login-email"
                     className="block text-xs font-medium uppercase tracking-wide text-muted-foreground"
@@ -245,7 +245,7 @@ export function Login({
                   />
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="kq-form-field">
                   <label
                     htmlFor="login-role"
                     className="block text-xs font-medium uppercase tracking-wide text-muted-foreground"
@@ -260,7 +260,7 @@ export function Login({
                     onChange={(event) => setRole(event.target.value as DevLoginRole | "")}
                     disabled={loading}
                     data-testid="login-role"
-                    className="flex w-full shadow-xs transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    className="flex w-full"
                   >
                     <option value="" disabled>
                       {t("login.chooseRole")}

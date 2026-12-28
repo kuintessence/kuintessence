@@ -25,6 +25,7 @@ import {
 } from "../ui/dialog";
 import { AgreementFact } from "./AgreementTerms";
 import {
+  FederationAccessNotice,
   FederationEmpty,
   FederationLoadError,
   FederationPanelHeader,
@@ -150,7 +151,13 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
         }}
       />
     );
-  if (!canRead) return <p role="status">{t("federation.tasks.noPermission")}</p>;
+  if (!canRead)
+    return (
+      <FederationAccessNotice
+        message={t("federation.tasks.noPermission")}
+        capabilities={capabilities}
+      />
+    );
   return (
     <div className="space-y-5">
       <FederationRefreshNotice query={capabilities} onRetry={() => void capabilities.refetch()} />

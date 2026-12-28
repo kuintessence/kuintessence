@@ -41,15 +41,15 @@ export function SpackInstallBindingEditor({
       data-testid="spack-install-binding-editor"
       aria-label={t("materials.installBinding.title")}
     >
-      <h3 className="text-xs font-medium">{t("materials.installBinding.title")}</h3>
+      <h3 className="text-sm font-semibold">{t("materials.installBinding.title")}</h3>
       <form
-        className="grid min-w-0 items-end gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]"
+        className="kq-field-grid items-end md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]"
         onSubmit={(event) => {
           event.preventDefault();
           if (query.success && inspectable && !busy) void editor.inspect(query.data);
         }}
       >
-        <div className="min-w-0 space-y-1 text-xs">
+        <div className="kq-form-field">
           <label htmlFor={`${id}-scope`} className="block">
             {t("materials.installBinding.scope")}
           </label>
@@ -71,8 +71,8 @@ export function SpackInstallBindingEditor({
             ) : null}
           </NativeSelect>
         </div>
-        <label htmlFor={`${id}-spec`} className="min-w-0 space-y-1 text-xs">
-          <span>{t("materials.installBinding.spec")}</span>
+        <label htmlFor={`${id}-spec`} className="kq-form-field">
+          <span className="kq-field-label">{t("materials.installBinding.spec")}</span>
           <Input
             id={`${id}-spec`}
             className="font-mono"

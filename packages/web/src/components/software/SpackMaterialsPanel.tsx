@@ -89,7 +89,7 @@ export function SpackMaterialsPanel({
       aria-label={t("materials.title")}
       data-testid="spack-materials-panel"
     >
-      <h2 className="text-sm font-semibold">{t("materials.title")}</h2>
+      <h2 className="text-base font-semibold">{t("materials.title")}</h2>
       {sessionKey === null ? (
         <p className="text-xs text-muted-foreground">{t("materials.signedOut")}</p>
       ) : isLocalMode() ? (

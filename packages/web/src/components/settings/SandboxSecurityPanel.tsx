@@ -16,6 +16,7 @@ import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
+import { PageHeader } from "../ui/page";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 
 interface AgentEffectivePolicy {
@@ -99,16 +100,22 @@ export function SandboxSecurityPanel({ readiness }: { readiness?: "critical" | "
 
   return (
     <Card data-testid="sandbox-security-panel">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ShieldAlert className="h-4 w-4" />
-          {readiness === "critical"
-            ? t("settings.operations.attention.alerts.sandboxCritical")
-            : readiness === "degraded"
-              ? t("settings.operations.attention.alerts.sandboxDegraded")
-              : t("sandbox.security.title")}
-        </CardTitle>
-      </CardHeader>
+      {readiness ? (
+        <PageHeader
+          title={t(
+            readiness === "critical"
+              ? "settings.operations.attention.alerts.sandboxCritical"
+              : "settings.operations.attention.alerts.sandboxDegraded",
+          )}
+        />
+      ) : (
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ShieldAlert className="h-4 w-4 shrink-0" />
+            {t("sandbox.security.title")}
+          </CardTitle>
+        </CardHeader>
+      )}
       <CardContent className="grid gap-5">
         {!readiness && (
           <>
@@ -190,7 +197,7 @@ export function SandboxSecurityPanel({ readiness }: { readiness?: "critical" | "
         ) : overlaysQuery.isLoading || agentsQuery.isLoading || effectiveQuery.isLoading ? (
           <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
         ) : agents.length === 0 ? (
-          <div className=" border-border p-4 text-sm text-muted-foreground">
+          <div role="status" className="py-2 text-sm text-muted-foreground">
             {readiness ? t("common.empty") : t("sandbox.security.empty")}
           </div>
         ) : (

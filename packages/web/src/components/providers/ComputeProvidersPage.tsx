@@ -5,7 +5,7 @@ import {
   ProviderProfileSchema,
 } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
@@ -15,14 +15,21 @@ import { useCompactLayout } from "../../lib/use-compact-layout";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
 import { Input, Textarea } from "../ui/input";
 import { PageHeader, PageShell } from "../ui/page";
 import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 
-const fields = ["description", "contactName", "email", "phone", "address", "website"] as const;
+const fields = ["description", "contactName", "phone", "email", "website", "address"] as const;
 type Mode = "provider" | "operator";
 export function ComputeProvidersPage({ mode }: { mode: Mode }) {
   const { t } = useTranslation();
@@ -49,6 +56,7 @@ function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
+  const providerTrigger = useRef<HTMLButtonElement | null>(null);
   const [editing, setEditing] = useState(false);
   const endpoint = `/compute-providers/${mode}`;
   const [measure, compactRows] = useCompactLayout(704);
@@ -69,6 +77,8 @@ function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
     if (query.error) setSelected(null);
   }, [query.error, canEdit]);
   function openProvider(id: string, edit = false) {
+    const active = document.activeElement;
+    providerTrigger.current = active instanceof HTMLButtonElement ? active : null;
     setSelected(id);
     setEditing(edit);
   }
@@ -113,9 +123,9 @@ function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
   return (
     <PageShell data-testid="compute-providers-page">
       <PageHeader title={title} />
-      <div className="kq-fill-row">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <form
-          className="flex min-w-0 basis-full gap-2 sm:basis-80"
+          className="flex min-w-0 flex-1 gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             setSearch(String(new FormData(event.currentTarget).get("search") ?? "").trim());
@@ -294,8 +304,8 @@ function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
                 <DialogHeader>
                   <DialogTitle>{item.name}</DialogTitle>
                 </DialogHeader>
-                <div className="space-y-4 overflow-y-auto p-5">
-                  <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-3 text-sm">
+                <DialogBody>
+                  <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-3 text-sm [overflow-wrap:anywhere]">
                     {fields.map((key) => (
                       <div key={key} className="contents">
                         <dt className="text-muted-foreground">{t(`providers.${key}`)}</dt>
@@ -307,10 +317,12 @@ function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
                     <dt className="text-muted-foreground">{t("providers.updatedAt")}</dt>
                     <dd>{new Date(item.updatedAt).toLocaleString()}</dd>
                   </dl>
-                  {canEdit && (
+                </DialogBody>
+                {canEdit && (
+                  <DialogFooter>
                     <Button onClick={() => setEditing(true)}>{t("providers.edit")}</Button>
-                  )}
-                </div>
+                  </DialogFooter>
+                )}
               </DialogContent>
             </Dialog>
           )}
@@ -320,6 +332,9 @@ function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
               item={item}
               allowDelete={mode === "operator"}
               endpoint={endpoint}
+              onCloseAutoFocus={() => {
+                if (item) providerTrigger.current?.focus({ preventScroll: true });
+              }}
               onClose={() => {
                 setEditing(false);
                 setSelected(null);
@@ -336,12 +351,14 @@ function ProviderEditor({
   item,
   allowDelete,
   endpoint,
+  onCloseAutoFocus,
   onClose,
   onSaved,
 }: {
   item?: ComputeProvider;
   allowDelete: boolean;
   endpoint: string;
+  onCloseAutoFocus: () => void;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -381,6 +398,7 @@ function ProviderEditor({
     >
       <DialogContent
         aria-describedby={undefined}
+        onCloseAutoFocus={onCloseAutoFocus}
         dismissible={!busy}
         dirty
         outsideDismissPolicy="never"
@@ -427,57 +445,74 @@ function ProviderEditor({
             }
           }}
         >
-          <div className="min-h-0 space-y-4 overflow-y-auto p-5">
-            <label htmlFor={`${id}-name`} className="grid gap-1.5 text-sm">
-              {t("providers.name")}
-              <Input
-                id={`${id}-name`}
-                name="name"
-                required
-                maxLength={255}
-                defaultValue={item?.name ?? ""}
-                disabled={busy}
-              />
-            </label>
-            {fields.map((key) => (
-              <label key={key} htmlFor={`${id}-${key}`} className="grid gap-1.5 text-sm">
-                {t(`providers.${key}`)}
-                {key === "description" ? (
-                  <Textarea
-                    id={`${id}-${key}`}
-                    name={key}
-                    rows={3}
-                    maxLength={2000}
-                    defaultValue={defaults[key]}
-                    disabled={busy}
-                    className="w-full"
-                  />
-                ) : (
-                  <Input
-                    id={`${id}-${key}`}
-                    name={key}
-                    type={key === "email" ? "email" : key === "website" ? "url" : "text"}
-                    maxLength={
-                      { contactName: 120, email: 254, phone: 80, address: 500, website: 2048 }[key]
-                    }
-                    defaultValue={defaults[key]}
-                    disabled={busy}
-                  />
-                )}
-              </label>
-            ))}
+          <DialogBody>
+            <div className="kq-field-grid sm:grid-cols-2">
+              <div className="kq-form-field col-span-full">
+                <label htmlFor={`${id}-name`}>{t("providers.name")}</label>
+                <Input
+                  id={`${id}-name`}
+                  name="name"
+                  required
+                  maxLength={255}
+                  defaultValue={item?.name ?? ""}
+                  disabled={busy}
+                />
+              </div>
+              {fields.map((key) => (
+                <div
+                  key={key}
+                  className={
+                    key === "description" || key === "address"
+                      ? "kq-form-field col-span-full"
+                      : "kq-form-field"
+                  }
+                >
+                  <label htmlFor={`${id}-${key}`}>{t(`providers.${key}`)}</label>
+                  {key === "description" ? (
+                    <Textarea
+                      id={`${id}-${key}`}
+                      name={key}
+                      rows={3}
+                      maxLength={2000}
+                      defaultValue={defaults[key]}
+                      disabled={busy}
+                      className="w-full"
+                    />
+                  ) : (
+                    <Input
+                      id={`${id}-${key}`}
+                      name={key}
+                      type={key === "email" ? "email" : key === "website" ? "url" : "text"}
+                      maxLength={
+                        { contactName: 120, email: 254, phone: 80, address: 500, website: 2048 }[
+                          key
+                        ]
+                      }
+                      defaultValue={defaults[key]}
+                      disabled={busy}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          </DialogBody>
+          <DialogFooter>
             {confirmDelete && (
-              <p role="status" className="text-sm text-status-failed">
+              <p
+                role="status"
+                className="w-full text-sm text-status-failed [overflow-wrap:anywhere]"
+              >
                 {t("providers.deleteWarning", { name: item?.name })}
               </p>
             )}
             {error && (
-              <p role="alert" className="break-words text-sm text-status-failed">
+              <p
+                role="alert"
+                className="w-full text-sm text-status-failed [overflow-wrap:anywhere]"
+              >
                 {error}
               </p>
             )}
-          </div>
-          <div className="flex shrink-0 flex-wrap gap-2 border-border px-5 py-4">
             {item && allowDelete && (
               <Button type="button" variant="destructive" disabled={busy} onClick={remove}>
                 {t(confirmDelete ? "providers.confirmDelete" : "providers.delete")}
@@ -495,7 +530,7 @@ function ProviderEditor({
             <Button type="submit" disabled={busy}>
               {t(busy ? "providers.saving" : "providers.save")}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

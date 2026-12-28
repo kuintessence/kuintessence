@@ -183,7 +183,7 @@ export function FileTransferAuditConfigPanel({
           {t("settings.operations.fileTransferAudit.retentionHelp")}
         </p>
 
-        <div className="space-y-1.5">
+        <div className="kq-form-field">
           <label className="text-sm font-medium" htmlFor="download-evidence-mode">
             {t("settings.operations.fileTransferAudit.mode")}
           </label>
@@ -226,7 +226,7 @@ export function FileTransferAuditConfigPanel({
         ) : null}
 
         {canManage ? (
-          <div className="space-y-1.5">
+          <div className="kq-form-field">
             <label className="text-sm font-medium" htmlFor="file-transfer-audit-change-reason">
               {t("settings.operations.fileTransferAudit.reason")}
             </label>
@@ -307,7 +307,7 @@ function RetentionField({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="space-y-1.5">
+    <div className="kq-form-field">
       <label className="text-sm font-medium" htmlFor={id}>
         {label}
       </label>

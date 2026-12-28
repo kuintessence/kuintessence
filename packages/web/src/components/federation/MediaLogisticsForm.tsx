@@ -250,7 +250,7 @@ export function MediaLogisticsForm({
       </div>
       <fieldset disabled={locked} className="grid max-w-xl gap-3">
         {action.kind !== "handoff" ? (
-          <label className="space-y-1 text-sm" htmlFor={`${id}-name`}>
+          <label className="kq-form-field" htmlFor={`${id}-name`}>
             <span>{t("federation.logistics.name")}</span>
             <Input
               id={`${id}-name`}
@@ -263,7 +263,7 @@ export function MediaLogisticsForm({
         ) : null}
         {action.kind === "register" ? (
           <>
-            <label className="space-y-1 text-sm" htmlFor={`${id}-tag`}>
+            <label className="kq-form-field" htmlFor={`${id}-tag`}>
               <span>{t("federation.logistics.assetTag")}</span>
               <Input
                 id={`${id}-tag`}
@@ -273,7 +273,7 @@ export function MediaLogisticsForm({
                 required
               />
             </label>
-            <label className="space-y-1 text-sm" htmlFor={`${id}-capacity`}>
+            <label className="kq-form-field" htmlFor={`${id}-capacity`}>
               <span>{t("federation.logistics.capacity")}</span>
               <Input
                 id={`${id}-capacity`}
@@ -290,7 +290,7 @@ export function MediaLogisticsForm({
         ) : null}
         {action.kind === "update" || action.kind === "handoff" ? (
           <>
-            <label className="space-y-1 text-sm" htmlFor={`${id}-state`}>
+            <label className="kq-form-field" htmlFor={`${id}-state`}>
               <span>{t("federation.logistics.state")}</span>
               <select
                 id={`${id}-state`}
@@ -306,7 +306,7 @@ export function MediaLogisticsForm({
                 ))}
               </select>
             </label>
-            <label className="space-y-1 text-sm" htmlFor={`${id}-note`}>
+            <label className="kq-form-field" htmlFor={`${id}-note`}>
               <span>
                 {t(
                   action.kind === "update"
@@ -327,7 +327,7 @@ export function MediaLogisticsForm({
         ) : null}
         {action.kind === "handoff" ? (
           <>
-            <label className="space-y-1 text-sm" htmlFor={`${id}-time`}>
+            <label className="kq-form-field" htmlFor={`${id}-time`}>
               <span>{t("federation.logistics.occurredAt")}</span>
               <Input
                 id={`${id}-time`}
@@ -336,7 +336,7 @@ export function MediaLogisticsForm({
                 onChange={(e) => setOccurredAt(e.target.value)}
               />
             </label>
-            <label className="space-y-1 text-sm" htmlFor={`${id}-evidence`}>
+            <label className="kq-form-field" htmlFor={`${id}-evidence`}>
               <span>{t("federation.logistics.evidence")}</span>
               <Input
                 id={`${id}-evidence`}

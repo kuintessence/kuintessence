@@ -64,9 +64,9 @@ export function MaterialLifecycle({
 
   return (
     <section className="min-w-0 space-y-3 border-border py-3" data-testid="material-lifecycle">
-      <h3 className="text-xs font-medium">{t("materials.lifecycleTitle")}</h3>
+      <h3 className="text-sm font-semibold">{t("materials.lifecycleTitle")}</h3>
       <form
-        className="grid min-w-0 items-end gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+        className="kq-field-grid items-end md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
         onSubmit={(event) => {
           event.preventDefault();
           if (binding.success && !busy) {
@@ -75,8 +75,8 @@ export function MaterialLifecycle({
           }
         }}
       >
-        <label htmlFor={`${id}-repository`} className="min-w-0 space-y-1 text-xs">
-          <span>{t("materials.lifecycleRepositoryId")}</span>
+        <label htmlFor={`${id}-repository`} className="kq-form-field">
+          <span className="kq-field-label">{t("materials.lifecycleRepositoryId")}</span>
           <Input
             id={`${id}-repository`}
             className="font-mono"
@@ -87,8 +87,8 @@ export function MaterialLifecycle({
             }}
           />
         </label>
-        <label htmlFor={`${id}-digest`} className="min-w-0 space-y-1 text-xs">
-          <span>{t("materials.lifecycleManifestDigest")}</span>
+        <label htmlFor={`${id}-digest`} className="kq-form-field">
+          <span className="kq-field-label">{t("materials.lifecycleManifestDigest")}</span>
           <Input
             id={`${id}-digest`}
             className="font-mono"
@@ -162,8 +162,10 @@ export function MaterialLifecycle({
               void lifecycle.change(submittedReason);
             }}
           >
-            <label htmlFor={`${id}-reason`} className="block space-y-1 text-xs">
-              <span id={`${id}-reason-label`}>{t("materials.lifecycleReason")}</span>
+            <label htmlFor={`${id}-reason`} className="kq-form-field">
+              <span className="kq-field-label" id={`${id}-reason-label`}>
+                {t("materials.lifecycleReason")}
+              </span>
               <Textarea
                 id={`${id}-reason`}
                 className="min-h-20 w-full resize-y"

@@ -70,6 +70,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../ui/dialog";
+import { FormField } from "../ui/form-field";
 import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { ResourceSelectField } from "../ui/resource-select-field";
@@ -212,6 +213,7 @@ function SubmitJobForm({
   );
   const [busy, setBusy] = useState(false);
   const submissionPending = useRef(false);
+  const commandTab = useRef<HTMLButtonElement>(null);
   const usecaseButton = useRef<HTMLButtonElement>(null);
   const [usecasePickerOpen, setUsecasePickerOpen] = useState(false);
   const [selectedUsecaseId, setSelectedUsecaseId] = useState(
@@ -310,11 +312,10 @@ function SubmitJobForm({
     }),
     [cpus, memMb, gpus, nodeCount, wallTimeSec],
   );
-  const validAdvancedResources =
-    gpuInput !== "" &&
-    isResourceCount(gpus, 0) &&
-    isResourceCount(nodeCount, 1) &&
-    (wallTimeSec === undefined || isResourceCount(wallTimeSec, 1));
+  const validGpus = gpuInput !== "" && isResourceCount(gpus, 0);
+  const validNodeCount = isResourceCount(nodeCount, 1);
+  const validWallTime = wallTimeSec === undefined || isResourceCount(wallTimeSec, 1);
+  const validAdvancedResources = validGpus && validNodeCount && validWallTime;
   // With automatic placement, only the even split across nodes is known up front.
   const multiNodeError =
     nodeCount > 1 &&
@@ -326,6 +327,15 @@ function SubmitJobForm({
         : cpus % nodeCount || memMb % nodeCount || gpus % nodeCount,
     );
   const validResources = validBasicResources && validAdvancedResources && !multiNodeError;
+  const nodeCountError = multiNodeError
+    ? t(
+        selectedQueue && !isHpcScheduler(selectedQueue.schedulerType)
+          ? "jobs.compose.unsupported"
+          : "jobs.compose.divide",
+      )
+    : !validNodeCount
+      ? t("jobs.compose.minInteger", { min: 1 })
+      : undefined;
   const envQuery = useQuery({
     queryKey: [
       "queue-native-environment",
@@ -959,6 +969,7 @@ function SubmitJobForm({
                 {t("jobs.usecase.mode", { defaultValue: "Usecase" })}
               </TabsTrigger>
               <TabsTrigger
+                ref={commandTab}
                 value="command"
                 onClick={() => selectMode("command")}
                 data-testid="submit-mode-command"
@@ -967,7 +978,7 @@ function SubmitJobForm({
                 {t("jobs.commandMode", { defaultValue: "Command" })}
               </TabsTrigger>
             </TabsList>
-            <div className="mt-5 block space-y-2">
+            <div className="kq-form-field mt-5">
               <label
                 htmlFor="submit-job-name-input"
                 className="text-xs font-medium uppercase text-muted-foreground"
@@ -1059,9 +1070,14 @@ function SubmitJobForm({
                         type="button"
                         variant="outline"
                         className="w-full sm:w-auto fluent:sm:col-start-2 fluent:sm:row-start-1"
-                        onClick={() =>
-                          noUsecases ? selectMode("command") : setUsecasePickerOpen(true)
-                        }
+                        onClick={() => {
+                          if (noUsecases) {
+                            selectMode("command");
+                            commandTab.current?.focus();
+                          } else {
+                            setUsecasePickerOpen(true);
+                          }
+                        }}
                         ref={usecaseButton}
                         data-testid="submit-usecase-picker-open"
                       >
@@ -1356,7 +1372,7 @@ function SubmitJobForm({
               />
             </TabsContent>
             <TabsContent value="command" className="space-y-4 pt-3">
-              <div className="block space-y-1">
+              <div className="kq-form-field">
                 <label
                   htmlFor="submit-job-command-input"
                   className="text-xs font-medium uppercase text-muted-foreground"
@@ -1435,48 +1451,43 @@ function SubmitJobForm({
               <Cpu className="size-5 text-brand" aria-hidden />
               {t("jobs.compose.resources")}
             </h2>
-            <div className="grid grid-cols-2 gap-3 sm:gap-5">
-              <div className="block space-y-1">
-                <label
-                  htmlFor="submit-job-cpus-input"
-                  className="text-xs font-medium uppercase text-muted-foreground"
-                >
-                  {t("jobs.cpusLabel")}
-                </label>
-                <Input
-                  id="submit-job-cpus-input"
-                  type="number"
-                  min={1}
-                  required
-                  value={cpuInput}
-                  onChange={(event) => setCpuInput(event.target.value)}
-                  data-testid="submit-job-cpus"
-                />
-              </div>
-              <div className="block space-y-1">
-                <label
-                  htmlFor="submit-job-memory-input"
-                  className="text-xs font-medium uppercase text-muted-foreground"
-                >
-                  {t("jobs.memoryLabel")}
-                </label>
-                <Input
-                  id="submit-job-memory-input"
-                  type="number"
-                  presets={[256, 512, 1024, 2048, 4096, 8192, 16384]}
-                  min={64}
-                  required
-                  value={memoryInput}
-                  onChange={(event) => setMemoryInput(event.target.value)}
-                  data-testid="submit-job-memory"
-                />
-              </div>
+            <div className="kq-field-grid grid-cols-2">
+              <FormField
+                id="submit-job-cpus-input"
+                label={t("jobs.cpusLabel")}
+                error={!validCpus ? t("jobs.compose.minInteger", { min: 1 }) : undefined}
+              >
+                {(field) => (
+                  <Input
+                    {...field}
+                    type="number"
+                    min={1}
+                    required
+                    value={cpuInput}
+                    onChange={(event) => setCpuInput(event.target.value)}
+                    data-testid="submit-job-cpus"
+                  />
+                )}
+              </FormField>
+              <FormField
+                id="submit-job-memory-input"
+                label={t("jobs.memoryLabel")}
+                error={!validMemory ? t("jobs.compose.minInteger", { min: 64 }) : undefined}
+              >
+                {(field) => (
+                  <Input
+                    {...field}
+                    type="number"
+                    presets={[256, 512, 1024, 2048, 4096, 8192, 16384]}
+                    min={64}
+                    required
+                    value={memoryInput}
+                    onChange={(event) => setMemoryInput(event.target.value)}
+                    data-testid="submit-job-memory"
+                  />
+                )}
+              </FormField>
             </div>
-            {!validBasicResources && (
-              <p role="status" className="text-sm text-status-failed">
-                {t("jobs.resourceInputHint")}
-              </p>
-            )}
             <fieldset className="min-w-0 space-y-2" data-testid="submit-job-queue">
               <legend className="text-xs font-medium uppercase text-muted-foreground">
                 {t("jobs.queueLabel", { defaultValue: "Queue placement" })}
@@ -1731,7 +1742,7 @@ function SubmitJobForm({
               ) : null}
             </fieldset>
             <details
-              className="kq-job-advanced"
+              className="group kq-job-advanced"
               open={Boolean(
                 (draftRestored &&
                   (Number(draft?.gpus) ||
@@ -1744,56 +1755,62 @@ function SubmitJobForm({
             >
               <summary className="flex w-fit cursor-pointer items-center gap-1.5 py-1 text-sm font-medium text-brand">
                 <ChevronDown className="size-4" aria-hidden />
-                {t("jobs.compose.advanced")}
+                <span>{t("jobs.compose.advanced")}</span>
+                {(!validAdvancedResources || multiNodeError) && (
+                  <span className="text-status-failed group-open:hidden">
+                    {t("jobs.compose.checkResources")}
+                  </span>
+                )}
               </summary>
-              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5">
-                <div className="space-y-1">
-                  <label htmlFor="job-gpus">{t("jobs.compose.gpus")}</label>
-                  <Input
-                    id="job-gpus"
-                    type="number"
-                    min={0}
-                    required
-                    value={gpuInput}
-                    onChange={(event) => setGpuInput(event.target.value)}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="job-nodes">{t("jobs.compose.nodes")}</label>
-                  <Input
-                    id="job-nodes"
-                    type="number"
-                    min={1}
-                    required
-                    value={nodeInput}
-                    onChange={(event) => setNodeInput(event.target.value)}
-                  />
-                </div>
-                <div className="col-span-full space-y-1 sm:col-span-1">
-                  <label htmlFor="job-wall-time">{t("jobs.compose.wallTime")}</label>
-                  <Input
-                    id="job-wall-time"
-                    type="number"
-                    min={1}
-                    presets={[300, 900, 1800, 3600, 7200, 14400]}
-                    value={wallInput}
-                    placeholder={t("jobs.compose.inherit")}
-                    onChange={(event) => setWallInput(event.target.value)}
-                  />
-                </div>
+              <div className="kq-field-grid mt-3 grid-cols-2 sm:grid-cols-3">
+                <FormField
+                  id="job-gpus"
+                  label={t("jobs.compose.gpus")}
+                  error={!validGpus ? t("jobs.compose.minInteger", { min: 0 }) : undefined}
+                >
+                  {(field) => (
+                    <Input
+                      {...field}
+                      type="number"
+                      min={0}
+                      required
+                      value={gpuInput}
+                      onChange={(event) => setGpuInput(event.target.value)}
+                    />
+                  )}
+                </FormField>
+                <FormField id="job-nodes" label={t("jobs.compose.nodes")} error={nodeCountError}>
+                  {(field) => (
+                    <Input
+                      {...field}
+                      type="number"
+                      min={1}
+                      required
+                      value={nodeInput}
+                      onChange={(event) => setNodeInput(event.target.value)}
+                    />
+                  )}
+                </FormField>
+                <FormField
+                  id="job-wall-time"
+                  className="col-span-full sm:col-span-1"
+                  label={t("jobs.compose.wallTime")}
+                  error={!validWallTime ? t("jobs.compose.minInteger", { min: 1 }) : undefined}
+                >
+                  {(field) => (
+                    <Input
+                      {...field}
+                      type="number"
+                      min={1}
+                      presets={[300, 900, 1800, 3600, 7200, 14400]}
+                      value={wallInput}
+                      placeholder={t("jobs.compose.inherit")}
+                      onChange={(event) => setWallInput(event.target.value)}
+                    />
+                  )}
+                </FormField>
               </div>
             </details>
-            {(!validAdvancedResources || multiNodeError) && (
-              <p role="alert" className="text-sm text-status-failed">
-                {t(
-                  !validAdvancedResources
-                    ? "jobs.compose.invalid"
-                    : selectedQueue && !isHpcScheduler(selectedQueue.schedulerType)
-                      ? "jobs.compose.unsupported"
-                      : "jobs.compose.divide",
-                )}
-              </p>
-            )}
           </section>
         </div>
         <aside className="kq-job-summary" aria-labelledby="job-summary-heading">

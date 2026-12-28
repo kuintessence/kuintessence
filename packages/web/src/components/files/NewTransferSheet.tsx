@@ -24,19 +24,16 @@ const DIRECTIONS: ReadonlyArray<{
   value: TransferDirection;
   icon: typeof ArrowRightFromLine;
   labelKey: string;
-  hintKey: string;
 }> = [
   {
     value: "cloud_to_cluster",
     icon: ArrowRightFromLine,
     labelKey: "files.transfer.cloudToCluster.label",
-    hintKey: "files.transfer.cloudToCluster.hint",
   },
   {
     value: "cluster_to_cloud",
     icon: ArrowLeftFromLine,
     labelKey: "files.transfer.clusterToCloud.label",
-    hintKey: "files.transfer.clusterToCloud.hint",
   },
 ];
 
@@ -67,6 +64,7 @@ export interface NewTransferSheetProps {
   cloudSelected: string | null;
   clusterAgent: AgentRow | null;
   clusterAgents: AgentRow[];
+  agentListError?: boolean;
   clusterPath: string;
   clusterPathVerified: boolean;
   clusterSelected: string | null;
@@ -82,6 +80,7 @@ export function NewTransferSheet({
   cloudSelected,
   clusterAgent,
   clusterAgents,
+  agentListError = false,
   clusterPath,
   clusterPathVerified,
   clusterSelected,
@@ -95,6 +94,10 @@ export function NewTransferSheet({
   const [busy, setBusy] = useState(false);
   const [clusterContextInvalidated, setClusterContextInvalidated] = useState(false);
   const [cloudSourceInvalidated, setCloudSourceInvalidated] = useState(false);
+  const [fieldError, setFieldError] = useState<{
+    field: "source" | "target";
+    message: string;
+  } | null>(null);
   const pendingRef = useRef(false);
   const initializedDirection = useRef<TransferDirection | null>(null);
   const previousClusterContext = useRef<string | null>(null);
@@ -168,6 +171,7 @@ export function NewTransferSheet({
   useEffect(() => {
     if (!open || initializedDirection.current === direction) return;
     initializedDirection.current = direction;
+    setFieldError(null);
     hasVerifiedClusterContext.current = clusterPathVerified;
     setSourceSelection(null);
     setTargetSelection(null);
@@ -249,6 +253,7 @@ export function NewTransferSheet({
   ]);
 
   const pickSource = (selection: PathPickerSelection) => {
+    if (fieldError?.field === "source") setFieldError(null);
     setSourceSelection(selection);
     if (direction === "cloud_to_cluster" && selection.location === "cloud") {
       hadCloudSource.current = true;
@@ -271,6 +276,7 @@ export function NewTransferSheet({
   }, [open, direction, executionAgentAvailable]);
 
   const pickTarget = (selection: PathPickerSelection) => {
+    if (fieldError?.field === "target") setFieldError(null);
     setTargetSelection(selection);
     setTarget(selection.path);
     if (direction === "cloud_to_cluster" && selection.location === "cluster") {
@@ -318,8 +324,13 @@ export function NewTransferSheet({
       toast.error(t("files.transfer.cloudSourceChanged"));
       return;
     }
+    function invalid(field: "source" | "target", message: string) {
+      setFieldError({ field, message });
+      e.currentTarget.querySelector<HTMLButtonElement>(`button[name="${field}"]`)?.focus();
+    }
     if (!sourcePath) {
-      toast.error(
+      invalid(
+        "source",
         direction === "cloud_to_cluster"
           ? t("files.transfer.pickCloudObjectFirst")
           : t("files.transfer.pickClusterFileFirst"),
@@ -327,7 +338,7 @@ export function NewTransferSheet({
       return;
     }
     if (direction === "cloud_to_cluster" && !cloudObj && sourceSelection?.location !== "cloud") {
-      toast.error(t("files.transfer.pickCloudObjectOnLeft"));
+      invalid("source", t("files.transfer.pickCloudObjectOnLeft"));
       return;
     }
     if (
@@ -335,15 +346,15 @@ export function NewTransferSheet({
       !clusterSelected &&
       sourceSelection?.location !== "cluster"
     ) {
-      toast.error(t("files.transfer.pickClusterFileOnRight"));
+      invalid("source", t("files.transfer.pickClusterFileOnRight"));
       return;
     }
     if (!target.trim() && targetSelection?.path !== "") {
-      toast.error(t("files.transfer.targetRequired"));
+      invalid("target", t("files.transfer.targetRequired"));
       return;
     }
     if (direction === "cloud_to_cluster" && targetSelection?.location !== "cluster") {
-      toast.error(t("files.transfer.pickClusterTargetDirectory"));
+      invalid("target", t("files.transfer.pickClusterTargetDirectory"));
       return;
     }
     pendingRef.current = true;
@@ -380,7 +391,9 @@ export function NewTransferSheet({
       <SheetContent data-testid="files-new-transfer" dismissible={!busy}>
         <SheetHeader>
           <SheetTitle>{t("files.transfer.newTitle")}</SheetTitle>
-          <SheetDescription>{t("files.transfer.newDescription")}</SheetDescription>
+          <SheetDescription className="sr-only">
+            {t("files.transfer.newDescription")}
+          </SheetDescription>
         </SheetHeader>
         <SheetBody>
           <form
@@ -390,42 +403,37 @@ export function NewTransferSheet({
             data-testid="files-new-transfer-form"
           >
             <fieldset disabled={busy} className="min-w-0 space-y-4 disabled:opacity-70">
-              <div className="grid grid-cols-1 gap-2">
-                {DIRECTIONS.map((d) => {
-                  const Icon = d.icon;
-                  const selected = direction === d.value;
+              <div className="grid grid-cols-2 gap-2">
+                {DIRECTIONS.map((option) => {
+                  const Icon = option.icon;
+                  const selected = direction === option.value;
                   return (
                     <button
-                      key={d.value}
+                      key={option.value}
                       type="button"
-                      data-testid={`files-direction-${d.value}`}
+                      data-testid={`files-direction-${option.value}`}
                       aria-pressed={selected}
-                      onClick={() => setDirection(d.value)}
+                      onClick={() => setDirection(option.value)}
                       className={cn(
-                        "flex w-full items-start gap-3 px-3 py-2 text-left text-sm transition-colors",
+                        "flex min-h-11 items-center justify-center gap-2 rounded-md border px-2 py-2 text-sm font-medium",
                         selected
-                          ? "bg-brand-soft text-brand"
-                          : "text-muted-foreground hover:bg-muted",
+                          ? "border-brand bg-brand-soft text-brand"
+                          : "border-input hover:bg-muted",
                       )}
                     >
-                      <Icon className="mt-0.5 h-4 w-4" />
-                      <span className="flex flex-col">
-                        <span className="font-medium text-foreground">{t(d.labelKey)}</span>
-                        <span className="text-[11px] text-muted-foreground">{t(d.hintKey)}</span>
-                      </span>
-                      {selected && (
-                        <Check aria-hidden="true" className="ml-auto h-4 w-4 shrink-0" />
-                      )}
+                      <Icon className="hidden size-4 shrink-0 sm:block" aria-hidden />
+                      {t(option.labelKey)}
+                      {selected && <Check aria-hidden className="size-4 shrink-0" />}
                     </button>
                   );
                 })}
               </div>
 
-              <div className="space-y-1.5">
-                <span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {t("files.transfer.source")}
-                </span>
+              <div className="kq-form-field">
+                <span className="kq-field-label">{t("files.transfer.source")}</span>
                 <PathPickerField
+                  name="source"
+                  error={fieldError?.field === "source" ? fieldError.message : undefined}
                   value={sourceLabel}
                   testId="files-new-transfer-source"
                   mode="file"
@@ -450,47 +458,54 @@ export function NewTransferSheet({
                   description={t("files.transfer.selectSourceDescription")}
                   onSelect={pickSource}
                 />
+                {cloudContextBlocked && direction === "cloud_to_cluster" && (
+                  <p
+                    className="text-xs text-status-failed"
+                    role="alert"
+                    data-testid="files-new-transfer-cloud-context-invalid"
+                  >
+                    {cloudListVerified
+                      ? t("files.transfer.cloudSourceChanged")
+                      : t("files.transfer.cloudContextUnavailable")}
+                  </p>
+                )}
               </div>
 
-              <div className="space-y-1.5">
-                <span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {t("files.transfer.executionCluster")}
-                </span>
-                <div
-                  className="px-3 py-2 font-mono text-xs [overflow-wrap:anywhere]"
-                  data-testid="files-new-transfer-execution-cluster"
-                >
-                  {executionClusterLabel}
-                </div>
+              <div className="kq-form-field">
+                <span className="kq-field-label">{t("files.transfer.executionCluster")}</span>
+                {executionAgentId && (
+                  <div
+                    data-testid="files-new-transfer-execution-cluster"
+                    className="[overflow-wrap:anywhere]"
+                  >
+                    {executionClusterLabel}
+                  </div>
+                )}
+                {clusterContextBlocked && (
+                  <p
+                    className={cn(
+                      "text-sm",
+                      agentListError || executionAgentId
+                        ? "text-status-failed"
+                        : "text-muted-foreground",
+                    )}
+                    role={agentListError || executionAgentId ? "alert" : "status"}
+                    data-testid="files-new-transfer-cluster-context-invalid"
+                  >
+                    {agentListError
+                      ? t("files.clusterAgentsLoadFailed")
+                      : !clusterAgents.length
+                        ? t("files.clusterNoAgent")
+                        : t("files.transfer.clusterContextChanged")}
+                  </p>
+                )}
               </div>
 
-              {clusterContextBlocked ? (
-                <p
-                  className=" px-3 py-2 text-xs text-status-failed"
-                  role="alert"
-                  data-testid="files-new-transfer-cluster-context-invalid"
-                >
-                  {t("files.transfer.clusterContextChanged")}
-                </p>
-              ) : null}
-
-              {cloudContextBlocked ? (
-                <p
-                  className=" px-3 py-2 text-xs text-status-failed"
-                  role="alert"
-                  data-testid="files-new-transfer-cloud-context-invalid"
-                >
-                  {cloudListVerified
-                    ? t("files.transfer.cloudSourceChanged")
-                    : t("files.transfer.cloudContextUnavailable")}
-                </p>
-              ) : null}
-
-              <div className="space-y-1.5">
-                <span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {t("files.transfer.targetPath")}
-                </span>
+              <div className="kq-form-field">
+                <span className="kq-field-label">{t("files.transfer.targetPath")}</span>
                 <PathPickerField
+                  name="target"
+                  error={fieldError?.field === "target" ? fieldError.message : undefined}
                   value={target}
                   testId="files-new-transfer-target"
                   mode="directory"
@@ -509,50 +524,47 @@ export function NewTransferSheet({
                   description={t("files.transfer.selectTargetDescription")}
                   onSelect={pickTarget}
                 />
-                <p className="text-[11px] text-muted-foreground">
-                  {direction === "cloud_to_cluster"
-                    ? t("files.transfer.clusterTargetPathHelp")
-                    : t("files.transfer.targetPathHelp")}
-                </p>
+                {cloudContextBlocked && direction === "cluster_to_cloud" ? (
+                  <p
+                    className="text-xs text-status-failed"
+                    role="alert"
+                    data-testid="files-new-transfer-cloud-context-invalid"
+                  >
+                    {t("files.transfer.cloudContextUnavailable")}
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {direction === "cloud_to_cluster"
+                      ? t("files.transfer.clusterTargetPathHelp")
+                      : t("files.transfer.targetPathHelp")}
+                  </p>
+                )}
               </div>
 
-              <div
-                className="space-y-2 border-t border-border pt-3"
-                data-testid="files-new-transfer-summary"
-              >
-                <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {t("files.transfer.summary")}
+              {!clusterContextBlocked && !cloudContextBlocked && (
+                <div
+                  className="kq-form-field border-t border-border pt-4"
+                  data-testid="files-new-transfer-summary"
+                >
+                  <h3 className="kq-field-label">{t("files.transfer.summary")}</h3>
+                  {!sourcePath ? (
+                    <p className="text-muted-foreground">
+                      {direction === "cloud_to_cluster"
+                        ? t("files.transfer.pickCloudObjectFirst")
+                        : t("files.transfer.pickClusterFileFirst")}
+                    </p>
+                  ) : !finalTarget || (direction === "cloud_to_cluster" && !targetSelection) ? (
+                    <p className="text-muted-foreground">{t("files.transfer.targetRequired")}</p>
+                  ) : (
+                    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
+                      <dt className="text-muted-foreground">{t("files.transfer.summaryTarget")}</dt>
+                      <dd className="font-mono text-xs leading-5 [overflow-wrap:anywhere]">
+                        {finalTarget}
+                      </dd>
+                    </dl>
+                  )}
                 </div>
-                <dl className="grid gap-x-3 gap-y-1 text-xs sm:grid-cols-[96px_minmax(0,1fr)]">
-                  <dt className="text-muted-foreground">{t("files.transfer.summaryDirection")}</dt>
-                  <dd className="mb-1 min-w-0 font-mono [overflow-wrap:anywhere] sm:mb-0">
-                    {direction === "cloud_to_cluster"
-                      ? t("files.transfer.cloudToCluster.label")
-                      : t("files.transfer.clusterToCloud.label")}
-                  </dd>
-                  <dt className="text-muted-foreground">{t("files.transfer.summarySource")}</dt>
-                  <dd
-                    className="mb-1 min-w-0 font-mono [overflow-wrap:anywhere] sm:mb-0"
-                    title={sourcePath || sourceLabel}
-                  >
-                    {sourcePath || sourceLabel}
-                  </dd>
-                  <dt className="text-muted-foreground">{t("files.transfer.summaryCluster")}</dt>
-                  <dd
-                    className="mb-1 min-w-0 font-mono [overflow-wrap:anywhere] sm:mb-0"
-                    title={executionClusterLabel}
-                  >
-                    {executionClusterLabel}
-                  </dd>
-                  <dt className="text-muted-foreground">{t("files.transfer.summaryTarget")}</dt>
-                  <dd
-                    className="mb-1 min-w-0 font-mono [overflow-wrap:anywhere] sm:mb-0"
-                    title={finalTarget || target}
-                  >
-                    {finalTarget || target || t("files.pathPicker.emptyValue")}
-                  </dd>
-                </dl>
-              </div>
+              )}
             </fieldset>
           </form>
         </SheetBody>

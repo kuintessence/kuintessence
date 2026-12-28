@@ -1,15 +1,16 @@
 import type { CloudStorageOverview } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clock3, Database, HardDrive, Loader2, Save } from "lucide-react";
-import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api } from "../../lib/api-client";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
+import { formatQuota } from "../files/path-picker-utils";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
+import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { ResourceSelectField } from "../ui/resource-select-field";
@@ -65,6 +66,10 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
   const mobileReadOnly = useMobileMutationBlocked("/admin/storage/policy");
   const [draft, setDraft] = useState<PolicyDraft>(EMPTY_DRAFT);
   const [saving, setSaving] = useState(false);
+  const [policyError, setPolicyError] = useState<{
+    field: keyof PolicyDraft;
+    message: string;
+  } | null>(null);
   const [grantUserId, setGrantUserId] = useState("");
   const [userSearch, setUserSearch] = useState("");
   const usersQ = useQuery({
@@ -125,14 +130,35 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
     const autoApproveLimitBytes = draft.autoApproveLimitGb
       ? gbInputToBytes(draft.autoApproveLimitGb)
       : null;
-    if (
-      defaultQuotaBytes == null ||
-      (draft.maxQuotaGb && maxQuotaBytes == null) ||
-      (draft.autoApproveLimitGb && autoApproveLimitBytes == null)
-    ) {
-      toast.error("请输入有效的存储配额");
-      return;
+    function invalid(field: keyof PolicyDraft, message: string) {
+      setPolicyError({ field, message });
+      document.getElementById(`storage-policy-${field}`)?.focus();
     }
+    if (defaultQuotaBytes == null) {
+      return invalid("defaultQuotaGb", "填写默认配额，最小为 0 GB。");
+    }
+    if (draft.maxQuotaGb && (maxQuotaBytes == null || maxQuotaBytes <= 0)) {
+      return invalid("maxQuotaGb", "上限需大于 0 GB。不限额时留空。");
+    }
+    if (maxQuotaBytes != null && defaultQuotaBytes > maxQuotaBytes) {
+      return invalid("maxQuotaGb", "单用户上限不能低于默认配额。");
+    }
+    if (draft.autoApproveLimitGb && (autoApproveLimitBytes == null || autoApproveLimitBytes <= 0)) {
+      return invalid(
+        draft.requestMode === "auto" ? "autoApproveLimitGb" : "requestMode",
+        draft.requestMode === "auto"
+          ? "自动审批上限需大于 0 GB。"
+          : "请切换到自动审批，修正或清空自动审批上限。",
+      );
+    }
+    if (
+      maxQuotaBytes != null &&
+      autoApproveLimitBytes != null &&
+      autoApproveLimitBytes > maxQuotaBytes
+    ) {
+      return invalid("maxQuotaGb", "单用户上限不能低于自动审批上限。");
+    }
+    setPolicyError(null);
     setSaving(true);
     try {
       await api.put("/admin/storage/policy", {
@@ -201,7 +227,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
         const period = expires
           ? t("settings.review.until", { date: expires.toLocaleString(i18n?.language) })
           : t("settings.review.permanent");
-        const amount = formatBytes(request.requestedQuotaBytes);
+        const amount = formatQuota(request.requestedQuotaBytes);
         const timing =
           impact?.effectiveAfter && !impact.redundant
             ? t("files.quota.deferred", {
@@ -211,19 +237,42 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
             : null;
         return {
           id: request.id,
-          title: `${name} · ${formatBytes(request.requestedQuotaBytes)}`,
+          title: name,
+          identifierLabel: t("files.quota.applicantId"),
+          summary: (
+            <div className="space-y-2 rounded-md bg-muted/60 px-4 py-3">
+              <dl className="kq-summary-grid grid-cols-2 sm:grid-cols-[1fr_1fr_1.25fr]">
+                {impact && (
+                  <div>
+                    <dt>{t("files.quota.current")}</dt>
+                    <dd>{formatQuota(impact.currentBytes)}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>{t("files.quota.requestedTotal")}</dt>
+                  <dd className="text-xl font-semibold leading-6 text-brand">{amount}</dd>
+                </div>
+                <div className="col-span-2 sm:col-span-1">
+                  <dt>{t("files.quota.period")}</dt>
+                  <dd>{expires ? expires.toLocaleString(i18n?.language) : period}</dd>
+                </div>
+              </dl>
+              {timing && <p className="text-sm">{timing}</p>}
+            </div>
+          ),
           target: [
-            impact &&
-              t("files.quota.compare", {
-                current: formatBytes(impact.currentBytes),
-                value: amount,
-              }),
+            impact
+              ? t("files.quota.compare", {
+                  current: formatQuota(impact.currentBytes),
+                  value: amount,
+                })
+              : amount,
             period,
             timing,
           ]
             .filter(Boolean)
             .join(" · "),
-          requester: request.userEmail || request.userId,
+          requester: request.userEmail || name,
           identifiers: [request.userId],
           reason: request.reason,
           createdAt: request.createdAt,
@@ -280,9 +329,6 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
           <Database className="h-4 w-4" />
           云存储与配额治理
         </CardTitle>
-        <p className="text-sm text-muted-foreground">
-          统一管理全局 NetDrive 的默认配额、审批方式、临时配额与存储计量。
-        </p>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -303,40 +349,56 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
         {mobileReadOnly && (
           <p className="text-sm text-muted-foreground">请在电脑端修改平台配置。</p>
         )}
-        <fieldset disabled={mobileReadOnly} className="space-y-4">
-          <section className="space-y-3 py-3">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="text-sm font-semibold">全局配额策略</div>
-                <div className="text-xs text-muted-foreground">
-                  用户未单独分配配额时使用默认值；自动审批只在限制范围内生效。
-                </div>
+        <fieldset
+          disabled={mobileReadOnly || saving}
+          className="min-w-0 space-y-4 border-y border-border py-5"
+          onChange={() => setPolicyError(null)}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="text-base font-semibold">全局配额策略</div>
+              <div className="text-xs text-muted-foreground">
+                默认配额适用于未单独分配额度的用户。
               </div>
-              <Button
-                size="sm"
-                onClick={() => void savePolicy()}
-                disabled={saving || policyQ.isLoading}
-              >
-                {saving ? <Loader2 className="animate-spin" /> : <Save />}
-                保存策略
-              </Button>
             </div>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-              <Field label="默认配额（GB）">
+            <Button
+              size="sm"
+              onClick={() => void savePolicy()}
+              disabled={saving || policyQ.isLoading}
+            >
+              {saving ? <Loader2 className="animate-spin" /> : <Save />}
+              保存策略
+            </Button>
+          </div>
+          <div className="kq-field-grid md:grid-cols-2 xl:grid-cols-4">
+            <FormField
+              label="默认配额（GB）"
+              id="storage-policy-defaultQuotaGb"
+              error={policyError?.field === "defaultQuotaGb" ? policyError.message : undefined}
+            >
+              {(props) => (
                 <Input
-                  aria-label="默认配额（GB）"
+                  {...props}
                   type="number"
+                  presets={false}
                   min="0"
                   value={draft.defaultQuotaGb}
                   onChange={(event) =>
                     setDraft((current) => ({ ...current, defaultQuotaGb: event.target.value }))
                   }
                 />
-              </Field>
-              <Field label="单用户上限（GB）">
+              )}
+            </FormField>
+            <FormField
+              label="单用户上限（GB）"
+              id="storage-policy-maxQuotaGb"
+              error={policyError?.field === "maxQuotaGb" ? policyError.message : undefined}
+            >
+              {(props) => (
                 <Input
-                  aria-label="单用户上限（GB）"
+                  {...props}
                   type="number"
+                  presets={false}
                   min="1"
                   placeholder="不限制"
                   value={draft.maxQuotaGb}
@@ -344,10 +406,16 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
                     setDraft((current) => ({ ...current, maxQuotaGb: event.target.value }))
                   }
                 />
-              </Field>
-              <Field label="申请审批方式">
+              )}
+            </FormField>
+            <FormField
+              label="申请审批方式"
+              id="storage-policy-requestMode"
+              error={policyError?.field === "requestMode" ? policyError.message : undefined}
+            >
+              {(props) => (
                 <NativeSelect
-                  aria-label="申请审批方式"
+                  {...props}
                   className="w-full"
                   value={draft.requestMode}
                   onChange={(event) =>
@@ -361,11 +429,18 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
                   <option value="manual">人工审批</option>
                   <option value="disabled">关闭申请</option>
                 </NativeSelect>
-              </Field>
-              <Field label="自动审批上限（GB）">
+              )}
+            </FormField>
+            <FormField
+              label="自动审批上限（GB）"
+              id="storage-policy-autoApproveLimitGb"
+              error={policyError?.field === "autoApproveLimitGb" ? policyError.message : undefined}
+            >
+              {(props) => (
                 <Input
-                  aria-label="自动审批上限（GB）"
+                  {...props}
                   type="number"
+                  presets={false}
                   min="1"
                   disabled={draft.requestMode !== "auto"}
                   value={draft.autoApproveLimitGb}
@@ -373,118 +448,115 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
                     setDraft((current) => ({ ...current, autoApproveLimitGb: event.target.value }))
                   }
                 />
-              </Field>
-            </div>
-          </section>
+              )}
+            </FormField>
+          </div>
+        </fieldset>
 
-          <section className="grid gap-4 xl:grid-cols-[1.1fr_1fr]">
-            {quotaReview}
-            <div className="space-y-3 py-3">
-              <div>
-                <div className="text-sm font-semibold">手动分配配额</div>
-                <div className="text-xs text-muted-foreground">
-                  可分配长期配额；填写到期时间后将作为临时配额自动失效。
+        <section className="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+          {quotaReview}
+          <fieldset disabled={mobileReadOnly || granting} className="min-w-0 space-y-4">
+            <div>
+              <div className="text-xl font-semibold">手动分配配额</div>
+              <div className="text-xs text-muted-foreground">留空到期时间可分配长期配额。</div>
+            </div>
+            <div className="kq-form-field">
+              <label htmlFor="storage-grant-user">分配给</label>
+              <Input
+                aria-label="搜索用户"
+                placeholder="搜索姓名或邮箱"
+                value={userSearch}
+                onChange={(event) => {
+                  setUserSearch(event.target.value);
+                  setGrantUserId("");
+                }}
+              />
+              {usersQ.error ? (
+                <div role="alert">
+                  用户列表读取失败。
+                  <Button variant="outline" size="sm" onClick={() => void usersQ.refetch()}>
+                    重试
+                  </Button>
                 </div>
-              </div>
-              <Field label="分配给">
-                <Input
-                  aria-label="搜索用户"
-                  placeholder="搜索姓名或邮箱"
-                  value={userSearch}
-                  onChange={(event) => {
-                    setUserSearch(event.target.value);
-                    setGrantUserId("");
-                  }}
-                />
-                {usersQ.error ? (
-                  <div role="alert">
-                    用户列表读取失败。
-                    <Button variant="outline" size="sm" onClick={() => void usersQ.refetch()}>
-                      重试
-                    </Button>
-                  </div>
-                ) : (
-                  <ResourceSelectField
-                    searchable={false}
-                    resourceType="users"
-                    aria-label="分配给"
-                    className="w-full min-w-0"
-                    value={grantUserId}
-                    disabled={usersQ.isPending || granting}
-                    onChange={(event) => setGrantUserId(event.target.value)}
-                  >
-                    <option value="">
-                      {usersQ.isPending
-                        ? "正在加载用户…"
-                        : usersQ.data?.data.users.length
-                          ? "选择用户"
-                          : "没有匹配的用户"}
+              ) : (
+                <ResourceSelectField
+                  wrapLabel
+                  searchable={false}
+                  resourceType="users"
+                  id="storage-grant-user"
+                  aria-label="分配给"
+                  className="w-full min-w-0"
+                  value={grantUserId}
+                  disabled={usersQ.isPending || granting}
+                  onChange={(event) => setGrantUserId(event.target.value)}
+                >
+                  <option value="">
+                    {usersQ.isPending
+                      ? "正在加载用户…"
+                      : usersQ.data?.data.users.length
+                        ? "选择用户"
+                        : "没有匹配的用户"}
+                  </option>
+                  {usersQ.data?.data.users.map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.displayName || user.email}
+                      {user.displayName ? ` (${user.email})` : ""}
                     </option>
-                    {usersQ.data?.data.users.map((user) => (
-                      <option key={user.id} value={user.id}>
-                        {user.displayName || user.email}
-                        {user.displayName ? ` (${user.email})` : ""}
-                      </option>
-                    ))}
-                  </ResourceSelectField>
-                )}
-                {usersQ.data?.data.moreUsers && <p>仅显示前 50 个匹配用户，请缩小搜索范围。</p>}
-              </Field>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="总配额（GB）">
+                  ))}
+                </ResourceSelectField>
+              )}
+              {usersQ.data?.data.moreUsers && <p>仅显示前 50 个匹配用户，请缩小搜索范围。</p>}
+            </div>
+            <div className="kq-field-grid sm:grid-cols-2">
+              <FormField label="总配额（GB）">
+                {(props) => (
                   <Input
-                    aria-label="总配额（GB）"
+                    {...props}
                     type="number"
+                    presets={false}
                     min="1"
                     value={grantQuotaGb}
                     onChange={(event) => setGrantQuotaGb(event.target.value)}
                   />
-                </Field>
-                <Field label="到期时间（可选）">
+                )}
+              </FormField>
+              <FormField label="到期时间（可选）">
+                {(props) => (
                   <Input
-                    aria-label="到期时间（可选）"
+                    {...props}
                     type="datetime-local"
                     value={grantExpiresAt}
                     onChange={(event) => setGrantExpiresAt(event.target.value)}
                   />
-                </Field>
-              </div>
-              <Button
-                className="w-full"
-                onClick={() => void createGrant()}
-                disabled={granting || !selectedUser || !(Number(grantQuotaGb) > 0)}
-              >
-                {granting ? (
-                  <Loader2 className="animate-spin" />
-                ) : grantExpiresAt ? (
-                  <Clock3 />
-                ) : (
-                  <HardDrive />
                 )}
-                分配配额
-              </Button>
+              </FormField>
             </div>
-          </section>
-        </fieldset>
+            <Button
+              className="w-full"
+              onClick={() => void createGrant()}
+              disabled={granting || !selectedUser || !(Number(grantQuotaGb) > 0)}
+            >
+              {granting ? (
+                <Loader2 className="animate-spin" />
+              ) : grantExpiresAt ? (
+                <Clock3 />
+              ) : (
+                <HardDrive />
+              )}
+              分配配额
+            </Button>
+          </fieldset>
+        </section>
       </CardContent>
     </Card>
   );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-1.5 text-xs">
-      <span className="font-medium">{label}</span>
-      {children}
-    </div>
-  );
-}
-
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div className=" p-3">
-      <div className="text-[11px] text-muted-foreground">{label}</div>
-      <div className="mt-1 font-mono text-lg font-semibold tabular-nums">{value}</div>
+    <div className="min-w-0">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>
     </div>
   );
 }

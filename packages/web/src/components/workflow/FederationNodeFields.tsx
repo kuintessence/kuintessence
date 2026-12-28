@@ -100,7 +100,7 @@ function FederationFields({
         defaultValue={value}
         type={type}
         required={required}
-        className="min-w-0 text-xs"
+        className={type === "text" ? "text-xs" : "px-1.5 text-xs"}
       />
     </label>
   );
@@ -110,7 +110,7 @@ function FederationFields({
     : "";
   return (
     <form
-      className="space-y-4"
+      className="@container space-y-4"
       data-testid="rf-prop-federation"
       onSubmit={(event) => {
         event.preventDefault();
@@ -147,7 +147,7 @@ function FederationFields({
       </fieldset>
       {input("inputManifestDigest", raw.inputManifestDigest)}
       {input("environmentLockDigest", raw.environmentLockDigest)}
-      <fieldset className="grid grid-cols-2 gap-3">
+      <fieldset className="grid min-w-0 gap-3 @min-[12rem]:grid-cols-2">
         <legend className="mb-2 text-xs font-medium">
           {t("workflow.editor.federation.resources")}
         </legend>

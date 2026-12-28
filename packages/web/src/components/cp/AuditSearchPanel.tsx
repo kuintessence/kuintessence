@@ -8,6 +8,7 @@ import { toUserFacingError } from "../../lib/user-facing-error";
 import { describeEvent } from "../dashboard/EventsList";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { PaginationControls } from "../ui/pagination-controls";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
@@ -148,23 +149,30 @@ export function AuditSearchPanel() {
   const [from, setFrom] = useState<string>(initial.from);
   const [to, setTo] = useState<string>(initial.to);
   const [text, setText] = useState<string>("");
-  const [validation, setValidation] = useState<string | null>(null);
+  const [validation, setValidation] = useState<{ field: "from" | "to"; message: string } | null>(
+    null,
+  );
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const m = useCpSearchAudit();
+
+  const showRangeError = (field: "from" | "to", message: string) => {
+    setValidation({ field, message });
+    document.getElementById(`cp-audit-${field}`)?.focus();
+  };
 
   const runSearch = (textOverride?: string) => {
     const fromIso = localToIso(from);
     const toIso = localToIso(to);
     if (!fromIso) {
-      setValidation(t("cp.audit.fromInvalid"));
+      showRangeError("from", t("cp.audit.fromInvalid"));
       return;
     }
     if (!toIso) {
-      setValidation(t("cp.audit.toInvalid"));
+      showRangeError("to", t("cp.audit.toInvalid"));
       return;
     }
     if (Date.parse(fromIso) > Date.parse(toIso)) {
-      setValidation(t("cp.audit.fromAfterTo"));
+      showRangeError("from", t("cp.audit.fromAfterTo"));
       return;
     }
     setValidation(null);
@@ -185,7 +193,7 @@ export function AuditSearchPanel() {
     runSearch(value);
   };
 
-  const hasSearchError = Boolean(m.error);
+  const hasSearchError = Boolean(m.error || validation);
   const items: AuditEntry[] = hasSearchError ? [] : (m.data?.items ?? []);
   const total = hasSearchError ? 0 : (m.data?.total ?? 0);
   const offset = m.variables?.offset ?? 0;
@@ -198,7 +206,7 @@ export function AuditSearchPanel() {
   };
 
   return (
-    <div className="space-y-4" data-testid="cp-audit-panel">
+    <div className="@container space-y-4" data-testid="cp-audit-panel">
       <h1 className="break-words text-2xl font-semibold tracking-tight">{t("cp.audit.title")}</h1>
 
       <form
@@ -209,74 +217,67 @@ export function AuditSearchPanel() {
         className="space-y-3"
         data-testid="cp-audit-search-form"
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="cp-audit-from" className="text-xs font-medium">
-              {t("cp.audit.fromLabel")}
-            </label>
-            <Input
-              id="cp-audit-from"
-              data-testid="cp-audit-from"
-              type="datetime-local"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="cp-audit-to" className="text-xs font-medium">
-              {t("cp.audit.toLabel")}
-            </label>
-            <Input
-              id="cp-audit-to"
-              data-testid="cp-audit-to"
-              type="datetime-local"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1 sm:col-span-2">
-            <label htmlFor="cp-audit-text" className="text-xs font-medium">
-              {t("cp.audit.textLabel")}
-            </label>
-            <Input
-              id="cp-audit-text"
-              data-testid="cp-audit-text"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
+        <div className="kq-field-grid @min-[34rem]:grid-cols-2 @min-[56rem]:grid-cols-[1fr_1fr_1.4fr]">
+          {(["from", "to"] as const).map((field) => (
+            <FormField
+              key={field}
+              id={`cp-audit-${field}`}
+              label={t(`cp.audit.${field}Label`)}
+              error={
+                validation?.field === field ? (
+                  <span data-testid="cp-audit-validation">{validation.message}</span>
+                ) : undefined
+              }
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  data-testid={control.id}
+                  type="datetime-local"
+                  value={field === "from" ? from : to}
+                  onChange={(event) => {
+                    setValidation(null);
+                    if (field === "from") setFrom(event.target.value);
+                    else setTo(event.target.value);
+                  }}
+                />
+              )}
+            </FormField>
+          ))}
+          <div className="kq-form-field col-span-full @min-[56rem]:col-auto">
+            <label htmlFor="cp-audit-text">{t("cp.audit.textLabel")}</label>
+            <div className="flex min-w-0 gap-2">
+              <Input
+                id="cp-audit-text"
+                data-testid="cp-audit-text"
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+              />
+              <Button type="submit" data-testid="cp-audit-search-submit" disabled={m.isPending}>
+                <Search />
+                {t("cp.audit.search")}
+              </Button>
+            </div>
           </div>
         </div>
-
-        <div className="flex flex-wrap items-start gap-3">
-          <Button type="submit" data-testid="cp-audit-search-submit" disabled={m.isPending}>
-            <Search />
-            {t("cp.audit.search")}
-          </Button>
-          {validation ? (
-            <span
-              className="min-w-0 break-words text-xs text-[var(--status-failed)]"
-              data-testid="cp-audit-validation"
-            >
-              {validation}
-            </span>
-          ) : null}
-          {m.error ? (
-            <span
-              className="min-w-0 break-words text-xs text-[var(--status-failed)]"
-              data-testid="cp-audit-error"
-            >
-              {toUserFacingError(m.error, t("cp.audit.loadFailed"))}
-            </span>
-          ) : null}
-          {m.data && !hasSearchError ? (
-            <span
-              className="font-mono text-[11px] text-muted-foreground tabular-nums"
-              data-testid="cp-audit-total"
-            >
-              {t("cp.audit.totalCount", { total })}
-            </span>
-          ) : null}
-        </div>
+        {m.error && !validation ? (
+          <p
+            role="alert"
+            className="text-sm text-status-failed [overflow-wrap:anywhere]"
+            data-testid="cp-audit-error"
+          >
+            {toUserFacingError(m.error, t("cp.audit.loadFailed"))}
+          </p>
+        ) : null}
+        {m.data && !hasSearchError ? (
+          <p
+            role="status"
+            className="text-sm text-muted-foreground tabular-nums"
+            data-testid="cp-audit-total"
+          >
+            {t("cp.audit.totalCount", { total })}
+          </p>
+        ) : null}
       </form>
 
       {m.data && !hasSearchError && items.length === 0 ? (
@@ -293,7 +294,7 @@ export function AuditSearchPanel() {
           className="overflow-x-auto overscroll-x-contain border-border"
           data-testid="cp-audit-table-scroll"
         >
-          <Table className="min-w-[72rem] w-full text-sm">
+          <Table className="kq-ops-table min-w-[72rem] w-full text-sm @min-[64rem]:min-w-full">
             <TableHeader className=" text-left text-xs uppercase tracking-wide text-muted-foreground">
               <TableRow>
                 <TableHead className="px-3 py-2 font-medium">
@@ -338,9 +339,12 @@ export function AuditSearchPanel() {
                   <Fragment key={id}>
                     <TableRow
                       data-testid={`cp-audit-row-${id}`}
-                      className=" border-border last:border-b-0"
+                      className="border-border last:border-b-0 [overflow-wrap:anywhere]"
                     >
-                      <TableCell className="px-3 py-2 text-xs tabular-nums">
+                      <TableCell
+                        data-label={t("cp.audit.col.createdAt")}
+                        className="px-3 py-2 text-xs tabular-nums"
+                      >
                         {Number.isFinite(timestamp) ? (
                           <time dateTime={row.createdAt} title={row.createdAt}>
                             {eventTime.format(timestamp)}
@@ -349,20 +353,28 @@ export function AuditSearchPanel() {
                           row.createdAt || "—"
                         )}
                       </TableCell>
-                      <TableCell className="px-3 py-2 text-xs" title={String(row.actor ?? "")}>
+                      <TableCell
+                        data-label={t("cp.audit.col.actor")}
+                        className="px-3 py-2 text-xs"
+                        title={String(row.actor ?? "")}
+                      >
                         {String(row.actorName || row.actorEmail || row.actor || "")}
                       </TableCell>
-                      <TableCell className="px-3 py-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge variant={categoryVariant(category)}>
+                      <TableCell data-label={t("cp.audit.col.action")} className="px-3 py-2">
+                        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 lg:min-w-[18rem]">
+                          <Badge
+                            variant={categoryVariant(category)}
+                            className="w-fit whitespace-nowrap"
+                          >
                             {useEvent ? t(event.categoryKey) : t(`cp.audit.category.${category}`)}
                           </Badge>
-                          <code className="text-xs">{action}</code>
+                          <code className="col-start-1 min-w-0 text-xs">{action}</code>
                           {action ? (
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon"
+                              className="col-start-2 row-start-1 row-span-2 size-8"
                               title={t("cp.audit.quickFilterAction")}
                               aria-label={t("cp.audit.quickFilterAction")}
                               disabled={m.isPending}
@@ -374,9 +386,9 @@ export function AuditSearchPanel() {
                           ) : null}
                         </div>
                       </TableCell>
-                      <TableCell className="px-3 py-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <code className="text-xs" title={target}>
+                      <TableCell data-label={t("cp.audit.col.target")} className="px-3 py-2">
+                        <div className="flex min-w-0 items-center gap-1.5 lg:min-w-36">
+                          <code className="min-w-0 text-xs" title={target}>
                             {compactUuid(target)}
                           </code>
                           {target ? (
@@ -384,6 +396,7 @@ export function AuditSearchPanel() {
                               type="button"
                               variant="ghost"
                               size="icon"
+                              className="size-8"
                               title={t("cp.audit.quickFilterTarget")}
                               aria-label={t("cp.audit.quickFilterTarget")}
                               disabled={m.isPending}
@@ -395,10 +408,13 @@ export function AuditSearchPanel() {
                           ) : null}
                         </div>
                       </TableCell>
-                      <TableCell className="max-w-[28rem] px-3 py-2 text-xs text-muted-foreground">
+                      <TableCell
+                        data-label={t("cp.audit.col.summary")}
+                        className="px-3 py-2 text-xs text-muted-foreground lg:max-w-[17rem]"
+                      >
                         {summary || "-"}
                       </TableCell>
-                      <TableCell className="px-3 py-2">
+                      <TableCell data-label={t("cp.audit.col.details")} className="px-3 py-2">
                         <Button
                           type="button"
                           variant="ghost"

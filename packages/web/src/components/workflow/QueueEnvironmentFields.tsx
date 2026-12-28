@@ -44,7 +44,7 @@ export function QueueEnvironmentFields({
   return (
     <fieldset>
       <legend>{t("cp.modules.environment")}</legend>
-      <label>
+      <label className="kq-form-field">
         {t("cp.modules.environmentQueue")}
         <NativeSelect
           value={queue}
@@ -75,7 +75,7 @@ export function QueueEnvironmentFields({
         </NativeSelect>
       </label>
       {queue && (
-        <label>
+        <label className="kq-form-field">
           {t("cp.modules.environment")}
           <NativeSelect
             value={raw.nativeProfileJobId ?? ""}

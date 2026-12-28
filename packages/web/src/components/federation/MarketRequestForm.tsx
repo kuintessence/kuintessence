@@ -128,7 +128,7 @@ export function MarketRequestForm({
         </div>
       ) : null}
       <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <div className="space-y-1 text-sm sm:col-span-2">
+        <div className="kq-form-field sm:col-span-2">
           <label htmlFor={`${id}-policy`}>{t("federation.marketRequest.policy")}</label>
           <select
             id={`${id}-policy`}
@@ -201,7 +201,7 @@ export function MarketRequestForm({
             />
           </div>
         ))}
-        <div className="space-y-1 text-sm sm:col-span-2">
+        <div className="kq-form-field sm:col-span-2">
           <label htmlFor={`${id}-description`}>{t("federation.market.fields.description")}</label>
           <textarea
             id={`${id}-description`}
@@ -211,7 +211,7 @@ export function MarketRequestForm({
             className="w-full rounded-md border border-input bg-background p-3"
           />
         </div>
-        <div className="min-w-0 space-y-1 text-sm sm:col-span-2">
+        <div className="kq-form-field min-w-0 sm:col-span-2">
           <label htmlFor={`${id}-template`}>{t("federation.tasks.template")}</label>
           <select id={`${id}-template`} name="template" className={selectClass} required>
             {terms.templates.map((ref, index) => (
@@ -227,7 +227,7 @@ export function MarketRequestForm({
               (row) => row.kind === kind && row.originSiteId === approval.localSiteId,
             ) ?? [];
           return (
-            <div key={kind} className="min-w-0 space-y-1 text-sm">
+            <div key={kind} className="kq-form-field min-w-0">
               <label htmlFor={`${id}-${kind}`}>
                 {t(kind === "inputs" ? "federation.tasks.inputs" : "federation.tasks.environment")}
               </label>
@@ -274,7 +274,7 @@ export function MarketRequestForm({
           </div>
         ) : null}
         {(["cpus", "memoryMb", "gpus", "wallTimeSec"] as const).map((field) => (
-          <div key={field} className="space-y-1 text-sm">
+          <div key={field} className="kq-form-field">
             <label htmlFor={`${id}-${field}`}>{t(`federation.tasks.${field}`)}</label>
             <Input
               id={`${id}-${field}`}
@@ -291,7 +291,7 @@ export function MarketRequestForm({
             />
           </div>
         ))}
-        <div className="space-y-1 text-sm">
+        <div className="kq-form-field">
           <label htmlFor={`${id}-amount`}>
             {t("federation.tasks.maxAmount")} ({terms.unit})
           </label>

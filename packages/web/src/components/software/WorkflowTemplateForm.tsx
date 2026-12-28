@@ -32,7 +32,7 @@ export function WorkflowTemplateForm({
   return (
     <form
       noValidate
-      className="grid grid-cols-1 gap-3 border-b border-border p-3"
+      className="kq-field-grid grid-cols-1"
       data-testid="software-template-form"
       onSubmit={(e) => {
         e.preventDefault();
@@ -58,7 +58,7 @@ export function WorkflowTemplateForm({
         });
       }}
     >
-      <div className="grid gap-2 md:grid-cols-[1fr_140px]">
+      <div className="kq-field-grid md:grid-cols-[minmax(0,1fr)_10rem]">
         <FormField
           id={`${id}-name`}
           error={attempted && !name.trim() && missing}
@@ -114,8 +114,8 @@ export function WorkflowTemplateForm({
           />
         )}
       </FormField>
-      <div className="flex justify-end">
-        <Button type="submit" size="sm" disabled={isPending}>
+      <div className="flex justify-end border-t border-border pt-4">
+        <Button type="submit" className="w-full sm:w-auto" disabled={isPending}>
           <GitBranch />
           {t("software.manage.publish")}
         </Button>

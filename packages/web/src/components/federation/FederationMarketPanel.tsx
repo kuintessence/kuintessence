@@ -26,11 +26,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../ui/dialog";
-import { RefreshButton } from "../ui/refresh-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { AgreementFact } from "./AgreementTerms";
 import { materialDigest } from "./asset-material";
 import {
+  FederationAccessNotice,
   FederationEmpty,
   FederationLoadError,
   FederationPanelHeader,
@@ -274,8 +274,7 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
         const value = input.operation === "claim-demand" ? input.claim : input.cancellation;
         const current = (await getDemand(value.demandId)).demand;
         if (
-          !current ||
-          current.status !== "OPEN" ||
+          current?.status !== "OPEN" ||
           current.version !== value.expectedVersion ||
           (input.operation === "claim-demand" &&
             Date.parse(current.demand.expiresAt) <= Date.now()) ||
@@ -422,18 +421,14 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
     </dl>
   );
   if (capabilities.isPending) return <p role="status">{t("federation.loading")}</p>;
+  if (capabilities.isError) return <FederationLoadError onRetry={refresh} />;
   if (!canRead)
     return (
-      <div className="space-y-3">
-        <p role={capabilities.isError ? "alert" : "status"}>
-          {t(capabilities.isError ? "federation.loadFailed" : "federation.market.noPermission")}
-        </p>
-        <RefreshButton
-          variant="outline"
-          onClick={refresh}
-          label={t("federation.refresh")}
-        ></RefreshButton>
-      </div>
+      <FederationAccessNotice
+        message={t("federation.market.noPermission")}
+        capabilities={capabilities}
+        onRefresh={refresh}
+      />
     );
   return (
     <div className="space-y-5">

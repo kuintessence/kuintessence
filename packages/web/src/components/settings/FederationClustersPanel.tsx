@@ -265,7 +265,7 @@ function ClusterQueueForm({
             className="space-y-6 disabled:opacity-60"
           >
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="space-y-1.5 text-sm font-medium">
+              <label className="kq-form-field font-medium">
                 {t("federation.clusters.clusterName")}
                 <Input
                   value={draft.clusterName}
@@ -276,7 +276,7 @@ function ClusterQueueForm({
                   required
                 />
               </label>
-              <label className="space-y-1.5 text-sm font-medium">
+              <label className="kq-form-field font-medium">
                 {t("federation.clusters.agreement")}
                 <NativeSelect
                   className="w-full"
@@ -293,7 +293,7 @@ function ClusterQueueForm({
                   ))}
                 </NativeSelect>
               </label>
-              <label className="space-y-1.5 text-sm font-medium">
+              <label className="kq-form-field font-medium">
                 {t("federation.clusters.executionQueue")}
                 <NativeSelect
                   className="w-full"
@@ -314,7 +314,7 @@ function ClusterQueueForm({
                   ))}
                 </NativeSelect>
               </label>
-              <label className="space-y-1.5 text-sm font-medium">
+              <label className="kq-form-field font-medium">
                 {t("federation.clusters.queueName")}
                 <Input
                   value={draft.queueName}
@@ -322,7 +322,7 @@ function ClusterQueueForm({
                   required
                 />
               </label>
-              <label className="space-y-1.5 text-sm font-medium">
+              <label className="kq-form-field font-medium">
                 {t("federation.clusters.scheduler")}
                 <NativeSelect
                   className="w-full"

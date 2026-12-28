@@ -27,6 +27,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -221,6 +222,11 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<StudioDraft>(defaultDraft);
+  const languageDrafts = useRef<
+    Partial<
+      Record<SandboxLanguage, Pick<StudioDraft, "entrypoint" | "content" | "runtimeProfileId">>
+    >
+  >({});
   const [plannerMode, setPlannerMode] = useState<PlannerMode>("Lookahead");
   const [mappingId, setMappingId] = useState("");
   const [promptSource, setPromptSource] = useState("");
@@ -250,6 +256,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
     const detail = detailQuery.data;
     const latest = detail?.revisions[0];
     if (!detail || !latest) return;
+    languageDrafts.current = {};
     setDraft(draftFromPayload(detail.asset.name, detail.asset.version, latest.payload));
     setSelectedRevision(latest.revision);
   }, [detailQuery.data]);
@@ -270,10 +277,18 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
     [draft.language, runtimesQuery.data],
   );
   const selectedRuntime = activeRuntimes.find((runtime) => runtime.id === draft.runtimeProfileId);
+  const runtimeStatus = runtimesQuery.isPending
+    ? t("sandbox.studio.loadingRuntimes")
+    : runtimesQuery.isError
+      ? t("sandbox.studio.runtimeLoadFailed")
+      : !activeRuntimes.length
+        ? t("sandbox.studio.noRuntime")
+        : null;
   const validation = useMemo(() => {
     const errors: string[] = [];
     if (draft.name.trim() === "") errors.push(t("sandbox.studio.validation.name"));
-    if (draft.runtimeProfileId === "") errors.push(t("sandbox.studio.validation.runtime"));
+    if (draft.runtimeProfileId === "")
+      errors.push(runtimeStatus ?? t("sandbox.studio.validation.runtime"));
     if (!/^[a-zA-Z0-9._-]+$/.test(draft.entrypoint)) {
       errors.push(t("sandbox.studio.validation.entrypoint"));
     }
@@ -296,7 +311,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
       errors.push(error instanceof Error ? error.message : String(error));
     }
     return errors;
-  }, [draft, t]);
+  }, [draft, runtimeStatus, t]);
 
   const writePayload = (): SandboxScriptWrite => ({
     name: draft.name.trim(),
@@ -393,14 +408,22 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
   });
 
   const updateLanguage = (language: SandboxLanguage) => {
-    const runtime = (runtimesQuery.data ?? []).find(
+    languageDrafts.current[draft.language] = {
+      entrypoint: draft.entrypoint,
+      content: draft.content,
+      runtimeProfileId: draft.runtimeProfileId,
+    };
+    const saved = languageDrafts.current[language];
+    const compatible = (runtimesQuery.data ?? []).filter(
       (candidate) => candidate.lifecycle === "active" && candidate.language === language,
     );
+    const runtime =
+      compatible.find((candidate) => candidate.id === saved?.runtimeProfileId) ?? compatible[0];
     setDraft((current) => ({
       ...current,
       language,
-      entrypoint: entrypointFor(language),
-      content: CODE_TEMPLATES[language] ?? "",
+      entrypoint: saved?.entrypoint ?? entrypointFor(language),
+      content: saved?.content ?? CODE_TEMPLATES[language],
       runtimeProfileId: runtime?.id ?? "",
     }));
   };
@@ -410,6 +433,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
     const revision = detail?.revisions.find((candidate) => candidate.revision === revisionNumber);
     if (!detail || !revision) return;
     setSelectedRevision(revision.revision);
+    languageDrafts.current = {};
     setDraft(draftFromPayload(detail.asset.name, detail.asset.version, revision.payload));
   };
 
@@ -508,8 +532,8 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
         </DialogContent>
       </Dialog>
 
-      <div className="grid min-w-0 gap-4 xl:grid-cols-[280px_minmax(420px,1fr)_340px]">
-        <aside className="grid min-w-0 content-start gap-3">
+      <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.75fr)_minmax(0,1.15fr)]">
+        <aside className="grid min-w-0 content-start gap-5">
           <StudioCard title={t("sandbox.studio.identity")}>
             <Field label={t("sandbox.studio.name")}>
               <Input
@@ -551,7 +575,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
             <Field label={t("sandbox.studio.inputs")}>
               <Textarea
                 rows={8}
-                className="font-mono text-[11px]"
+                className="font-mono text-xs"
                 value={draft.inputsText}
                 onChange={(event) =>
                   setDraft((current) => ({ ...current, inputsText: event.target.value }))
@@ -561,7 +585,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
             <Field label={t("sandbox.studio.outputs")}>
               <Textarea
                 rows={12}
-                className="font-mono text-[11px]"
+                className="font-mono text-xs"
                 value={draft.outputsText}
                 onChange={(event) =>
                   setDraft((current) => ({ ...current, outputsText: event.target.value }))
@@ -573,8 +597,8 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
 
         <section className="min-w-0" aria-label={draft.entrypoint}>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <FileCode2 className="h-4 w-4" />
+            <div className="flex min-w-0 items-center gap-2 text-sm font-medium [overflow-wrap:anywhere]">
+              <FileCode2 className="size-4 shrink-0" />
               {draft.entrypoint}
             </div>
             <div className="flex items-center gap-2">
@@ -601,7 +625,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
           ) : null}
         </section>
 
-        <aside className="grid min-w-0 content-start gap-3">
+        <aside className="grid min-w-0 content-start gap-5">
           <StudioCard title={t("sandbox.studio.runtime")}>
             <Field label={t("sandbox.studio.language")}>
               <NativeSelect
@@ -617,6 +641,8 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
             <Field label={t("sandbox.studio.runtimeProfile")}>
               <ResourceSelectField
                 resourceType="runtime-profiles"
+                wrapLabel
+                disabled={!!runtimeStatus}
                 recent
                 expandable
                 value={draft.runtimeProfileId}
@@ -625,7 +651,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                 }
                 className="w-full"
               >
-                <option value="">{t("sandbox.studio.selectRuntime")}</option>
+                <option value="">{runtimeStatus ?? t("sandbox.studio.selectRuntime")}</option>
                 {activeRuntimes.map((runtime) => (
                   <option key={runtime.id} value={runtime.id}>
                     {runtime.name} {runtime.languageVersion}
@@ -633,6 +659,17 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                 ))}
               </ResourceSelectField>
             </Field>
+            {runtimesQuery.isError && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={runtimesQuery.isFetching}
+                onClick={() => runtimesQuery.refetch()}
+              >
+                {t("common.retry")}
+              </Button>
+            )}
             <Field label={t("sandbox.studio.entrypoint")}>
               <Input
                 value={draft.entrypoint}
@@ -642,7 +679,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
               />
             </Field>
             {selectedRuntime ? (
-              <div className="grid gap-2 border-border p-3 text-xs">
+              <div className="grid min-w-0 gap-2 border-t border-border pt-3 text-xs">
                 <ManifestLine label="OCI" value={selectedRuntime.ociDigest ?? "—"} mono />
                 <ManifestLine label="SIF" value={selectedRuntime.sifDigest ?? "—"} mono />
                 <ManifestLine
@@ -666,7 +703,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
             <SecurityLine icon={<CloudOff />} text={t("sandbox.studio.noNetwork")} />
             <SecurityLine icon={<ShieldCheck />} text={t("sandbox.studio.readOnlyRoot")} />
             <SecurityLine icon={<Gauge />} text={t("sandbox.studio.policyLimits")} />
-            <p className="text-[11px] leading-5 text-muted-foreground">
+            <p className="text-xs leading-5 text-muted-foreground">
               {t("sandbox.studio.artifactOnly")}
             </p>
           </StudioCard>
@@ -698,7 +735,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                 </ul>
               )}
             </TabsContent>
-            <TabsContent value="test" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+            <TabsContent value="test" className="kq-field-grid lg:grid-cols-[minmax(0,1fr)_280px]">
               <Field label={t("sandbox.studio.fixtures")}>
                 <Textarea
                   rows={10}
@@ -709,7 +746,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                   }
                 />
               </Field>
-              <div className="grid content-start gap-3">
+              <div className="kq-field-grid grid-cols-1">
                 <Field label={t("sandbox.studio.mappingId")}>
                   <Input
                     value={mappingId}
@@ -739,8 +776,11 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                 ) : null}
               </div>
             </TabsContent>
-            <TabsContent value="prompt" className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
-              <div className="grid content-start gap-3">
+            <TabsContent
+              value="prompt"
+              className="kq-field-grid xl:grid-cols-[320px_minmax(0,1fr)]"
+            >
+              <div className="kq-field-grid grid-cols-1">
                 <Field label={t("sandbox.studio.sourceApp")}>
                   <Input
                     value={promptSource}
@@ -768,8 +808,10 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                   {t("sandbox.studio.renderPrompt")}
                 </Button>
               </div>
-              <div className="relative">
+              <div className="kq-form-field">
+                <label htmlFor="sandbox-rendered-prompt">{t("sandbox.studio.promptTab")}</label>
                 <Textarea
+                  id="sandbox-rendered-prompt"
                   readOnly
                   rows={13}
                   className="font-mono text-xs"
@@ -780,7 +822,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="absolute right-2 top-2"
+                    className="justify-self-end"
                     onClick={() => {
                       void navigator.clipboard.writeText(renderedPrompt).then(
                         () => toast.success(t("sandbox.studio.copied")),
@@ -794,7 +836,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                 ) : null}
               </div>
             </TabsContent>
-            <TabsContent value="placement" className="grid gap-3 md:grid-cols-3">
+            <TabsContent value="placement" className="kq-field-grid md:grid-cols-3">
               <Field label={t("sandbox.studio.plannerMode")}>
                 <NativeSelect
                   value={plannerMode}
@@ -825,8 +867,10 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
 function StudioCard({ children, title }: { children: React.ReactNode; title: string }) {
   return (
     <Card>
-      <CardHeader className="pb-2 text-sm font-semibold">{title}</CardHeader>
-      <CardContent className="grid gap-3">{children}</CardContent>
+      <CardHeader className="pt-0 pb-3">
+        <h2 className="text-base font-semibold">{title}</h2>
+      </CardHeader>
+      <CardContent className="kq-field-grid grid-cols-1 py-0">{children}</CardContent>
     </Card>
   );
 }
@@ -843,7 +887,7 @@ function Field({
   const generatedId = useId();
   const id = children.props.id ?? generatedId;
   return (
-    <div className={`grid gap-1 text-xs text-muted-foreground ${className ?? ""}`}>
+    <div className={`kq-form-field ${className ?? ""}`}>
       <label htmlFor={id}>{label}</label>
       {cloneElement(children, { id })}
     </div>
@@ -880,9 +924,9 @@ function SecurityLine({ icon, text }: { icon: React.ReactNode; text: string }) {
 
 function PreviewMetric({ label, value }: { label: string; value: string }) {
   return (
-    <div className=" border-border p-3 text-xs">
-      <div className="text-muted-foreground">{label}</div>
-      <div className="mt-1 font-medium">{value}</div>
+    <div className="kq-form-field">
+      <div className="kq-field-label">{label}</div>
+      <div className="leading-6 [overflow-wrap:anywhere]">{value}</div>
     </div>
   );
 }

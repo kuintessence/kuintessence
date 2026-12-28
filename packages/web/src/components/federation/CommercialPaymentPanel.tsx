@@ -445,7 +445,7 @@ function PaymentPanel({
                 {correction ? (
                   <p className="text-sm">{t("federation.payment.correctionBoundary")}</p>
                 ) : null}
-                <div className="space-y-1.5">
+                <div className="kq-form-field">
                   <label htmlFor={`${id}-bill`} className="text-sm font-medium">
                     {t("federation.billing.billId")}
                   </label>
@@ -458,7 +458,7 @@ function PaymentPanel({
                     required
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="kq-form-field">
                   <label htmlFor={`${id}-amount`} className="text-sm font-medium">
                     {t("federation.payment.amount")} ({approval.terms.agreement.unit})
                   </label>
@@ -473,7 +473,7 @@ function PaymentPanel({
                     required
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="kq-form-field">
                   <label htmlFor={`${id}-time`} className="text-sm font-medium">
                     {t("federation.payment.occurredAt")}
                   </label>
@@ -486,7 +486,7 @@ function PaymentPanel({
                     required
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="kq-form-field">
                   <label htmlFor={`${id}-evidence`} className="text-sm font-medium">
                     {t("federation.payment.evidenceDigest")}
                   </label>
@@ -499,7 +499,7 @@ function PaymentPanel({
                     required
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="kq-form-field">
                   <label htmlFor={`${id}-reason`} className="text-sm font-medium">
                     {t("federation.payment.reason")}
                   </label>

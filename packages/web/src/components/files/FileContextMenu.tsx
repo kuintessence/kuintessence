@@ -104,12 +104,15 @@ export function FileContextMenu({
       aria-label={t("files.context.menuLabel", { name: snapshot.label })}
       aria-hidden={target === null}
       data-state={state}
-      className="kq-motion kq-motion--menu fixed z-50 w-44 overflow-hidden border-border p-1 text-card-foreground "
+      className="kq-motion kq-motion--menu fixed z-50 w-44 overflow-hidden rounded-lg border border-border bg-card p-1 text-card-foreground shadow-xl shadow-black/10"
       style={{ left, top }}
       data-testid="files-context-menu"
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <div className="min-w-0 truncate px-2 py-1.5 font-mono text-[11px] text-muted-foreground">
+      <div
+        className="min-w-0 truncate px-2 py-1 text-xs leading-[18px] text-muted-foreground"
+        title={snapshot.label}
+      >
         {snapshot.label}
       </div>
       {visibleActions.map((item) => {
@@ -122,10 +125,11 @@ export function FileContextMenu({
             role="menuitem"
             disabled={disabled}
             className={cn(
-              "flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm outline-none",
+              "flex h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm sm:h-9",
               disabled
                 ? "cursor-not-allowed text-muted-foreground opacity-60"
-                : " focus:bg-muted/70",
+                : "hover:bg-muted focus:bg-muted",
+              item.action === "delete" && !disabled && "text-status-failed",
             )}
             data-testid={`files-context-${item.action}`}
             onClick={() => {

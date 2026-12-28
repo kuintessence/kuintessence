@@ -197,7 +197,7 @@ export function DataTable<TData extends RowData>({
   function renderTable() {
     return (
       <div
-        className="isolate min-w-0 overflow-x-auto overscroll-x-contain"
+        className="@container isolate min-w-0 overflow-x-auto overscroll-x-contain"
         data-testid={scrollTestId}
       >
         <Table
@@ -285,8 +285,8 @@ export function DataTable<TData extends RowData>({
           <TableBody>
             {table.getRowModel().rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={columns.length} className="px-4 py-10 sm:py-12">
-                  <div className="flex items-center justify-center text-center text-sm text-muted-foreground">
+                <TableCell colSpan={columns.length} className="p-0">
+                  <div className="sticky left-0 flex w-[100cqi] max-w-full items-center justify-center px-4 py-10 text-center text-sm text-muted-foreground [overflow-wrap:anywhere] sm:py-12">
                     {emptyState ?? t("common.empty")}
                   </div>
                 </TableCell>

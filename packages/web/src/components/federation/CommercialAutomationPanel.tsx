@@ -370,7 +370,7 @@ function AutomationPanel({ approval, scope, grants, writable, busy }: Props) {
                   <>
                     <div className="grid gap-4 sm:grid-cols-3">
                       {(["maxTaskAmount", "maxTotalAmount", "maxTasks"] as const).map((field) => (
-                        <label key={field} htmlFor={`${id}-${field}`} className="space-y-2 text-sm">
+                        <label key={field} htmlFor={`${id}-${field}`} className="kq-form-field">
                           <span>{t(`federation.automation.${field}`)}</span>
                           <Input
                             id={`${id}-${field}`}
@@ -427,7 +427,7 @@ function AutomationPanel({ approval, scope, grants, writable, busy }: Props) {
                     ))}
                   </fieldset>
                 )}
-                <label htmlFor={`${id}-expiry`} className="block max-w-sm space-y-2 text-sm">
+                <label htmlFor={`${id}-expiry`} className="kq-form-field max-w-sm">
                   <span>{t("federation.validUntil")}</span>
                   <Input
                     id={`${id}-expiry`}

@@ -33,11 +33,12 @@ import { SmallEmpty } from "./SmallEmpty";
 import { SoftwareCardGrid } from "./SoftwareCardGrid";
 import { FavoriteButton, favoriteKey, ServerPagination } from "./SoftwareCatalogControls";
 import { CatalogPackagePickerField, SpackCatalogPickerDialog } from "./SpackCatalogPicker";
-import { SpackSpecConfigSheet, SpackSpecPickerField } from "./SpackSpecPicker";
+import { SpackSpecPickerField } from "./SpackSpecPicker";
 import { optionalText, suggestNextTemplateVersion } from "./software-fields";
 import { catalogPackageKey } from "./spack-catalog";
 import {
   canEditSingleArgument,
+  emptySpackSpec,
   makeSingleArgument,
   makeSpackSoftwareSpec,
   softwareSummary,
@@ -275,21 +276,18 @@ function UsecasePackageEditForm({
   const [inputDescriptor, setInputDescriptor] = useState(pkg.spec.arguments[0]?.descriptor ?? "");
   const [argumentFormat, setArgumentFormat] = useState(pkg.spec.arguments[0]?.valueFormat ?? "{}");
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [specOpen, setSpecOpen] = useState(false);
   const [selectedPackage, setSelectedPackage] = useState<SpackCatalogPackage | null>(
     initialPackage,
   );
-  const [softwareVersion, setSoftwareVersion] = useState(
-    currentSoftware.kind === "Spack" ? (currentSoftware.version ?? "") : "",
-  );
-  const [compiler, setCompiler] = useState(
-    currentSoftware.kind === "Spack" ? (currentSoftware.compiler ?? "") : "",
-  );
-  const [moduleName, setModuleName] = useState(
-    currentSoftware.kind === "Spack" ? (currentSoftware.moduleName ?? "") : "",
-  );
-  const [variants, setVariants] = useState(
-    currentSoftware.kind === "Spack" ? currentSoftware.argumentList.join(" ") : "",
+  const [specConfig, setSpec] = useState(
+    currentSoftware.kind === "Spack"
+      ? {
+          compiler: currentSoftware.compiler ?? "",
+          moduleName: currentSoftware.moduleName ?? "",
+          variants: currentSoftware.argumentList.join(" "),
+          version: currentSoftware.version ?? "",
+        }
+      : emptySpackSpec,
   );
   const original = pkg.spec;
   const canEditArgument = canEditSingleArgument(original);
@@ -304,10 +302,10 @@ function UsecasePackageEditForm({
     (currentSoftware.kind !== "Spack" ||
       !initialPackage ||
       catalogPackageKey(initialPackage) !== catalogPackageKey(selectedPackage) ||
-      softwareVersion !== (currentSoftware.version ?? "") ||
-      compiler !== (currentSoftware.compiler ?? "") ||
-      moduleName !== (currentSoftware.moduleName ?? "") ||
-      variants !== currentSoftware.argumentList.join(" "));
+      specConfig.version !== (currentSoftware.version ?? "") ||
+      specConfig.compiler !== (currentSoftware.compiler ?? "") ||
+      specConfig.moduleName !== (currentSoftware.moduleName ?? "") ||
+      specConfig.variants !== currentSoftware.argumentList.join(" "));
   const changes = [
     name.trim() !== pkg.name && t("software.manage.usecaseName"),
     description.trim() !== (pkg.description ?? "") && t("software.manage.description"),
@@ -318,7 +316,7 @@ function UsecasePackageEditForm({
   ].filter(Boolean);
   return (
     <form
-      className="grid min-w-0 grid-cols-1 content-start gap-3"
+      className="kq-field-grid grid-cols-1"
       data-testid={`software-usecase-edit-form-${pkg.id}`}
       onSubmit={(e) => {
         e.preventDefault();
@@ -335,12 +333,7 @@ function UsecasePackageEditForm({
           usecase: { ...original.usecase, commandFile: commandFile.trim() },
         };
         if (changedSoftware && selectedPackage) {
-          spec.software = makeSpackSoftwareSpec(selectedPackage, {
-            compiler,
-            moduleName,
-            variants,
-            version: softwareVersion,
-          });
+          spec.software = makeSpackSoftwareSpec(selectedPackage, specConfig);
         }
         if (changedArgument) {
           const binding = makeSingleArgument(commandFile.trim(), inputDescriptor, argumentFormat);
@@ -355,7 +348,7 @@ function UsecasePackageEditForm({
         });
       }}
     >
-      <div className="grid gap-2 md:grid-cols-[1fr_120px]">
+      <div className="kq-field-grid md:grid-cols-[minmax(0,1fr)_10rem]">
         <FormField id={`${id}-name`} label={t("software.manage.usecaseName")}>
           {(field) => <Input {...field} value={name} onChange={(e) => setName(e.target.value)} />}
         </FormField>
@@ -380,7 +373,15 @@ function UsecasePackageEditForm({
         catalog={catalog}
         open={pickerOpen}
         onOpenChange={setPickerOpen}
-        onSelect={setSelectedPackage}
+        onSelect={(nextPackage) => {
+          if (
+            !selectedPackage ||
+            catalogPackageKey(selectedPackage) !== catalogPackageKey(nextPackage)
+          ) {
+            setSpec(emptySpackSpec);
+          }
+          setSelectedPackage(nextPackage);
+        }}
         search={catalogSearch}
         selected={selectedPackage}
         setPage={setCatalogPage}
@@ -388,33 +389,9 @@ function UsecasePackageEditForm({
         setSource={setCatalogSource}
         source={catalogSource}
       />
-      <SpackSpecPickerField
-        compiler={compiler}
-        metadata={selectedPackage?.metadata}
-        moduleName={moduleName}
-        onOpen={() => setSpecOpen(true)}
-        packageName={selectedPackage?.metadata?.name ?? selectedPackage?.name ?? null}
-        defaultSpec={selectedPackage?.defaultSpec}
-        softwareVersion={softwareVersion}
-        variants={variants}
-      />
-      <SpackSpecConfigSheet
-        compiler={compiler}
-        metadata={selectedPackage?.metadata}
-        moduleName={moduleName}
-        onCompilerChange={setCompiler}
-        onModuleNameChange={setModuleName}
-        onOpenChange={setSpecOpen}
-        onSoftwareVersionChange={setSoftwareVersion}
-        onVariantsChange={setVariants}
-        open={specOpen}
-        packageName={selectedPackage?.metadata?.name ?? selectedPackage?.name ?? null}
-        defaultSpec={selectedPackage?.defaultSpec}
-        softwareVersion={softwareVersion}
-        variants={variants}
-      />
+      <SpackSpecPickerField selected={selectedPackage} config={specConfig} onApply={setSpec} />
       {canEditArgument ? (
-        <div className="grid gap-2 md:grid-cols-2">
+        <div className="kq-field-grid md:grid-cols-2">
           <FormField id={`${id}-inputDescriptor`} label={t("software.manage.inputDescriptor")}>
             {(field) => (
               <Input

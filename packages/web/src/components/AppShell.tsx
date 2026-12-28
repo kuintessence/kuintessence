@@ -593,7 +593,7 @@ function UserMenu({ auth, onOpenPersonal, onLogout }: UserMenuProps) {
           <User className="h-3.5 w-3.5 shrink-0" />
           <span className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]">
             <span>{username}</span>
-            <span className="font-normal text-[11px] text-muted-foreground">{auth.email}</span>
+            <span className="font-normal text-xs text-muted-foreground">{auth.email}</span>
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />

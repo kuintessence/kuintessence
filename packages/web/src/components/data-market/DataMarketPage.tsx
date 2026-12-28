@@ -17,6 +17,7 @@ import { useFluentAppearance } from "../ThemeProvider";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
+import { FormField } from "../ui/form-field";
 import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { PageShell } from "../ui/page";
@@ -55,6 +56,8 @@ export function DataMarketPage() {
     "scientific-dataset",
   );
   const [privateElements, setPrivateElements] = useState("");
+  const elements = privateElements.split(/[，,\s]+/).filter(Boolean);
+  const missingElements = privateKind === "licensed-material" && elements.length === 0;
   const [requestingAssetId, setRequestingAssetId] = useState<string | null>(null);
   const search = query.trim();
   const catalog = useQuery({
@@ -108,14 +111,7 @@ export function DataMarketPage() {
   async function createPrivate(): Promise<void> {
     if (uploadInFlight.current || !privateName.trim() || !privateFile || !privateVersion.trim())
       return;
-    const elements = privateElements
-      .split(/[，,\s]+/)
-      .map((element) => element.trim())
-      .filter(Boolean);
-    if (privateKind === "licensed-material" && elements.length === 0) {
-      toast.error(t("dataMarket.elementsRequired"));
-      return;
-    }
+    if (missingElements) return;
     const input = {
       name: privateName.trim(),
       kind: privateKind,
@@ -400,58 +396,72 @@ export function DataMarketPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               <fieldset
-                className="min-w-0 space-y-3"
+                className="kq-field-grid grid-cols-1"
                 disabled={uploading}
                 aria-busy={uploading}
                 onChange={() => setUploadError(null)}
               >
-                {privateKind !== "licensed-material" && (
-                  <p className="text-sm text-muted-foreground">
-                    {t("dataMarket.privateRestriction")}
-                  </p>
-                )}
-                <label htmlFor="private-data-name" className="grid gap-1 text-sm font-medium">
-                  {t("dataMarket.name")}
-                  <Input
-                    id="private-data-name"
-                    value={privateName}
-                    onChange={(event) => setPrivateName(event.target.value)}
-                  />
-                </label>
-                <label htmlFor="private-data-version" className="grid gap-1 text-sm font-medium">
-                  {t("dataMarket.version")}
-                  <Input
-                    id="private-data-version"
-                    value={privateVersion}
-                    onChange={(event) => setPrivateVersion(event.target.value)}
-                    placeholder="v1"
-                  />
-                </label>
-                <label className="grid gap-1 text-sm font-medium">
-                  {t("dataMarket.privateKind")}
-                  <NativeSelect
-                    value={privateKind}
-                    onChange={(event) =>
-                      setPrivateKind(
-                        event.target.value as "scientific-dataset" | "licensed-material",
-                      )
-                    }
-                  >
-                    <option value="scientific-dataset">{t("dataMarket.kindScientific")}</option>
-                    <option value="licensed-material">{t("dataMarket.kindLicensed")}</option>
-                  </NativeSelect>
-                </label>
-                {privateKind === "licensed-material" ? (
-                  <div className="space-y-2 p-3 text-sm text-amber-950 dark:text-amber-100">
-                    <p>{t("dataMarket.licensedRestriction")}</p>
+                <p className="text-sm text-muted-foreground">
+                  {t(
+                    privateKind === "licensed-material"
+                      ? "dataMarket.licensedRestriction"
+                      : "dataMarket.privateRestriction",
+                  )}
+                </p>
+                <FormField id="private-data-name" label={t("dataMarket.name")}>
+                  {(field) => (
                     <Input
-                      value={privateElements}
-                      onChange={(event) => setPrivateElements(event.target.value)}
-                      placeholder={t("dataMarket.elements")}
-                      aria-label={t("dataMarket.elements")}
+                      {...field}
+                      required
+                      maxLength={255}
+                      value={privateName}
+                      onChange={(event) => setPrivateName(event.target.value)}
                     />
-                  </div>
-                ) : null}
+                  )}
+                </FormField>
+                <FormField id="private-data-version" label={t("dataMarket.version")}>
+                  {(field) => (
+                    <Input
+                      {...field}
+                      required
+                      maxLength={100}
+                      value={privateVersion}
+                      onChange={(event) => setPrivateVersion(event.target.value)}
+                      placeholder="v1"
+                    />
+                  )}
+                </FormField>
+                <FormField label={t("dataMarket.privateKind")}>
+                  {(field) => (
+                    <NativeSelect
+                      {...field}
+                      value={privateKind}
+                      onChange={(event) =>
+                        setPrivateKind(
+                          event.target.value as "scientific-dataset" | "licensed-material",
+                        )
+                      }
+                    >
+                      <option value="scientific-dataset">{t("dataMarket.kindScientific")}</option>
+                      <option value="licensed-material">{t("dataMarket.kindLicensed")}</option>
+                    </NativeSelect>
+                  )}
+                </FormField>
+                {privateKind === "licensed-material" && (
+                  <FormField
+                    label={t("dataMarket.elements")}
+                    error={privateElements && missingElements && t("dataMarket.elementsRequired")}
+                  >
+                    {(field) => (
+                      <Input
+                        {...field}
+                        required
+                        value={privateElements}
+                        onChange={(event) => setPrivateElements(event.target.value)}
+                      />
+                    )}
+                  </FormField>
+                )}
                 <input
                   ref={fileInput}
                   hidden
@@ -468,7 +478,7 @@ export function DataMarketPage() {
                     {t("jobs.usecase.chooseFile")}
                   </Button>
                   <span
-                    className="truncate text-sm text-muted-foreground"
+                    className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]"
                     aria-live="polite"
                     title={privateFile?.name}
                   >
@@ -477,10 +487,7 @@ export function DataMarketPage() {
                 </div>
                 <Button
                   disabled={
-                    !privateVersion.trim() ||
-                    !privateFile ||
-                    !privateName.trim() ||
-                    (privateKind === "licensed-material" && !privateElements.trim())
+                    !privateVersion.trim() || !privateFile || !privateName.trim() || missingElements
                   }
                   onClick={() => void createPrivate()}
                 >
@@ -493,7 +500,7 @@ export function DataMarketPage() {
                   role="alert"
                   ref={uploadFeedback}
                   tabIndex={-1}
-                  className="text-sm text-status-failed"
+                  className="text-sm text-status-failed [overflow-wrap:anywhere]"
                 >
                   {uploadError}
                 </p>
@@ -566,7 +573,7 @@ function DataAssetDetail({
     <Card data-testid="data-asset-detail" id="asset-details" className="fluent:px-3">
       {!fluent && (
         <CardHeader>
-          <CardTitle>{asset.name}</CardTitle>
+          <CardTitle className="[overflow-wrap:anywhere]">{asset.name}</CardTitle>
         </CardHeader>
       )}
       <CardContent className="space-y-3 text-sm">
@@ -656,13 +663,18 @@ function DataAssetDetail({
           <p data-testid="data-private-owner-access">{t("dataMarket.privateOwnerAccess")}</p>
         ) : ownerEntitlement ? (
           <div className="space-y-2">
-            <Input
-              value={reason}
-              maxLength={2000}
-              onChange={(event) => setReason(event.target.value)}
-              placeholder={t("dataMarket.ownerEntitlementReason")}
-              aria-label={t("dataMarket.ownerEntitlementReason")}
-            />
+            <FormField label={t("dataMarket.ownerEntitlementReason")}>
+              {(field) => (
+                <Textarea
+                  {...field}
+                  required
+                  disabled={requesting}
+                  value={reason}
+                  maxLength={2000}
+                  onChange={(event) => setReason(event.target.value)}
+                />
+              )}
+            </FormField>
             <Button size="sm" disabled={!reason.trim() || requesting} onClick={submitRequest}>
               {requesting
                 ? t("dataMarket.requestSubmitting")
@@ -671,17 +683,21 @@ function DataAssetDetail({
           </div>
         ) : (
           <div className="space-y-2">
-            <label className="grid gap-1.5 font-medium">
-              {rejected ? t("dataMarket.supplementReason") : t("dataMarket.accessReason")}
-              <Textarea
-                required={rejected}
-                value={reason}
-                maxLength={2000}
-                disabled={requesting}
-                onChange={(event) => setReason(event.target.value)}
-                placeholder={t("dataMarket.reasonHint")}
-              />
-            </label>
+            <FormField
+              label={t(rejected ? "dataMarket.supplementReason" : "dataMarket.accessReason")}
+            >
+              {(field) => (
+                <Textarea
+                  {...field}
+                  required={rejected}
+                  value={reason}
+                  maxLength={2000}
+                  disabled={requesting}
+                  onChange={(event) => setReason(event.target.value)}
+                  placeholder={t("dataMarket.reasonHint")}
+                />
+              )}
+            </FormField>
             <Button
               size="sm"
               disabled={requesting || (rejected && !reason.trim())}

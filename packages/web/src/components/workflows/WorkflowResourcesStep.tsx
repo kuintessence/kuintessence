@@ -16,6 +16,7 @@ import { parseWorkflowYaml } from "../../lib/workflow-parser";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { CardContent, CardHeader, CardTitle } from "../ui/card";
+import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { ResourceSelect } from "../ui/resource-picker";
@@ -264,67 +265,72 @@ export function WorkflowResourcesStep({
           )}
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <label className="space-y-1.5">
-              <span className="flex items-center gap-2 text-sm font-medium">
-                <Route className="h-4 w-4 text-brand" />
-                {t("workflows.creation.resources.plannerMode")}
-              </span>
-              <NativeSelect
-                data-testid="workflow-resource-planner-mode"
-                className="w-full"
-                value={draft.plannerMode}
-                onChange={(event) =>
-                  onDraftChange({
-                    ...draft,
-                    plannerMode: event.target.value as WorkflowPlacementDraft["plannerMode"],
-                  })
-                }
-              >
-                <option value="Global">
-                  {t("workflows.creation.resources.algorithms.Global.name")}
-                </option>
-                <option value="Lookahead">
-                  {t("workflows.creation.resources.algorithms.Lookahead.name")}
-                </option>
-                <option value="Greedy">
-                  {t("workflows.creation.resources.algorithms.Greedy.name")}
-                </option>
-              </NativeSelect>
-              <span className="block text-xs leading-5 text-muted-foreground">
-                {t(`workflows.creation.resources.algorithms.${draft.plannerMode}.description`)}
-              </span>
-            </label>
-            <div className="space-y-1.5">
-              <label
-                htmlFor="workflow-placement-budget"
-                className="flex items-center gap-2 text-sm font-medium"
-              >
-                <Wallet className="h-4 w-4 text-brand" />
-                {t("workflows.creation.resources.budgetCap")}
-              </label>
-              <Input
-                data-testid="workflow-resource-budget-cap"
-                id="workflow-placement-budget"
-                min="0"
-                step="any"
-                type="number"
-                aria-invalid={!isWorkflowBudgetValid(draft.budgetCap)}
-                aria-describedby={
-                  !isWorkflowBudgetValid(draft.budgetCap) ? "workflow-budget-error" : undefined
-                }
-                value={draft.budgetCap}
-                placeholder={t("workflows.creation.resources.noBudgetCap")}
-                onChange={(event) => onDraftChange({ ...draft, budgetCap: event.target.value })}
-              />
-              {!isWorkflowBudgetValid(draft.budgetCap) ? (
-                <p id="workflow-budget-error" role="alert" className="text-xs text-status-failed">
-                  {t("workflows.creation.resources.invalidBudget")}
-                </p>
-              ) : null}
-            </div>
+          <div className="kq-field-grid md:grid-cols-2">
+            <FormField
+              label={
+                <>
+                  <Route aria-hidden className="size-4 text-brand" />
+                  {t("workflows.creation.resources.plannerMode")}
+                </>
+              }
+              description={t(
+                `workflows.creation.resources.algorithms.${draft.plannerMode}.description`,
+              )}
+            >
+              {(field) => (
+                <NativeSelect
+                  {...field}
+                  data-testid="workflow-resource-planner-mode"
+                  className="w-full"
+                  value={draft.plannerMode}
+                  onChange={(event) =>
+                    onDraftChange({
+                      ...draft,
+                      plannerMode: event.target.value as WorkflowPlacementDraft["plannerMode"],
+                    })
+                  }
+                >
+                  <option value="Global">
+                    {t("workflows.creation.resources.algorithms.Global.name")}
+                  </option>
+                  <option value="Lookahead">
+                    {t("workflows.creation.resources.algorithms.Lookahead.name")}
+                  </option>
+                  <option value="Greedy">
+                    {t("workflows.creation.resources.algorithms.Greedy.name")}
+                  </option>
+                </NativeSelect>
+              )}
+            </FormField>
+            <FormField
+              id="workflow-placement-budget"
+              label={
+                <>
+                  <Wallet aria-hidden className="size-4 text-brand" />
+                  {t("workflows.creation.resources.budgetCap")}
+                </>
+              }
+              error={
+                !isWorkflowBudgetValid(draft.budgetCap)
+                  ? t("workflows.creation.resources.invalidBudget")
+                  : undefined
+              }
+            >
+              {(field) => (
+                <Input
+                  {...field}
+                  data-testid="workflow-resource-budget-cap"
+                  min="0"
+                  step="any"
+                  type="number"
+                  value={draft.budgetCap}
+                  placeholder={t("workflows.creation.resources.noBudgetCap")}
+                  onChange={(event) => onDraftChange({ ...draft, budgetCap: event.target.value })}
+                />
+              )}
+            </FormField>
           </div>
-          <div className="grid gap-3 md:grid-cols-2" data-testid="workflow-resource-estimate">
+          <div className="grid gap-4 md:grid-cols-2" data-testid="workflow-resource-estimate">
             <EstimateCard
               icon={Clock3}
               label={t("workflows.creation.resources.estimatedDuration")}
@@ -360,86 +366,89 @@ export function WorkflowResourcesStep({
             <CardTitle>{t("workflows.creation.resources.nodeTitle")}</CardTitle>
           </div>
         </CardHeader>
-        <CardContent className="grid items-stretch gap-4 lg:min-h-[max(24rem,calc(100dvh-20rem))] lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]">
+        <CardContent
+          className={
+            selectedNode
+              ? "grid items-stretch gap-4 lg:min-h-[max(24rem,calc(100dvh-20rem))] lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]"
+              : "space-y-3"
+          }
+        >
+          {!selectedNode ? (
+            <p className="text-sm text-muted-foreground">
+              {t("workflows.creation.resources.noSchedulableNode")}
+            </p>
+          ) : null}
           <WorkflowReviewGraph
-            mode="fill"
+            mode={selectedNode ? "fill" : "compact"}
             yaml={yaml}
             selectedNodeId={selectedNodeId}
             onNodeSelect={setSelectedNodeId}
           />
-          <section className="min-w-0 rounded-lg border border-border bg-muted/20 p-4 lg:min-h-0 lg:overflow-y-auto">
-            {selectedNode ? (
-              <div className="space-y-4">
-                <label className="block space-y-1.5">
-                  <span className="text-sm font-medium">
-                    {t("workflows.creation.resources.computeNode", { defaultValue: "计算节点" })}
-                  </span>
-                  <NativeSelect
-                    data-testid="workflow-resource-node"
-                    className="w-full"
-                    value={selectedNode.key}
-                    onChange={(event) => setSelectedNodeId(event.target.value)}
-                  >
-                    {schedulableNodes.map((entry) => (
-                      <option key={entry.key} value={entry.key}>
-                        {entry.name} · {entry.key}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-sm font-medium">
-                    {t("workflows.creation.resources.schedulingStrategy")}
-                  </span>
-                  <NativeSelect
-                    data-testid="workflow-resource-node-strategy"
-                    className="w-full"
-                    value={strategy.type}
-                    onChange={(event) =>
-                      changeStrategy(event.target.value as workflowDsl.SchedulingStrategy["type"])
-                    }
-                  >
-                    <option value="Auto">{t("workflows.creation.resources.auto")}</option>
-                    <option value="Prefer" disabled={localQueues.length === 0}>
-                      {t("workflows.creation.resources.prefer")}
+          {selectedNode ? (
+            <section className="min-w-0 space-y-4 rounded-lg border border-border bg-muted/20 p-4 lg:min-h-0 lg:overflow-y-auto">
+              <label className="kq-form-field">
+                <span className="kq-field-label">
+                  {t("workflows.creation.resources.computeNode", { defaultValue: "计算节点" })}
+                </span>
+                <NativeSelect
+                  data-testid="workflow-resource-node"
+                  className="w-full"
+                  value={selectedNode.key}
+                  onChange={(event) => setSelectedNodeId(event.target.value)}
+                >
+                  {schedulableNodes.map((entry) => (
+                    <option key={entry.key} value={entry.key}>
+                      {entry.name} · {entry.key}
                     </option>
-                    <option value="Manual" disabled={manualQueues.length === 0}>
-                      {t("workflows.creation.resources.manual")}
-                    </option>
-                  </NativeSelect>
-                </label>
-                {strategy.type !== "Auto" ? (
-                  <WorkflowQueueFields
-                    strategy={strategy}
-                    queues={queues}
-                    entry={selectedNode}
-                    draft={draft}
-                    onChange={patchSchedulingStrategy}
-                  />
-                ) : null}
-                <label className="block space-y-1.5">
-                  <span className="text-sm font-medium">
-                    {t("workflows.creation.resources.dataMovement")}
-                  </span>
-                  <NativeSelect
-                    data-testid="workflow-resource-data-movement"
-                    className="w-full"
-                    value={constraint?.dataMovement ?? "Allow"}
-                    onChange={(event) =>
-                      patchDataMovement(event.target.value as "Allow" | "Forbid")
-                    }
-                  >
-                    <option value="Allow">{t("workflows.creation.resources.allow")}</option>
-                    <option value="Forbid">{t("workflows.creation.resources.forbid")}</option>
-                  </NativeSelect>
-                </label>
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {t("workflows.creation.resources.noSchedulableNode")}
-              </p>
-            )}
-          </section>
+                  ))}
+                </NativeSelect>
+              </label>
+              <label className="kq-form-field">
+                <span className="kq-field-label">
+                  {t("workflows.creation.resources.schedulingStrategy")}
+                </span>
+                <NativeSelect
+                  data-testid="workflow-resource-node-strategy"
+                  className="w-full"
+                  value={strategy.type}
+                  onChange={(event) =>
+                    changeStrategy(event.target.value as workflowDsl.SchedulingStrategy["type"])
+                  }
+                >
+                  <option value="Auto">{t("workflows.creation.resources.auto")}</option>
+                  <option value="Prefer" disabled={localQueues.length === 0}>
+                    {t("workflows.creation.resources.prefer")}
+                  </option>
+                  <option value="Manual" disabled={manualQueues.length === 0}>
+                    {t("workflows.creation.resources.manual")}
+                  </option>
+                </NativeSelect>
+              </label>
+              {strategy.type !== "Auto" ? (
+                <WorkflowQueueFields
+                  strategy={strategy}
+                  queues={queues}
+                  entry={selectedNode}
+                  draft={draft}
+                  onChange={patchSchedulingStrategy}
+                />
+              ) : null}
+              <label className="kq-form-field">
+                <span className="kq-field-label">
+                  {t("workflows.creation.resources.dataMovement")}
+                </span>
+                <NativeSelect
+                  data-testid="workflow-resource-data-movement"
+                  className="w-full"
+                  value={constraint?.dataMovement ?? "Allow"}
+                  onChange={(event) => patchDataMovement(event.target.value as "Allow" | "Forbid")}
+                >
+                  <option value="Allow">{t("workflows.creation.resources.allow")}</option>
+                  <option value="Forbid">{t("workflows.creation.resources.forbid")}</option>
+                </NativeSelect>
+              </label>
+            </section>
+          ) : null}
         </CardContent>
       </WorkflowPanel>
     </div>

@@ -284,7 +284,7 @@ export function WorkflowSlotMappingDialog({
               </TabsContent>
               <TabsContent value="standard">
                 <div className="grid gap-2 border-border p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_140px_auto]">
-                  <label className="space-y-1 text-xs text-muted-foreground">
+                  <label className="kq-form-field text-xs text-muted-foreground">
                     {t("workflow.editor.slotMapping.output")}
                     <ResourceSelectField
                       resourceType="workflow-output-slots"
@@ -313,7 +313,7 @@ export function WorkflowSlotMappingDialog({
                       ))}
                     </ResourceSelectField>
                   </label>
-                  <label className="space-y-1 text-xs text-muted-foreground">
+                  <label className="kq-form-field text-xs text-muted-foreground">
                     {t("workflow.editor.slotMapping.input")}
                     <ResourceSelectField
                       resourceType="workflow-input-slots"
@@ -329,7 +329,7 @@ export function WorkflowSlotMappingDialog({
                       ))}
                     </ResourceSelectField>
                   </label>
-                  <label className="space-y-1 text-xs text-muted-foreground">
+                  <label className="kq-form-field text-xs text-muted-foreground">
                     {t("workflow.editor.slotMapping.transfer")}
                     <NativeSelect
                       className="w-full"

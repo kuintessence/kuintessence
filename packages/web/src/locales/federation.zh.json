@@ -142,6 +142,7 @@
       "commercial-history-recovery": "历史存证恢复批准"
     },
     "storage": {
+      "unavailable": "本站未启用输入存储核对。",
       "title": "输入存储核对",
       "back": "返回待核对列表",
       "generation": "请求代次",
@@ -1629,6 +1630,7 @@
     },
     "evidence": {
       "title": "仲裁案件",
+      "noPermission": "当前机构未授予你仲裁案件查看权限。",
       "back": "返回案件",
       "register": "登记案件",
       "closed": "已关闭",

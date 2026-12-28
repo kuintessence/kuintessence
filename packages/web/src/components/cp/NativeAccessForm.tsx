@@ -68,7 +68,7 @@ export function NativeAccessForm({
         }}
       >
         {base ? (
-          <label>
+          <label className="kq-form-field">
             {t("cp.modules.requestType")}
             <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
               {(["directory", "upstream", "recipe"] as const).map((k) => (
@@ -79,7 +79,7 @@ export function NativeAccessForm({
             </select>
           </label>
         ) : (
-          <label>
+          <label className="kq-form-field">
             {t("cp.modules.siteBinding")}
             <Textarea
               rows={12}
@@ -89,7 +89,7 @@ export function NativeAccessForm({
             />
           </label>
         )}
-        <label>
+        <label className="kq-form-field">
           {t(!base || kind === "recipe" ? "cp.modules.signedRecipe" : "cp.modules.path")}
           <Input value={target} required onChange={(e) => setTarget(e.target.value)} />
         </label>

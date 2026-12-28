@@ -26,6 +26,7 @@ export interface FunctionMapsProps {
   dashboard?: ReactNode;
   common?: ReactNode;
   recommended?: MapDisplay;
+  hideEmpty?: boolean;
 }
 export function FunctionMaps(props: FunctionMapsProps) {
   useSyncExternalStore(
@@ -60,6 +61,7 @@ function ScopedMaps({
   dashboard,
   common,
   recommended,
+  hideEmpty,
 }: FunctionMapsProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -127,6 +129,13 @@ function ScopedMaps({
           </Button>
         </div>
       );
+    else if (
+      hideEmpty &&
+      dashboard === undefined &&
+      access.ready &&
+      (!needsFederation || federation.isSuccess)
+    )
+      return null;
     else
       unavailable = (
         <p role="status" className="py-2 text-sm text-muted-foreground">

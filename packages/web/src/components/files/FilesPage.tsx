@@ -34,6 +34,7 @@ import {
   canNavigateClusterUp,
   findClusterRoot,
   fmtBytes,
+  formatQuota,
   isClusterPathWithinRoots,
   parentCloudPrefix,
 } from "./path-picker-utils";
@@ -400,7 +401,10 @@ export function FilesPage() {
 
   const storage = storageSummaryQ.isSuccess ? storageSummaryQ.data : null;
   const storageLabel = storage
-    ? t("files.storage", { used: fmtBytes(storage.usedBytes), total: fmtBytes(storage.quotaBytes) })
+    ? t("files.storage", {
+        used: fmtBytes(storage.usedBytes),
+        total: formatQuota(storage.quotaBytes),
+      })
     : t(storageSummaryQ.isLoading ? "files.quota.loadingUsage" : "files.quota.usageUnavailable");
 
   return (
@@ -415,9 +419,7 @@ export function FilesPage() {
               data-testid="files-storage-meter"
               title={t("files.netdriveUsageTitle")}
             >
-              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                {storageLabel}
-              </span>
+              <span className="text-xs text-muted-foreground tabular-nums">{storageLabel}</span>
               {storage && storage.quotaBytes > 0 ? (
                 <meter
                   min={0}
@@ -451,20 +453,13 @@ export function FilesPage() {
           <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             {t("files.selectionBar")}
           </div>
-          <div className="mt-0.5 grid gap-1 font-mono text-[11px] text-muted-foreground md:grid-cols-2">
-            <span className="truncate" title={selectedCloudObject?.path ?? t("files.globalCloud")}>
+          <div className="mt-1 grid gap-x-4 gap-y-1 text-sm [overflow-wrap:anywhere] md:grid-cols-2">
+            <span>
               {cloudSelectionVerified
                 ? t("files.cloudSelected", { value: selectedCloudObject?.path ?? "" })
                 : t("files.globalCloud")}
             </span>
-            <span
-              className="truncate"
-              title={
-                clusterSelectionVerified && clusterSelected
-                  ? `${clusterPath}/${clusterSelected}`
-                  : ""
-              }
-            >
+            <span>
               {t("files.clusterSelection", {
                 value:
                   clusterSelectionVerified && clusterSelected
@@ -654,6 +649,7 @@ export function FilesPage() {
         cloudSelected={cloudSelectionUsable ? cloudSelected : null}
         clusterAgent={selectedAgent}
         clusterAgents={onlineAgents}
+        agentListError={Boolean(agentListError)}
         clusterPath={clusterPath}
         clusterPathVerified={clusterPathVerified}
         clusterSelected={clusterSelectionVerified ? clusterSelected : null}

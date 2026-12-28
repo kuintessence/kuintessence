@@ -13,6 +13,7 @@ import { FEDERATION_SECTIONS, type FederationSection } from "../../lib/federatio
 import { federationReadFailed } from "../../lib/federation-query-state";
 import { refreshOrganizationScope } from "../../lib/organization-query-scope";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
+import { NativeSelect } from "../ui/native-select";
 import { PageHeader, PageShell } from "../ui/page";
 import { RefreshButton } from "../ui/refresh-button";
 import { AgreementPanel } from "./AgreementPanel";
@@ -111,13 +112,13 @@ function OrganizationAgreements({
       <PageHeader
         title={pageTitle}
         actions={
-          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          <div className="kq-form-field w-full sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-2">
             <label htmlFor="federation-organization" className="text-sm font-medium">
               {t("federation.agreements.organization")}
             </label>
-            <select
+            <NativeSelect
               id="federation-organization"
-              className="h-10 min-w-0 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-72"
+              className="w-full sm:w-72"
               disabled={change.isPending || context.isFetching}
               value={organizationId ?? ""}
               onChange={(event) => change.mutate(event.target.value)}
@@ -135,7 +136,7 @@ function OrganizationAgreements({
                     : ""}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             {change.isError ? (
               <p role="alert" className="text-sm text-status-failed">
                 {t("federation.saveFailed")}
@@ -150,6 +151,7 @@ function OrganizationAgreements({
           <div key={`${organizationId}:${revision}:${section}`} className="federation-content">
             {section !== "commercial" ? (
               <FunctionMaps
+                hideEmpty
                 ids={
                   section === "tasks"
                     ? ["D06", "G21"]

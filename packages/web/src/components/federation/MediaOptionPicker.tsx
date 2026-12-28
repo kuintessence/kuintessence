@@ -109,7 +109,7 @@ export function MediaOptionPicker({
                 }))
       : [];
   return (
-    <div className="min-w-0 space-y-2">
+    <div className="kq-form-field min-w-0">
       <label htmlFor={id} className="text-sm font-medium">
         {t(`federation.delivery.${task ? "task" : kind}`)}
       </label>

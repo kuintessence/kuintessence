@@ -59,7 +59,7 @@ export function FederationClusterProfiles({
             {profile.name || t("federation.clusters.executionProfiles")}
           </legend>
           <div className="grid items-end gap-4 sm:grid-cols-2">
-            <label className="space-y-1.5 text-sm font-medium">
+            <label className="kq-form-field font-medium">
               {t("federation.clusters.profileName")}
               <Input
                 value={profile.name}
@@ -67,7 +67,7 @@ export function FederationClusterProfiles({
                 required
               />
             </label>
-            <label className="space-y-1.5 text-sm font-medium">
+            <label className="kq-form-field font-medium">
               {t("federation.clusters.sourceKind")}
               <NativeSelect
                 className="w-full"
@@ -90,7 +90,7 @@ export function FederationClusterProfiles({
               </NativeSelect>
             </label>
             {profile.source.kind === "command" ? (
-              <label className="space-y-1.5 text-sm font-medium">
+              <label className="kq-form-field font-medium">
                 {t("federation.clusters.commandParameter")}
                 <Input
                   value={profile.source.commandParameter}
@@ -103,7 +103,7 @@ export function FederationClusterProfiles({
                 />
               </label>
             ) : (
-              <label className="space-y-1.5 text-sm font-medium">
+              <label className="kq-form-field font-medium">
                 {t("federation.clusters.sourceRevision")}
                 <Input
                   value={profile.source.revisionId}
@@ -117,7 +117,7 @@ export function FederationClusterProfiles({
                 />
               </label>
             )}
-            <label className="space-y-1.5 text-sm font-medium">
+            <label className="kq-form-field font-medium">
               {t("federation.clusters.template")}
               <NativeSelect
                 className="w-full"
@@ -138,7 +138,7 @@ export function FederationClusterProfiles({
               </NativeSelect>
             </label>
             {(["inputManifestDigest", "environmentLockDigest"] as const).map((key) => (
-              <label key={key} className="space-y-1.5 text-sm font-medium">
+              <label key={key} className="kq-form-field font-medium">
                 {t(`federation.clusters.${key}`)}
                 <Input
                   list={`materials-${profile.id}-${key}`}
@@ -159,7 +159,7 @@ export function FederationClusterProfiles({
                 </datalist>
               </label>
             ))}
-            <label className="space-y-1.5 text-sm font-medium">
+            <label className="kq-form-field font-medium">
               {t("federation.clusters.profileAllowance")}
               <Input
                 value={profile.maxAmount}
@@ -176,7 +176,7 @@ export function FederationClusterProfiles({
                 {t("federation.clusters.jobPackage")}
               </summary>
               <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                <label className="space-y-1.5 text-sm">
+                <label className="kq-form-field">
                   {t("federation.clusters.packageId")}
                   <Input
                     value={profile.source.packageId ?? ""}
@@ -188,7 +188,7 @@ export function FederationClusterProfiles({
                     }}
                   />
                 </label>
-                <label className="space-y-1.5 text-sm">
+                <label className="kq-form-field">
                   {t("federation.clusters.packageDigest")}
                   <Input
                     value={profile.source.packageDigest ?? ""}
@@ -208,7 +208,7 @@ export function FederationClusterProfiles({
           ) : null}
           {agreement?.terms.mode === "ledger_coordinated" ? (
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="space-y-1.5 text-sm font-medium">
+              <label className="kq-form-field font-medium">
                 {t("federation.clusters.marketPolicy")}
                 <Input
                   value={profile.market?.policyId ?? ""}
@@ -224,7 +224,7 @@ export function FederationClusterProfiles({
                   required
                 />
               </label>
-              <label className="space-y-1.5 text-sm font-medium">
+              <label className="kq-form-field font-medium">
                 {t("federation.clusters.marketTitle")}
                 <Input
                   value={profile.market?.title ?? ""}

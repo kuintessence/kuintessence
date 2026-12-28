@@ -243,14 +243,14 @@ export function CloudPane({
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t("files.searchPlaceholder")}
           aria-label={t("files.searchPlaceholder")}
-          className="h-8 font-mono text-xs"
+          className="h-8 text-xs"
           data-testid="files-cloud-search"
         />
         <NativeSelect
           value={sortKey}
           onChange={(event) => setSortKey(event.target.value as SortKey)}
           aria-label={t("files.sortBy")}
-          className="h-8 font-mono text-[11px]"
+          className="h-8 text-xs"
           data-testid="files-cloud-sort"
         >
           <option value="name">{t("files.sort.name")}</option>
@@ -265,7 +265,7 @@ export function CloudPane({
           </div>
         ) : (
           <Table className="w-full table-fixed text-sm">
-            <TableHeader className="sticky top-0 z-10 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+            <TableHeader className="sticky top-0 z-10 bg-card text-left text-xs uppercase tracking-wide text-muted-foreground">
               <TableRow>
                 <TableHead className="min-w-0 px-3 py-2 font-medium">
                   {t("files.table.name")}
@@ -327,7 +327,7 @@ export function CloudPane({
                         {fmtBytes(r.totalSize)}
                       </TableCell>
                       <TableCell
-                        className="hidden px-3 py-2 font-mono text-[11px] text-muted-foreground tabular-nums md:table-cell"
+                        className="hidden px-3 py-2 font-mono text-xs text-muted-foreground tabular-nums md:table-cell"
                         title={r.latestModifiedAt}
                       >
                         {relativeFromNow(r.latestModifiedAt, undefined, language)}
@@ -409,7 +409,7 @@ export function CloudPane({
                       {fmtBytes(r.obj.size)}
                     </TableCell>
                     <TableCell
-                      className="hidden px-3 py-2 font-mono text-[11px] text-muted-foreground tabular-nums md:table-cell"
+                      className="hidden px-3 py-2 font-mono text-xs text-muted-foreground tabular-nums md:table-cell"
                       title={r.obj.mtime}
                     >
                       {relativeFromNow(r.obj.mtime, undefined, language)}
@@ -475,21 +475,18 @@ export function CloudPane({
           </Table>
         )}
       </div>
-      <div className="flex items-center justify-between border-border px-3 py-2 text-[11px] text-muted-foreground">
-        <span className="font-mono tabular-nums">
+      <div className="flex min-w-0 items-center justify-between gap-3 border-t border-border px-3 py-2 text-xs text-muted-foreground">
+        <span className="shrink-0 tabular-nums">
           {t("files.itemCount", { count: folderCount + fileCount, size: fmtBytes(total) })}
         </span>
         {selected ? (
-          <span
-            className="min-w-0 truncate font-mono tabular-nums"
-            data-testid="files-cloud-selected"
-          >
+          <span className="min-w-0 truncate tabular-nums" data-testid="files-cloud-selected">
             {t("files.selectedValue", {
               value: selectedRow?.kind === "file" ? selectedRow.displayName : selected,
             })}
           </span>
         ) : (
-          <span className="font-mono tabular-nums">{t("files.selectedNone")}</span>
+          <span className="shrink-0 tabular-nums">{t("files.selectedNone")}</span>
         )}
       </div>
       <FileContextMenu

@@ -48,6 +48,7 @@ export function resourceOptions(children: ReactNode, groupDisabled = false): Res
 
 interface ResourceSelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
   searchable?: boolean;
+  wrapLabel?: boolean;
   recent?: boolean;
   resourceType?: string;
   expandable?: boolean;
@@ -62,6 +63,7 @@ export const ResourceSelectField = forwardRef<HTMLSelectElement, ResourceSelectF
       id,
       className,
       searchable = true,
+      wrapLabel,
       recent = false,
       resourceType = "resource",
       expandable = false,
@@ -115,6 +117,7 @@ export const ResourceSelectField = forwardRef<HTMLSelectElement, ResourceSelectF
           aria-describedby={props["aria-describedby"]}
           aria-invalid={props["aria-invalid"]}
           searchable={searchable}
+          wrapLabel={wrapLabel}
           recent={recent}
           resourceType={resourceType}
           expandable={expandable}
@@ -136,7 +139,13 @@ export const ResourceSelectField = forwardRef<HTMLSelectElement, ResourceSelectF
           className="sr-only"
           onInvalid={(event) => {
             event.preventDefault();
-            triggerRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+            const control = event.currentTarget;
+            const firstInvalid = control.form?.querySelector(
+              "input:invalid, select:invalid, textarea:invalid",
+            );
+            if (!firstInvalid || firstInvalid === control) {
+              triggerRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+            }
             props.onInvalid?.(event);
           }}
         >

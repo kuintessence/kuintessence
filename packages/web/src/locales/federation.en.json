@@ -142,6 +142,7 @@
       "commercial-history-recovery": "Historical attestation recovery approval"
     },
     "storage": {
+      "unavailable": "Input storage reconciliation is unavailable on this site.",
       "title": "Input storage reconciliation",
       "back": "Back to pending requests",
       "generation": "Attempt generation",
@@ -1629,6 +1630,7 @@
     },
     "evidence": {
       "title": "Arbitration cases",
+      "noPermission": "Your organization has not granted you access to arbitration cases.",
       "back": "Back to cases",
       "register": "Register case",
       "closed": "Closed",

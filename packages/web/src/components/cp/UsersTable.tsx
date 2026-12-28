@@ -224,7 +224,7 @@ export function UsersTable() {
                 <TableRow
                   key={u.id}
                   data-testid={`cp-users-row-${u.id}`}
-                  className="grid grid-cols-2 gap-x-3 gap-y-3 p-4 xl:table-row xl:border-border xl:p-0"
+                  className="grid grid-cols-2 gap-x-3 gap-y-2 py-3 max-xl:[&>td]:p-0 xl:table-row xl:border-border xl:p-0"
                 >
                   <TableCell className="col-span-2 min-w-0 break-all font-medium xl:table-cell xl:px-3 xl:py-2 xl:font-normal">
                     {u.displayName || u.email}
@@ -234,7 +234,7 @@ export function UsersTable() {
                       </span>
                     ) : null}
                   </TableCell>
-                  <TableCell className="xl:table-cell xl:px-3 xl:py-2 xl:font-mono xl:text-xs xl:text-muted-foreground">
+                  <TableCell className="col-span-2 min-w-0 [overflow-wrap:anywhere] xl:table-cell xl:px-3 xl:py-2 xl:text-muted-foreground">
                     <span className="mr-2 text-xs text-muted-foreground xl:hidden">
                       {t("cp.users.col.role")}
                     </span>

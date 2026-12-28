@@ -1,3 +1,4 @@
+import { ApiError } from "@kuintessence/shared/browser";
 import {
   FederationInputReconciliationCandidateSchema,
   type FederationInputReconciliationPlan,
@@ -88,7 +89,11 @@ function StoragePanel() {
       <CardContent className="space-y-5">
         <FederationRefreshNotice query={list} onRetry={() => void list.refetch()} />
         <FederationRefreshNotice query={detail} onRetry={() => void detail.refetch()} />
-        {federationReadFailed(list) ? (
+        {list.error instanceof ApiError && list.error.status === 404 ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t("federation.storage.unavailable")}
+          </p>
+        ) : federationReadFailed(list) ? (
           <p role="alert">{t("federation.loadFailed")}</p>
         ) : selected ? (
           <>
@@ -209,7 +214,7 @@ function StoragePanel() {
                 if (parsed.success) setSelected(parsed.data);
               }}
             >
-              <label htmlFor={lookupId} className="min-w-0 flex-1 space-y-1 text-sm">
+              <label htmlFor={lookupId} className="kq-form-field min-w-0 flex-1">
                 {t("federation.storage.generation")}
                 <Input
                   id={lookupId}
@@ -359,7 +364,7 @@ function ReconciliationForm({
         }}
       >
         <fieldset disabled={blocked} className="grid gap-4 sm:grid-cols-2">
-          <label className="space-y-1 text-sm" htmlFor={`${fieldId}-incident`}>
+          <label className="kq-form-field" htmlFor={`${fieldId}-incident`}>
             {t("federation.storage.incidentId")}
             <Input
               id={`${fieldId}-incident`}
@@ -369,7 +374,7 @@ function ReconciliationForm({
               maxLength={128}
             />
           </label>
-          <label className="space-y-1 text-sm" htmlFor={`${fieldId}-stopped`}>
+          <label className="kq-form-field" htmlFor={`${fieldId}-stopped`}>
             {t("federation.storage.stoppedAt")}
             <Input
               id={`${fieldId}-stopped`}
@@ -380,7 +385,7 @@ function ReconciliationForm({
               required
             />
           </label>
-          <label className="space-y-1 text-sm sm:col-span-2" htmlFor={`${fieldId}-evidence`}>
+          <label className="kq-form-field sm:col-span-2" htmlFor={`${fieldId}-evidence`}>
             {t("federation.storage.evidenceDigest")}
             <Input
               id={`${fieldId}-evidence`}

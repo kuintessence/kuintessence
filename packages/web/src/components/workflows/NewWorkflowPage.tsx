@@ -487,7 +487,7 @@ export function NewWorkflowPage() {
     if (draftLoading || draftLoadError || checkingInputs)
       return t("workflows.creation.readinessChecking");
     if (!workflowName.trim()) return t("workflows.creation.nameRequired");
-    if (!budgetValid) return t("workflows.creation.resources.invalidBudget");
+    if (!budgetValid) return t("workflows.creation.resources.checkBudget");
     if (!parsed.ok)
       return t(
         branchIncomplete
@@ -863,6 +863,7 @@ export function NewWorkflowPage() {
               <SubmissionReadinessStatus
                 emptyCanvas={parsed.ok && parsedNodeCount === 0 && Boolean(workflowName.trim())}
                 blocking={
+                  !budgetValid ||
                   !parsed.ok ||
                   malformedValues.length > 0 ||
                   Boolean(queuesQ.error) ||

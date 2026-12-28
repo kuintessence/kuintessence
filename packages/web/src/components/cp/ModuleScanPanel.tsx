@@ -163,7 +163,7 @@ function ScanSettings({
       }}
       className="space-y-2"
     >
-      <label>
+      <label className="kq-form-field">
         {t("cp.modules.interval")}
         <Input
           type="number"
@@ -174,7 +174,7 @@ function ScanSettings({
           onChange={(e) => setHours(e.target.value)}
         />
       </label>
-      <label>
+      <label className="kq-form-field">
         {t("cp.modules.scopes")}
         <Textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} />
       </label>

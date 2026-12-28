@@ -106,16 +106,15 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
           <form
             id="terminal-new-session-form"
             onSubmit={onSubmit}
-            className="space-y-4"
+            className="kq-field-grid"
             data-testid="terminal-new-session-form"
           >
-            <div className="space-y-1.5">
-              <label
-                htmlFor="terminal-agent"
-                className="block text-xs font-medium uppercase tracking-wide text-muted-foreground"
-              >
-                {t("terminal.agentLabel")}
-              </label>
+            <div className="kq-form-field">
+              {onlineAgents.length ? (
+                <label htmlFor="terminal-agent">{t("terminal.agentLabel")}</label>
+              ) : (
+                <span className="kq-field-label">{t("terminal.agentLabel")}</span>
+              )}
               {agentsQ.isLoading ? (
                 <div className="text-sm text-muted-foreground">{t("terminal.loadingAgents")}</div>
               ) : agentsLoadError ? (
@@ -138,6 +137,7 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
               ) : (
                 <ResourceSelectField
                   resourceType="agents"
+                  wrapLabel
                   recent
                   expandable
                   disabled={busy}
@@ -161,13 +161,12 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
             </div>
 
             {selectedAgent ? (
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="terminal-user"
-                  className="block text-xs font-medium uppercase tracking-wide text-muted-foreground"
-                >
-                  {t("terminal.accountMapping")}
-                </label>
+              <div className="kq-form-field">
+                {approvedMappings.length && !mappingsQ.isError ? (
+                  <label htmlFor="terminal-user">{t("terminal.accountMapping")}</label>
+                ) : (
+                  <span className="kq-field-label">{t("terminal.accountMapping")}</span>
+                )}
                 {mappingsQ.isLoading ? (
                   <div className="text-sm text-muted-foreground">
                     {t("terminal.loadingAccountMappings")}
@@ -197,6 +196,8 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
                 ) : (
                   <ResourceSelectField
                     resourceType="execution-account-mappings"
+                    wrapLabel
+                    aria-describedby="terminal-user-hint"
                     recent
                     expandable
                     disabled={busy}
@@ -218,7 +219,7 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
                   </ResourceSelectField>
                 )}
                 {selectedMapping && !mappingsQ.isError ? (
-                  <p className="text-xs text-muted-foreground">
+                  <p id="terminal-user-hint" className="text-xs leading-5 text-muted-foreground">
                     {t("terminal.accountMappingHint")}
                   </p>
                 ) : null}

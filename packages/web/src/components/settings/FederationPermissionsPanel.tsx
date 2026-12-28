@@ -503,7 +503,7 @@ function GrantForm({
             ) : null}
           </>
         )}
-        <div className="space-y-1 text-sm">
+        <div className="kq-form-field">
           <label htmlFor={`${fieldId}-capability`}>{t("federation.permissions.capability")}</label>
           <select
             id={`${fieldId}-capability`}

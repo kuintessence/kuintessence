@@ -124,16 +124,16 @@ export function MaterialManagementCatalog({
       className="min-w-0 space-y-3 border-border py-3"
       data-testid="material-management-catalog"
     >
-      <h3 className="text-xs font-medium">{t("materials.managementTitle")}</h3>
+      <h3 className="text-sm font-semibold">{t("materials.managementTitle")}</h3>
       <form
-        className="grid min-w-0 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]"
+        className="kq-field-grid items-end lg:grid-cols-[minmax(0,1fr)_auto_auto_auto]"
         onSubmit={(event) => {
           event.preventDefault();
           search();
         }}
       >
-        <label htmlFor={`${id}-repository`} className="min-w-0 space-y-1 text-xs">
-          <span>{t("materials.managementRepository")}</span>
+        <label htmlFor={`${id}-repository`} className="kq-form-field">
+          <span className="kq-field-label">{t("materials.managementRepository")}</span>
           <Input
             id={`${id}-repository`}
             className="font-mono"
@@ -146,8 +146,10 @@ export function MaterialManagementCatalog({
             onChange={(event) => edit({ ...filter, repository: event.target.value })}
           />
         </label>
-        <label htmlFor={`${id}-state`} className="min-w-0 space-y-1 text-xs">
-          <span id={`${id}-state-label`}>{t("materials.managementState")}</span>
+        <label htmlFor={`${id}-state`} className="kq-form-field">
+          <span className="kq-field-label" id={`${id}-state-label`}>
+            {t("materials.managementState")}
+          </span>
           <NativeSelect
             id={`${id}-state`}
             aria-labelledby={`${id}-state-label`}
@@ -165,8 +167,10 @@ export function MaterialManagementCatalog({
             <option value="withdrawn">{t("materials.lifecycleState.withdrawn")}</option>
           </NativeSelect>
         </label>
-        <label htmlFor={`${id}-limit`} className="min-w-0 space-y-1 text-xs">
-          <span id={`${id}-limit-label`}>{t("materials.managementPageSize")}</span>
+        <label htmlFor={`${id}-limit`} className="kq-form-field">
+          <span className="kq-field-label" id={`${id}-limit-label`}>
+            {t("materials.managementPageSize")}
+          </span>
           <NativeSelect
             id={`${id}-limit`}
             aria-labelledby={`${id}-limit-label`}

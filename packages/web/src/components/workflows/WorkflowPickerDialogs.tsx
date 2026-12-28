@@ -221,22 +221,24 @@ export function WorkflowTemplatePickerDialog({
             )}
           </div>
           {!loading && !error && total > 0 ? (
-            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>{t("workflows.templates.resultCount", { count: total })}</span>
-              <PaginationControls
-                previous={{
-                  disabled: page === 1,
-                  onClick: () => onPageChange(page - 1),
-                  "data-testid": "workflow-template-previous-page",
-                  children: t("common.previous"),
-                }}
-                next={{
-                  disabled: !hasNext,
-                  onClick: () => onPageChange(page + 1),
-                  "data-testid": "workflow-template-next-page",
-                  children: t("common.next"),
-                }}
-              />
+              {page > 1 || hasNext ? (
+                <PaginationControls
+                  previous={{
+                    disabled: page === 1,
+                    onClick: () => onPageChange(page - 1),
+                    "data-testid": "workflow-template-previous-page",
+                    children: t("common.previous"),
+                  }}
+                  next={{
+                    disabled: !hasNext,
+                    onClick: () => onPageChange(page + 1),
+                    "data-testid": "workflow-template-next-page",
+                    children: t("common.next"),
+                  }}
+                />
+              ) : null}
             </div>
           ) : null}
         </DialogBody>

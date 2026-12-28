@@ -197,7 +197,7 @@ function PolicyEditor({ scope, versionId }: { scope: ApiOrganizationScope; versi
                   {t("cp.data.disclosure.versionUnavailable")}
                 </p>
               ) : null}
-              <label className="block space-y-1 text-sm" htmlFor={`${formId}-expiry`}>
+              <label className="kq-form-field" htmlFor={`${formId}-expiry`}>
                 <span>{t("cp.data.disclosure.expiry")}</span>
                 <Input
                   id={`${formId}-expiry`}
@@ -211,7 +211,7 @@ function PolicyEditor({ scope, versionId }: { scope: ApiOrganizationScope; versi
                   disabled={needsRefresh || mutation.isPending}
                 />
               </label>
-              <label className="block space-y-1 text-sm" htmlFor={`${formId}-reason`}>
+              <label className="kq-form-field" htmlFor={`${formId}-reason`}>
                 <span>{t("cp.data.disclosure.reason")}</span>
                 <Input
                   id={`${formId}-reason`}

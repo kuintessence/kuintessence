@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   parseSpackCompilers,
+  type SpackCatalogPackage,
   type SpackCompilerMetadata,
   type SpackPackageMetadata,
   type SpackVariantMetadata,
@@ -15,212 +16,184 @@ import { Input, Textarea } from "../ui/input";
 import {
   Sheet,
   SheetBody,
+  SheetClose,
   SheetContent,
   SheetDescription,
   SheetFooter,
   SheetHeader,
   SheetTitle,
+  SheetTrigger,
 } from "../ui/sheet";
-import { makeSpackSpecPreview } from "./spack-spec";
+import { catalogPackageKey } from "./spack-catalog";
+import { makeSpackSpecPreview, type SpackSpecConfig } from "./spack-spec";
 
-export function SpackSpecPickerField({
-  defaultSpec,
-  compiler,
-  metadata,
-  moduleName,
-  onOpen,
-  packageName,
-  softwareVersion,
-  variants,
-}: {
-  defaultSpec?: string;
-  compiler: string;
-  metadata?: SpackPackageMetadata;
-  moduleName: string;
-  onOpen: () => void;
-  packageName: string | null;
-  softwareVersion: string;
-  variants: string;
-}) {
-  const { t } = useTranslation();
-  const preview = packageName
-    ? makeSpackSpecPreview(packageName, softwareVersion, compiler, variants, defaultSpec)
-    : "";
-  return (
-    <div
-      className="flex min-w-0 flex-col gap-2 border-border p-2 sm:flex-row sm:items-center sm:justify-between"
-      data-testid="software-usecase-spec-field"
-    >
-      <div className="min-w-0">
-        <div className="text-[11px] text-muted-foreground">
-          {t("software.manage.selectedSpackSpec")}
-        </div>
-        {preview ? (
-          <div className="mt-1 min-w-0 space-y-1">
-            <div
-              className="break-all font-mono text-sm font-semibold"
-              data-testid="software-usecase-spack-spec-preview"
-            >
-              {preview}
-            </div>
-            <div className="text-xs text-muted-foreground">
-              {[softwareVersion, compiler, moduleName, variants].filter(Boolean).join(", ") ||
-                t("software.manage.noSpecOptions")}
-            </div>
-            {metadata ? (
-              <div className="mt-1 flex flex-wrap gap-1">
-                <Badge variant="outline">
-                  {t("software.manage.versionCount", { count: metadata.versions.length })}
-                </Badge>
-                <Badge variant="outline">
-                  {t("software.manage.variantCount", { count: metadata.variants.length })}
-                </Badge>
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <div className="mt-1 text-sm text-muted-foreground">
-            {t("software.manage.noSpackSpec")}
-          </div>
-        )}
-      </div>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={onOpen}
-        disabled={!packageName}
-        data-testid="software-usecase-open-spec-picker"
-      >
-        <Edit3 />
-        {t("software.manage.configureSpackSpec")}
-      </Button>
-    </div>
+interface SpackSpecPickerProps {
+  selected: SpackCatalogPackage | null;
+  config: SpackSpecConfig;
+  onApply: (config: SpackSpecConfig) => void;
+}
+
+function previewSpec(selected: SpackCatalogPackage, config: SpackSpecConfig) {
+  return makeSpackSpecPreview(
+    selected.metadata?.name ?? selected.name,
+    config.version,
+    config.compiler,
+    config.variants,
+    selected.defaultSpec,
   );
 }
 
-export function SpackSpecConfigSheet({
-  defaultSpec,
-  compiler,
-  metadata,
-  moduleName,
-  onCompilerChange,
-  onModuleNameChange,
-  onOpenChange,
-  onSoftwareVersionChange,
-  onVariantsChange,
-  open,
-  packageName,
-  softwareVersion,
-  variants,
-}: {
-  defaultSpec?: string;
-  compiler: string;
-  metadata?: SpackPackageMetadata;
-  moduleName: string;
-  onCompilerChange: (value: string) => void;
-  onModuleNameChange: (value: string) => void;
-  onOpenChange: (value: boolean) => void;
-  onSoftwareVersionChange: (value: string) => void;
-  onVariantsChange: (value: string) => void;
-  open: boolean;
-  packageName: string | null;
-  softwareVersion: string;
-  variants: string;
-}) {
+export function SpackSpecPickerField({ selected, config, onApply }: SpackSpecPickerProps) {
+  const { t } = useTranslation();
+  return (
+    <Sheet key={selected ? catalogPackageKey(selected) : "none"}>
+      <div
+        className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
+        data-testid="software-usecase-spec-field"
+      >
+        <div className="kq-form-field text-sm [overflow-wrap:anywhere]">
+          <div className="kq-field-label">{t("software.manage.selectedSpackSpec")}</div>
+          {selected ? (
+            <>
+              <div className="font-mono" data-testid="software-usecase-spack-spec-preview">
+                {previewSpec(selected, config)}
+              </div>
+              {config.moduleName && (
+                <div className="text-xs text-muted-foreground">
+                  {t("software.manage.module")} · {config.moduleName}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="text-muted-foreground">{t("software.manage.noSpackSpec")}</div>
+          )}
+        </div>
+        <SheetTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!selected}
+            data-testid="software-usecase-open-spec-picker"
+          >
+            <Edit3 />
+            {t("software.manage.configureSpackSpec")}
+          </Button>
+        </SheetTrigger>
+      </div>
+      {selected && (
+        <SheetContent width="max-w-2xl" data-testid="software-usecase-spec-picker">
+          <SpackSpecEditor selected={selected} config={config} onApply={onApply} />
+        </SheetContent>
+      )}
+    </Sheet>
+  );
+}
+
+function SpackSpecEditor({
+  selected,
+  config,
+  onApply,
+}: SpackSpecPickerProps & { selected: SpackCatalogPackage }) {
   const { t } = useTranslation();
   const id = useId();
-  const preview = packageName
-    ? makeSpackSpecPreview(packageName, softwareVersion, compiler, variants, defaultSpec)
-    : "";
+  const [draft, setDraft] = useState(config);
+  function update(field: keyof SpackSpecConfig, value: string) {
+    setDraft((current) => ({ ...current, [field]: value }));
+  }
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent width="max-w-2xl" data-testid="software-usecase-spec-picker">
-        <SheetHeader>
-          <SheetTitle>{t("software.manage.specPickerTitle")}</SheetTitle>
-          <SheetDescription>{t("software.manage.specPickerDescription")}</SheetDescription>
-        </SheetHeader>
-        <SheetBody className="grid content-start gap-3">
-          <div className=" border-border p-3">
-            <div className="text-[11px] text-muted-foreground">
-              {t("software.manage.spackSpec")}
-            </div>
-            <div className="mt-1 break-all font-mono text-sm font-semibold">
-              {preview || t("software.manage.noSpackSpec")}
-            </div>
+    <>
+      <SheetHeader>
+        <SheetTitle>{t("software.manage.specPickerTitle")}</SheetTitle>
+        <SheetDescription>{t("software.manage.specPickerDescription")}</SheetDescription>
+      </SheetHeader>
+      <SheetBody className="grid min-w-0 content-start gap-5">
+        <div className="kq-form-field text-sm">
+          <div className="kq-field-label">{t("software.manage.spackSpec")}</div>
+          <div className="break-all font-mono text-sm font-semibold">
+            {previewSpec(selected, draft)}
           </div>
-          {metadata ? (
-            <SpackMetadataChoices
-              metadata={metadata}
-              onSoftwareVersionChange={onSoftwareVersionChange}
-              onVariantsChange={onVariantsChange}
-              variants={variants}
-            />
-          ) : null}
-          <CompilerParseBox onCompilerChange={onCompilerChange} />
-          <div className="grid gap-2 md:grid-cols-2">
-            <FormField id={`${id}-softwareVersion`} label={t("software.manage.softwareVersion")}>
-              {(field) => (
-                <Input
-                  {...field}
-                  value={softwareVersion}
-                  placeholder="2312"
-                  onChange={(e) => onSoftwareVersionChange(e.target.value)}
-                  data-testid="software-usecase-spec-version"
-                />
-              )}
-            </FormField>
-            <FormField id={`${id}-compiler`} label={t("software.manage.compiler")}>
-              {(field) => (
-                <Input
-                  {...field}
-                  value={compiler}
-                  onChange={(e) => onCompilerChange(e.target.value)}
-                  data-testid="software-usecase-spec-compiler"
-                />
-              )}
-            </FormField>
-            <FormField id={`${id}-moduleName`} label={t("software.manage.module")}>
-              {(field) => (
-                <Input
-                  {...field}
-                  value={moduleName}
-                  onChange={(e) => onModuleNameChange(e.target.value)}
-                  data-testid="software-usecase-spec-module"
-                />
-              )}
-            </FormField>
-            <FormField id={`${id}-variants`} label={t("software.manage.variants")}>
-              {(field) => (
-                <Input
-                  {...field}
-                  value={variants}
-                  placeholder="+mpi precision=double"
-                  onChange={(e) => onVariantsChange(e.target.value)}
-                  data-testid="software-usecase-spec-variants"
-                />
-              )}
-            </FormField>
-          </div>
-        </SheetBody>
-        <SheetFooter className="flex justify-end">
-          <Button type="button" size="sm" onClick={() => onOpenChange(false)}>
+        </div>
+        {selected.metadata ? (
+          <SpackMetadataChoices
+            metadata={selected.metadata}
+            version={draft.version}
+            onSoftwareVersionChange={(value) => update("version", value)}
+            onVariantsChange={(value) => update("variants", value)}
+            variants={draft.variants}
+          />
+        ) : null}
+        <CompilerParseBox onCompilerChange={(value) => update("compiler", value)} />
+        <div className="kq-field-grid sm:grid-cols-2">
+          <FormField id={`${id}-softwareVersion`} label={t("software.manage.softwareVersion")}>
+            {(field) => (
+              <Input
+                {...field}
+                value={draft.version}
+                placeholder="2312"
+                onChange={(e) => update("version", e.target.value)}
+                data-testid="software-usecase-spec-version"
+              />
+            )}
+          </FormField>
+          <FormField id={`${id}-compiler`} label={t("software.manage.compiler")}>
+            {(field) => (
+              <Input
+                {...field}
+                value={draft.compiler}
+                onChange={(e) => update("compiler", e.target.value)}
+                data-testid="software-usecase-spec-compiler"
+              />
+            )}
+          </FormField>
+          <FormField id={`${id}-moduleName`} label={t("software.manage.module")}>
+            {(field) => (
+              <Input
+                {...field}
+                value={draft.moduleName}
+                onChange={(e) => update("moduleName", e.target.value)}
+                data-testid="software-usecase-spec-module"
+              />
+            )}
+          </FormField>
+          <FormField id={`${id}-variants`} label={t("software.manage.variants")}>
+            {(field) => (
+              <Input
+                {...field}
+                value={draft.variants}
+                placeholder="+mpi precision=double"
+                onChange={(e) => update("variants", e.target.value)}
+                data-testid="software-usecase-spec-variants"
+              />
+            )}
+          </FormField>
+        </div>
+      </SheetBody>
+      <SheetFooter className="flex justify-end">
+        <SheetClose asChild>
+          <Button type="button" variant="outline">
+            {t("common.cancel")}
+          </Button>
+        </SheetClose>
+        <SheetClose asChild>
+          <Button type="button" onClick={() => onApply(draft)}>
             <Save />
             {t("software.manage.applySpec")}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+        </SheetClose>
+      </SheetFooter>
+    </>
   );
 }
 
 function SpackMetadataChoices({
   metadata,
+  version: selectedVersion,
   onSoftwareVersionChange,
   onVariantsChange,
   variants,
 }: {
   metadata: SpackPackageMetadata;
+  version: string;
   onSoftwareVersionChange: (value: string) => void;
   onVariantsChange: (value: string) => void;
   variants: string;
@@ -228,19 +201,19 @@ function SpackMetadataChoices({
   const { t } = useTranslation();
   const visibleVersions = metadata.versions.slice(0, 10);
   return (
-    <div className="grid gap-3 border-border p-3">
-      <div className="text-xs font-medium text-foreground">
-        {t("software.manage.packageMetadata")}
-      </div>
+    <div className="kq-field-grid border-t border-border pt-4">
+      <div className="text-sm font-semibold">{t("software.manage.packageMetadata")}</div>
       {visibleVersions.length > 0 ? (
-        <div className="space-y-1">
-          <div className="text-[11px] text-muted-foreground">{t("software.manage.versions")}</div>
-          <div className="kq-fill-row gap-1.5">
+        <div className="kq-form-field">
+          <div className="kq-field-label text-sm">{t("software.manage.versions")}</div>
+          <div className="flex flex-wrap gap-2">
             {visibleVersions.map((version) => (
               <Button
                 key={version}
                 type="button"
-                variant="outline"
+                variant={selectedVersion === version ? "default" : "outline"}
+                aria-pressed={selectedVersion === version}
+                className="h-auto min-h-8 max-w-full whitespace-normal [overflow-wrap:anywhere]"
                 size="sm"
                 onClick={() => onSoftwareVersionChange(version)}
               >
@@ -251,8 +224,8 @@ function SpackMetadataChoices({
         </div>
       ) : null}
       {metadata.variants.length > 0 ? (
-        <div className="space-y-2">
-          <div className="text-[11px] text-muted-foreground">{t("software.manage.variants")}</div>
+        <div className="grid min-w-0 gap-3">
+          <div className="kq-field-label text-sm">{t("software.manage.variants")}</div>
           {metadata.variants.map((variant) => (
             <VariantChoice
               key={variant.name}
@@ -290,12 +263,12 @@ function VariantChoice({
 }) {
   const values = variant.values.length > 0 ? variant.values : ["+", "~"];
   return (
-    <div className=" border-border p-2">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+    <div className="min-w-0 [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-baseline justify-between gap-1">
         <div className="min-w-0">
           <div className="font-mono text-xs font-semibold">{variant.name}</div>
           {variant.description ? (
-            <div className="mt-1 text-[11px] text-muted-foreground">{variant.description}</div>
+            <div className="mt-1 text-xs text-muted-foreground">{variant.description}</div>
           ) : null}
         </div>
         {variant.default ? <Badge variant="outline">default:{variant.default}</Badge> : null}
@@ -304,11 +277,14 @@ function VariantChoice({
         {values.map((value) => {
           const token =
             value === "+" || value === "~" ? `${value}${variant.name}` : `${variant.name}=${value}`;
+          const active = variants.split(/\s+/).includes(token);
           return (
             <Button
               key={token}
               type="button"
-              variant="outline"
+              aria-pressed={active}
+              variant={active ? "default" : "outline"}
+              className="h-auto min-h-8 max-w-full whitespace-normal [overflow-wrap:anywhere]"
               size="sm"
               onClick={() => onVariantsChange(setVariantToken(variants, variant.name, token))}
             >
@@ -323,6 +299,7 @@ function VariantChoice({
 
 function CompilerParseBox({ onCompilerChange }: { onCompilerChange: (value: string) => void }) {
   const { t } = useTranslation();
+  const sourceId = useId();
   const [source, setSource] = useState("");
   const [compilers, setCompilers] = useState<SpackCompilerMetadata[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -347,11 +324,12 @@ function CompilerParseBox({ onCompilerChange }: { onCompilerChange: (value: stri
     }
   };
   return (
-    <div className="grid gap-2 border-border p-3">
-      <div className="text-xs font-medium text-foreground">
+    <div className="grid min-w-0 gap-2 border-t border-border pt-4">
+      <label htmlFor={sourceId} className="text-sm font-semibold">
         {t("software.manage.compilerParser")}
-      </div>
+      </label>
       <Textarea
+        id={sourceId}
         value={source}
         onChange={(e) => {
           currentParse.current = null;
@@ -367,10 +345,14 @@ function CompilerParseBox({ onCompilerChange }: { onCompilerChange: (value: stri
         <Button type="button" variant="outline" size="sm" onClick={parse} disabled={!source.trim()}>
           {t("software.manage.parseCompiler")}
         </Button>
-        {error ? <span className="text-xs text-status-failed">{error}</span> : null}
+        {error ? (
+          <span role="alert" className="text-xs text-status-failed [overflow-wrap:anywhere]">
+            {error}
+          </span>
+        ) : null}
       </div>
       {compilers.length > 0 ? (
-        <div className="kq-fill-row gap-1.5" data-testid="software-usecase-compiler-options">
+        <div className="flex flex-wrap gap-2" data-testid="software-usecase-compiler-options">
           {compilers.map((compiler) => (
             <Button
               key={compiler.spec}

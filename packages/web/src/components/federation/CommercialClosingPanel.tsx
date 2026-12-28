@@ -349,7 +349,7 @@ function ClosingPanel({ approval, scope, canBill, canSettle, busy, onOpenRecord 
             <fieldset disabled={blocked} className="grid gap-4 sm:grid-cols-2">
               {(["maxAmount", "maxTotalAmount", "maxRecords", "validUntil"] as const).map(
                 (field) => (
-                  <div key={field} className="min-w-0 space-y-2">
+                  <div key={field} className="kq-form-field min-w-0">
                     <label htmlFor={`${id}-${field}`} className="text-sm font-medium">
                       {t(`federation.closing.${field}`)}
                     </label>

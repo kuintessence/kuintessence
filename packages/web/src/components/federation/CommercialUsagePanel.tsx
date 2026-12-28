@@ -428,7 +428,7 @@ export function CommercialUsagePanel({
                         <legend className="mb-2 text-sm font-medium">
                           {commercialMetric(t, m.metric, m.quantityUnit)}
                         </legend>
-                        <label htmlFor={`${id}-${index}-quantity`} className="space-y-2 text-sm">
+                        <label htmlFor={`${id}-${index}-quantity`} className="kq-form-field">
                           <span className="block">
                             {t("federation.usage.correctedQuantity")} (
                             {commercialUnit(t, m.metric, m.quantityUnit)})
@@ -450,7 +450,7 @@ export function CommercialUsagePanel({
                             }
                           />
                         </label>
-                        <label htmlFor={`${id}-${index}-digest`} className="space-y-2 text-sm">
+                        <label htmlFor={`${id}-${index}-digest`} className="kq-form-field">
                           <span className="block">{t("federation.usage.supportingDigest")}</span>
                           <Input
                             required
@@ -473,7 +473,7 @@ export function CommercialUsagePanel({
                         </label>
                       </fieldset>
                     ))}
-                    <label htmlFor={`${id}-reason`} className="block space-y-2 text-sm">
+                    <label htmlFor={`${id}-reason`} className="kq-form-field">
                       <span className="block">{t("federation.usage.reason")}</span>
                       <Textarea
                         id={`${id}-reason`}

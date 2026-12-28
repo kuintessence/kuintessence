@@ -32,7 +32,7 @@ export function ScannedExternal({
   const selected = modules.find((m) => moduleKey(m) === name);
   return (
     <div className="space-y-2">
-      <label>
+      <label className="kq-form-field">
         {t("cp.modules.discovered")}
         <select value={name} onChange={(e) => setName(e.target.value)}>
           <option value="">{t("cp.modules.chooseExternal")}</option>
@@ -126,11 +126,11 @@ function Mapping({
   return (
     <fieldset className="space-y-2">
       <legend>{t(initial ? "cp.modules.registered" : "cp.modules.register")}</legend>
-      <label>
+      <label className="kq-form-field">
         Spack spec
         <Input value={spec} onChange={(e) => setSpec(e.target.value)} />
       </label>
-      <label>
+      <label className="kq-form-field">
         {t("cp.modules.prefix")}
         <Input value={selected} onChange={(e) => setPrefix(e.target.value)} />
       </label>

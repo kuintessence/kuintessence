@@ -119,7 +119,7 @@ export function OperationsPage() {
     <PageShell data-testid="operations-page">
       {(activeArea !== "metering" || !capabilities.has("metering.report.view")) && (
         <PageHeader
-          id="overview"
+          id={activeArea ?? "overview"}
           className="scroll-mt-4"
           title={t(
             activeArea ? `settings.operations.area.${activeArea}` : "settings.operations.pageTitle",
