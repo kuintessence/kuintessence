@@ -54,8 +54,10 @@ export function MaterialVisibilityForm({
         void onChange(policy.data, reason);
       }}
     >
-      <label htmlFor={`${id}-mode`} className="block space-y-1 text-xs">
-        <span id={`${id}-mode-label`}>{t("materials.visibilityPolicy")}</span>
+      <label htmlFor={`${id}-mode`} className="kq-form-field">
+        <span className="kq-field-label" id={`${id}-mode-label`}>
+          {t("materials.visibilityPolicy")}
+        </span>
         <NativeSelect
           id={`${id}-mode`}
           aria-labelledby={`${id}-mode-label`}
@@ -80,11 +82,7 @@ export function MaterialVisibilityForm({
             { key: "userIds", value: userIds, set: setUserIds },
             { key: "orgIds", value: orgIds, set: setOrgIds },
           ].map((field) => (
-            <label
-              key={field.key}
-              htmlFor={`${id}-${field.key}`}
-              className="min-w-0 space-y-1 text-xs"
-            >
+            <label key={field.key} htmlFor={`${id}-${field.key}`} className="kq-form-field">
               <span>{t(`materials.visibilityPrincipals.${field.key}`)}</span>
               <Textarea
                 id={`${id}-${field.key}`}
@@ -114,8 +112,8 @@ export function MaterialVisibilityForm({
           {t("materials.visibilityDenyAll")}
         </p>
       ) : null}
-      <label htmlFor={`${id}-reason`} className="block space-y-1 text-xs">
-        <span>{t("materials.visibilityReason")}</span>
+      <label htmlFor={`${id}-reason`} className="kq-form-field">
+        <span className="kq-field-label">{t("materials.visibilityReason")}</span>
         <Textarea
           id={`${id}-reason`}
           className="min-h-20 w-full resize-y"

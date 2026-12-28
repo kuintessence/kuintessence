@@ -97,7 +97,7 @@ export function MaterialCatalog({
 
   return (
     <div className="min-w-0 space-y-3 py-2">
-      <h3 className="text-xs font-medium">{t("materials.catalogTitle")}</h3>
+      <h3 className="text-sm font-semibold">{t("materials.catalogTitle")}</h3>
       <form
         className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end"
         onSubmit={(event) => {
@@ -105,8 +105,8 @@ export function MaterialCatalog({
           if (query.success) void load(query.data);
         }}
       >
-        <label htmlFor={`${id}-repository`} className="min-w-0 flex-1 space-y-1 text-xs">
-          <span>{t("materials.catalogRepository")}</span>
+        <label htmlFor={`${id}-repository`} className="kq-form-field flex-1">
+          <span className="kq-field-label">{t("materials.catalogRepository")}</span>
           <Input
             id={`${id}-repository`}
             className="font-mono"

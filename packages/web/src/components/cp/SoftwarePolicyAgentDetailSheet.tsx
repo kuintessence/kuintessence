@@ -1032,7 +1032,7 @@ function InstallEstimate({
           void query.refetch();
         }}
       >
-        <label>
+        <label className="kq-form-field">
           {t("cp.software.operations.estimate.cpus")}
           <Input
             type="number"
@@ -1043,7 +1043,7 @@ function InstallEstimate({
             onChange={(e) => setCores(e.target.value)}
           />
         </label>
-        <label>
+        <label className="kq-form-field">
           {t("cp.software.operations.estimate.minutes")}
           <Input
             type="number"

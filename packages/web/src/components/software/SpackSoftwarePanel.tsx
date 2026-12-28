@@ -143,8 +143,10 @@ function SpackCatalogSummary({ catalog }: { catalog: SpackCatalog | null }) {
   if (!catalog) return null;
   return (
     <div data-testid="software-spack-catalog-summary">
-      <div className=" border-border p-3 text-xs text-muted-foreground">
-        <div className="font-medium text-foreground">{t("software.manage.officialCatalog")}</div>
+      <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+        <div className="text-sm font-semibold text-foreground">
+          {t("software.manage.officialCatalog")}
+        </div>
         <div className="mt-1 leading-5">
           {t("software.manage.catalogStats", {
             count: catalog.packageCount,
@@ -205,9 +207,7 @@ function SpackCatalogPackageList({
     <div className="grid min-w-0 content-start gap-3" data-testid="software-spack-list">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="text-sm font-medium text-foreground">
-            {t("software.manage.catalogResults")}
-          </div>
+          <div className="sr-only">{t("software.manage.catalogResults")}</div>
           <div className="text-xs text-muted-foreground">
             {t("software.manage.catalogResultCount", {
               shown: packages.length,
@@ -262,7 +262,7 @@ function SpackCatalogPackageList({
             return (
               <div
                 key={`${pkg.source}:${pkg.id ?? pkg.name}`}
-                className={`grid min-w-0 content-start gap-2 p-3 ${clickableCardClass}`}
+                className={`grid min-w-0 grid-rows-[1fr_auto] gap-2 p-3 ${clickableCardClass}`}
                 data-testid={`software-spack-catalog-package-${pkg.source}-${pkg.name}`}
               >
                 <Link
@@ -278,7 +278,7 @@ function SpackCatalogPackageList({
                       <Link
                         to="/software/spack/$source/$name"
                         params={{ name: pkg.name, source: pkg.source }}
-                        className={`block truncate font-mono text-sm font-semibold text-foreground hover:text-brand ${cardActionLayerClass}`}
+                        className={`block font-mono text-sm font-semibold text-foreground hover:text-brand [overflow-wrap:anywhere] ${cardActionLayerClass}`}
                       >
                         {pkg.name}
                       </Link>
@@ -293,9 +293,11 @@ function SpackCatalogPackageList({
                         active={favorites.has(key)}
                         onClick={() => toggleFavorite(key)}
                       />
-                      <Badge variant={pkg.source === "upstream" ? "outline" : "brand"}>
-                        {sourceLabel(t, pkg.source)}
-                      </Badge>
+                      {(pkg.source !== "upstream" || pkg.asset?.source !== "official-upstream") && (
+                        <Badge variant={pkg.source === "upstream" ? "outline" : "brand"}>
+                          {sourceLabel(t, pkg.source)}
+                        </Badge>
+                      )}
                     </div>
                   </div>
                   {pkg.asset ? (
@@ -311,7 +313,7 @@ function SpackCatalogPackageList({
                       {pkg.description}
                     </p>
                   ) : null}
-                  <div className="mt-2 flex min-h-6 flex-wrap gap-1">
+                  <div className="mt-2 flex min-h-6 flex-wrap gap-1 [overflow-wrap:anywhere]">
                     {pkg.metadata ? (
                       <>
                         <Badge variant="outline">
@@ -532,11 +534,11 @@ function SpackCatalogPackageEditForm({
         });
       }}
     >
-      <div className="grid gap-2 md:grid-cols-[1fr_150px]">
+      <div className="kq-field-grid md:grid-cols-[minmax(0,1fr)_10rem]">
         <FormField id={`${id}-name`} label={t("software.manage.catalogPackageName")}>
           {(field) => <Input {...field} value={name} onChange={(e) => setName(e.target.value)} />}
         </FormField>
-        <label htmlFor={`${id}-source`} className="grid min-w-0 gap-1.5 text-sm">
+        <label htmlFor={`${id}-source`} className="kq-form-field">
           <span>{t("software.manage.catalogPackageSource")}</span>
           <Input id={`${id}-source`} readOnly value={sourceLabel(t, source)} />
         </label>

@@ -105,7 +105,7 @@ export function ClusterPane({
   return (
     <div className="kq-file-pane" data-testid="files-cluster-pane">
       <div className="border-b border-border px-3 py-2">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
             <Button
               type="button"
@@ -122,16 +122,15 @@ export function ClusterPane({
             </Button>
             <span className="text-sm font-medium">{title}</span>
           </div>
-          <div className="flex min-w-0 items-center gap-1">
-            {agents.length === 0 ? (
-              <span className="font-mono text-[11px] text-muted-foreground">{noAgentMessage}</span>
-            ) : (
+          <div className="ml-auto flex min-w-0 max-w-full items-center justify-end gap-1">
+            {agents.length > 0 && (
               <ResourceSelectField
+                wrapLabel
                 resourceType="agents"
                 recent
                 expandable
                 data-testid="files-cluster-agent-select"
-                className="min-w-0 flex-1 py-0.5 font-mono text-[11px] sm:max-w-80"
+                className="min-w-0 flex-1 py-0.5 font-mono text-xs sm:max-w-80"
                 aria-label={t("files.clusterAgent")}
                 value={agent?.agentId ?? ""}
                 onChange={(e) => onAgentChange(e.target.value)}
@@ -171,7 +170,7 @@ export function ClusterPane({
               value={activeRoot}
               onChange={(event) => onRootChange(event.target.value)}
               aria-label={t("files.clusterRoot")}
-              className="min-w-0 max-w-48 py-0.5 font-mono text-[11px]"
+              className="min-w-0 max-w-48 py-0.5 font-mono text-xs"
               data-testid="files-cluster-root-select"
             >
               {roots.map((root) => (
@@ -196,14 +195,14 @@ export function ClusterPane({
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t("files.searchPlaceholder")}
           aria-label={t("files.searchPlaceholder")}
-          className="h-8 font-mono text-xs"
+          className="h-8 text-xs"
           data-testid="files-cluster-search"
         />
         <NativeSelect
           value={sortKey}
           onChange={(event) => setSortKey(event.target.value as SortKey)}
           aria-label={t("files.sortBy")}
-          className="h-8 font-mono text-[11px]"
+          className="h-8 text-xs"
           data-testid="files-cluster-sort"
         >
           <option value="name">{t("files.sort.name")}</option>
@@ -219,7 +218,7 @@ export function ClusterPane({
           </div>
         ) : (
           <Table className="w-full table-fixed text-sm">
-            <TableHeader className="sticky top-0 z-10 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+            <TableHeader className="sticky top-0 z-10 bg-card text-left text-xs uppercase tracking-wide text-muted-foreground">
               <TableRow>
                 <TableHead className="min-w-0 px-3 py-2 font-medium">
                   {t("files.table.name")}
@@ -301,7 +300,7 @@ export function ClusterPane({
                       {fmtBytes(e.size)}
                     </TableCell>
                     <TableCell
-                      className="hidden px-3 py-2 font-mono text-[11px] text-muted-foreground tabular-nums md:table-cell"
+                      className="hidden px-3 py-2 font-mono text-xs text-muted-foreground tabular-nums md:table-cell"
                       title={e.modifiedAt}
                     >
                       {relativeFromNow(e.modifiedAt, undefined, language)}
@@ -345,11 +344,11 @@ export function ClusterPane({
           </Table>
         )}
       </div>
-      <div className="flex items-center justify-between border-border px-3 py-2 text-[11px] text-muted-foreground">
-        <span className="font-mono tabular-nums">
+      <div className="flex min-w-0 items-center justify-between gap-3 border-t border-border px-3 py-2 text-xs text-muted-foreground">
+        <span className="shrink-0 tabular-nums">
           {t("files.itemCount", { count: entries.length, size: fmtBytes(total) })}
         </span>
-        <span className="min-w-0 truncate font-mono tabular-nums" title={selected ?? undefined}>
+        <span className="min-w-0 truncate tabular-nums" title={selected ?? undefined}>
           {selected ? t("files.selectedValue", { value: selected }) : t("files.selectedNone")}
         </span>
       </div>

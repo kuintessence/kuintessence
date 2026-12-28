@@ -214,7 +214,7 @@ export function MediaDeliveryForm({
     };
   };
   const field = (name: string, value: string, change: (value: string) => void, type = "text") => (
-    <div className="min-w-0 space-y-2">
+    <div className="kq-form-field min-w-0">
       <label htmlFor={`${id}-${name}`} className="text-sm font-medium">
         {t(`federation.delivery.${name}`)}
       </label>
@@ -256,7 +256,7 @@ export function MediaDeliveryForm({
       <fieldset disabled={locked} className="grid min-w-0 gap-4 sm:grid-cols-2">
         {action.kind === "export" ? (
           <>
-            <div className="space-y-2">
+            <div className="kq-form-field">
               <label htmlFor={`${id}-subject`} className="text-sm font-medium">
                 {t("federation.delivery.subject")}
               </label>
@@ -361,7 +361,7 @@ export function MediaDeliveryForm({
           ? field("expiresAt", expiry, setExpiry, "datetime-local")
           : null}
         {action.kind === "register" ? (
-          <div className="space-y-2 sm:col-span-2">
+          <div className="kq-form-field sm:col-span-2">
             <label htmlFor={`${id}-file`} className="text-sm font-medium">
               {t("federation.delivery.manifestFile")}
             </label>
@@ -396,7 +396,7 @@ export function MediaDeliveryForm({
           </div>
         ) : null}
         {action.kind === "revoke" ? (
-          <div className="space-y-2 sm:col-span-2">
+          <div className="kq-form-field sm:col-span-2">
             <label htmlFor={`${id}-reason`} className="text-sm font-medium">
               {t("federation.delivery.reason")}
             </label>

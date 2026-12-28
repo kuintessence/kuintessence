@@ -207,6 +207,33 @@
     @apply mx-auto w-full max-w-7xl px-4 sm:px-6 md:px-8;
   }
 
+  /* Keep the label, control and feedback closer together than neighboring fields. */
+  .kq-form-field {
+    @apply grid min-w-0 grid-cols-1 content-start gap-1.5 text-sm;
+  }
+
+  .kq-form-field > :where(label, .kq-field-label) {
+    @apply flex min-h-5 min-w-0 items-center gap-1.5 font-medium leading-5;
+    overflow-wrap: anywhere;
+  }
+
+  .kq-field-grid {
+    @apply grid min-w-0 items-start gap-4;
+  }
+
+  .kq-summary-grid {
+    @apply grid min-w-0 gap-x-4 gap-y-3;
+  }
+
+  .kq-summary-grid dt {
+    @apply text-xs leading-5 text-muted-foreground;
+  }
+
+  .kq-summary-grid dd {
+    @apply mt-1 text-base font-medium leading-6 tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
   /* Opt in for controls/actions only; utilities can keep icon buttons fixed. */
   .kq-fill-row {
     @apply flex min-w-0 flex-wrap items-center gap-2;
@@ -262,13 +289,20 @@
     box-shadow 140ms;
 }
 
+.kq-fluent .kq-field:focus-visible {
+  outline-offset: -1px;
+}
+
 .kq-fluent .kq-field:where(:enabled):hover:not([aria-invalid="true"]) {
   border-color: var(--muted-foreground);
 }
 
-.kq-fluent .kq-field:focus:not([aria-invalid="true"]) {
-  border-bottom-color: var(--brand);
-  box-shadow: inset 0 -2px var(--brand);
+.kq-fluent .kq-field[aria-invalid="true"] {
+  border-color: var(--status-failed);
+}
+
+.kq-fluent .kq-field[aria-invalid="true"]:focus-visible {
+  outline-color: var(--status-failed);
 }
 
 .kq-fluent .kq-tab::after {

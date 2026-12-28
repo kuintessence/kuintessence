@@ -29,7 +29,7 @@ import {
   TerminalSquare,
   Workflow,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { resolveSoftwareAvailability } from "../../lib/api-client";
@@ -101,9 +101,9 @@ function DetailShell({ action, children, description, icon, section, title }: De
 
 function DetailInfoTile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0 border-border px-3 py-2">
-      <div className="text-[11px] text-muted-foreground">{label}</div>
-      <div className="mt-1 break-words font-mono text-xs text-foreground">{value}</div>
+    <div className="min-w-0">
+      <div className="text-xs leading-5 text-muted-foreground">{label}</div>
+      <div className="mt-1 font-mono text-xs text-foreground [overflow-wrap:anywhere]">{value}</div>
     </div>
   );
 }
@@ -118,12 +118,14 @@ function DetailMetricTile({
   value: number | string;
 }) {
   return (
-    <div className="min-w-0 border-border p-3">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+    <div className="min-w-0">
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <span className="[&_svg]:h-3.5 [&_svg]:w-3.5">{icon}</span>
-        <span className="truncate">{label}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
       </div>
-      <div className="mt-2 truncate font-mono text-lg font-semibold text-foreground">{value}</div>
+      <div className="mt-1 text-xl font-semibold text-foreground tabular-nums [overflow-wrap:anywhere]">
+        {value}
+      </div>
     </div>
   );
 }
@@ -131,7 +133,7 @@ function DetailMetricTile({
 function DetailSection({ children, title }: { children: React.ReactNode; title: string }) {
   return (
     <section className="min-w-0 space-y-3">
-      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+      <h3 className="text-base font-semibold text-foreground">{title}</h3>
       {children}
     </section>
   );
@@ -239,28 +241,32 @@ function formatCreatedAt(value: string): string {
 interface TemplateGraphNodeData extends Record<string, unknown> {
   kind: string;
   label: string;
+  vertical: boolean;
 }
 
-const TEMPLATE_NODE_WIDTH = 220;
+const TEMPLATE_NODE_WIDTH = 156;
 const TEMPLATE_NODE_HEIGHT = 68;
+const TEMPLATE_FIT_OPTIONS = { padding: 0.06, maxZoom: 1.2 };
 
 function TemplateGraphNode({ data }: { data: TemplateGraphNodeData }) {
   return (
     <div
-      className="relative grid gap-1 border-border p-2 "
+      className="relative grid content-center gap-1 rounded-md border border-input bg-card px-3"
       style={{ width: TEMPLATE_NODE_WIDTH, height: TEMPLATE_NODE_HEIGHT }}
     >
       <Handle
         type="target"
-        position={Position.Left}
+        position={data.vertical ? Position.Top : Position.Left}
         isConnectable={false}
         className="pointer-events-none !h-px !min-h-0 !w-px !min-w-0 !border-0 !opacity-0"
       />
-      <div className="truncate text-xs font-medium text-foreground">{data.label}</div>
-      <div className="truncate font-mono text-[11px] text-muted-foreground">{data.kind}</div>
+      <div title={data.label} className="truncate text-base font-semibold text-foreground">
+        {data.label}
+      </div>
+      <div className="truncate font-mono text-sm text-muted-foreground">{data.kind}</div>
       <Handle
         type="source"
-        position={Position.Right}
+        position={data.vertical ? Position.Bottom : Position.Right}
         isConnectable={false}
         className="pointer-events-none !h-px !min-h-0 !w-px !min-w-0 !border-0 !opacity-0"
       />
@@ -270,9 +276,13 @@ function TemplateGraphNode({ data }: { data: TemplateGraphNodeData }) {
 
 const TEMPLATE_NODE_TYPES = { template: TemplateGraphNode };
 
-function layoutTemplateGraph(nodes: { id: string }[], edges: { source: string; target: string }[]) {
+function layoutTemplateGraph(
+  nodes: { id: string }[],
+  edges: { source: string; target: string }[],
+  vertical: boolean,
+) {
   const g = new dagre.graphlib.Graph();
-  g.setGraph({ rankdir: "LR", marginx: 24, marginy: 24, nodesep: 34, ranksep: 90 });
+  g.setGraph({ rankdir: vertical ? "TB" : "LR", nodesep: 20, ranksep: 48 });
   g.setDefaultEdgeLabel(() => ({}));
   for (const node of nodes) {
     g.setNode(node.id, { width: TEMPLATE_NODE_WIDTH, height: TEMPLATE_NODE_HEIGHT });
@@ -295,6 +305,25 @@ function layoutTemplateGraph(nodes: { id: string }[], edges: { source: string; t
 function WorkflowTemplateFlow({ workflow }: { workflow: ParseSuccess["workflow"] }) {
   const { t } = useTranslation();
   const { resolved } = useTheme();
+  const [vertical, setVertical] = useState(false);
+  const fitGraph = useRef<() => void>(null);
+  const measure = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    const updateLayout = () => setVertical(element.clientWidth < 540);
+    updateLayout();
+    if (typeof ResizeObserver === "undefined") return;
+    let timer: number;
+    const observer = new ResizeObserver(() => {
+      updateLayout();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => fitGraph.current?.(), 100);
+    });
+    observer.observe(element);
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, []);
   const graph = useMemo(() => {
     const nodes = workflow.spec.nodeDrafts.map((node) => ({
       id: node.id,
@@ -305,19 +334,20 @@ function WorkflowTemplateFlow({ workflow }: { workflow: ParseSuccess["workflow"]
       id: `${edge.fromId}->${edge.toId}-${index}`,
       source: edge.fromId,
       target: edge.toId,
-      markerEnd: { type: MarkerType.ArrowClosed },
+      markerEnd: { type: MarkerType.ArrowClosed, color: "var(--brand)" },
+      style: { stroke: "var(--brand)", strokeWidth: 1.5 },
     }));
-    const positions = layoutTemplateGraph(nodes, edges);
+    const positions = layoutTemplateGraph(nodes, edges, vertical);
     return {
       edges,
       nodes: nodes.map((node) => ({
         id: node.id,
         type: "template",
         position: positions.get(node.id) ?? { x: 0, y: 0 },
-        data: { kind: node.kind, label: node.name },
+        data: { kind: node.kind, label: node.name, vertical },
       })),
     };
-  }, [workflow]);
+  }, [workflow, vertical]);
 
   if (!graph.nodes.length)
     return <p className="text-sm text-muted-foreground">{t("software.detail.noGraph")}</p>;
@@ -325,11 +355,17 @@ function WorkflowTemplateFlow({ workflow }: { workflow: ParseSuccess["workflow"]
   return (
     <>
       <div
-        className="h-[clamp(14rem,55dvh,32.5rem)] overflow-hidden border-border"
+        className="h-[clamp(20rem,42dvh,30rem)] overflow-hidden"
+        ref={measure}
         data-testid="software-template-flow"
       >
         <ReactFlow
+          key={vertical ? "vertical" : "horizontal"}
           forceColorMode={resolved}
+          fitViewOptions={TEMPLATE_FIT_OPTIONS}
+          onInit={({ fitView }) => {
+            fitGraph.current = () => void fitView(TEMPLATE_FIT_OPTIONS);
+          }}
           nodes={graph.nodes satisfies Node<TemplateGraphNodeData>[]}
           edges={graph.edges satisfies Edge[]}
           nodeTypes={TEMPLATE_NODE_TYPES}
@@ -394,8 +430,8 @@ export function SoftwareWorkflowTemplateDetailPage({ templateId }: { templateId:
         <DetailEmpty text={t("software.detail.notFound")} />
       ) : (
         <div className="grid gap-5">
-          <section className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_420px]">
-            <div className="min-w-0 border-border p-4">
+          <section className="grid items-start gap-5 border-b border-border pb-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 [&>span]:max-w-full [overflow-wrap:anywhere]">
                 <Badge variant={parsed?.ok ? "succeeded" : "failed"}>
                   {parsed?.ok
@@ -409,8 +445,8 @@ export function SoftwareWorkflowTemplateDetailPage({ templateId }: { templateId:
                   </Badge>
                 ))}
               </div>
-              <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                <details className="text-xs text-muted-foreground">
+              <div className="mt-3 grid items-start gap-3 sm:grid-cols-2">
+                <details className="text-xs leading-5 text-muted-foreground">
                   <summary className="cursor-pointer">ID</summary>
                   <code className="block select-all break-all">{template.id}</code>
                 </details>
@@ -421,7 +457,7 @@ export function SoftwareWorkflowTemplateDetailPage({ templateId }: { templateId:
               </div>
             </div>
             {summary ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-3 gap-3">
                 <DetailMetricTile
                   icon={<Workflow />}
                   label={t("software.detail.nodes")}
@@ -503,13 +539,13 @@ function UsecasePackageHero({
 }) {
   const { t } = useTranslation();
   return (
-    <section className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_420px]">
-      <div className="min-w-0 border-border p-4">
+    <section className="grid items-start gap-5 border-b border-border pb-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="brand">{pkg.spec.software.kind}</Badge>
           <Badge variant="outline">{formatVersion(pkg.version)}</Badge>
         </div>
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+        <div className="mt-3 grid items-start gap-3 sm:grid-cols-2">
           <DetailInfoTile label="ID" value={pkg.id} />
           <DetailInfoTile
             label={t("software.detail.createdAt")}
@@ -941,7 +977,7 @@ function SpackPackageHero({
   const { t } = useTranslation();
   return (
     <section className={cn("grid min-w-0 gap-3", metadata && "xl:grid-cols-[minmax(0,1fr)_360px]")}>
-      <div className="min-w-0 space-y-4 py-4">
+      <div className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="brand">{pkg.source}</Badge>
           {pkg.ownerOrgId ? <Badge variant="outline">{pkg.ownerOrgId}</Badge> : null}
@@ -956,7 +992,7 @@ function SpackPackageHero({
             {t("software.detail.installSpec")}
           </div>
           <div className="mt-2 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-            <code className="min-w-0 flex-1 border-b border-border px-3 py-2 font-mono text-sm text-foreground [overflow-wrap:anywhere]">
+            <code className="min-w-0 flex-1 border-b border-border py-2 font-mono text-sm text-foreground [overflow-wrap:anywhere]">
               {installSpec}
             </code>
             <CopySpecButton value={installSpec} />
@@ -964,23 +1000,23 @@ function SpackPackageHero({
         </div>
       </div>
       {metadata ? (
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 xl:grid-cols-2">
-          <SpackMetricTile
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4 xl:grid-cols-2">
+          <DetailMetricTile
             icon={<GitBranch />}
             label={t("software.detail.versions")}
             value={metadata.versions.length}
           />
-          <SpackMetricTile
+          <DetailMetricTile
             icon={<Puzzle />}
             label={t("software.detail.variants")}
             value={metadata.variants.length}
           />
-          <SpackMetricTile
+          <DetailMetricTile
             icon={<PackageCheck />}
             label={t("software.detail.dependencies")}
             value={metadata.dependencies.length}
           />
-          <SpackMetricTile
+          <DetailMetricTile
             icon={<ShieldCheck />}
             label={t("software.detail.conflicts")}
             value={metadata.conflicts.length}
@@ -1013,26 +1049,6 @@ function CopySpecButton({ value }: { value: string }) {
       <Clipboard />
       {copied ? t("software.detail.copied") : t("software.detail.copySpec")}
     </Button>
-  );
-}
-
-function SpackMetricTile({
-  icon,
-  label,
-  value,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-}) {
-  return (
-    <div className="min-w-0 border-border px-1 py-2 sm:p-3">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="[&_svg]:h-3.5 [&_svg]:w-3.5">{icon}</span>
-        <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
-      </div>
-      <div className="mt-2 font-mono text-xl font-semibold text-foreground">{value}</div>
-    </div>
   );
 }
 

@@ -86,9 +86,9 @@ export function SandboxScriptCatalog({ embedded = false }: { embedded?: boolean 
         />
       )}
 
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <label htmlFor="sandbox-script-search" className="grid gap-1 text-xs text-muted-foreground">
-          <span>{t("sandbox.catalog.search")}</span>
+      <div className="kq-field-grid sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <label htmlFor="sandbox-script-search" className="kq-form-field">
+          <span className="kq-field-label">{t("sandbox.catalog.search")}</span>
           <SearchInput
             id="sandbox-script-search"
             value={search}
@@ -96,11 +96,8 @@ export function SandboxScriptCatalog({ embedded = false }: { embedded?: boolean 
             placeholder={t("sandbox.catalog.searchPlaceholder")}
           />
         </label>
-        <label
-          htmlFor="sandbox-language-filter"
-          className="grid gap-1 text-xs text-muted-foreground"
-        >
-          <span>{t("sandbox.catalog.language")}</span>
+        <label htmlFor="sandbox-language-filter" className="kq-form-field">
+          <span className="kq-field-label">{t("sandbox.catalog.language")}</span>
           <NativeSelect
             id="sandbox-language-filter"
             value={language}

@@ -314,6 +314,7 @@ export interface ResourceSelectProps<T extends ResourceOption> {
   expandable?: boolean;
   presentation?: "dropdown" | "dialog";
   renderOption?: (option: T) => ReactNode;
+  wrapLabel?: boolean;
   renderSelected?: (option: T) => ReactNode;
   columns?: DataTableColumn<T>[];
   filters?: ReactNode;
@@ -352,6 +353,7 @@ export function ResourceSelect<T extends ResourceOption>({
   presentation = "dropdown",
   renderOption,
   renderSelected,
+  wrapLabel = false,
   columns,
   filters,
   filterOption,
@@ -464,6 +466,7 @@ export function ResourceSelect<T extends ResourceOption>({
       disabled={disabled}
       className={cn(
         "w-full min-w-0 justify-between border-input font-normal aria-invalid:border-status-failed",
+        wrapLabel && "h-auto min-h-9 py-1.5",
         className,
       )}
       onClick={presentation === "dialog" ? () => setDialogOpen(true) : undefined}
@@ -473,7 +476,13 @@ export function ResourceSelect<T extends ResourceOption>({
         (value && !loading && !error && (!selected || selected.disabled) ? true : undefined)
       }
     >
-      <span className="min-w-0 truncate text-left">
+      <span
+        className={cn(
+          "min-w-0 text-left",
+          wrapLabel ? "whitespace-normal [overflow-wrap:anywhere]" : "truncate",
+        )}
+        title={selected?.label}
+      >
         {selected
           ? (renderSelected?.(selected) ?? selected.label)
           : value || placeholder || t("ui.choose")}

@@ -192,9 +192,10 @@ export function MaterialPackImport({
 
   return (
     <div className="min-w-0 space-y-3 border-border py-3">
-      <div className="grid min-w-0 gap-3 lg:grid-cols-3">
-        <label htmlFor={`${id}-manifest`} className="min-w-0 space-y-1 text-xs font-medium">
-          <span>{t("materials.manifestFile")}</span>
+      <h3 className="text-sm font-semibold">{t("materials.import")}</h3>
+      <div className="kq-field-grid lg:grid-cols-3">
+        <label htmlFor={`${id}-manifest`} className="kq-form-field">
+          <span className="kq-field-label">{t("materials.manifestFile")}</span>
           <Input
             id={`${id}-manifest`}
             type="file"
@@ -206,8 +207,8 @@ export function MaterialPackImport({
             }}
           />
         </label>
-        <label htmlFor={`${id}-files`} className="min-w-0 space-y-1 text-xs font-medium">
-          <span>{t("materials.files")}</span>
+        <label htmlFor={`${id}-files`} className="kq-form-field">
+          <span className="kq-field-label">{t("materials.files")}</span>
           <Input
             id={`${id}-files`}
             type="file"
@@ -219,8 +220,8 @@ export function MaterialPackImport({
             }}
           />
         </label>
-        <label htmlFor={`${id}-directory`} className="min-w-0 space-y-1 text-xs font-medium">
-          <span>{t("materials.directory")}</span>
+        <label htmlFor={`${id}-directory`} className="kq-form-field">
+          <span className="kq-field-label">{t("materials.directory")}</span>
           <Input
             id={`${id}-directory`}
             type="file"

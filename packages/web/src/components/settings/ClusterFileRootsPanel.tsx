@@ -436,7 +436,7 @@ export function ClusterFileRootsPanel() {
             {!mobileReadOnly && showCreate && (
               <form
                 id="cluster-file-root-create"
-                className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] items-start gap-3 border-b border-border px-2 pb-4"
+                className="kq-field-grid sm:grid-cols-2 xl:grid-cols-3 border-b border-border pb-4"
                 onSubmit={createRoot}
                 data-testid="cluster-file-root-create-form"
               >
@@ -460,6 +460,7 @@ export function ClusterFileRootsPanel() {
                   label={t("settings.clusterFileRoots.providerOrgId")}
                 >
                   <ResourceSelectField
+                    wrapLabel
                     resourceType="organizations"
                     aria-label={t("settings.clusterFileRoots.providerOrgId")}
                     className="min-w-0"
@@ -535,7 +536,7 @@ export function ClusterFileRootsPanel() {
                 />
                 <Button
                   type="submit"
-                  className="self-end justify-self-start"
+                  className="col-span-full justify-self-end"
                   disabled={creating || directoryUnavailable || !newRoot.providerOrgId}
                 >
                   {creating ? <Loader2 className="animate-spin" /> : <Plus />}
@@ -789,6 +790,7 @@ function RootAgentSelect({
   return (
     <RootField id={testId} label={t("settings.clusterFileRoots.agentId")}>
       <ResourceSelectField
+        wrapLabel
         resourceType="agents"
         aria-label={t("settings.clusterFileRoots.agentId")}
         id={testId}
@@ -890,10 +892,8 @@ function RootOrganizationSelection({
 
 function RootField({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
-    <div className="grid min-w-0 content-start gap-1 text-xs">
-      <label htmlFor={id} className="text-muted-foreground">
-        {label}
-      </label>
+    <div className="kq-form-field">
+      <label htmlFor={id}>{label}</label>
       {children}
     </div>
   );

@@ -68,7 +68,7 @@ export function AgentCertRevokeDialog({
               {fingerprintSha256}
             </code>
           </div>
-          <label className="block space-y-1" htmlFor={reasonId}>
+          <label className="kq-form-field" htmlFor={reasonId}>
             <span className="text-xs font-medium text-muted-foreground">{copy.reasonLabel}</span>
             <Textarea
               id={reasonId}

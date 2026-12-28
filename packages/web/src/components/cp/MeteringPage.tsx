@@ -114,7 +114,8 @@ export function MeteringPage({
     }
   }
 
-  const overview = q.error ? null : q.isLoading ? (
+  const hideOverview = q.error || rangeError;
+  const overview = hideOverview ? null : q.isLoading ? (
     <div className="text-sm text-muted-foreground">{t("cp.metering.loading")}</div>
   ) : rows.length === 0 ? (
     <div
@@ -231,18 +232,10 @@ export function MeteringPage({
         </div>
       ) : null}
 
-      {rangeError ? (
-        <div className="text-xs text-status-failed" data-testid="metering-range-error" role="alert">
-          {rangeError}
-        </div>
-      ) : null}
-
-      <section>
-        <CardContent className="grid grid-cols-1 gap-3 py-3 sm:grid-cols-2 lg:grid-cols-[minmax(6rem,1fr)_minmax(6rem,1fr)_minmax(0,1.5fr)_minmax(0,1.5fr)]">
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor="metering-period" className="text-xs font-medium">
-              {t("cp.metering.periodLabel")}
-            </label>
+      <section className="@container">
+        <CardContent className="kq-field-grid py-1 @min-[34rem]:grid-cols-2 @min-[55rem]:grid-cols-[1fr_1fr_1.5fr_1.5fr]">
+          <div className="kq-form-field">
+            <label htmlFor="metering-period">{t("cp.metering.periodLabel")}</label>
             <NativeSelect
               id="metering-period"
               data-testid="metering-period"
@@ -256,10 +249,8 @@ export function MeteringPage({
               ))}
             </NativeSelect>
           </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor="metering-grouping" className="text-xs font-medium">
-              {t("cp.metering.groupingLabel")}
-            </label>
+          <div className="kq-form-field">
+            <label htmlFor="metering-grouping">{t("cp.metering.groupingLabel")}</label>
             <NativeSelect
               id="metering-grouping"
               data-testid="metering-grouping"
@@ -273,30 +264,40 @@ export function MeteringPage({
               ))}
             </NativeSelect>
           </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor="metering-from" className="text-xs font-medium">
-              {t("cp.metering.from")}
-            </label>
+          <div className="kq-form-field">
+            <label htmlFor="metering-from">{t("cp.metering.from")}</label>
             <Input
               id="metering-from"
               data-testid="metering-from"
+              aria-invalid={!!rangeError}
+              aria-describedby={rangeError ? "metering-range-error" : undefined}
               type="datetime-local"
               value={from}
               onChange={(e) => setFrom(e.target.value)}
             />
           </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor="metering-to" className="text-xs font-medium">
-              {t("cp.metering.to")}
-            </label>
+          <div className="kq-form-field">
+            <label htmlFor="metering-to">{t("cp.metering.to")}</label>
             <Input
               id="metering-to"
               data-testid="metering-to"
+              aria-invalid={!!rangeError}
+              aria-describedby={rangeError ? "metering-range-error" : undefined}
               type="datetime-local"
               value={to}
               onChange={(e) => setTo(e.target.value)}
             />
           </div>
+          {rangeError && (
+            <p
+              id="metering-range-error"
+              className="col-span-full text-xs text-status-failed @min-[55rem]:col-start-3"
+              data-testid="metering-range-error"
+              role="alert"
+            >
+              {rangeError}
+            </p>
+          )}
         </CardContent>
       </section>
 

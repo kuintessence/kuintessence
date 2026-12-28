@@ -58,13 +58,6 @@ type SubWorkflowRef = SubWorkflowNode["ref"];
 type GenerateNode = Extract<workflowDsl.WorkflowNode, { type: "Generate" }>;
 type GenOutputAs = GenerateNode["output"]["as"];
 
-function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
-  return (
-    // biome-ignore lint/a11y/noLabelWithoutControl: form layout uses sibling association
-    <label className={className} {...props} />
-  );
-}
-
 export type NodePatch = Partial<GraphNodeData>;
 
 export interface PropertiesPanelProps {
@@ -92,13 +85,22 @@ interface FieldRowProps {
 
 function FieldRow({ label, htmlFor, testId, hint, children }: FieldRowProps) {
   return (
-    <div className="flex flex-col gap-1" data-testid={testId}>
-      <Label htmlFor={htmlFor} className="text-xs font-medium text-muted-foreground fluent:text-sm">
-        {label}
-      </Label>
+    <div className="kq-form-field text-xs fluent:text-sm" data-testid={testId}>
+      {htmlFor ? (
+        <label htmlFor={htmlFor} className="text-muted-foreground">
+          {label}
+        </label>
+      ) : (
+        <span className="kq-field-label text-muted-foreground">{label}</span>
+      )}
       {children}
       {hint ? (
-        <span className="text-[10px] fluent:text-xs text-muted-foreground">{hint}</span>
+        <span
+          id={htmlFor ? `${htmlFor}-hint` : undefined}
+          className="text-xs leading-5 text-muted-foreground"
+        >
+          {hint}
+        </span>
       ) : null}
     </div>
   );
@@ -305,6 +307,7 @@ function EdgePropertiesForm({
   selected: GraphEdge;
   onPatch?: (edgeId: string, patch: Partial<GraphEdge>) => void;
 }) {
+  const prefix = useId();
   const { t } = useTranslation();
   const [when, setWhen] = useState(selected.when?.expr ?? "");
 
@@ -325,10 +328,17 @@ function EdgePropertiesForm({
         <ReadOnlyValue value={selected.target} mono />
       </FieldRow>
       <FieldRow
+        htmlFor={`${prefix}-when`}
         label={t("workflow.editor.properties.when", { defaultValue: "When guard (CEL)" })}
         hint={t("workflow.editor.properties.whenHint")}
       >
-        <Input value={when} onChange={(event) => setWhen(event.target.value)} onBlur={commitWhen} />
+        <Input
+          id={`${prefix}-when`}
+          aria-describedby={`${prefix}-when-hint`}
+          value={when}
+          onChange={(event) => setWhen(event.target.value)}
+          onBlur={commitWhen}
+        />
       </FieldRow>
       <div className=" border-border p-3">
         <p className="font-medium">{t("workflow.editor.properties.slotMappings")}</p>
@@ -428,8 +438,8 @@ function PropertiesForm({
   }
 
   return (
-    <div className="flex flex-col gap-3 text-xs">
-      <div className="grid min-w-0 grid-cols-2 gap-2">
+    <div className="@container flex flex-col gap-3 text-xs">
+      <div className="grid min-w-0 gap-x-2 gap-y-3 @min-[16.5rem]:grid-cols-2">
         <FieldRow
           htmlFor={`${prefix}-id`}
           label={t("workflow.editor.properties.id", { defaultValue: "Node id" })}
@@ -440,7 +450,7 @@ function PropertiesForm({
             data-testid="rf-prop-id"
             value={id}
             readOnly
-            className="font-mono text-[11px]"
+            className="bg-muted/50 font-mono text-xs"
           />
         </FieldRow>
         <FieldRow
@@ -785,6 +795,7 @@ interface ScriptFieldsProps {
 
 /** Structured form for the `Script` inline-script authoring node. */
 function ScriptFields({ id, raw, onPatch, runtimes, catalogState }: ScriptFieldsProps) {
+  const prefix = useId();
   const { t } = useTranslation();
   const source = raw.source;
   const inline = source?.type === "Inline" ? source : undefined;
@@ -845,6 +856,7 @@ function ScriptFields({ id, raw, onPatch, runtimes, catalogState }: ScriptFields
         </div>
       </FieldRow>
       <FieldRow
+        htmlFor={raw.runtimeContractRef ? undefined : `${prefix}-script-runtime`}
         label={t("workflow.editor.properties.scriptRuntime", { defaultValue: "Runtime profile" })}
         hint={
           raw.runtimeContractRef
@@ -863,6 +875,8 @@ function ScriptFields({ id, raw, onPatch, runtimes, catalogState }: ScriptFields
           </p>
         ) : runtimes ? (
           <ResourceSelect
+            id={`${prefix}-script-runtime`}
+            aria-describedby={`${prefix}-script-runtime-hint`}
             label={t("workflow.editor.properties.scriptRuntime")}
             data-testid="rf-prop-script-runtime-select"
             {...catalogState}
@@ -878,6 +892,8 @@ function ScriptFields({ id, raw, onPatch, runtimes, catalogState }: ScriptFields
           />
         ) : (
           <Input
+            id={`${prefix}-script-runtime`}
+            aria-describedby={`${prefix}-script-runtime-hint`}
             data-testid="rf-prop-script-runtime"
             value={runtimeProfileId}
             className="font-mono text-[11px]"
@@ -887,6 +903,7 @@ function ScriptFields({ id, raw, onPatch, runtimes, catalogState }: ScriptFields
         )}
       </FieldRow>
       <FieldRow
+        htmlFor={`${prefix}-script-identity`}
         label={t("workflow.editor.properties.scriptIdentity", {
           defaultValue: "Execution identity",
         })}
@@ -898,6 +915,8 @@ function ScriptFields({ id, raw, onPatch, runtimes, catalogState }: ScriptFields
         }
       >
         <Input
+          id={`${prefix}-script-identity`}
+          aria-describedby={inline ? `${prefix}-script-identity-hint` : undefined}
           data-testid="rf-prop-script-identity"
           aria-label={t("workflow.editor.properties.scriptIdentity")}
           value={t(`workflow.editor.properties.identities.${raw.executionIdentity.type}`)}
@@ -912,9 +931,11 @@ function ScriptFields({ id, raw, onPatch, runtimes, catalogState }: ScriptFields
       {inline ? (
         <>
           <FieldRow
+            htmlFor={`${prefix}-script-language`}
             label={t("workflow.editor.properties.scriptLanguage", { defaultValue: "Language" })}
           >
             <Input
+              id={`${prefix}-script-language`}
               data-testid="rf-prop-script-language"
               value={inline.language}
               readOnly
@@ -922,9 +943,11 @@ function ScriptFields({ id, raw, onPatch, runtimes, catalogState }: ScriptFields
             />
           </FieldRow>
           <FieldRow
+            htmlFor={`${prefix}-script-content`}
             label={t("workflow.editor.properties.scriptContent", { defaultValue: "Script body" })}
           >
             <Textarea
+              id={`${prefix}-script-content`}
               data-testid="rf-prop-script-content"
               className="min-h-40 resize-y font-mono text-[11px]"
               value={content}
@@ -986,6 +1009,7 @@ function MilestoneFields({ id, raw, onPatch }: MilestoneFieldsProps) {
       >
         <Input
           id={`${prefix}-url`}
+          aria-describedby={`${prefix}-url-hint`}
           type="url"
           data-testid="rf-prop-milestone-url"
           value={url}
@@ -1149,9 +1173,12 @@ function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
       >
         <div className="flex flex-col gap-2">
           {cases.map((c, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: cases are positional, no stable id
-            <div key={index} className="flex min-w-0 flex-col gap-1.5">
-              <div className="flex items-center justify-between">
+            <div
+              // biome-ignore lint/suspicious/noArrayIndexKey: cases are positional, no stable id
+              key={index}
+              className="grid min-w-0 gap-1.5 not-first:border-t not-first:border-border not-first:pt-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <label
                   htmlFor={`${prefix}-rf-case-${index}`}
                   className="text-xs font-semibold fluent:text-sm"
@@ -1184,6 +1211,16 @@ function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
                     >
                       <ArrowDown size={14} />
                     </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-1.5"
+                      data-testid={`rf-prop-switch-remove-case-${index}`}
+                      onClick={() => removeCase(index)}
+                    >
+                      {t("workflow.editor.properties.remove", { defaultValue: "Remove" })}
+                    </Button>
                   </div>
                 ) : null}
               </div>
@@ -1210,12 +1247,11 @@ function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
                   <ResourceSelect
                     label={t("workflow.editor.properties.routeTo", { index: index + 1 })}
                     placeholder={t("workflow.editor.properties.chooseTarget")}
+                    wrapLabel
                     id={`${prefix}-target-${index}`}
                     aria-invalid={!targetOptions.some((option) => option.value === c.to)}
                     aria-describedby={
-                      !targetOptions.some((option) => option.value === c.to)
-                        ? `${prefix}-target-error-${index}`
-                        : undefined
+                      targetOptions.length === 0 ? `${prefix}-target-error-${index}` : undefined
                     }
                     data-testid={`rf-prop-switch-case-to-select-${index}`}
                     options={targetOptions}
@@ -1230,6 +1266,7 @@ function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
                 ) : (
                   <Input
                     data-testid={`rf-prop-switch-case-to-${index}`}
+                    aria-label={t("workflow.editor.properties.routeTo", { index: index + 1 })}
                     value={c.to}
                     placeholder="to (node id)"
                     className="font-mono text-[11px]"
@@ -1237,27 +1274,11 @@ function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
                     onBlur={() => commitCaseField(index)}
                   />
                 )}
-                {nodes && !targetOptions.some((option) => option.value === c.to) && (
+                {nodes && targetOptions.length === 0 && (
                   <p id={`${prefix}-target-error-${index}`} className="text-xs text-status-failed">
-                    {t(
-                      targetOptions.length
-                        ? "workflow.editor.properties.chooseTarget"
-                        : "workflow.editor.properties.addTargetFirst",
-                    )}
+                    {t("workflow.editor.properties.addTargetFirst")}
                   </p>
                 )}
-                {cases.length > 1 ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="justify-self-end"
-                    data-testid={`rf-prop-switch-remove-case-${index}`}
-                    onClick={() => removeCase(index)}
-                  >
-                    {t("workflow.editor.properties.remove", { defaultValue: "Remove" })}
-                  </Button>
-                ) : null}
               </div>
             </div>
           ))}
@@ -1273,6 +1294,7 @@ function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
         </div>
       </FieldRow>
       <FieldRow
+        htmlFor={`${prefix}-switch-default`}
         label={t("workflow.editor.properties.switchDefault", { defaultValue: "Default target" })}
         hint={t("workflow.editor.properties.switchDefaultHint", {
           defaultValue: "Node id taken when no case matches: leave blank to omit",
@@ -1280,7 +1302,10 @@ function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
       >
         {nodes ? (
           <ResourceSelect
+            id={`${prefix}-switch-default`}
+            aria-describedby={`${prefix}-switch-default-hint`}
             label={t("workflow.editor.properties.switchDefault")}
+            wrapLabel
             clearable
             options={targetOptions}
             value={defaultTo}
@@ -1292,6 +1317,8 @@ function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
           />
         ) : (
           <Input
+            id={`${prefix}-switch-default`}
+            aria-describedby={`${prefix}-switch-default-hint`}
             data-testid="rf-prop-switch-default"
             value={defaultTo}
             className="font-mono text-[11px]"
@@ -1316,6 +1343,7 @@ function intOrExprToString(value: LoopNode["maxIterations"]): string {
 
 /** Loop bounds and termination conditions. */
 function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
+  const prefix = useId();
   const { t } = useTranslation();
   const [maxIterations, setMaxIterations] = useState(intOrExprToString(raw.maxIterations));
   const [over, setOver] = useState(raw.over?.expr ?? "");
@@ -1395,8 +1423,12 @@ function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
 
   return (
     <>
-      <FieldRow label={t("workflow.editor.properties.loopMode", { defaultValue: "Mode" })}>
+      <FieldRow
+        htmlFor={`${prefix}-loop-mode`}
+        label={t("workflow.editor.properties.loopMode", { defaultValue: "Mode" })}
+      >
         <NativeSelect
+          id={`${prefix}-loop-mode`}
           data-testid="rf-prop-loop-mode"
           className="text-xs"
           value={raw.mode}
@@ -1407,6 +1439,7 @@ function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
         </NativeSelect>
       </FieldRow>
       <FieldRow
+        htmlFor={`${prefix}-loop-max-iterations`}
         label={t("workflow.editor.properties.loopMaxIterations", {
           defaultValue: "Max iterations",
         })}
@@ -1415,6 +1448,8 @@ function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
         })}
       >
         <Input
+          id={`${prefix}-loop-max-iterations`}
+          aria-describedby={`${prefix}-loop-max-iterations-hint`}
           data-testid="rf-prop-loop-max-iterations"
           value={maxIterations}
           className="font-mono text-[11px]"
@@ -1423,8 +1458,12 @@ function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
         />
       </FieldRow>
       {raw.mode === "ForEach" ? (
-        <FieldRow label={t("workflow.editor.properties.loopOver", { defaultValue: "Over (CEL)" })}>
+        <FieldRow
+          htmlFor={`${prefix}-loop-over`}
+          label={t("workflow.editor.properties.loopOver", { defaultValue: "Over (CEL)" })}
+        >
           <Input
+            id={`${prefix}-loop-over`}
             data-testid="rf-prop-loop-over"
             value={over}
             className="font-mono text-[11px]"
@@ -1434,9 +1473,11 @@ function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
         </FieldRow>
       ) : (
         <FieldRow
+          htmlFor={`${prefix}-loop-until`}
           label={t("workflow.editor.properties.loopUntil", { defaultValue: "Until (CEL)" })}
         >
           <Input
+            id={`${prefix}-loop-until`}
             data-testid="rf-prop-loop-until"
             value={until}
             className="font-mono text-[11px]"
@@ -1447,9 +1488,11 @@ function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
       )}
       {raw.mode === "While" ? (
         <FieldRow
+          htmlFor={`${prefix}-loop-on-exhausted`}
           label={t("workflow.editor.properties.loopOnExhausted", { defaultValue: "On exhausted" })}
         >
           <NativeSelect
+            id={`${prefix}-loop-on-exhausted`}
             data-testid="rf-prop-loop-on-exhausted"
             className="text-xs"
             value={raw.onExhausted ?? ""}
@@ -1462,9 +1505,11 @@ function LoopFields({ id, raw, onPatch }: LoopFieldsProps) {
         </FieldRow>
       ) : (
         <FieldRow
+          htmlFor={`${prefix}-loop-max-parallel`}
           label={t("workflow.editor.properties.loopMaxParallel", { defaultValue: "Max parallel" })}
         >
           <Input
+            id={`${prefix}-loop-max-parallel`}
             data-testid="rf-prop-loop-max-parallel"
             type="number"
             value={maxParallel}
@@ -1493,6 +1538,7 @@ interface ReduceFieldsProps {
 
 /** Structured form for the `Reduce` node — source ref + ordering + output descriptor. */
 function ReduceFields({ id, raw, onPatch, nodes }: ReduceFieldsProps) {
+  const prefix = useId();
   const { t } = useTranslation();
   const [fromLoop, setFromLoop] = useState(raw.from.loop);
   const [fromOutput, setFromOutput] = useState(raw.from.output);
@@ -1540,6 +1586,7 @@ function ReduceFields({ id, raw, onPatch, nodes }: ReduceFieldsProps) {
   return (
     <>
       <FieldRow
+        htmlFor={`${prefix}-reduce-from-loop`}
         label={t("workflow.editor.properties.reduceFromLoop", { defaultValue: "From loop" })}
         hint={t("workflow.editor.properties.reduceFromLoopHint", {
           defaultValue: "Loop node id whose aggregated output feeds this reduce",
@@ -1547,6 +1594,8 @@ function ReduceFields({ id, raw, onPatch, nodes }: ReduceFieldsProps) {
       >
         {nodes ? (
           <ResourceSelect
+            id={`${prefix}-reduce-from-loop`}
+            aria-describedby={`${prefix}-reduce-from-loop-hint`}
             label={t("workflow.editor.properties.reduceFromLoop")}
             options={nodes
               .filter((node) => node.data.kind === "Loop" && node.id !== id)
@@ -1560,6 +1609,8 @@ function ReduceFields({ id, raw, onPatch, nodes }: ReduceFieldsProps) {
           />
         ) : (
           <Input
+            id={`${prefix}-reduce-from-loop`}
+            aria-describedby={`${prefix}-reduce-from-loop-hint`}
             data-testid="rf-prop-reduce-from-loop"
             value={fromLoop}
             className="font-mono text-[11px]"
@@ -1569,10 +1620,12 @@ function ReduceFields({ id, raw, onPatch, nodes }: ReduceFieldsProps) {
         )}
       </FieldRow>
       <FieldRow
+        htmlFor={`${prefix}-reduce-from-output`}
         label={t("workflow.editor.properties.reduceFromOutput", { defaultValue: "From output" })}
       >
         {nodes ? (
           <ResourceSelect
+            id={`${prefix}-reduce-from-output`}
             label={t("workflow.editor.properties.reduceFromOutput")}
             options={nodes.flatMap((node) =>
               node.id === fromLoop && node.data.raw.type === "Loop"
@@ -1591,6 +1644,7 @@ function ReduceFields({ id, raw, onPatch, nodes }: ReduceFieldsProps) {
           />
         ) : (
           <Input
+            id={`${prefix}-reduce-from-output`}
             data-testid="rf-prop-reduce-from-output"
             value={fromOutput}
             className="font-mono text-[11px]"
@@ -1600,9 +1654,11 @@ function ReduceFields({ id, raw, onPatch, nodes }: ReduceFieldsProps) {
         )}
       </FieldRow>
       <FieldRow
+        htmlFor={`${prefix}-reduce-ordering`}
         label={t("workflow.editor.properties.reduceOrdering", { defaultValue: "Ordering" })}
       >
         <NativeSelect
+          id={`${prefix}-reduce-ordering`}
           data-testid="rf-prop-reduce-ordering"
           className="text-xs"
           value={raw.ordering ?? ""}
@@ -1614,9 +1670,11 @@ function ReduceFields({ id, raw, onPatch, nodes }: ReduceFieldsProps) {
         </NativeSelect>
       </FieldRow>
       <FieldRow
+        htmlFor={`${prefix}-reduce-output-kind`}
         label={t("workflow.editor.properties.reduceOutputKind", { defaultValue: "Output kind" })}
       >
         <NativeSelect
+          id={`${prefix}-reduce-output-kind`}
           data-testid="rf-prop-reduce-output-kind"
           className="text-xs"
           value={raw.output.kind}
@@ -1628,11 +1686,13 @@ function ReduceFields({ id, raw, onPatch, nodes }: ReduceFieldsProps) {
         </NativeSelect>
       </FieldRow>
       <FieldRow
+        htmlFor={`${prefix}-reduce-output-descriptor`}
         label={t("workflow.editor.properties.reduceOutputDescriptor", {
           defaultValue: "Output descriptor",
         })}
       >
         <Input
+          id={`${prefix}-reduce-output-descriptor`}
           data-testid="rf-prop-reduce-output-descriptor"
           value={descriptor}
           className="font-mono text-[11px]"
@@ -1655,6 +1715,7 @@ const EMPTY_SPEC: workflowDsl.WorkflowSpec = { nodeDrafts: [], nodeRelations: []
 
 /** Structured form for the `SubWorkflow` node — discriminated ref + depth controls. */
 function SubWorkflowFields({ id, raw, onPatch }: SubWorkflowFieldsProps) {
+  const prefix = useId();
   const { t } = useTranslation();
   const { ref } = raw;
   const [versionId, setVersionId] = useState(ref.kind === "ByVersion" ? ref.workflowVersionId : "");
@@ -1706,12 +1767,15 @@ function SubWorkflowFields({ id, raw, onPatch }: SubWorkflowFieldsProps) {
   return (
     <>
       <FieldRow
+        htmlFor={`${prefix}-subworkflow-ref-kind`}
         label={t("workflow.editor.properties.subworkflowRefKind", { defaultValue: "Reference" })}
         hint={t("workflow.editor.properties.subworkflowRefKindHint", {
           defaultValue: "ByVersion points at a published workflow; Inline embeds a body",
         })}
       >
         <NativeSelect
+          id={`${prefix}-subworkflow-ref-kind`}
+          aria-describedby={`${prefix}-subworkflow-ref-kind-hint`}
           data-testid="rf-prop-subworkflow-ref-kind"
           className="text-xs"
           value={ref.kind}
@@ -1725,11 +1789,13 @@ function SubWorkflowFields({ id, raw, onPatch }: SubWorkflowFieldsProps) {
       </FieldRow>
       {ref.kind === "ByVersion" ? (
         <FieldRow
+          htmlFor={`${prefix}-subworkflow-version-id`}
           label={t("workflow.editor.properties.subworkflowVersionId", {
             defaultValue: "Workflow version id",
           })}
         >
           <Input
+            id={`${prefix}-subworkflow-version-id`}
             data-testid="rf-prop-subworkflow-version-id"
             value={versionId}
             className="font-mono text-[11px]"
@@ -1754,9 +1820,11 @@ function SubWorkflowFields({ id, raw, onPatch }: SubWorkflowFieldsProps) {
         </FieldRow>
       )}
       <FieldRow
+        htmlFor={`${prefix}-subworkflow-max-depth`}
         label={t("workflow.editor.properties.subworkflowMaxDepth", { defaultValue: "Max depth" })}
       >
         <Input
+          id={`${prefix}-subworkflow-max-depth`}
           data-testid="rf-prop-subworkflow-max-depth"
           type="number"
           value={maxDepth}
@@ -1766,11 +1834,13 @@ function SubWorkflowFields({ id, raw, onPatch }: SubWorkflowFieldsProps) {
         />
       </FieldRow>
       <FieldRow
+        htmlFor={`${prefix}-subworkflow-on-depth-exceeded`}
         label={t("workflow.editor.properties.subworkflowOnDepthExceeded", {
           defaultValue: "On depth exceeded",
         })}
       >
         <NativeSelect
+          id={`${prefix}-subworkflow-on-depth-exceeded`}
           data-testid="rf-prop-subworkflow-on-depth-exceeded"
           className="text-xs"
           value={raw.onDepthExceeded ?? ""}
@@ -1794,6 +1864,7 @@ interface GenerateFieldsProps {
 
 /** Structured form for the `Generate` node — simple output descriptor; rule stays read-only. */
 function GenerateFields({ id, raw, onPatch }: GenerateFieldsProps) {
+  const prefix = useId();
   const { t } = useTranslation();
   const [descriptor, setDescriptor] = useState(raw.output.descriptor);
 
@@ -1814,11 +1885,13 @@ function GenerateFields({ id, raw, onPatch }: GenerateFieldsProps) {
   return (
     <>
       <FieldRow
+        htmlFor={`${prefix}-generate-output-descriptor`}
         label={t("workflow.editor.properties.generateOutputDescriptor", {
           defaultValue: "Output descriptor",
         })}
       >
         <Input
+          id={`${prefix}-generate-output-descriptor`}
           data-testid="rf-prop-generate-output-descriptor"
           value={descriptor}
           className="font-mono text-[11px]"
@@ -1827,9 +1900,11 @@ function GenerateFields({ id, raw, onPatch }: GenerateFieldsProps) {
         />
       </FieldRow>
       <FieldRow
+        htmlFor={`${prefix}-generate-output-as`}
         label={t("workflow.editor.properties.generateOutputAs", { defaultValue: "Output as" })}
       >
         <NativeSelect
+          id={`${prefix}-generate-output-as`}
           data-testid="rf-prop-generate-output-as"
           className="text-xs"
           value={raw.output.as}

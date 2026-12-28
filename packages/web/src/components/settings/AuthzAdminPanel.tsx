@@ -22,6 +22,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Textarea } from "../ui/input";
+import { PageHeader } from "../ui/page";
 import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
@@ -245,11 +246,7 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
     <>
       {alert !== "dead" && (
         <SectionTable
-          title={
-            alert
-              ? t("settings.operations.attention.alerts.authzDiffs")
-              : t("adminAccess.recentDiffs")
-          }
+          title={alert ? undefined : t("adminAccess.recentDiffs")}
           headers={[
             t("adminAccess.resource"),
             t("adminAccess.permission"),
@@ -302,11 +299,7 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
       )}
       {alert !== "diffs" && (
         <SectionTable
-          title={
-            alert
-              ? t("settings.operations.attention.alerts.authzDeadLetters")
-              : t("adminAccess.recentSync")
-          }
+          title={alert ? undefined : t("adminAccess.recentSync")}
           headers={[
             alert ? t("settings.review.operation") : t("adminAccess.syncStatus"),
             t("adminAccess.resourceRelation"),
@@ -399,10 +392,15 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
     const hasMore = (alert === "dead" ? outbox : diffs).length > PAGE_SIZE;
     return (
       <div className="space-y-4" data-testid="authz-alerts">
-        <div className="flex items-center justify-between gap-2">
-          {mobileReadOnly ? <p className="text-sm">{t("settings.desktopManage")}</p> : null}
-          <RefreshButton className="ml-auto" onClick={refresh} disabled={loading || retrying} />
-        </div>
+        <PageHeader
+          title={t(
+            alert === "dead"
+              ? "settings.operations.attention.alerts.authzDeadLetters"
+              : "settings.operations.attention.alerts.authzDiffs",
+          )}
+          subtitle={mobileReadOnly ? t("settings.desktopManage") : undefined}
+          actions={<RefreshButton onClick={refresh} disabled={loading || retrying} />}
+        />
         {loading ? (
           <p role="status">{t("common.loading")}</p>
         ) : loadError ? (
@@ -653,7 +651,7 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
               ) : null}
             </div>
 
-            <div className="grid gap-4 xl:grid-cols-2">{tables}</div>
+            <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">{tables}</div>
           </CardContent>
         </Card>
       </details>
@@ -687,18 +685,20 @@ function SectionTable({
   rows,
   empty,
 }: {
-  title: string;
+  title?: string;
   headers: string[];
   action?: ReactNode;
   rows: ReactNode[][];
   empty: string;
 }) {
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-semibold">{title}</h3>
-        {action}
-      </div>
+    <div className="min-w-0 space-y-2">
+      {title && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold">{title}</h3>
+          {action}
+        </div>
+      )}
       <SimpleTable headers={headers} rows={rows} empty={empty} />
     </div>
   );
@@ -713,7 +713,12 @@ function SimpleTable({
   rows: ReactNode[][];
   empty: string;
 }) {
-  if (rows.length === 0) return <p className="py-6 text-sm text-muted-foreground">{empty}</p>;
+  if (rows.length === 0)
+    return (
+      <p role="status" className="py-2 text-sm text-muted-foreground">
+        {empty}
+      </p>
+    );
   const cellKeys = ["primary", "secondary", "tertiary", "quaternary"] as const;
   return (
     <div className="max-h-[28rem] overflow-auto ">

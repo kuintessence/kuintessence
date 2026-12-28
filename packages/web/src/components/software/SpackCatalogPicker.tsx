@@ -5,7 +5,6 @@ import type {
   SpackCatalogPackage,
   SpackCatalogSourceFilter,
 } from "../../lib/software-client";
-import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
@@ -27,30 +26,26 @@ export function CatalogPackagePickerField({
   const { t } = useTranslation();
   return (
     <div
-      className="flex min-w-0 flex-col gap-2 border-border p-2 sm:flex-row sm:items-center sm:justify-between"
+      className="flex min-w-0 flex-col gap-2 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between"
       data-testid="software-usecase-package-field"
     >
-      <div className="min-w-0">
-        <div className="text-[11px] text-muted-foreground">
-          {t("software.manage.selectedCatalogPackage")}
-        </div>
+      <div className="kq-form-field text-sm">
+        <div className="kq-field-label">{t("software.manage.selectedCatalogPackage")}</div>
         {selected ? (
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="break-all font-mono text-sm font-semibold">{selected.name}</span>
             <Badge variant={selected.source === "upstream" ? "outline" : "brand"}>
               {sourceLabel(t, selected.source)}
             </Badge>
           </div>
         ) : (
-          <div className="mt-1 text-sm text-muted-foreground">
-            {t("software.manage.noSoftwareOption")}
-          </div>
+          <div className="text-muted-foreground">{t("software.manage.noSoftwareOption")}</div>
         )}
       </div>
       <Button
         type="button"
         variant="outline"
-        size="sm"
+        aria-haspopup="dialog"
         onClick={onOpen}
         disabled={disabled}
         data-testid="software-usecase-open-package-picker"
@@ -105,7 +100,7 @@ export function SpackCatalogPickerDialog({
           <DialogTitle>{t("software.manage.packagePickerTitle")}</DialogTitle>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-3">
-          <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
             <SearchInput
               aria-label={t("software.manage.catalogSearch")}
               value={search}
@@ -113,14 +108,18 @@ export function SpackCatalogPickerDialog({
               placeholder={t("software.manage.catalogSearch")}
               data-testid="software-usecase-catalog-search"
             />
-            <div className="kq-fill-row gap-1.5" data-testid="software-usecase-source-filters">
+            <div
+              className="kq-fill-row gap-1.5 max-[24rem]:grid max-[24rem]:grid-cols-2"
+              data-testid="software-usecase-source-filters"
+            >
               {(["all", "upstream", "official", "vendor"] satisfies SpackCatalogSourceFilter[]).map(
                 (item) => (
                   <Button
                     key={item}
                     type="button"
                     variant={source === item ? "default" : "outline"}
-                    size="sm"
+                    aria-pressed={source === item}
+                    className="px-3"
                     onClick={() => setSource(item)}
                   >
                     {sourceLabel(t, item)}
@@ -131,11 +130,15 @@ export function SpackCatalogPickerDialog({
           </div>
           <CatalogPickerPagination catalog={catalog} onPageChange={setPage} />
           <div
-            className="grid min-h-80 flex-1 auto-rows-max content-start gap-3 overflow-auto border-border p-2 sm:grid-cols-2 xl:grid-cols-3"
+            key={JSON.stringify([search, source, catalog?.page])}
+            className="grid min-h-32 flex-1 auto-rows-max content-start gap-x-6 overflow-auto overscroll-contain border-t border-border md:grid-cols-2"
+            aria-busy={!catalog}
             data-testid="software-usecase-catalog-grid"
           >
-            {packages.length === 0 ? (
-              <SmallEmpty icon={<Boxes />} text={t("software.manage.catalogNoMatches")} />
+            {!catalog ? null : packages.length === 0 ? (
+              <div className="col-span-full">
+                <SmallEmpty icon={<Boxes />} text={t("software.manage.catalogNoMatches")} />
+              </div>
             ) : (
               packages.map((pkg) => {
                 const key = catalogPackageKey(pkg);
@@ -144,67 +147,56 @@ export function SpackCatalogPickerDialog({
                   <button
                     key={key}
                     type="button"
-                    className={cn(
-                      "grid min-h-36 min-w-0 content-between gap-3 p-3 text-left transition-colors ",
-                      active ? "text-brand" : "",
-                    )}
+                    aria-pressed={active}
+                    className="flex min-w-0 items-center justify-between gap-3 border-b border-border px-2 py-3 text-left hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-pressed:bg-brand-soft"
                     onClick={() => choose(pkg)}
                     data-testid={`software-usecase-catalog-package-${pkg.source}-${pkg.name}`}
                   >
-                    <div className="min-w-0">
-                      <div className="flex min-w-0 items-start justify-between gap-2">
-                        <span className="break-all font-mono text-sm font-semibold text-foreground">
+                    <span className="grid min-w-0 gap-1 [overflow-wrap:anywhere]">
+                      <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+                        <span className="font-mono text-sm font-semibold text-foreground">
                           {pkg.name}
                         </span>
-                        <Badge variant={pkg.source === "upstream" ? "outline" : "brand"}>
-                          {sourceLabel(t, pkg.source)}
-                        </Badge>
-                      </div>
-                      {pkg.description ? (
-                        <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">
+                        {sourceLabel(t, pkg.source)}
+                      </span>
+                      {pkg.description && (
+                        <span className="line-clamp-2 text-xs text-muted-foreground">
                           {pkg.description}
-                        </p>
-                      ) : null}
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {pkg.metadata ? (
-                          <>
-                            <Badge variant="outline">
-                              {t("software.manage.versionCount", {
-                                count: pkg.metadata.versions.length,
-                              })}
-                            </Badge>
-                            <Badge variant="outline">
-                              {t("software.manage.variantCount", {
-                                count: pkg.metadata.variants.length,
-                              })}
-                            </Badge>
-                          </>
-                        ) : null}
-                        {pkg.tags.map((tag) => (
-                          <Badge key={tag} variant="outline">
-                            {tag}
-                          </Badge>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="flex justify-end text-xs">
-                      {active ? (
-                        <span className="inline-flex items-center gap-1 font-medium text-brand">
-                          <Check className="h-3.5 w-3.5" />
-                          {t("software.manage.selected")}
-                        </span>
-                      ) : (
-                        <span className="font-medium text-brand">
-                          {t("software.manage.choose")}
                         </span>
                       )}
-                    </div>
+                      {pkg.metadata && (
+                        <span className="flex flex-wrap gap-x-3 text-xs tabular-nums text-muted-foreground">
+                          <span>
+                            {t("software.manage.versionCount", {
+                              count: pkg.metadata.versions.length,
+                            })}
+                          </span>
+                          <span>
+                            {t("software.manage.variantCount", {
+                              count: pkg.metadata.variants.length,
+                            })}
+                          </span>
+                        </span>
+                      )}
+                      {pkg.tags.length > 0 && (
+                        <span className="flex flex-wrap gap-1">
+                          {pkg.tags.map((tag) => (
+                            <Badge key={tag} variant="outline">
+                              {tag}
+                            </Badge>
+                          ))}
+                        </span>
+                      )}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-brand">
+                      {active && <Check aria-hidden="true" className="size-4" />}
+                      {t(active ? "software.manage.selected" : "software.manage.choose")}
+                    </span>
                   </button>
                 );
               })
             )}
           </div>
-          <CatalogPickerPagination catalog={catalog} onPageChange={setPage} compact />
         </DialogBody>
       </DialogContent>
     </Dialog>
@@ -213,17 +205,15 @@ export function SpackCatalogPickerDialog({
 
 function CatalogPickerPagination({
   catalog,
-  compact = false,
   onPageChange,
 }: {
   catalog: SpackCatalog | null;
-  compact?: boolean;
   onPageChange: (value: number) => void;
 }) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-      <div className="text-xs text-muted-foreground">
+      <div role="status" className="text-xs text-muted-foreground tabular-nums">
         {catalog
           ? t("software.manage.catalogResultCount", {
               shown: catalog.packages.length,
@@ -236,9 +226,7 @@ function CatalogPickerPagination({
           previous={{
             disabled: !catalog.hasPrevious,
             onClick: () => onPageChange(Math.max(1, catalog.page - 1)),
-            "data-testid": compact
-              ? "software-usecase-catalog-prev-bottom"
-              : "software-usecase-catalog-prev",
+            "data-testid": "software-usecase-catalog-prev",
             children: (
               <>
                 <ChevronLeft />
@@ -249,9 +237,7 @@ function CatalogPickerPagination({
           next={{
             disabled: !catalog.hasNext,
             onClick: () => onPageChange(catalog.page + 1),
-            "data-testid": compact
-              ? "software-usecase-catalog-next-bottom"
-              : "software-usecase-catalog-next",
+            "data-testid": "software-usecase-catalog-next",
             children: (
               <>
                 {t("software.manage.nextPage")}
@@ -260,7 +246,7 @@ function CatalogPickerPagination({
             ),
           }}
         >
-          <span className="font-mono text-[11px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground tabular-nums">
             {t("software.manage.catalogPageStatus", {
               page: catalog.page,
               total: catalog.totalPages,

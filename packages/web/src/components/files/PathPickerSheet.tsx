@@ -15,7 +15,7 @@ import {
   Loader2,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { ApiError, api } from "../../lib/api-client";
@@ -86,6 +86,8 @@ export interface PathPickerSheetProps {
 export interface PathPickerFieldProps extends Omit<PathPickerSheetProps, "open" | "onOpenChange"> {
   value: string;
   emptyValue?: string;
+  name?: string;
+  error?: string;
   testId: string;
 }
 
@@ -102,18 +104,26 @@ function firstLocation(
 export function PathPickerField({
   value,
   emptyValue,
+  name,
+  error,
   testId,
   onSelect,
   ...pickerProps
 }: PathPickerFieldProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const errorId = useId();
   const fallbackEmptyValue = emptyValue ?? t("files.pathPicker.emptyValue");
   return (
     <>
-      <div className="flex items-center gap-2 border-border px-3 py-2">
+      <div
+        className={cn(
+          "flex min-w-0 items-center gap-3 rounded-md border py-1 pl-3 pr-1",
+          error ? "border-status-failed" : "border-input",
+        )}
+      >
         <span
-          className="min-w-0 flex-1 font-mono text-xs [overflow-wrap:anywhere]"
+          className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]"
           title={value || fallbackEmptyValue}
           data-testid={testId}
         >
@@ -124,7 +134,10 @@ export function PathPickerField({
           variant="outline"
           size="sm"
           className="min-h-11 shrink-0 sm:min-h-0"
+          name={name}
           aria-label={pickerProps.title}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           onClick={() => setOpen(true)}
           data-testid={`${testId}-picker`}
         >
@@ -132,6 +145,11 @@ export function PathPickerField({
           {t("files.pathPicker.choose")}
         </Button>
       </div>
+      {error && (
+        <p role="alert" id={errorId} className="text-xs text-status-failed">
+          {error}
+        </p>
+      )}
       <PathPickerSheet
         {...pickerProps}
         open={open}
@@ -617,7 +635,7 @@ function CloudBrowser({
           <EmptyBrowserState message={t("files.pathPicker.cloudEmpty")} />
         ) : (
           <Table className="w-full table-fixed text-sm">
-            <TableHeader className=" text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+            <TableHeader className=" text-left text-xs uppercase tracking-wide text-muted-foreground">
               <TableRow>
                 <TableHead className="min-w-0 px-3 py-2 font-medium">
                   {t("files.table.name")}
@@ -663,7 +681,7 @@ function CloudBrowser({
                       <TableCell className="hidden px-3 py-2 text-right font-mono text-xs text-muted-foreground sm:table-cell">
                         {fmtBytes(row.totalSize)}
                       </TableCell>
-                      <TableCell className="hidden px-3 py-2 font-mono text-[11px] text-muted-foreground md:table-cell">
+                      <TableCell className="hidden px-3 py-2 font-mono text-xs text-muted-foreground md:table-cell">
                         {relativeFromNow(row.latestModifiedAt, undefined, language)}
                       </TableCell>
                       {mode === "directory" ? (
@@ -740,7 +758,7 @@ function CloudBrowser({
                     <TableCell className="hidden px-3 py-2 text-right font-mono text-xs text-muted-foreground sm:table-cell">
                       {fmtBytes(row.obj.size)}
                     </TableCell>
-                    <TableCell className="hidden px-3 py-2 font-mono text-[11px] text-muted-foreground md:table-cell">
+                    <TableCell className="hidden px-3 py-2 font-mono text-xs text-muted-foreground md:table-cell">
                       {relativeFromNow(row.obj.mtime, undefined, language)}
                     </TableCell>
                     {mode === "directory" ? <TableCell className="px-3 py-2" /> : null}
@@ -823,7 +841,7 @@ function ClusterBrowser({
               recent
               expandable
               data-testid="path-picker-agent-select"
-              className="min-w-0 max-w-full font-mono text-[11px]"
+              className="min-w-0 max-w-full font-mono text-xs"
               aria-label={t("files.clusterAgent")}
               value={agent?.agentId ?? ""}
               onChange={(event) => onAgentChange(event.target.value)}
@@ -848,7 +866,7 @@ function ClusterBrowser({
               value={activeRoot}
               onChange={(event) => onRootChange(event.target.value)}
               aria-label={t("files.pathPicker.clusterRoot")}
-              className="min-w-0 max-w-44 font-mono text-[11px]"
+              className="min-w-0 max-w-44 font-mono text-xs"
               data-testid="path-picker-cluster-root-select"
             >
               {roots.map((root) => (
@@ -877,7 +895,7 @@ function ClusterBrowser({
           />
         ) : (
           <Table className="w-full table-fixed text-sm">
-            <TableHeader className=" text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+            <TableHeader className=" text-left text-xs uppercase tracking-wide text-muted-foreground">
               <TableRow>
                 <TableHead className="min-w-0 px-3 py-2 font-medium">
                   {t("files.table.name")}
@@ -952,7 +970,7 @@ function ClusterBrowser({
                     <TableCell className="hidden px-3 py-2 text-right font-mono text-xs text-muted-foreground sm:table-cell">
                       {fmtBytes(entry.size)}
                     </TableCell>
-                    <TableCell className="hidden px-3 py-2 font-mono text-[11px] text-muted-foreground md:table-cell">
+                    <TableCell className="hidden px-3 py-2 font-mono text-xs text-muted-foreground md:table-cell">
                       {relativeFromNow(entry.modifiedAt, undefined, language)}
                     </TableCell>
                     {mode === "directory" ? (

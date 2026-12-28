@@ -28,7 +28,7 @@ export function FormField({
     .filter(Boolean)
     .join(" ");
   return (
-    <div className={cn("grid min-w-0 content-start gap-1.5 text-sm", className)}>
+    <div className={cn("kq-form-field", className)}>
       <label htmlFor={controlId}>{label}</label>
       {children({
         id: controlId,

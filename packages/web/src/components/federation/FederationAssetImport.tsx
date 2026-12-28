@@ -72,7 +72,7 @@ export function FederationAssetImport({
     >
       <h3 className="font-semibold">{t(`federation.assets.add.${kind}`)}</h3>
       <fieldset disabled={busy} className="space-y-4">
-        <label className="block space-y-1 text-sm" htmlFor={`${id}-origin`}>
+        <label className="kq-form-field" htmlFor={`${id}-origin`}>
           <span>{t("federation.assets.origin")}</span>
           <Input
             id={`${id}-origin`}
@@ -108,7 +108,7 @@ export function FederationAssetImport({
                 }}
               />
             </label>
-            <label className="block space-y-1 text-sm" htmlFor={`${id}-content`}>
+            <label className="kq-form-field" htmlFor={`${id}-content`}>
               <span>{t("federation.assets.content")}</span>
               <Textarea
                 id={`${id}-content`}
@@ -126,7 +126,7 @@ export function FederationAssetImport({
           </>
         ) : (
           <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-            <label className="block min-w-0 space-y-1 text-sm" htmlFor={`${id}-kind`}>
+            <label className="kq-form-field min-w-0" htmlFor={`${id}-kind`}>
               <span>{t("federation.assets.kind")}</span>
               <select
                 id={`${id}-kind`}
@@ -142,11 +142,7 @@ export function FederationAssetImport({
               </select>
             </label>
             {(["id", "revision", "digest"] as const).map((field) => (
-              <label
-                key={field}
-                className="block min-w-0 space-y-1 text-sm"
-                htmlFor={`${id}-${field}`}
-              >
+              <label key={field} className="kq-form-field min-w-0" htmlFor={`${id}-${field}`}>
                 <span>{t(`federation.assets.${field}`)}</span>
                 <Input
                   id={`${id}-${field}`}
@@ -156,10 +152,7 @@ export function FederationAssetImport({
                 />
               </label>
             ))}
-            <label
-              className="block min-w-0 space-y-1 text-sm sm:col-span-2"
-              htmlFor={`${id}-local`}
-            >
+            <label className="kq-form-field min-w-0 sm:col-span-2" htmlFor={`${id}-local`}>
               <span>{t("federation.assets.localRevision")}</span>
               <Input
                 id={`${id}-local`}

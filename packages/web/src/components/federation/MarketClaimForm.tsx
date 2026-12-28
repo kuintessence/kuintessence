@@ -158,7 +158,7 @@ export function MarketClaimForm({
       {agreements.isError || approval.isError || requests.isError ? (
         <p role="alert">{t("federation.loadFailed")}</p>
       ) : null}
-      <div className="space-y-1 text-sm">
+      <div className="kq-form-field">
         <label htmlFor={id}>{t("federation.market.fields.contract")}</label>
         <select
           id={id}
@@ -192,7 +192,7 @@ export function MarketClaimForm({
         <>
           {!chosen ? <p className="text-sm">{t("federation.market.waitingRequest")}</p> : null}
           {candidates.length ? (
-            <div className="space-y-1 text-sm">
+            <div className="kq-form-field">
               <label htmlFor={`${id}-request`}>{t("federation.market.fields.reservation")}</label>
               <select
                 id={`${id}-request`}

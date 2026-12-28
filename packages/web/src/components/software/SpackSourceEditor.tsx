@@ -82,9 +82,9 @@ export function SpackSourceEditor({
   });
   const Editor = code && module.data;
   return (
-    <div className="grid gap-2">
-      <div className="flex items-center gap-2 text-sm">
-        <span>package.py</span>
+    <div className="grid min-w-0 gap-2">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="kq-field-label mr-auto">package.py</span>
         <Button
           type="button"
           variant="outline"
@@ -124,9 +124,9 @@ export function SpackSourceEditor({
       )}
       {structured &&
         (fields.length ? (
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="kq-field-grid sm:grid-cols-2">
             {fields.map((field) => (
-              <label key={field.from} className="grid gap-1 text-xs">
+              <label key={field.from} className="kq-form-field text-sm">
                 {field.label}
                 <Input
                   value={field.value}

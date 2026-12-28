@@ -62,7 +62,7 @@ export function SpackInstallBindingForm({
         void onChange(command.data);
       }}
     >
-      <div className="block space-y-1 text-xs">
+      <div className="kq-form-field">
         <label htmlFor={`${id}-action`} className="block">
           {t("materials.installBinding.action")}
         </label>
@@ -83,13 +83,13 @@ export function SpackInstallBindingForm({
         </NativeSelect>
       </div>
       {action === "bind" ? (
-        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+        <div className="kq-field-grid items-end md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
           {[
             { key: "repositoryId", value: repositoryId, set: setRepositoryId, max: 64 },
             { key: "manifestDigest", value: manifestDigest, set: setManifestDigest, max: 71 },
           ].map((field) => (
-            <label key={field.key} htmlFor={`${id}-${field.key}`} className="min-w-0 text-xs">
-              <span>{t(`materials.installBinding.${field.key}`)}</span>
+            <label key={field.key} htmlFor={`${id}-${field.key}`} className="kq-form-field">
+              <span className="kq-field-label">{t(`materials.installBinding.${field.key}`)}</span>
               <Input
                 id={`${id}-${field.key}`}
                 className="font-mono"
@@ -121,8 +121,8 @@ export function SpackInstallBindingForm({
           </Button>
         </div>
       ) : null}
-      <label htmlFor={`${id}-reason`} className="block space-y-1 text-xs">
-        <span>{t("materials.installBinding.reason")}</span>
+      <label htmlFor={`${id}-reason`} className="kq-form-field">
+        <span className="kq-field-label">{t("materials.installBinding.reason")}</span>
         <Textarea
           id={`${id}-reason`}
           className="min-h-20 w-full resize-y"

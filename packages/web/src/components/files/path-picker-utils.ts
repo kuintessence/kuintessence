@@ -98,6 +98,12 @@ export function basenameFromPath(value: string): string {
   return value.split("/").filter(Boolean).pop() ?? "";
 }
 
+// Quota requests are entered in GB. Rounding to TB can hide a 1 GB change.
+export function formatQuota(bytes: number): string {
+  const gigabytes = bytes / 1024 ** 3;
+  return Number.isInteger(gigabytes) ? `${gigabytes} GB` : fmtBytes(bytes);
+}
+
 export function fmtBytes(bytes: number | null | undefined): string {
   if (bytes == null) return "-";
   if (bytes === 0) return "0 B";

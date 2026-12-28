@@ -46,6 +46,7 @@ import { CommercialSettlementPanel } from "./CommercialSettlementPanel";
 import { CommercialTerms } from "./CommercialTerms";
 import { CommercialUsagePanel } from "./CommercialUsagePanel";
 import {
+  FederationAccessNotice,
   FederationEmpty,
   FederationLoadError,
   FederationPanelHeader,
@@ -233,9 +234,10 @@ export function CommercialPanel({
     );
   if (!canRead)
     return (
-      <p role="status" className="text-sm text-muted-foreground">
-        {t("federation.agreements.noPermission")}
-      </p>
+      <FederationAccessNotice
+        message={t("federation.agreements.noPermission")}
+        capabilities={capabilities}
+      />
     );
   return (
     <div className="space-y-5">

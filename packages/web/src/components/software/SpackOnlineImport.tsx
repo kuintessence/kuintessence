@@ -143,7 +143,7 @@ export function SpackOnlineImport({
   const error = ["invalid", "denied", "failed", "unknown"].includes(visibleStatus);
   return (
     <section aria-labelledby={`${id}-title`} className="min-w-0 space-y-2 border-border py-3">
-      <h3 id={`${id}-title`} className="text-xs font-medium">
+      <h3 id={`${id}-title`} className="text-sm font-semibold">
         {t(`spackOnline.${kind}Title`)}
       </h3>
       {availability === "disabled" && <p role="status">{t("spackOnline.disabled")}</p>}

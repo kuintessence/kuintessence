@@ -51,7 +51,7 @@ export function FederationSiteForm({
         {t(site ? "federation.editSite" : "federation.addSite")}
       </h3>
       <fieldset disabled={busy || blocked} className="grid gap-4 sm:grid-cols-2">
-        <label className="space-y-1 text-sm" htmlFor={`${fieldId}-siteName`}>
+        <label className="kq-form-field" htmlFor={`${fieldId}-siteName`}>
           {t("federation.siteName")}
           <Input
             id={`${fieldId}-siteName`}
@@ -61,7 +61,7 @@ export function FederationSiteForm({
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        <label className="space-y-1 text-sm" htmlFor={`${fieldId}-siteId`}>
+        <label className="kq-form-field" htmlFor={`${fieldId}-siteId`}>
           {t("federation.siteId")}
           <Input
             id={`${fieldId}-siteId`}
@@ -72,7 +72,7 @@ export function FederationSiteForm({
             className="font-mono"
           />
         </label>
-        <label className="space-y-1 text-sm sm:col-span-2" htmlFor={`${fieldId}-endpoint`}>
+        <label className="kq-form-field sm:col-span-2" htmlFor={`${fieldId}-endpoint`}>
           {t("federation.endpoint")}
           <Input
             id={`${fieldId}-endpoint`}
@@ -153,7 +153,7 @@ export function FederationKeyForm({
     >
       <h3 className="text-base font-semibold">{t("federation.addKey")}</h3>
       <fieldset disabled={busy || blocked} className="space-y-4">
-        <label className="block space-y-1 text-sm" htmlFor={`${fieldId}-keyId`}>
+        <label className="kq-form-field" htmlFor={`${fieldId}-keyId`}>
           {t("federation.keyId")}
           <Input
             id={`${fieldId}-keyId`}
@@ -163,7 +163,7 @@ export function FederationKeyForm({
             onChange={(e) => setKeyId(e.target.value)}
           />
         </label>
-        <label className="block space-y-1 text-sm" htmlFor={`${fieldId}-publicKey`}>
+        <label className="kq-form-field" htmlFor={`${fieldId}-publicKey`}>
           {t("federation.publicKey")}
           <Textarea
             id={`${fieldId}-publicKey`}
@@ -177,7 +177,7 @@ export function FederationKeyForm({
           />
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block space-y-1 text-sm" htmlFor={`${fieldId}-validFrom`}>
+          <label className="kq-form-field" htmlFor={`${fieldId}-validFrom`}>
             {t("federation.validFrom")}
             <Input
               id={`${fieldId}-validFrom`}
@@ -187,7 +187,7 @@ export function FederationKeyForm({
               onChange={(e) => setFrom(e.target.value)}
             />
           </label>
-          <label className="block space-y-1 text-sm" htmlFor={`${fieldId}-validUntil`}>
+          <label className="kq-form-field" htmlFor={`${fieldId}-validUntil`}>
             {t("federation.validUntil")}
             <Input
               id={`${fieldId}-validUntil`}
@@ -251,7 +251,7 @@ export function FederationCertificateForm({
       }}
     >
       <h3 className="text-base font-semibold">{t("federation.addCertificate")}</h3>
-      <label className="block space-y-1 text-sm" htmlFor={`${fieldId}-certificatePem`}>
+      <label className="kq-form-field" htmlFor={`${fieldId}-certificatePem`}>
         {t("federation.certificatePem")}
         <Textarea
           id={`${fieldId}-certificatePem`}

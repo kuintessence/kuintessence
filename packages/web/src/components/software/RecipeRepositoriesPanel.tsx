@@ -57,7 +57,7 @@ export function RecipeRepositoriesPanel({ canManage }: { canManage: boolean }) {
   if (sessionKey === null) {
     return (
       <section className="space-y-2 py-4" data-testid="recipe-repositories-panel">
-        <h2 className="text-sm font-semibold">{t("recipes.title")}</h2>
+        <h2 className="text-base font-semibold">{t("recipes.title")}</h2>
         <p className="text-xs text-muted-foreground">{t("recipes.signedOut")}</p>
       </section>
     );
@@ -155,7 +155,7 @@ function RepositoryPanel({
       data-testid="recipe-repositories-panel"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">{t("recipes.title")}</h2>
+        <h2 className="text-base font-semibold">{t("recipes.title")}</h2>
         <Button
           size="icon"
           variant="ghost"

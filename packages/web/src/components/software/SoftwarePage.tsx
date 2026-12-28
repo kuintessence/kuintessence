@@ -696,13 +696,13 @@ export function SoftwarePage() {
           >
             <DialogHeader>
               <DialogTitle>{t("software.access.requestInstall")}</DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="[overflow-wrap:anywhere]">
                 {requestedAsset.name} {requestedAsset.version}
               </DialogDescription>
             </DialogHeader>
             <DialogBody className="space-y-3 text-sm">
-              <label className="grid gap-2">
-                <span>{t("software.access.reasonOptional")}</span>
+              <label className="kq-form-field">
+                <span className="kq-field-label">{t("software.access.reasonOptional")}</span>
                 <Textarea
                   value={requestReason}
                   disabled={requestAccess.isPending || alreadyRequested}
@@ -915,10 +915,10 @@ function SoftwareStickyControls({
   const { t } = useTranslation();
   return (
     <div
-      className="sticky top-14 z-10 space-y-3 bg-background/95 py-2 backdrop-blur"
+      className="z-10 space-y-3 bg-background py-2 md:sticky md:top-14 fluent:border-b fluent:border-border fluent:bg-card"
       data-testid="software-sticky-controls"
     >
-      <TabsList className="flex h-auto w-full flex-wrap justify-start">
+      <TabsList className="flex h-auto w-full flex-wrap justify-start fluent:max-sm:grid fluent:max-sm:grid-cols-2 fluent:[&>button]:gap-1.5 fluent:[&>button]:whitespace-normal fluent:[&>button]:px-2 fluent:[&_svg]:size-4 fluent:[&_svg]:shrink-0">
         <TabsTrigger value="templates" data-testid="software-tab-templates">
           <Workflow />
           {t("software.tabs.templates")}
@@ -1419,7 +1419,7 @@ function CatalogToolbar({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="space-y-3 py-3">
+    <div className="space-y-3 py-3 fluent:pt-0 fluent:pb-1">
       <ListToolbar
         search={{
           "aria-label": searchPlaceholder,
@@ -1438,7 +1438,13 @@ function CatalogToolbar({
         }
       />
       {tags.length > 0 || activeTag || children ? (
-        <div className="kq-fill-row gap-1.5 sm:[&>button]:flex-none" data-testid={tagTestId}>
+        <div
+          className={cn(
+            "kq-fill-row gap-1.5 sm:[&>button]:flex-none",
+            children && "max-[24rem]:grid max-[24rem]:grid-cols-2",
+          )}
+          data-testid={tagTestId}
+        >
           {tags.length > 0 || activeTag ? (
             <TagButton active={activeTag === null} onClick={() => setActiveTag(null)}>
               {t("common.all", { defaultValue: "全部" })}

@@ -157,7 +157,7 @@ export function CommercialDisputeCreate({
           }
         }}
       >
-        <label htmlFor={`${id}-reason`} className="block space-y-1 text-sm">
+        <label htmlFor={`${id}-reason`} className="kq-form-field">
           <span>{t("federation.dispute.openReason")}</span>
           <Textarea
             id={`${id}-reason`}
@@ -169,7 +169,7 @@ export function CommercialDisputeCreate({
             onChange={(event) => setReason(event.target.value)}
           />
         </label>
-        <label htmlFor={`${id}-request`} className="block space-y-1 text-sm">
+        <label htmlFor={`${id}-request`} className="kq-form-field">
           <span>{t("federation.dispute.requestedResolution")}</span>
           <Textarea
             id={`${id}-request`}

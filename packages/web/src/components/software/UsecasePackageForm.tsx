@@ -12,9 +12,10 @@ import { Button } from "../ui/button";
 import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { CatalogPackagePickerField, SpackCatalogPickerDialog } from "./SpackCatalogPicker";
-import { SpackSpecConfigSheet, SpackSpecPickerField } from "./SpackSpecPicker";
+import { SpackSpecPickerField } from "./SpackSpecPicker";
 import { optionalText } from "./software-fields";
-import { makeUsecaseSpec } from "./spack-spec";
+import { catalogPackageKey } from "./spack-catalog";
+import { emptySpackSpec, makeUsecaseSpec } from "./spack-spec";
 
 export function UsecasePackageForm({
   catalog,
@@ -42,38 +43,38 @@ export function UsecasePackageForm({
   const { t } = useTranslation();
   const id = useId();
   const [name, setName] = useState("");
+  const [attempted, setAttempted] = useState(false);
+  const requiredMessage = t("software.manage.requiredField");
   const [version, setVersion] = useState("0.1.0");
   const [description, setDescription] = useState("");
   const [commandFile, setCommandFile] = useState("");
   const [inputDescriptor, setInputDescriptor] = useState("script");
   const [argumentFormat, setArgumentFormat] = useState("{}");
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [specOpen, setSpecOpen] = useState(false);
   const [selectedPackage, setSelectedPackage] = useState<SpackCatalogPackage | null>(null);
-  const [softwareVersion, setSoftwareVersion] = useState("");
-  const [compiler, setCompiler] = useState("");
-  const [moduleName, setModuleName] = useState("");
-  const [variants, setVariants] = useState("");
+  const [spec, setSpec] = useState(emptySpackSpec);
   const catalogUnavailable = Boolean(catalogError);
   useEffect(() => {
     if (!catalogUnavailable) return;
     setSelectedPackage(null);
     setPickerOpen(false);
-    setSpecOpen(false);
+    setSpec(emptySpackSpec);
   }, [catalogUnavailable]);
   return (
     <form
-      className="grid min-w-0 grid-cols-1 content-start gap-3 border-b border-border p-3"
+      noValidate
+      className="kq-field-grid grid-cols-1"
       data-testid="software-usecase-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (
-          catalogUnavailable ||
-          !name.trim() ||
-          !version.trim() ||
-          !commandFile.trim() ||
-          !selectedPackage
-        ) {
+        if (catalogUnavailable || !selectedPackage || isPending || requiresActiveOrganization)
+          return;
+        setAttempted(true);
+        const missingField = Object.entries({ name, version, commandFile }).find(
+          ([, value]) => !value.trim(),
+        );
+        if (missingField) {
+          document.getElementById(`${id}-${missingField[0]}`)?.focus();
           return;
         }
         onSubmit({
@@ -85,19 +86,15 @@ export function UsecasePackageForm({
             inputDescriptor.trim(),
             argumentFormat,
             selectedPackage,
-            {
-              compiler,
-              moduleName,
-              variants,
-              version: softwareVersion,
-            },
+            spec,
           ),
         });
       }}
     >
       {catalogError ? (
         <div
-          className="flex min-w-0 items-start gap-2 p-3 text-sm text-status-failed"
+          role="alert"
+          className="flex min-w-0 items-start gap-2 text-sm text-status-failed"
           data-testid="software-usecase-catalog-error"
         >
           <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
@@ -114,13 +111,28 @@ export function UsecasePackageForm({
           {t("software.manage.activeOrganizationRequired")}
         </div>
       ) : null}
-      <div className="grid gap-2 md:grid-cols-[1fr_120px]">
-        <FormField id={`${id}-name`} label={t("software.manage.usecaseName")}>
-          {(field) => <Input {...field} value={name} onChange={(e) => setName(e.target.value)} />}
-        </FormField>
-        <FormField id={`${id}-version`} label={t("software.manage.version")}>
+      <div className="kq-field-grid md:grid-cols-[minmax(0,1fr)_10rem]">
+        <FormField
+          id={`${id}-name`}
+          error={attempted && !name.trim() && requiredMessage}
+          label={t("software.manage.usecaseName")}
+        >
           {(field) => (
-            <Input {...field} value={version} onChange={(e) => setVersion(e.target.value)} />
+            <Input {...field} required value={name} onChange={(e) => setName(e.target.value)} />
+          )}
+        </FormField>
+        <FormField
+          id={`${id}-version`}
+          error={attempted && !version.trim() && requiredMessage}
+          label={t("software.manage.version")}
+        >
+          {(field) => (
+            <Input
+              {...field}
+              required
+              value={version}
+              onChange={(e) => setVersion(e.target.value)}
+            />
           )}
         </FormField>
       </div>
@@ -129,9 +141,18 @@ export function UsecasePackageForm({
           <Input {...field} value={description} onChange={(e) => setDescription(e.target.value)} />
         )}
       </FormField>
-      <FormField id={`${id}-commandFile`} label={t("software.manage.commandFile")}>
+      <FormField
+        id={`${id}-commandFile`}
+        error={attempted && !commandFile.trim() && requiredMessage}
+        label={t("software.manage.commandFile")}
+      >
         {(field) => (
-          <Input {...field} value={commandFile} onChange={(e) => setCommandFile(e.target.value)} />
+          <Input
+            {...field}
+            required
+            value={commandFile}
+            onChange={(e) => setCommandFile(e.target.value)}
+          />
         )}
       </FormField>
       <CatalogPackagePickerField
@@ -145,7 +166,15 @@ export function UsecasePackageForm({
         catalog={catalog}
         open={pickerOpen}
         onOpenChange={setPickerOpen}
-        onSelect={setSelectedPackage}
+        onSelect={(nextPackage) => {
+          if (
+            !selectedPackage ||
+            catalogPackageKey(selectedPackage) !== catalogPackageKey(nextPackage)
+          ) {
+            setSpec(emptySpackSpec);
+          }
+          setSelectedPackage(nextPackage);
+        }}
         search={catalogSearch}
         selected={selectedPackage}
         setPage={setCatalogPage}
@@ -153,32 +182,8 @@ export function UsecasePackageForm({
         setSource={setCatalogSource}
         source={catalogSource}
       />
-      <SpackSpecPickerField
-        compiler={compiler}
-        metadata={selectedPackage?.metadata}
-        moduleName={moduleName}
-        onOpen={() => setSpecOpen(true)}
-        packageName={selectedPackage?.metadata?.name ?? selectedPackage?.name ?? null}
-        defaultSpec={selectedPackage?.defaultSpec}
-        softwareVersion={softwareVersion}
-        variants={variants}
-      />
-      <SpackSpecConfigSheet
-        compiler={compiler}
-        metadata={selectedPackage?.metadata}
-        moduleName={moduleName}
-        onCompilerChange={setCompiler}
-        onModuleNameChange={setModuleName}
-        onOpenChange={setSpecOpen}
-        onSoftwareVersionChange={setSoftwareVersion}
-        onVariantsChange={setVariants}
-        open={specOpen}
-        packageName={selectedPackage?.metadata?.name ?? selectedPackage?.name ?? null}
-        defaultSpec={selectedPackage?.defaultSpec}
-        softwareVersion={softwareVersion}
-        variants={variants}
-      />
-      <div className="grid gap-2 md:grid-cols-2">
+      <SpackSpecPickerField selected={selectedPackage} config={spec} onApply={setSpec} />
+      <div className="kq-field-grid md:grid-cols-2">
         <FormField id={`${id}-inputDescriptor`} label={t("software.manage.inputDescriptor")}>
           {(field) => (
             <Input
@@ -198,10 +203,10 @@ export function UsecasePackageForm({
           )}
         </FormField>
       </div>
-      <div className="flex justify-end">
+      <div className="flex justify-end border-t border-border pt-4">
         <Button
           type="submit"
-          size="sm"
+          className="w-full sm:w-auto"
           disabled={
             catalogUnavailable || !selectedPackage || isPending || requiresActiveOrganization
           }

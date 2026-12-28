@@ -294,7 +294,7 @@ export function CommercialEditor({
           </p>
           <fieldset disabled={disabled} className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="space-y-2 text-sm">
+              <label className="kq-form-field">
                 <span className="block">{t("federation.commercial.consideration")}</span>
                 <select
                   className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -319,7 +319,7 @@ export function CommercialEditor({
                   ))}
                 </select>
               </label>
-              <label htmlFor={`${id}-domain`} className="space-y-2 text-sm">
+              <label htmlFor={`${id}-domain`} className="kq-form-field">
                 <span className="block">{t("federation.commercial.domain")}</span>
                 <Input
                   required
@@ -400,7 +400,7 @@ export function CommercialEditor({
                       <label
                         key={field}
                         htmlFor={`${id}-${priceIds[index]}-${field}`}
-                        className="min-w-0 space-y-2 text-sm"
+                        className="kq-form-field min-w-0"
                       >
                         <span className="block">{t(`federation.commercial.${field}`)}</span>
                         <Input
@@ -461,7 +461,7 @@ export function CommercialEditor({
                 {t("federation.commercial.addPrice")}
               </Button>
             </section>
-            <label htmlFor={`${id}-text`} className="block space-y-2 text-sm">
+            <label htmlFor={`${id}-text`} className="kq-form-field">
               <span className="block">{t("federation.commercial.terms")}</span>
               <Textarea
                 required

@@ -1,4 +1,4 @@
-import { Inbox } from "lucide-react";
+import { Inbox, ShieldOff } from "lucide-react";
 import { Children, createContext, type ReactNode, useContext, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { getAuthState, subscribeAuthState } from "../../lib/auth";
@@ -32,6 +32,31 @@ export function FederationEmpty({ children }: { children: ReactNode }) {
     <div className="federation-empty" role="status">
       <Inbox aria-hidden="true" className="size-6 text-muted-foreground" />
       <p className="text-sm text-muted-foreground">{children}</p>
+    </div>
+  );
+}
+
+export function FederationAccessNotice({
+  message,
+  capabilities,
+  onRefresh,
+}: {
+  message: string;
+  capabilities: { isFetching: boolean; refetch: () => unknown };
+  onRefresh?: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="federation-empty">
+      <ShieldOff aria-hidden="true" className="size-6 text-muted-foreground" />
+      <p role="status" className="text-sm">
+        {message}
+      </p>
+      <RefreshButton
+        label={t("federation.refresh")}
+        disabled={capabilities.isFetching}
+        onClick={onRefresh ?? (() => void capabilities.refetch())}
+      />
     </div>
   );
 }

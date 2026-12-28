@@ -271,7 +271,7 @@ export function OrganizationMembershipPanel() {
               </div>
             ) : (
               <>
-                <div className="space-y-2">
+                <div className="kq-form-field">
                   <label htmlFor="membership-user" className="text-sm font-medium">
                     {t("adminAccess.user")}
                   </label>
@@ -314,7 +314,7 @@ export function OrganizationMembershipPanel() {
                     <p className="text-xs text-muted-foreground">{t("adminAccess.moreUsers")}</p>
                   ) : null}
                 </div>
-                <div className="space-y-2">
+                <div className="kq-form-field">
                   <label htmlFor="membership-org" className="text-sm font-medium">
                     {t("adminAccess.organization")}
                   </label>
@@ -367,7 +367,7 @@ export function OrganizationMembershipPanel() {
                 ) : null}
               </>
             )}
-            <div className="space-y-2">
+            <div className="kq-form-field">
               <label htmlFor="membership-role" className="text-sm font-medium">
                 {t("adminAccess.orgRole")}
               </label>

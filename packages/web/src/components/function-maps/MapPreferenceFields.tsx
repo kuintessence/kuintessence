@@ -33,7 +33,7 @@ export function MapPreferenceFields({
         </label>
       ))}
       {value.mode === "fixed" ? (
-        <label className="block space-y-2 text-sm">
+        <label className="kq-form-field">
           <span>{t("functionMaps.preferences.default")}</span>
           <NativeSelect
             value={values.includes(value.fixed) ? value.fixed : values[0]}

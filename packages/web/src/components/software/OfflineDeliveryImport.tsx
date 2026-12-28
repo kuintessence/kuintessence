@@ -135,8 +135,8 @@ export function OfflineDeliveryImport({
         {t("materials.offline.title")}
       </summary>
       <div className="space-y-4 py-4" aria-busy={busy}>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="min-w-0 space-y-2">
+        <div className="kq-field-grid md:grid-cols-2">
+          <div className="kq-form-field">
             <label htmlFor={`${id}-plan`} className="block text-sm font-medium">
               {t("materials.offline.plan")}
             </label>
@@ -148,7 +148,7 @@ export function OfflineDeliveryImport({
               onChange={(event) => void select(event.target.files?.[0])}
             />
           </div>
-          <div className="min-w-0 space-y-2">
+          <div className="kq-form-field">
             <label htmlFor={`${id}-files`} className="block text-sm font-medium">
               {t("materials.offline.directory")}
             </label>

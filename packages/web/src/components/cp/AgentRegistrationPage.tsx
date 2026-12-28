@@ -279,14 +279,11 @@ export function AgentRegistrationPage() {
             </CardHeader>
             <CardContent>
               <form className="space-y-4" onSubmit={submit}>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">
-                  <label
-                    className="min-w-0 space-y-1 text-sm sm:col-span-6"
-                    htmlFor="agent-registration-provider"
-                  >
-                    <span className="text-muted-foreground">
+                <div className="kq-field-grid sm:grid-cols-2">
+                  <div className="kq-form-field sm:col-span-2">
+                    <label htmlFor="agent-registration-provider">
                       {t("cp.agentRegistration.form.providerOrgId")}
-                    </span>
+                    </label>
                     <ResourceSelectField
                       resourceType="organizations"
                       recent
@@ -295,7 +292,10 @@ export function AgentRegistrationPage() {
                       value={providerOrgId}
                       onChange={(event) => setProviderOrgId(event.target.value)}
                       data-testid="agent-registration-provider"
-                      className="w-full"
+                      wrapLabel
+                      aria-describedby={
+                        providerOrgId ? "agent-registration-provider-id" : undefined
+                      }
                       disabled={context.isLoading || providerOrgs.length === 0}
                       required
                     >
@@ -310,20 +310,23 @@ export function AgentRegistrationPage() {
                     </ResourceSelectField>
                     {providerOrgId ? (
                       <code
-                        className="block min-w-0 truncate px-2 py-1 text-xs text-muted-foreground"
-                        title={providerOrgId}
+                        id="agent-registration-provider-id"
+                        className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]"
                       >
                         {t("cp.agentRegistration.form.selectedProviderOrgId")}: {providerOrgId}
                       </code>
                     ) : null}
-                  </label>
-                  <div className="flex min-w-0 flex-wrap items-end gap-2 sm:col-span-6">
-                    <label className="grid min-w-0 flex-1 basis-52 gap-1 text-sm">
-                      <span className="text-muted-foreground">
-                        {t("cp.agentRegistration.form.resourceCluster")}
-                      </span>
-                      <NativeSelect
-                        className="w-full min-w-0"
+                  </div>
+                  <div className="kq-form-field sm:col-span-2">
+                    <label htmlFor="agent-registration-cluster">
+                      {t("cp.agentRegistration.form.resourceCluster")}
+                    </label>
+                    <div className="flex min-w-0 flex-wrap items-start gap-2">
+                      <ResourceSelectField
+                        id="agent-registration-cluster"
+                        resourceType="clusters"
+                        wrapLabel
+                        className="min-w-0 flex-1 basis-52"
                         required
                         value={clusterId}
                         onChange={(e) => setChosenCluster(e.target.value)}
@@ -334,27 +337,25 @@ export function AgentRegistrationPage() {
                             {c.center} · {c.name}
                           </option>
                         ))}
-                      </NativeSelect>
-                    </label>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={!providerOrgId}
-                      onClick={() => setCreating(true)}
-                    >
-                      {t("cp.agentRegistration.form.manageClusters")}
-                    </Button>
+                      </ResourceSelectField>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={!providerOrgId}
+                        onClick={() => setCreating(true)}
+                      >
+                        {t("cp.agentRegistration.form.manageClusters")}
+                      </Button>
+                    </div>
                   </div>
-                  <label
-                    className="space-y-1 text-sm sm:col-span-3"
-                    htmlFor="agent-registration-ttl"
-                  >
-                    <span className="text-muted-foreground">
+                  <div className="kq-form-field">
+                    <label htmlFor="agent-registration-ttl">
                       {t("cp.agentRegistration.form.ttlSec")}
-                    </span>
+                    </label>
                     <Input
                       id="agent-registration-ttl"
                       type="number"
+                      presets={false}
                       min={60}
                       max={30 * 24 * 60 * 60}
                       step={1}
@@ -370,14 +371,11 @@ export function AgentRegistrationPage() {
                     >
                       {t("cp.agentRegistration.form.ttlHint")}
                     </span>
-                  </label>
-                  <label
-                    className="min-w-0 space-y-1 text-sm sm:col-span-3"
-                    htmlFor="agent-registration-scheduler"
-                  >
-                    <span className="text-muted-foreground">
+                  </div>
+                  <div className="kq-form-field">
+                    <label htmlFor="agent-registration-scheduler">
                       {t("cp.agentRegistration.form.scheduler")}
-                    </span>
+                    </label>
                     <NativeSelect
                       id="agent-registration-scheduler"
                       value={scheduler}
@@ -393,14 +391,11 @@ export function AgentRegistrationPage() {
                         </option>
                       ))}
                     </NativeSelect>
-                  </label>
-                  <label
-                    className="space-y-1 text-sm sm:col-span-3"
-                    htmlFor="agent-registration-agent-id"
-                  >
-                    <span className="text-muted-foreground">
+                  </div>
+                  <div className="kq-form-field">
+                    <label htmlFor="agent-registration-agent-id">
                       {t("cp.agentRegistration.form.agentId")}
-                    </span>
+                    </label>
                     <Input
                       id="agent-registration-agent-id"
                       value={agentId}
@@ -410,14 +405,11 @@ export function AgentRegistrationPage() {
                       placeholder="example-slurm-a"
                       required
                     />
-                  </label>
-                  <label
-                    className="space-y-1 text-sm sm:col-span-3"
-                    htmlFor="agent-registration-site-name"
-                  >
-                    <span className="text-muted-foreground">
+                  </div>
+                  <div className="kq-form-field">
+                    <label htmlFor="agent-registration-site-name">
                       {t("cp.agentRegistration.form.siteName")}
-                    </span>
+                    </label>
                     <Input
                       id="agent-registration-site-name"
                       value={siteName}
@@ -427,7 +419,7 @@ export function AgentRegistrationPage() {
                       placeholder="example-site"
                       required
                     />
-                  </label>
+                  </div>
                 </div>
 
                 <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">

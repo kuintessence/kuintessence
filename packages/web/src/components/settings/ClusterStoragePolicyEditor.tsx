@@ -154,7 +154,7 @@ export function ClusterStoragePolicyEditor({ rootId }: { rootId: string }) {
         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_auto]">
           <LabeledInput label="默认配额（GB）" value={defaultGb} onChange={setDefaultGb} />
           <LabeledInput label="单用户上限（GB）" value={maxGb} onChange={setMaxGb} />
-          <label className="space-y-1 text-[11px]">
+          <label className="kq-form-field text-[11px]">
             <span>审批方式</span>
             <NativeSelect
               className="w-full"

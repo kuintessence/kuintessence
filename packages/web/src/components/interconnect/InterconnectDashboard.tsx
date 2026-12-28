@@ -8,7 +8,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import ReactECharts from "echarts-for-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -327,6 +327,7 @@ function DashboardContent({
   const resourceHash = resource === "centers" ? "availability-zones" : resource;
   const [groupBy, setGroupBy] = useState<"center" | "cluster">("center");
   const [editor, setEditor] = useState<EditTarget | null>(null);
+  const detailTrigger = useRef<HTMLButtonElement | null>(null);
   const [selection, setSelection] = useState<{ kind: "cluster" | "link"; id: string } | null>(null);
   useEffect(() => {
     if (readOnly || query.error || query.data?.canManage === false) setEditor(null);
@@ -1053,7 +1054,7 @@ function DashboardContent({
                 <TableCell data-label={t("interconnect.clusters")} className="min-w-32">
                   <button
                     type="button"
-                    className="text-brand hover:underline"
+                    className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
                     onClick={() => setSelection({ kind: "cluster", id: c.id })}
                   >
                     {c.metadata.name}
@@ -1081,7 +1082,7 @@ function DashboardContent({
                 <TableCell data-label={t("interconnect.software")}>
                   <button
                     type="button"
-                    className="text-brand"
+                    className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
                     onClick={() =>
                       resource
                         ? setSelection({ kind: "cluster", id: c.id })
@@ -1158,7 +1159,7 @@ function DashboardContent({
                   <TableCell data-label={t("interconnect.applications")}>
                     <button
                       type="button"
-                      className="text-brand"
+                      className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
                       onClick={() => setFilter({ ...filter, application: s.name })}
                     >
                       {s.name}
@@ -1170,7 +1171,7 @@ function DashboardContent({
                   <TableCell data-label={t("interconnect.clusters")}>
                     <button
                       type="button"
-                      className="text-brand"
+                      className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
                       onClick={() => setSelection({ kind: "cluster", id: c.id })}
                     >
                       {c.metadata.name}
@@ -1209,7 +1210,7 @@ function DashboardContent({
                 <TableCell data-label={t("interconnect.link")}>
                   <button
                     type="button"
-                    className="text-brand"
+                    className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
                     onClick={() => setSelection({ kind: "link", id: l.id })}
                   >
                     {l.metadata.name}
@@ -1290,7 +1291,13 @@ function DashboardContent({
             if (!open) setSelection(null);
           }}
         >
-          <DialogContent aria-describedby={undefined}>
+          <DialogContent
+            aria-describedby={undefined}
+            onOpenAutoFocus={() => {
+              const active = document.activeElement;
+              detailTrigger.current = active instanceof HTMLButtonElement ? active : null;
+            }}
+          >
             <DialogHeader>
               <DialogTitle>
                 {selectedCluster?.metadata.name ?? selectedLink?.metadata.name}
@@ -1325,7 +1332,7 @@ function DashboardContent({
                   </dl>
                   {mode === "provider" && data.canManage && (
                     <a
-                      className="text-brand"
+                      className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
                       href={`/cp/agent-registration?organizationId=${data.centers.find((c) => c.id === selectedCluster.centerId)?.orgId}&resourceClusterId=${selectedCluster.id}`}
                     >
                       {t("cp.agentRegistration.form.enroll")}
@@ -1380,7 +1387,7 @@ function DashboardContent({
                   <p>
                     <button
                       type="button"
-                      className="text-brand"
+                      className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
                       onClick={() => {
                         setFilter({ kind: "clusters", centerId: selectedLink.fromCenterId });
                         setSelection(null);
@@ -1391,7 +1398,7 @@ function DashboardContent({
                     ↔{" "}
                     <button
                       type="button"
-                      className="text-brand"
+                      className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
                       onClick={() => {
                         setFilter({ kind: "clusters", centerId: selectedLink.toCenterId });
                         setSelection(null);
@@ -1468,6 +1475,7 @@ function DashboardContent({
                     setEditor({
                       kind: selection.kind === "cluster" ? "clusters" : "links",
                       id: selection.id,
+                      returnFocusTo: detailTrigger.current,
                     });
                     setSelection(null);
                   }}

@@ -344,7 +344,7 @@ export function FunctionMapView({
                           </>
                         ) : (
                           <>
-                            <span className="block line-clamp-2 text-sm font-semibold leading-tight">
+                            <span className="line-clamp-2 text-sm font-semibold leading-tight">
                               {text(item.name)}
                             </span>
                             {item.summary ? (

@@ -5,26 +5,51 @@ import {
   LinkInputSchema,
   type ResourceStatus,
 } from "@kuintessence/shared/browser";
-import { cloneElement, type ReactElement, useId, useState } from "react";
+import { cloneElement, type ReactElement, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
+import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { ResourceSelectField } from "../ui/resource-select-field";
 import { computeTypeLabel, getStatusLabels } from "./model";
 
-export type EditTarget = { kind: "centers" | "clusters" | "links"; id?: string };
-function Field({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
+export type EditTarget = {
+  kind: "centers" | "clusters" | "links";
+  id?: string;
+  returnFocusTo?: HTMLButtonElement | null;
+};
+function Field({
+  label,
+  children,
+  description,
+  error,
+}: {
+  label: string;
+  children: ReactElement<{ id?: string }>;
+  description?: string;
+  error?: string;
+}) {
   const id = useId();
+  useEffect(() => {
+    if (error) document.getElementById(id)?.focus();
+  }, [error, id]);
   return (
-    <label htmlFor={id} className="grid min-w-0 gap-1.5 text-sm">
-      <span>{label}</span>
-      {cloneElement(children, { id })}
-    </label>
+    <FormField id={id} label={label} description={description} error={error}>
+      {(control) => cloneElement(children, control)}
+    </FormField>
   );
 }
+
 export function MetadataEditor({
   target,
   snapshot,
@@ -46,6 +71,7 @@ export function MetadataEditor({
   const [centerId, setCenterId] = useState(cluster?.centerId ?? snapshot.centers[0]?.id ?? "");
   const selectedCenter = snapshot.centers.find((c) => c.id === centerId);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const metadata = center?.metadata ?? cluster?.metadata ?? link?.metadata;
@@ -69,6 +95,7 @@ export function MetadataEditor({
     >
       <DialogContent
         aria-describedby={undefined}
+        onCloseAutoFocus={() => target.returnFocusTo?.focus({ preventScroll: true })}
         dismissible={!busy}
         dirty
         outsideDismissPolicy="never"
@@ -82,6 +109,9 @@ export function MetadataEditor({
         </DialogHeader>
         <form
           className="flex min-h-0 flex-col overflow-hidden"
+          onChange={() => {
+            if (Object.keys(fieldErrors).length) setFieldErrors({});
+          }}
           onSubmit={async (event) => {
             event.preventDefault();
             setError("");
@@ -146,19 +176,32 @@ export function MetadataEditor({
                       },
                     });
             if (!body.success) {
+              const firstIssue = body.error.issues[0];
+              if (firstIssue?.code === "custom") {
+                const constraints: Record<string, [string, string]> = {
+                  经纬度须同时填写或同时留空: [
+                    text("longitude") ? "latitude" : "longitude",
+                    t("interconnect.coordinatePair"),
+                  ],
+                  链路状态和指标须提供观测时间及来源: [
+                    text("observedAt") ? "source" : "observedAt",
+                    t("interconnect.observationRequired"),
+                  ],
+                  观测时间不能在未来: ["observedAt", t("interconnect.futureObservation")],
+                  链路两端必须不同: ["to", t("interconnect.differentEndpoints")],
+                };
+                const constraint = constraints[firstIssue.message];
+                if (constraint) {
+                  const [field, message] = constraint;
+                  setFieldErrors({ [field]: message });
+                  return;
+                }
+              }
               setError(
                 t("interconnect.invalidFields", {
                   fields: [
                     ...new Set(
                       body.error.issues.map((issue) => {
-                        const constraints: Record<string, string> = {
-                          经纬度须同时填写或同时留空: t("interconnect.coordinatePair"),
-                          链路状态和指标须提供观测时间及来源: t("interconnect.observationRequired"),
-                          观测时间不能在未来: t("interconnect.futureObservation"),
-                          链路两端必须不同: t("interconnect.differentEndpoints"),
-                        };
-                        if (issue.code === "custom" && constraints[issue.message])
-                          return constraints[issue.message];
                         const fields: Record<string, string> = {
                           name: t("interconnect.name"),
                           status: t("interconnect.runningStatus"),
@@ -211,27 +254,45 @@ export function MetadataEditor({
             }
           }}
         >
-          <div className="min-h-0 space-y-4 overflow-y-auto p-5">
+          <DialogBody className="space-y-4">
             <Field label={t("interconnect.name")}>
               <Input name="name" required maxLength={120} defaultValue={metadata?.name ?? ""} />
             </Field>
-            <Field label={t("interconnect.runningStatus")}>
-              <NativeSelect
-                name="status"
-                className="w-full"
-                defaultValue={metadata?.status ?? "unknown"}
-              >
-                {Object.entries(statusLabels).map(([s, label]) => (
-                  <option key={s} value={s}>
-                    {label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
+            <div className={target.kind === "links" ? "kq-field-grid sm:grid-cols-2" : undefined}>
+              <Field label={t("interconnect.runningStatus")}>
+                <NativeSelect
+                  name="status"
+                  className="w-full"
+                  defaultValue={metadata?.status ?? "unknown"}
+                >
+                  {Object.entries(statusLabels).map(([s, label]) => (
+                    <option key={s} value={s}>
+                      {label}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              {target.kind === "links" && (
+                <Field
+                  label={t("interconnect.connectionType")}
+                  description={t("interconnect.networkHint")}
+                >
+                  <NativeSelect
+                    value={networkType}
+                    onChange={(event) => setNetworkType(event.target.value as typeof networkType)}
+                  >
+                    <option value="standard">{t("interconnect.standard")}</option>
+                    <option value="high-speed">{t("interconnect.highSpeed")}</option>
+                    <option value="dedicated">{t("interconnect.dedicated")}</option>
+                  </NativeSelect>
+                </Field>
+              )}
+            </div>
             {target.kind === "centers" && (
               <>
                 <Field label={t("interconnect.organization")}>
                   <ResourceSelectField
+                    wrapLabel
                     resourceType="organizations"
                     name="orgId"
                     className="w-full"
@@ -247,7 +308,7 @@ export function MetadataEditor({
                       ))}
                   </ResourceSelectField>
                 </Field>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="kq-field-grid sm:grid-cols-3">
                   <Field label={t("interconnect.country")}>
                     <Input
                       name="country"
@@ -266,8 +327,8 @@ export function MetadataEditor({
                     <Input name="city" defaultValue={center?.metadata.city ?? ""} />
                   </Field>
                 </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <Field label={t("interconnect.longitude")}>
+                <div className="kq-field-grid grid-cols-2">
+                  <Field label={t("interconnect.longitude")} error={fieldErrors.longitude}>
                     <Input
                       name="longitude"
                       type="number"
@@ -277,7 +338,7 @@ export function MetadataEditor({
                       defaultValue={center?.metadata.longitude ?? ""}
                     />
                   </Field>
-                  <Field label={t("interconnect.latitude")}>
+                  <Field label={t("interconnect.latitude")} error={fieldErrors.latitude}>
                     <Input
                       name="latitude"
                       type="number"
@@ -294,6 +355,7 @@ export function MetadataEditor({
               <>
                 <Field label={t("interconnect.parentCenter")}>
                   <ResourceSelectField
+                    wrapLabel
                     resourceType="compute-centers"
                     className="w-full"
                     value={centerId}
@@ -307,8 +369,10 @@ export function MetadataEditor({
                     ))}
                   </ResourceSelectField>
                 </Field>
-                <fieldset className="space-y-2">
-                  <legend className="mb-2 text-sm">{t("interconnect.computeTypes")}</legend>
+                <fieldset className="min-w-0">
+                  <legend className="mb-1.5 text-sm font-medium leading-5">
+                    {t("interconnect.computeTypes")}
+                  </legend>
                   <div className="flex flex-wrap gap-4">
                     {["CPU", "国产 CPU", "GPU", "其他"].map((type) => (
                       <label key={type} className="flex items-center gap-2 text-sm">
@@ -323,7 +387,7 @@ export function MetadataEditor({
                     ))}
                   </div>
                 </fieldset>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="kq-field-grid sm:grid-cols-2">
                   <Field label={t("interconnect.cpuTotal")}>
                     <Input
                       name="cpuCores"
@@ -363,9 +427,11 @@ export function MetadataEditor({
                     placeholder={t("interconnect.applicationsHint")}
                   />
                 </Field>
-                <fieldset className="space-y-2">
-                  <legend className="mb-2 text-sm">{t("interconnect.linkedAgents")}</legend>
-                  <div className="max-h-40 space-y-2 overflow-y-auto border-border p-3">
+                <fieldset className="min-w-0">
+                  <legend className="mb-1.5 text-sm font-medium leading-5">
+                    {t("interconnect.linkedAgents")}
+                  </legend>
+                  <div className="max-h-40 space-y-2 overflow-y-auto [overflow-wrap:anywhere]">
                     {snapshot.agents
                       .filter(
                         (a) =>
@@ -373,7 +439,7 @@ export function MetadataEditor({
                           (!a.clusterId || a.clusterId === target.id),
                       )
                       .map((a) => (
-                        <label key={a.id} className="flex items-center gap-2 text-sm">
+                        <label key={a.id} className="flex flex-wrap items-center gap-2 text-sm">
                           <input
                             name="agentIds"
                             value={a.id}
@@ -398,27 +464,25 @@ export function MetadataEditor({
             )}
             {target.kind === "links" && (
               <>
-                <p className="text-xs text-muted-foreground">{t("interconnect.networkHint")}</p>
-                <Field label={t("interconnect.connectionType")}>
-                  <NativeSelect
-                    value={networkType}
-                    onChange={(event) => setNetworkType(event.target.value as typeof networkType)}
-                  >
-                    <option value="standard">{t("interconnect.standard")}</option>
-                    <option value="high-speed">{t("interconnect.highSpeed")}</option>
-                    <option value="dedicated">{t("interconnect.dedicated")}</option>
-                  </NativeSelect>
-                </Field>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="kq-field-grid sm:grid-cols-2">
                   {(["from", "to"] as const).map((side) => {
                     const zoneId = side === "from" ? fromCenterId : toCenterId;
                     return (
-                      <div key={side} className="space-y-3">
-                        <Field label={t(`interconnect.${side}`)}>
+                      <div
+                        key={side}
+                        className="grid min-w-0 content-start gap-y-3 sm:row-span-2 sm:grid-rows-subgrid sm:self-stretch"
+                      >
+                        <Field label={t(`interconnect.${side}`)} error={fieldErrors[side]}>
                           <ResourceSelectField
+                            wrapLabel
                             resourceType="compute-centers"
                             value={zoneId}
                             required
+                            onInvalid={() =>
+                              setFieldErrors({
+                                [fromCenterId ? "to" : "from"]: t("interconnect.chooseCenter"),
+                              })
+                            }
                             onChange={(event) => {
                               if (side === "from") {
                                 setFromCenterId(event.target.value);
@@ -440,6 +504,7 @@ export function MetadataEditor({
                         </Field>
                         <Field label={t(`interconnect.${side}Cluster`)}>
                           <ResourceSelectField
+                            wrapLabel
                             resourceType="clusters"
                             disabled={!zoneId}
                             value={side === "from" ? fromClusterId : toClusterId}
@@ -472,7 +537,7 @@ export function MetadataEditor({
                     defaultValue={defaults?.configuredBandwidthMbps ?? ""}
                   />
                 </Field>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="kq-field-grid sm:grid-cols-2">
                   {(
                     [
                       ["bandwidthMbps", t("interconnect.bandwidthMbps")],
@@ -494,39 +559,47 @@ export function MetadataEditor({
                     </Field>
                   ))}
                 </div>
-                <Field label={t("interconnect.localObservationTime")}>
-                  <Input
-                    name="observedAt"
-                    type="datetime-local"
-                    defaultValue={
-                      defaults?.observedAt
-                        ? new Date(
-                            Date.parse(defaults.observedAt) -
-                              new Date().getTimezoneOffset() * 60_000,
-                          )
-                            .toISOString()
-                            .slice(0, 16)
-                        : ""
-                    }
-                  />
-                </Field>
-                <Field label={t("interconnect.observationSource")}>
-                  <Input
-                    name="source"
-                    maxLength={240}
-                    defaultValue={defaults?.source ?? ""}
-                    placeholder={t("interconnect.sourceHint")}
-                  />
-                </Field>
+                <div className="kq-field-grid sm:grid-cols-2">
+                  <Field
+                    label={t("interconnect.localObservationTime")}
+                    error={fieldErrors.observedAt}
+                  >
+                    <Input
+                      name="observedAt"
+                      type="datetime-local"
+                      defaultValue={
+                        defaults?.observedAt
+                          ? new Date(
+                              Date.parse(defaults.observedAt) -
+                                new Date().getTimezoneOffset() * 60_000,
+                            )
+                              .toISOString()
+                              .slice(0, 16)
+                          : ""
+                      }
+                    />
+                  </Field>
+                  <Field label={t("interconnect.observationSource")} error={fieldErrors.source}>
+                    <Input
+                      name="source"
+                      maxLength={240}
+                      defaultValue={defaults?.source ?? ""}
+                      placeholder={t("interconnect.sourceHint")}
+                    />
+                  </Field>
+                </div>
               </>
             )}
+          </DialogBody>
+          <DialogFooter>
             {error && (
-              <p role="alert" className="break-words text-sm text-status-failed">
+              <p
+                role="alert"
+                className="w-full text-sm text-status-failed [overflow-wrap:anywhere]"
+              >
                 {error}
               </p>
             )}
-          </div>
-          <div className="flex shrink-0 flex-wrap gap-2 border-border px-5 py-4">
             {target.id && (
               <Button
                 type="button"
@@ -568,7 +641,7 @@ export function MetadataEditor({
             <Button type="submit" disabled={busy}>
               {busy ? t("interconnect.saving") : t("interconnect.save")}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

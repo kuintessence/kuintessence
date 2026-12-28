@@ -5,7 +5,7 @@ import {
   type StorageScope,
 } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CalendarClock, ChevronRight, Loader2, RefreshCw, Send } from "lucide-react";
+import { AlertCircle, ChevronRight, Loader2, RefreshCw, Send } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -24,7 +24,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input, Textarea } from "../ui/input";
-import { fmtBytes } from "./path-picker-utils";
+import { fmtBytes, formatQuota } from "./path-picker-utils";
 
 interface StorageQuotaRequestDialogProps {
   open: boolean;
@@ -108,12 +108,12 @@ export function StorageQuotaRequestDialog({
       const total = Math.ceil((impact.currentBytes + requestedBytes) / 1024 ** 3);
       if (limit != null && total * 1024 ** 3 > limit) return t("files.quota.noIncrease");
       return t("files.quota.covered", {
-        current: fmtBytes(impact.currentBytes),
+        current: formatQuota(impact.currentBytes),
         extra: requestedGb,
         total,
       });
     }
-    const value = fmtBytes(requestedBytes);
+    const value = formatQuota(requestedBytes);
     return impact.effectiveAfter
       ? t("files.quota.deferred", {
           date: new Date(impact.effectiveAfter).toLocaleString(i18n.language),
@@ -200,7 +200,7 @@ export function StorageQuotaRequestDialog({
       <DialogContent outsideDismissPolicy="when-pristine" dirty={dirty} dismissible={!submitting}>
         <DialogHeader>
           <DialogTitle>{t("files.quota.title")}</DialogTitle>
-          <DialogDescription>{t("files.quota.description")}</DialogDescription>
+          <DialogDescription className="sr-only">{t("files.quota.description")}</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-5">
           {summaryLoading ? (
@@ -218,19 +218,21 @@ export function StorageQuotaRequestDialog({
               ) : null}
             </StatusMessage>
           ) : (
-            <div className="grid grid-cols-2 gap-x-3 gap-y-2 border-b border-border pb-3 sm:grid-cols-3">
+            <dl className="kq-summary-grid grid-cols-[1fr_1fr_auto] border-b border-border pb-4 sm:grid-cols-3">
+              <Metric label={t("files.quota.current")} value={formatQuota(summary.quotaBytes)} />
               <Metric label={t("files.quota.used")} value={fmtBytes(summary.usedBytes)} />
-              <Metric label={t("files.quota.current")} value={fmtBytes(summary.quotaBytes)} />
               <Metric
                 label={t("files.quota.approval")}
                 value={t(`files.quota.mode.${summary.policy.requestMode}`)}
               />
-            </div>
+            </dl>
           )}
           {pending && (
             <div role="status" className="flex items-center justify-between gap-2 text-sm">
               <span>
-                {t("files.quota.pendingAmount", { value: fmtBytes(pending.requestedQuotaBytes) })}
+                {t("files.quota.pendingAmount", {
+                  value: formatQuota(pending.requestedQuotaBytes),
+                })}
               </span>
               <Button
                 type="button"
@@ -259,15 +261,14 @@ export function StorageQuotaRequestDialog({
           >
             <fieldset
               disabled={submitting || summary?.policy.requestMode === "disabled"}
-              className="space-y-3 disabled:opacity-70"
+              className="min-w-0 space-y-4 disabled:opacity-70"
             >
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5 text-sm">
-                  <label className="font-medium" htmlFor="storage-quota-gb">
-                    {t("files.quota.requestedGb")}
-                  </label>
+              <div className="kq-field-grid sm:grid-cols-2">
+                <div className="kq-form-field">
+                  <label htmlFor="storage-quota-gb">{t("files.quota.requestedGb")}</label>
                   <Input
                     id="storage-quota-gb"
+                    presets={false}
                     aria-describedby={
                       [
                         !summaryUnavailable &&
@@ -297,19 +298,25 @@ export function StorageQuotaRequestDialog({
                   />
                   {!summaryUnavailable && summary?.policy.maxQuotaBytes != null ? (
                     <span id="storage-quota-limit" className="block text-xs text-muted-foreground">
-                      {t("files.quota.limit", { value: fmtBytes(summary.policy.maxQuotaBytes) })}
+                      {t("files.quota.limit", { value: formatQuota(summary.policy.maxQuotaBytes) })}
                     </span>
                   ) : null}
                   {errorMessage("gb")}
+                  {impact && impactText && (
+                    <p
+                      className={cn(
+                        "text-pretty text-xs leading-5",
+                        impact.redundant ? "text-status-failed" : "text-muted-foreground",
+                      )}
+                      id="storage-quota-impact"
+                      role="status"
+                    >
+                      {impactText}
+                    </p>
+                  )}
                 </div>
-                <div className="space-y-1.5 text-sm">
-                  <label
-                    htmlFor="storage-quota-expires-at"
-                    className="flex items-center gap-1.5 font-medium"
-                  >
-                    <CalendarClock className="h-4 w-4" />
-                    {t("files.quota.expiresAt")}
-                  </label>
+                <div className="kq-form-field">
+                  <label htmlFor="storage-quota-expires-at">{t("files.quota.expiresAt")}</label>
                   <Input
                     id="storage-quota-expires-at"
                     type="datetime-local"
@@ -326,19 +333,8 @@ export function StorageQuotaRequestDialog({
                   {errorMessage("expires-at")}
                 </div>
               </div>
-              {impact && impactText && (
-                <p
-                  className={cn("text-sm", impact.redundant && "text-status-failed")}
-                  id="storage-quota-impact"
-                  role="status"
-                >
-                  {impactText}
-                </p>
-              )}
-              <div className="space-y-1.5 text-sm">
-                <label htmlFor="storage-quota-reason" className="font-medium">
-                  {t("files.quota.reason")}
-                </label>
+              <div className="kq-form-field">
+                <label htmlFor="storage-quota-reason">{t("files.quota.reason")}</label>
                 <Textarea
                   id="storage-quota-reason"
                   className="min-h-20 w-full"
@@ -357,8 +353,8 @@ export function StorageQuotaRequestDialog({
               </div>
             </fieldset>
           </form>
-          <div className="space-y-2">
-            <div className="text-sm font-medium">{t("files.quota.history")}</div>
+          <section className="border-t border-border pt-4">
+            <h3 className="text-base font-semibold">{t("files.quota.history")}</h3>
             {requestsQ.isLoading ? (
               <StatusMessage icon={<Loader2 className="animate-spin motion-reduce:animate-none" />}>
                 {t("files.quota.historyLoading")}
@@ -379,59 +375,74 @@ export function StorageQuotaRequestDialog({
                 </Button>
               </StatusMessage>
             ) : cloudRequests.length === 0 ? (
-              <div className=" p-4 text-center text-xs text-muted-foreground">
+              <div className="mt-1 text-sm text-muted-foreground">
                 {t("files.quota.noRequests")}
               </div>
             ) : (
-              <div className="divide-y divide-border">
+              <div className="mt-1 divide-y divide-border">
                 {cloudRequests.slice(0, 5).map((request) => (
                   <details key={request.id} className="group">
-                    <summary className="flex cursor-pointer list-none items-center gap-2 py-2 text-sm focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-                      <ChevronRight className="size-4 shrink-0 text-muted-foreground group-open:rotate-90" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium tabular-nums">
-                          {fmtBytes(request.requestedQuotaBytes)}
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm py-2 text-sm hover:bg-muted/60 [&::-webkit-details-marker]:hidden">
+                      <ChevronRight
+                        aria-hidden
+                        className="size-4 shrink-0 text-muted-foreground group-open:rotate-90"
+                      />
+                      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-semibold tabular-nums">
+                          {formatQuota(request.requestedQuotaBytes)}
                         </span>
+                        <Badge
+                          variant={
+                            request.status === "approved"
+                              ? "succeeded"
+                              : request.status === "rejected"
+                                ? "failed"
+                                : request.status === "pending"
+                                  ? "pending"
+                                  : "outline"
+                          }
+                        >
+                          {t(`files.quota.status.${request.status}`)}
+                        </Badge>
                         <time
                           dateTime={request.createdAt}
-                          className="block text-xs text-muted-foreground"
+                          className="ml-auto text-xs text-muted-foreground tabular-nums"
                         >
                           {new Date(request.createdAt).toLocaleString(
                             i18n?.resolvedLanguage ?? i18n?.language,
                           )}
                         </time>
                       </span>
-                      <Badge
-                        variant={
-                          request.status === "approved"
-                            ? "succeeded"
-                            : request.status === "rejected"
-                              ? "failed"
-                              : "outline"
-                        }
-                      >
-                        {t(`files.quota.status.${request.status}`)}
-                      </Badge>
                     </summary>
-                    <p className="whitespace-pre-wrap pb-2 pl-6 text-sm [overflow-wrap:anywhere]">
-                      <span className="block text-muted-foreground">{t("files.quota.reason")}</span>
-                      {request.reason}
-                    </p>
-                    {request.decisionNote?.trim() && (
-                      <p className="whitespace-pre-wrap pb-2 pl-6 text-sm [overflow-wrap:anywhere]">
-                        <span className="block text-muted-foreground">
-                          {t("files.quota.decisionNote")}
-                        </span>
-                        {request.decisionNote}
-                      </p>
-                    )}
+                    <dl className="grid grid-cols-[fit-content(36%)_minmax(0,1fr)] gap-x-4 gap-y-2 pb-3 pl-6 pt-1 text-sm leading-5 [overflow-wrap:anywhere]">
+                      <dt className="text-muted-foreground">{t("files.quota.period")}</dt>
+                      <dd className="tabular-nums">
+                        {request.requestedExpiresAt
+                          ? t("settings.review.until", {
+                              date: new Date(request.requestedExpiresAt).toLocaleString(
+                                i18n?.language,
+                              ),
+                            })
+                          : t("settings.review.permanent")}
+                      </dd>
+                      <dt className="text-muted-foreground">{t("files.quota.reason")}</dt>
+                      <dd className="whitespace-pre-wrap">{request.reason}</dd>
+                      {request.decisionNote?.trim() && (
+                        <>
+                          <dt className="text-muted-foreground">{t("files.quota.decisionNote")}</dt>
+                          <dd className="whitespace-pre-wrap font-medium">
+                            {request.decisionNote}
+                          </dd>
+                        </>
+                      )}
+                    </dl>
                   </details>
                 ))}
               </div>
             )}
-          </div>
+          </section>
         </DialogBody>
-        <DialogFooter className="flex flex-wrap justify-end gap-2">
+        <DialogFooter>
           {submitError ? (
             <p
               role="alert"
@@ -441,7 +452,7 @@ export function StorageQuotaRequestDialog({
             </p>
           ) : null}
           <Button variant="outline" onClick={close} disabled={submitting}>
-            {t("common.cancel")}
+            {t(pending ? "common.close" : "common.cancel")}
           </Button>
           <Button
             type="submit"
@@ -488,8 +499,8 @@ function StatusMessage({
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <div className="text-[11px] text-muted-foreground">{label}</div>
-      <div className="mt-1 font-mono text-sm font-semibold tabular-nums">{value}</div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }

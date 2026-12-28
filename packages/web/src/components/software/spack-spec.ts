@@ -6,12 +6,19 @@ import type {
 import { optionalText } from "./software-fields";
 import { catalogPackageKey } from "./spack-catalog";
 
-interface SpackSpecConfig {
+export interface SpackSpecConfig {
   compiler: string;
   moduleName: string;
   variants: string;
   version: string;
 }
+
+export const emptySpackSpec: SpackSpecConfig = {
+  compiler: "",
+  moduleName: "",
+  variants: "",
+  version: "",
+};
 
 export function makeSpackSpecPreview(
   packageName: string,

@@ -41,16 +41,16 @@ export function MaterialVisibility({
   const binding = SpackMaterialBindingSchema.safeParse({ repositoryId, manifestDigest });
   return (
     <section className="min-w-0 space-y-3 border-border py-3" data-testid="material-visibility">
-      <h3 className="text-xs font-medium">{t("materials.visibilityTitle")}</h3>
+      <h3 className="text-sm font-semibold">{t("materials.visibilityTitle")}</h3>
       <form
-        className="grid min-w-0 items-end gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+        className="kq-field-grid items-end md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
         onSubmit={(event) => {
           event.preventDefault();
           if (binding.success && !busy) void visibility.inspect(binding.data);
         }}
       >
-        <label htmlFor={`${id}-repository`} className="min-w-0 space-y-1 text-xs">
-          <span>{t("materials.visibilityRepositoryId")}</span>
+        <label htmlFor={`${id}-repository`} className="kq-form-field">
+          <span className="kq-field-label">{t("materials.visibilityRepositoryId")}</span>
           <Input
             id={`${id}-repository`}
             className="font-mono"
@@ -61,8 +61,8 @@ export function MaterialVisibility({
             }}
           />
         </label>
-        <label htmlFor={`${id}-digest`} className="min-w-0 space-y-1 text-xs">
-          <span>{t("materials.visibilityManifestDigest")}</span>
+        <label htmlFor={`${id}-digest`} className="kq-form-field">
+          <span className="kq-field-label">{t("materials.visibilityManifestDigest")}</span>
           <Input
             id={`${id}-digest`}
             className="font-mono"

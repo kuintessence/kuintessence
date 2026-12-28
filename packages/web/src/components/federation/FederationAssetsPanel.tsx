@@ -20,7 +20,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../ui/dialog";
-import { RefreshButton } from "../ui/refresh-button";
 import { Tabs, TabsList, TabsTrigger } from "../ui/tabs";
 import { AgreementFact } from "./AgreementTerms";
 import {
@@ -32,6 +31,7 @@ import {
 } from "./asset-material";
 import { FederationAssetImport } from "./FederationAssetImport";
 import {
+  FederationAccessNotice,
   FederationEmpty,
   FederationLoadError,
   FederationPanelHeader,
@@ -220,19 +220,14 @@ export function FederationAssetsPanel({
     setConfirming(true);
   };
   if (capabilities.isPending) return <p role="status">{t("federation.loading")}</p>;
-  if (federationReadFailed(capabilities) || !canRead)
+  if (federationReadFailed(capabilities))
+    return <FederationLoadError onRetry={() => void capabilities.refetch()} />;
+  if (!canRead)
     return (
-      <div className="space-y-3">
-        <p role={capabilities.isError ? "alert" : "status"}>
-          {t(capabilities.isError ? "federation.loadFailed" : "federation.assets.noPermission")}
-        </p>
-        <RefreshButton
-          variant="outline"
-          disabled={capabilities.isFetching}
-          onClick={() => void capabilities.refetch()}
-          label={t("federation.refresh")}
-        ></RefreshButton>
-      </div>
+      <FederationAccessNotice
+        message={t("federation.assets.noPermission")}
+        capabilities={capabilities}
+      />
     );
   const inventory = tab === "material" ? materials : mappings;
   const failed = federationReadFailed(inventory);

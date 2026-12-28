@@ -27,7 +27,9 @@ export function SpackCatalogPackageForm({
   const { t } = useTranslation();
   const id = useId();
   const [name, setName] = useState("");
+  const [attempted, setAttempted] = useState(false);
   const [source, setSource] = useState<SpackCatalogPackageCreate["source"]>("official");
+  const missingOrganization = source === "vendor" && requiresActiveOrganizationForVendor;
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState("");
   const [packageFile, setPackageFile] = useState("");
@@ -69,11 +71,17 @@ export function SpackCatalogPackageForm({
   };
   return (
     <form
-      className="mt-3 grid gap-2 border-b border-border p-2"
+      noValidate
+      className="kq-field-grid grid-cols-1"
       data-testid="software-spack-catalog-create-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!name.trim()) return;
+        if (isPending || missingOrganization) return;
+        setAttempted(true);
+        if (!name.trim()) {
+          document.getElementById(`${id}-name`)?.focus();
+          return;
+        }
         onSubmit({
           name: name.trim(),
           source,
@@ -83,11 +91,16 @@ export function SpackCatalogPackageForm({
         });
       }}
     >
-      <div className="grid gap-2 md:grid-cols-[1fr_150px]">
-        <FormField id={`${id}-name`} label={t("software.manage.catalogPackageName")}>
+      <div className="kq-field-grid md:grid-cols-[minmax(0,1fr)_10rem]">
+        <FormField
+          id={`${id}-name`}
+          error={attempted && !name.trim() && t("software.manage.requiredField")}
+          label={t("software.manage.catalogPackageName")}
+        >
           {(field) => (
             <Input
               {...field}
+              required
               value={name}
               onChange={(e) => {
                 if (currentParse.current) currentParse.current.nameEdited = true;
@@ -96,24 +109,23 @@ export function SpackCatalogPackageForm({
             />
           )}
         </FormField>
-        <label htmlFor={`${id}-source`} className="grid min-w-0 gap-1.5 text-sm">
-          <span>{t("software.manage.catalogPackageSource")}</span>
-          <NativeSelect
-            id={`${id}-source`}
-            value={source}
-            onChange={(e) => setSource(e.target.value as SpackCatalogPackageCreate["source"])}
-            aria-label={t("software.manage.catalogPackageSource")}
-          >
-            <option value="official">{sourceLabel(t, "official")}</option>
-            <option value="vendor">{sourceLabel(t, "vendor")}</option>
-          </NativeSelect>
-        </label>
+        <FormField
+          id={`${id}-source`}
+          label={t("software.manage.catalogPackageSource")}
+          error={missingOrganization && t("software.manage.activeOrganizationRequired")}
+        >
+          {(field) => (
+            <NativeSelect
+              {...field}
+              value={source}
+              onChange={(e) => setSource(e.target.value as SpackCatalogPackageCreate["source"])}
+            >
+              <option value="official">{sourceLabel(t, "official")}</option>
+              <option value="vendor">{sourceLabel(t, "vendor")}</option>
+            </NativeSelect>
+          )}
+        </FormField>
       </div>
-      {source === "vendor" && requiresActiveOrganizationForVendor ? (
-        <div className="text-xs text-status-failed">
-          {t("software.manage.activeOrganizationRequired")}
-        </div>
-      ) : null}
       <FormField id={`${id}-description`} label={t("software.manage.catalogPackageDescription")}>
         {(field) => (
           <Input
@@ -126,46 +138,52 @@ export function SpackCatalogPackageForm({
           />
         )}
       </FormField>
-      <SpackSourceEditor
-        value={packageFile}
-        onChange={(value) => {
-          currentParse.current = null;
-          setPackageFile(value);
-          setMetadata(null);
-          setParseError(null);
-        }}
-      />
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={parsePackage}
-          disabled={!packageFile.trim()}
-          data-testid="software-spack-parse-package-file"
-        >
-          {t("software.manage.parsePackageFile")}
-        </Button>
-        {parseError ? <span className="text-xs text-status-failed">{parseError}</span> : null}
+      <div className="grid min-w-0 gap-2">
+        <SpackSourceEditor
+          value={packageFile}
+          onChange={(value) => {
+            currentParse.current = null;
+            setPackageFile(value);
+            setMetadata(null);
+            setParseError(null);
+          }}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={parsePackage}
+            disabled={!packageFile.trim()}
+            data-testid="software-spack-parse-package-file"
+          >
+            {t("software.manage.parsePackageFile")}
+          </Button>
+          {parseError ? (
+            <span role="alert" className="text-xs text-status-failed [overflow-wrap:anywhere]">
+              {parseError}
+            </span>
+          ) : null}
+        </div>
+        {metadata ? <SpackPackageMetadataSummary metadata={metadata} /> : null}
       </div>
-      {metadata ? <SpackPackageMetadataSummary metadata={metadata} /> : null}
-      <div className="grid items-end gap-2 md:grid-cols-[1fr_auto]">
-        <FormField id={`${id}-tags`} label={t("software.manage.catalogPackageTags")}>
-          {(field) => (
-            <Input
-              {...field}
-              value={tags}
-              onChange={(e) => {
-                if (currentParse.current) currentParse.current.tagsEdited = true;
-                setTags(e.target.value);
-              }}
-            />
-          )}
-        </FormField>
+      <FormField id={`${id}-tags`} label={t("software.manage.catalogPackageTags")}>
+        {(field) => (
+          <Input
+            {...field}
+            value={tags}
+            onChange={(e) => {
+              if (currentParse.current) currentParse.current.tagsEdited = true;
+              setTags(e.target.value);
+            }}
+          />
+        )}
+      </FormField>
+      <div className="flex justify-end border-t border-border pt-4">
         <Button
           type="submit"
-          size="sm"
-          disabled={isPending || (source === "vendor" && requiresActiveOrganizationForVendor)}
+          className="w-full sm:w-auto"
+          disabled={isPending || missingOrganization}
         >
           <PackagePlus />
           {t("software.manage.createCatalogPackage")}
@@ -179,7 +197,7 @@ function SpackPackageMetadataSummary({ metadata }: { metadata: SpackPackageMetad
   const { t } = useTranslation();
   return (
     <div
-      className="grid gap-2 border-border p-2 text-xs"
+      className="grid min-w-0 gap-2 text-xs [overflow-wrap:anywhere]"
       data-testid="software-spack-package-metadata"
     >
       <div className="font-medium text-foreground">{t("software.manage.packageMetadata")}</div>

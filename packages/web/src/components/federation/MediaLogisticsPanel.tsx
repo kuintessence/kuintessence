@@ -16,6 +16,7 @@ import { Button } from "../ui/button";
 import { RefreshButton } from "../ui/refresh-button";
 import { Tabs, TabsList, TabsTrigger } from "../ui/tabs";
 import {
+  FederationAccessNotice,
   FederationEmpty,
   FederationLoadError,
   FederationRefreshNotice,
@@ -68,7 +69,13 @@ function MediaAccess({ scope, switching }: { scope: ApiOrganizationScope; switch
       </div>
     );
   if (capabilities.isPending) return <p role="status">{t("federation.loading")}</p>;
-  if (!allowed) return <p>{t("federation.logistics.denied")}</p>;
+  if (!allowed)
+    return (
+      <FederationAccessNotice
+        message={t("federation.logistics.denied")}
+        capabilities={capabilities}
+      />
+    );
   if (!context.data) return <p role="status">{t("federation.loading")}</p>;
   return (
     <>

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
@@ -25,6 +25,8 @@ interface ReviewRequest {
   title: string;
   requester: string;
   target: string;
+  summary?: ReactNode;
+  identifierLabel?: string;
   identifiers: string[];
   reason: string | null;
   createdAt: string;
@@ -68,6 +70,7 @@ export function RequestReviewQueue({
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<ReviewRequest | null>(null);
   const [note, setNote] = useState("");
+  const noteId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const filter = search.trim().toLowerCase();
   const filtering = filter.length > 0 && requests.length > 0;
@@ -83,6 +86,7 @@ export function RequestReviewQueue({
   const active = requests.find(
     (request) => request.id === selected?.id && request.createdAt === selected.createdAt,
   );
+  const detail = active ?? selected;
   const review = useMutation({
     mutationFn: async (decision: "approved" | "rejected") => {
       if (!active || failed || readOnly || active.reviewBlocked) {
@@ -112,11 +116,11 @@ export function RequestReviewQueue({
     review.isPending ||
     (noteMode === "required" && !note.trim());
   const searchLabel = searchPlaceholder ?? t("settings.review.search");
-  const reviewLabel = t("settings.review.open");
+  const reviewLabel = t(readOnly ? "settings.review.view" : "settings.review.open");
 
   function renderRequestTime(createdAt: string) {
     return (
-      <time dateTime={createdAt} className="block text-muted-foreground tabular-nums">
+      <time dateTime={createdAt} className="block text-xs text-muted-foreground tabular-nums">
         {t("settings.review.createdAt")}{" "}
         {new Date(createdAt).toLocaleString(i18n?.language, {
           dateStyle: "medium",
@@ -202,7 +206,7 @@ export function RequestReviewQueue({
                 size="sm"
                 variant="outline"
                 aria-label={`${reviewLabel} · ${request.title} · ${request.target} · ${request.requester}`}
-                disabled={readOnly || !!request.reviewBlocked || review.isPending}
+                disabled={!!request.reviewBlocked || review.isPending}
                 onClick={() => {
                   review.reset();
                   setNote("");
@@ -223,7 +227,7 @@ export function RequestReviewQueue({
           {currentPage} / {pageCount}
         </PaginationControls>
       )}
-      {selected && (
+      {detail && (
         <Dialog
           open
           onOpenChange={(open) => {
@@ -242,87 +246,118 @@ export function RequestReviewQueue({
             }}
           >
             <DialogHeader>
-              <DialogTitle>{selected.title}</DialogTitle>
-              <DialogDescription className="[overflow-wrap:anywhere]">
-                {selected.target}
+              <DialogTitle>{detail.summary ? title : detail.title}</DialogTitle>
+              <DialogDescription
+                className={detail.summary ? "sr-only" : "[overflow-wrap:anywhere]"}
+              >
+                {detail.target}
               </DialogDescription>
             </DialogHeader>
-            <DialogBody className="space-y-4 text-sm [overflow-wrap:anywhere]">
+            <DialogBody className="space-y-5 text-sm [overflow-wrap:anywhere]">
               <div className="space-y-1">
-                <p className="font-medium">{selected.requester}</p>
-                {renderRequestTime(selected.createdAt)}
-                {selected.identifiers.map((line) => (
-                  <p key={line} className="text-sm">
-                    {line}
-                  </p>
-                ))}
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  {detail.summary && <p className="text-base font-semibold">{detail.title}</p>}
+                  {detail.requester !== detail.title && <p>{detail.requester}</p>}
+                </div>
+                <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                  {renderRequestTime(detail.createdAt)}
+                  {detail.identifierLabel ? (
+                    <details className="min-w-0 text-xs text-muted-foreground">
+                      <summary className="cursor-pointer hover:text-foreground">
+                        {detail.identifierLabel}
+                      </summary>
+                      {detail.identifiers.map((line) => (
+                        <p key={line} className="mt-1 select-all">
+                          {line}
+                        </p>
+                      ))}
+                    </details>
+                  ) : (
+                    detail.identifiers.map((line) => <p key={line}>{line}</p>)
+                  )}
+                </div>
               </div>
-              {selected.reason && (
-                <div>
-                  <div className="font-medium">{t("settings.review.reason")}</div>
-                  <p className="mt-1 whitespace-pre-wrap">{selected.reason}</p>
+              {detail.summary}
+              {detail.reason && (
+                <div className="space-y-1.5">
+                  <h3 className="font-medium">{t("settings.review.reason")}</h3>
+                  <p className="whitespace-pre-wrap leading-6">{detail.reason}</p>
                 </div>
               )}
-              {noteMode !== "hidden" && (
-                <label className="grid gap-2">
-                  <span className="font-medium">
-                    {noteMode === "optional"
-                      ? t("settings.review.noteOptional")
-                      : t("settings.review.note")}
-                  </span>
-                  {noteVisibility && (
-                    <span className="text-xs text-muted-foreground">{noteVisibility}</span>
-                  )}
+              {readOnly && (
+                <p
+                  role="status"
+                  className="border-t border-border pt-4 text-sm text-muted-foreground"
+                >
+                  {t("settings.review.desktop")}
+                </p>
+              )}
+              {noteMode !== "hidden" && (!readOnly || note) && (
+                <div className="kq-form-field border-t border-border pt-4">
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <label htmlFor={noteId} className="font-medium leading-5">
+                      {noteMode === "optional"
+                        ? t("settings.review.noteOptional")
+                        : t("settings.review.note")}
+                    </label>
+                    {noteVisibility && (
+                      <span id={`${noteId}-visibility`} className="text-xs text-muted-foreground">
+                        {noteVisibility}
+                      </span>
+                    )}
+                  </div>
                   <Textarea
-                    required={noteMode === "required"}
+                    id={noteId}
+                    aria-describedby={noteVisibility ? `${noteId}-visibility` : undefined}
+                    readOnly={readOnly}
+                    required={!readOnly && noteMode === "required"}
                     maxLength={noteMode === "optional" ? 2000 : undefined}
                     value={note}
                     disabled={review.isPending}
                     onChange={(event) => setNote(event.target.value)}
                   />
-                </label>
+                </div>
               )}
               {(failed ||
                 !active ||
-                readOnly ||
                 review.isError ||
                 active.reviewBlocked ||
                 active.approvalBlocked) && (
                 <p role="alert" className="text-status-failed">
                   {failed || !active
                     ? t("settings.review.unavailable")
-                    : readOnly
-                      ? t("settings.review.desktop")
-                      : review.isError
-                        ? toUserFacingError(review.error, t("settings.review.failed"))
-                        : active.reviewBlocked || active.approvalBlocked}
+                    : review.isError
+                      ? toUserFacingError(review.error, t("settings.review.failed"))
+                      : active.reviewBlocked || active.approvalBlocked}
                 </p>
               )}
             </DialogBody>
-            <DialogFooter className="justify-end">
+            <DialogFooter className="justify-between">
               <Button
-                className="flex-none"
-                variant="outline"
+                variant={readOnly ? "outline" : "ghost"}
+                className={readOnly ? "ml-auto" : undefined}
                 disabled={review.isPending}
                 onClick={() => setSelected(null)}
               >
-                {t("common.cancel")}
+                {t(readOnly ? "common.close" : "common.cancel")}
               </Button>
-              <div className="flex flex-none gap-2">
-                <Button
-                  variant="outline"
-                  disabled={disabled}
-                  onClick={() => review.mutate("rejected")}
-                >
-                  {t("settings.review.reject")}
-                </Button>
-                <Button
-                  disabled={disabled || !!active?.approvalBlocked}
-                  onClick={() => review.mutate("approved")}
-                >
-                  {t("settings.review.approve")}
-                </Button>
-              </div>
+              {!readOnly && (
+                <div className="ml-auto flex flex-wrap justify-end gap-2 [&>button]:min-w-20">
+                  <Button
+                    variant="outline"
+                    disabled={disabled}
+                    onClick={() => review.mutate("rejected")}
+                  >
+                    {t("settings.review.reject")}
+                  </Button>
+                  <Button
+                    disabled={disabled || !!active?.approvalBlocked}
+                    onClick={() => review.mutate("approved")}
+                  >
+                    {t("settings.review.approve")}
+                  </Button>
+                </div>
+              )}
             </DialogFooter>
           </DialogContent>
         </Dialog>

@@ -432,7 +432,7 @@ function NativeBuilds({
       </label>
       {browse && (
         <fieldset>
-          <label>
+          <label className="kq-form-field">
             {t("cp.modules.environmentQueue")}
             <select
               value={queue}
@@ -676,7 +676,7 @@ function ExternalChecksForm({
       </select>
       {checks.map((c) => (
         <div key={moduleKey(c)}>
-          <label>
+          <label className="kq-form-field">
             {moduleKey(c)} · {t("cp.modules.probe")}
             <Input
               value={c.probe}

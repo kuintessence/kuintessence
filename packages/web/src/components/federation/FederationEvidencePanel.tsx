@@ -17,6 +17,7 @@ import { RefreshButton } from "../ui/refresh-button";
 import { EvidenceCaseDetail } from "./EvidenceCaseDetail";
 import { type EvidenceCase, EvidenceCaseSchema } from "./evidence-case-view";
 import {
+  FederationAccessNotice,
   FederationEmpty,
   FederationLoadError,
   FederationPanelHeader,
@@ -119,7 +120,13 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
         ></RefreshButton>
       </div>
     );
-  if (!canRead) return <p>{t("federation.agreements.noPermission")}</p>;
+  if (!canRead)
+    return (
+      <FederationAccessNotice
+        message={t("federation.evidence.noPermission")}
+        capabilities={capabilities}
+      />
+    );
   return (
     <section className="space-y-5">
       <FederationRefreshNotice query={capabilities} onRetry={() => void capabilities.refetch()} />

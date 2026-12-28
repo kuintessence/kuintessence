@@ -183,7 +183,7 @@ export function FederationTaskCreate({
         </div>
       ) : null}
       <fieldset disabled={busy} className="space-y-5">
-        <label className="block space-y-1 text-sm" htmlFor={`${id}-agreement`}>
+        <label className="kq-form-field" htmlFor={`${id}-agreement`}>
           <span>{t("federation.tasks.agreement")}</span>
           <select
             id={`${id}-agreement`}
@@ -244,7 +244,7 @@ export function FederationTaskCreate({
         ) : null}
         {terms ? (
           <>
-            <label className="block space-y-1 text-sm" htmlFor={`${id}-template`}>
+            <label className="kq-form-field" htmlFor={`${id}-template`}>
               <span>{t("federation.tasks.template")}</span>
               <select
                 id={`${id}-template`}
@@ -264,11 +264,7 @@ export function FederationTaskCreate({
                 const value = kind === "inputs" ? inputs : environment;
                 const list = options.filter((row) => row.kind === kind);
                 return (
-                  <label
-                    key={kind}
-                    className="block min-w-0 space-y-1 text-sm"
-                    htmlFor={`${id}-${kind}`}
-                  >
+                  <label key={kind} className="kq-form-field min-w-0" htmlFor={`${id}-${kind}`}>
                     <span>
                       {t(
                         kind === "inputs"
@@ -311,7 +307,7 @@ export function FederationTaskCreate({
                     );
                   return (
                     <fieldset key={group.key} className="space-y-2 rounded-md border p-3">
-                      <label className="block space-y-1 text-sm">
+                      <label className="kq-form-field">
                         {t("federation.tasks.inputDescriptor")}
                         <Input
                           required
@@ -429,7 +425,7 @@ export function FederationTaskCreate({
             ) : null}
             <div className="grid gap-4 sm:grid-cols-2">
               {(["cpus", "memoryMb", "gpus", "wallTimeSec"] as const).map((field) => (
-                <label key={field} className="block space-y-1 text-sm" htmlFor={`${id}-${field}`}>
+                <label key={field} className="kq-form-field" htmlFor={`${id}-${field}`}>
                   <span>{t(`federation.tasks.${field}`)}</span>
                   <Input
                     id={`${id}-${field}`}
@@ -446,7 +442,7 @@ export function FederationTaskCreate({
                 </label>
               ))}
             </div>
-            <label className="block space-y-1 text-sm" htmlFor={`${id}-amount`}>
+            <label className="kq-form-field" htmlFor={`${id}-amount`}>
               <span>
                 {t("federation.tasks.maxAmount")} ({terms.unit})
               </span>
