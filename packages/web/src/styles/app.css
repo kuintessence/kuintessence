@@ -337,6 +337,10 @@
   @apply flex flex-1 flex-col;
 }
 
+.federation-content > .function-maps:not(:empty) {
+  @apply md:mb-4;
+}
+
 .federation-content > [role="tabpanel"] {
   @apply mt-0;
 }
@@ -352,7 +356,7 @@
 }
 
 .federation-content .federation-subnav {
-  @apply flex h-auto w-full max-w-full flex-nowrap justify-start gap-2 overflow-x-auto rounded-none bg-transparent p-0 pb-1 md:flex-wrap;
+  @apply flex h-auto w-full max-w-full flex-nowrap justify-start gap-2 overflow-x-auto rounded-none bg-transparent p-1 md:flex-wrap;
 }
 
 .federation-subnav > [role="tab"] {

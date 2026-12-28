@@ -2,7 +2,7 @@
   "version": 1,
   "title": "任务市场：公开需求与原请求认领",
   "layout": "wrap",
-  "targetHeight": 300,
+  "targetHeight": 222,
   "maxHeight": 360,
   "density": "compact",
   "steps": [
@@ -41,7 +41,7 @@
     {
       "from": "g22.n1",
       "to": "g22.n3",
-      "label": "需求绑定"
+      "label": "公开需求编号"
     },
     {
       "from": "g22.n2",
@@ -61,7 +61,7 @@
     {
       "from": "g22.n4",
       "to": "g22.n4",
-      "label": "待确认／需复核：恢复原交易"
+      "label": "按原交易复核"
     }
   ]
 }

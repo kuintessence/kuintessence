@@ -9,14 +9,14 @@
     {
       "id": "t06.n1",
       "label": "合作配置",
-      "description": "协议、远端队列与 profile",
+      "description": "协议、远端队列与资源配置",
       "href": "/settings#security/federation-clusters"
     },
     {
       "id": "t06.n2",
-      "label": "普通作业入口",
-      "description": "本地与合作资源统一选择",
-      "href": "/jobs"
+      "label": "提交作业",
+      "description": "提交作业时选择获准使用的合作集群和队列。",
+      "href": "/jobs/new"
     },
     {
       "id": "t06.n3",
@@ -41,12 +41,12 @@
     {
       "from": "t06.n1",
       "to": "t06.n2",
-      "label": "可见资源"
+      "label": "可用资源"
     },
     {
       "from": "t06.n2",
       "to": "t06.n3",
-      "label": "远端目标"
+      "label": "合作目标"
     },
     {
       "from": "t06.n3",

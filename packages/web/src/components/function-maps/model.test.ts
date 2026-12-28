@@ -121,6 +121,37 @@ describe("authorization and navigation", () => {
       visible.edges.every((edge) => edge.source === "g21.n3" && edge.target === "g21.n3"),
     ).toBe(true);
   });
+  test("a task grant alone cannot expose another federation panel through a linked step", () => {
+    const member = { ...access, federation: new Set(["delegation.read"]) };
+    for (const map of maps.filter((map) => ["G22", "G23", "G26", "T02"].includes(map.id))) {
+      expect(visibleMap(map, member).nodes, map.id).toHaveLength(0);
+    }
+  });
+  test("keeps data review in the applicant or provider workspace and opens the job picker", () => {
+    const market = maps.find((map) => map.id === "G04");
+    if (!market) throw new Error("Missing G04");
+    const applicant = visibleMap(market, access);
+    const provider = visibleMap(market, {
+      ...access,
+      role: "org_admin",
+      platform: new Set<PlatformCapability>([
+        ...access.platform,
+        "workspace.provider.view",
+        "workspace.provider.manage",
+      ]),
+    });
+    expect(applicant.nodes.find((node) => node.id === "g04.n3")?.route).toBe("/data-market");
+    expect(provider.nodes.find((node) => node.id === "g04.n3")?.route).toBe(
+      "/cp/data#data-requests",
+    );
+    const job = applicant.nodes.find((node) => node.id === "g04.n4");
+    if (!job) throw new Error("Missing job entry");
+    expect(mapDestination(job, { projectId: "project", assetId: "unrelated" })).toEqual({
+      to: "/jobs/new",
+      hash: "",
+      search: { projectId: "project", picker: true },
+    });
+  });
   test("retains only global context parameters and the destination's actual hash", () => {
     const node = { route: "/settings#security/authz" } as MapNode;
     expect(

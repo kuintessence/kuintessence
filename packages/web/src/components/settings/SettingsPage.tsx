@@ -488,6 +488,8 @@ export function SettingsPage() {
               {selectedSection === "federation-clusters" ? (
                 <section
                   id="federation-clusters"
+                  data-flow-target="t06.n1"
+                  tabIndex={-1}
                   className="federation-settings min-w-0 scroll-mt-4"
                 >
                   <FederationPageTitle value={pageTitle}>
@@ -561,6 +563,8 @@ export function SettingsPage() {
               {canManagePlatform ? (
                 <section
                   id="ssh-vault"
+                  data-flow-target="g14.n1"
+                  tabIndex={-1}
                   hidden={selectedSection !== "ssh-vault"}
                   className="min-w-0 scroll-mt-4"
                 >
@@ -579,6 +583,8 @@ export function SettingsPage() {
               {canManagePlatform ? (
                 <section
                   id="ssh-sessions"
+                  data-flow-target="g14.n3"
+                  tabIndex={-1}
                   hidden={selectedSection !== "ssh-sessions"}
                   className="min-w-0 scroll-mt-4"
                 >
@@ -588,6 +594,8 @@ export function SettingsPage() {
               {canManagePlatform ? (
                 <section
                   id="ssh-recordings"
+                  data-flow-target="g14.n4"
+                  tabIndex={-1}
                   hidden={selectedSection !== "ssh-recordings"}
                   className="min-w-0 scroll-mt-4"
                 >

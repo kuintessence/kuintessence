@@ -2,7 +2,7 @@
   "version": 1,
   "title": "集群软件：策略、材料与运行",
   "layout": "wrap",
-  "targetHeight": 300,
+  "targetHeight": 174,
   "maxHeight": 360,
   "density": "compact",
   "steps": [
@@ -22,7 +22,7 @@
       "id": "g08.n3",
       "label": "材料与环境",
       "description": "安装输入和运行约定",
-      "href": "/cp/software"
+      "href": "/cp/software#runtime"
     },
     {
       "id": "g08.n4",
@@ -35,22 +35,22 @@
     {
       "from": "g08.n1",
       "to": "g08.n2",
-      "label": "管理"
+      "label": "配置"
     },
     {
       "from": "g08.n2",
       "to": "g08.n3",
-      "label": "核对"
+      "label": "需安装"
     },
     {
       "from": "g08.n3",
       "to": "g08.n4",
-      "label": "准备结果"
+      "label": "核查安装"
     },
     {
       "from": "g08.n2",
       "to": "g08.n4",
-      "label": "仅预装：核查已安装映射"
+      "label": "仅用预装"
     }
   ]
 }

@@ -162,7 +162,12 @@ export function AgreementPanel({
       />
     );
   return (
-    <div className="space-y-5">
+    <div
+      className="space-y-5"
+      data-flow-target="g23.n2 g23.n3 g23.n4 t02.n2"
+      data-flow-fallback="g23.n1 t02.n1"
+      tabIndex={-1}
+    >
       <FederationRefreshNotice query={capabilities} onRetry={() => void capabilities.refetch()} />
       <FederationRefreshNotice query={context} onRetry={() => void context.refetch()} />
       <FederationRefreshNotice query={detail} onRetry={() => void detail.refetch()} />
@@ -170,6 +175,7 @@ export function AgreementPanel({
       <FederationPanelHeader title={t("federation.agreements.agreements")}>
         {canApprove && !importing && !selected ? (
           <Button
+            data-flow-target="g23.n1 t02.n1"
             disabled={busy}
             onClick={() => {
               setImporting(true);
@@ -240,6 +246,7 @@ export function AgreementPanel({
                 <li key={approval.revisionId}>
                   <button
                     type="button"
+                    data-flow-entry=""
                     className="federation-list-row flex w-full flex-col gap-3 p-4 text-left hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring sm:flex-row sm:justify-between"
                     onClick={() => setSelected(approval.revisionId)}
                   >

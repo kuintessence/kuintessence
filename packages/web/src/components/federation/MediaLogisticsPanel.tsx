@@ -141,7 +141,12 @@ function MediaInventory({ scope, busy }: { scope: MediaScope; busy: boolean }) {
     void client.invalidateQueries({ queryKey: key });
   };
   return (
-    <section className="space-y-5" aria-label={t("federation.logistics.title")}>
+    <section
+      className="space-y-5"
+      aria-label={t("federation.logistics.title")}
+      data-flow-fallback="g28.n1 g28.n2 g28.n3 g26.n3"
+      tabIndex={-1}
+    >
       <FederationRefreshNotice query={list} onRetry={reload} />
       <FederationRefreshNotice query={detail} onRetry={() => void detail.refetch()} />
       <FederationSectionTitle title={t("federation.logistics.title")} />
@@ -156,10 +161,14 @@ function MediaInventory({ scope, busy }: { scope: MediaScope; busy: boolean }) {
           }}
         >
           <TabsList className="federation-subnav" aria-label={t("federation.logistics.title")}>
-            <TabsTrigger value="shipments" disabled={!!action}>
+            <TabsTrigger
+              value="shipments"
+              data-flow-target="g28.n2 g28.n3 g26.n3"
+              disabled={!!action}
+            >
               {t("federation.logistics.shipments")}
             </TabsTrigger>
-            <TabsTrigger value="devices" disabled={!!action}>
+            <TabsTrigger value="devices" data-flow-target="g28.n1" disabled={!!action}>
               {t("federation.logistics.devices")}
             </TabsTrigger>
           </TabsList>

@@ -73,7 +73,12 @@ function GovernancePanel(props: Props) {
               props.grants.includes(governanceSchemas[k].capability),
           )
           .map((k) => (
-            <TabsTrigger key={k} value={k} disabled={locked}>
+            <TabsTrigger
+              key={k}
+              value={k}
+              data-flow-target={k === "disclosure" ? "t04.n3" : undefined}
+              disabled={locked}
+            >
               {t(`federation.governance.kinds.${k}`)}
             </TabsTrigger>
           ))}

@@ -387,7 +387,12 @@ function DataWorkspace({
     <div key="assets" className="min-w-0 space-y-5">
       <section>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 [&_svg]:size-5">
+          <CardTitle
+            tabIndex={-1}
+            data-flow-target="g09.n2"
+            data-flow-fallback="g09.n1 g09.n3"
+            className="flex items-center gap-2 [&_svg]:size-5"
+          >
             <Database /> {t("cp.data.assets")}
           </CardTitle>
         </CardHeader>
@@ -455,7 +460,11 @@ function DataWorkspace({
       {!mobileReadOnly && (
         <section>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 [&_svg]:size-5">
+            <CardTitle
+              tabIndex={-1}
+              data-flow-target={asset ? "g09.n1" : undefined}
+              className="flex items-center gap-2 [&_svg]:size-5"
+            >
               <HardDriveDownload /> {t("cp.data.import")}
               {asset && (
                 <span
@@ -619,7 +628,11 @@ function DataWorkspace({
       )}
       <section>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 [&_svg]:size-5">
+          <CardTitle
+            tabIndex={-1}
+            data-flow-target={asset ? "g09.n3" : undefined}
+            className="flex items-center gap-2 [&_svg]:size-5"
+          >
             <Network /> {t("cp.data.replica")}
           </CardTitle>
         </CardHeader>
@@ -689,6 +702,7 @@ function DataWorkspace({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle
             id="data-requests"
+            data-flow-target="g04.n3 g09.n4"
             tabIndex={-1}
             ref={requestsTitle}
             className="flex scroll-mt-20 items-center gap-2 [&_svg]:size-5"

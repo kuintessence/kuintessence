@@ -2,7 +2,7 @@
   "version": 1,
   "title": "计算任务：选择、提交与跟踪",
   "layout": "wrap",
-  "targetHeight": 300,
+  "targetHeight": 152,
   "maxHeight": 360,
   "density": "compact",
   "steps": [
@@ -15,14 +15,14 @@
     {
       "id": "g01.n2",
       "label": "资源选择",
-      "description": "本地或合作集群",
-      "href": "/jobs"
+      "description": "选择本地或已授权的合作集群和队列。",
+      "href": "/jobs/new"
     },
     {
       "id": "g01.n3",
       "label": "提交确认",
-      "description": "参数、队列与额度",
-      "href": "/jobs"
+      "description": "核对资源、队列和额度，预检通过后再提交。",
+      "href": "/jobs/new"
     },
     {
       "id": "g01.n6",
@@ -32,8 +32,8 @@
     },
     {
       "id": "g01.n7",
-      "label": "合作目标委派",
-      "description": "合作目标另经协议、资源 profile、人员能力、预算及远端执行检查。",
+      "label": "合作委派",
+      "description": "合作目标另经协议、资源配置、人员能力、预算及远端执行检查。",
       "href": "/federation#tasks"
     },
     {
@@ -68,22 +68,22 @@
     {
       "from": "g01.n3",
       "to": "g01.n6",
-      "label": "本地目标"
+      "label": "本地"
     },
     {
       "from": "g01.n3",
       "to": "g01.n7",
-      "label": "合作目标"
+      "label": "合作"
     },
     {
       "from": "g01.n6",
       "to": "g01.n4",
-      "label": "受理后跟踪"
+      "label": "已受理"
     },
     {
       "from": "g01.n7",
       "to": "g01.n4",
-      "label": "委派后跟踪"
+      "label": "已委派"
     }
   ]
 }

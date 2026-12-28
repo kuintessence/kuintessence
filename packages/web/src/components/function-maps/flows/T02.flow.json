@@ -2,7 +2,7 @@
   "version": 1,
   "title": "联盟链专题：三种合作模式",
   "layout": "wrap",
-  "targetHeight": 300,
+  "targetHeight": 176,
   "maxHeight": 360,
   "density": "compact",
   "steps": [
@@ -27,12 +27,12 @@
     {
       "id": "t02.n4",
       "label": "链上协调",
-      "description": "先认领、锁额和许可",
+      "description": "认领原请求、锁定额度，取得有效许可后执行。",
       "href": "/federation#market"
     },
     {
       "id": "t02.n5",
-      "label": "真实任务",
+      "label": "任务执行",
       "description": "执行状态独立跟踪",
       "href": "/federation#tasks"
     },
@@ -47,37 +47,37 @@
     {
       "from": "t02.n1",
       "to": "t02.n2",
-      "label": "bilateral_direct"
+      "label": "无需上链"
     },
     {
       "from": "t02.n1",
       "to": "t02.n3",
-      "label": "bilateral_attested"
+      "label": "执行后存证"
     },
     {
       "from": "t02.n1",
       "to": "t02.n4",
-      "label": "ledger_coordinated"
+      "label": "链上准入"
     },
     {
       "from": "t02.n2",
       "to": "t02.n5",
-      "label": "双方协议与本地授权有效"
+      "label": "协议和授权有效"
     },
     {
       "from": "t02.n3",
       "to": "t02.n5",
-      "label": "批准的风险与容量边界内"
+      "label": "未超限"
     },
     {
       "from": "t02.n4",
       "to": "t02.n5",
-      "label": "已认领、锁额和许可有效"
+      "label": "持执行许可"
     },
     {
       "from": "t02.n5",
       "to": "t02.n6",
-      "label": "执行、入账和存证分别判断"
+      "label": "分别核对"
     }
   ]
 }

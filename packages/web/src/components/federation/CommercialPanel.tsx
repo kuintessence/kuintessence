@@ -240,7 +240,7 @@ export function CommercialPanel({
       />
     );
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" data-flow-target="g22.n2 g27.n5 t02.n3 t02.n6" tabIndex={-1}>
       <FederationRefreshNotice query={list} onRetry={() => void list.refetch()} />
       <FederationPanelHeader title={t("federation.commercial.title")}>
         {canApprove && !creating && !selected ? (
@@ -337,8 +337,8 @@ export function CommercialPanel({
                     "t03.n4": "payments",
                     "t03.n5": "closing",
                     "t04.n1": "bills",
-                    "t04.n2": "disputes",
-                    "t04.n3": "disputes",
+                    "t04.n2": disputeSubject ? "disputes" : "bills",
+                    "t04.n3": "governance",
                     "t04.n5": "disputes",
                   };
                   const tab = target[node.id];
@@ -559,7 +559,7 @@ export function CommercialPanel({
                   busy={busy || detail.isFetching}
                 />
               </TabsContent>
-              <TabsContent value="bills">
+              <TabsContent value="bills" data-flow-target="t04.n1 t04.n2">
                 <CommercialBillingPanel
                   onOpenDispute={openDispute}
                   approval={detail.data}
@@ -643,7 +643,7 @@ export function CommercialPanel({
                   }}
                 />
               </TabsContent>
-              <TabsContent value="disputes">
+              <TabsContent value="disputes" data-flow-target="t04.n2 t04.n5">
                 {grants.includes("dispute.read") ||
                 grants.includes("dispute.open") ||
                 grants.includes("dispute.resolve") ? (
@@ -701,6 +701,7 @@ export function CommercialPanel({
                 <li key={row.revisionId}>
                   <button
                     type="button"
+                    data-flow-entry=""
                     className="federation-list-row flex w-full flex-col gap-3 p-4 text-left hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring sm:flex-row sm:justify-between"
                     onClick={() => {
                       setSelected(row.revisionId);

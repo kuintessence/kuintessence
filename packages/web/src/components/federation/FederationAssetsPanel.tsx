@@ -361,7 +361,9 @@ export function FederationAssetsPanel({
             }}
           >
             <TabsList className="federation-subnav" aria-label={t("federation.assets.title")}>
-              <TabsTrigger value="material">{t("federation.assets.materials")}</TabsTrigger>
+              <TabsTrigger value="material" data-flow-target="g21.n1">
+                {t("federation.assets.materials")}
+              </TabsTrigger>
               <TabsTrigger value="mapping">{t("federation.assets.mappings")}</TabsTrigger>
             </TabsList>
           </Tabs>

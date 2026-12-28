@@ -159,13 +159,19 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
       />
     );
   return (
-    <div className="space-y-5">
+    <div
+      className="space-y-5"
+      data-flow-target="g01.n7 g21.n3 g21.n4 g21.n5 g22.n5 g23.n5 g26.n1 t02.n5 t06.n3 t06.n4"
+      data-flow-fallback="g21.n2"
+      tabIndex={-1}
+    >
       <FederationRefreshNotice query={capabilities} onRetry={() => void capabilities.refetch()} />
       <FederationRefreshNotice query={context} onRetry={() => void context.refetch()} />
       <FederationRefreshNotice query={list} onRetry={() => void list.refetch()} />
       <FederationPanelHeader title={t("federation.tasks.title")}>
         {canPrepare && !creating && !selected ? (
           <Button
+            data-flow-target="g21.n2"
             disabled={busy || !context.data || context.isError}
             onClick={() => {
               submit.reset();
@@ -255,6 +261,7 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
                 <li key={row.operationId}>
                   <button
                     type="button"
+                    data-flow-entry=""
                     className="federation-list-row flex w-full flex-wrap items-center justify-between gap-3 rounded-md px-3 py-4 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={() => setSelected(row.operationId)}
                   >

@@ -2,7 +2,7 @@
   "version": 1,
   "title": "联邦任务：委派、观察与结果",
   "layout": "wrap",
-  "targetHeight": 300,
+  "targetHeight": 218,
   "maxHeight": 360,
   "density": "compact",
   "steps": [
@@ -41,7 +41,7 @@
     {
       "from": "g21.n1",
       "to": "g21.n2",
-      "label": "材料"
+      "label": "输入"
     },
     {
       "from": "g21.n2",
@@ -51,7 +51,7 @@
     {
       "from": "g21.n3",
       "to": "g21.n4",
-      "label": "结果"
+      "label": "结果就绪"
     },
     {
       "from": "g21.n4",
@@ -61,7 +61,7 @@
     {
       "from": "g21.n3",
       "to": "g21.n3",
-      "label": "不确定：重试原请求；取消等待 stopped"
+      "label": "状态不明查原单"
     }
   ]
 }

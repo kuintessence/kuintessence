@@ -20,8 +20,8 @@
     },
     {
       "id": "g30.n3",
-      "label": "撤销与恢复指引",
-      "description": "按现有流程处理身份",
+      "label": "撤销证书",
+      "description": "输入 Agent ID 核查证书，仅对有效证书执行撤销。",
       "href": "/settings#security/agent-certs"
     },
     {
@@ -40,12 +40,12 @@
     {
       "from": "g30.n2",
       "to": "g30.n3",
-      "label": "生命周期操作"
+      "label": "核查证书"
     },
     {
-      "from": "g30.n3",
+      "from": "g30.n2",
       "to": "g30.n4",
-      "label": "核查连接"
+      "label": "核对在线状态"
     }
   ]
 }

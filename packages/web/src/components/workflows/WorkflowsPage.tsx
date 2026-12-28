@@ -357,7 +357,7 @@ export function WorkflowsPage() {
         </div>
       ) : null}
 
-      <section className="kq-list-surface">
+      <section className="kq-list-surface" data-flow-target="g02.n4" tabIndex={-1}>
         <CardContent className="space-y-4 py-4 fluent:space-y-2 fluent:py-0">
           <ListToolbar
             filters={fluent && filters}

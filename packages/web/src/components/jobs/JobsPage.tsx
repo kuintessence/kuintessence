@@ -333,7 +333,7 @@ export function JobsPage({
         mapId="G01"
         onOpen={(node) => {
           if (node.id === "g01.n2" || node.id === "g01.n3") {
-            startSubmission();
+            actions.onSubmitJob();
             return true;
           }
           return false;
@@ -361,7 +361,11 @@ export function JobsPage({
           }}
         />
       )}
-      <div className="kq-list-surface space-y-5 fluent:space-y-2">
+      <div
+        className="kq-list-surface space-y-5 fluent:space-y-2"
+        data-flow-target="g01.n4 g01.n6 t06.n5"
+        tabIndex={-1}
+      >
         <section className="py-3 sm:py-4 fluent:py-0">
           <JobsToolbar
             search={search}
@@ -446,6 +450,8 @@ export function JobsPage({
         {loadError ? (
           <ErrorState
             data-testid="jobs-list-error"
+            data-flow-target="g01.n2 g01.n3"
+            tabIndex={-1}
             data-state="open"
             className="kq-motion kq-motion--notice"
             actions={

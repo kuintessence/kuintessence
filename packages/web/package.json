@@ -39,7 +39,7 @@
     "date-fns": "^4.4.0",
     "echarts": "^6.1.0",
     "echarts-for-react": "^3.1.0",
-    "helpful-flow": "0.6.1",
+    "helpful-flow": "0.6.2",
     "i18next": "^27.2.10",
     "lucide-react": "^1.86.0",
     "monaco-editor": "^0.58.0",

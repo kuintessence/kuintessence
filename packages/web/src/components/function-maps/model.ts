@@ -26,13 +26,15 @@ export interface MapNode {
   summary?: MapText;
   kind: ObjectKind;
   route: string;
-  section: MapText;
+  section: MapText | { labelKey: string };
   prerequisites?: MapText;
   input?: MapText;
   output?: MapText;
   lane?: "user" | "system" | "partner";
   symbol?: "task" | "condition" | "wait" | "end";
   capability?: string;
+  applicantSection?: MapText;
+  reviewStatus?: Pick<MapNode, "route" | "name" | "section" | "purpose" | "prerequisites">;
 }
 export interface MapEdge {
   dashed?: boolean;
