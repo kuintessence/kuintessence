@@ -165,7 +165,7 @@ export function SheetFooter({ className, ...props }: React.HTMLAttributes<HTMLDi
   return (
     <div
       className={cn(
-        "flex min-w-0 shrink-0 flex-wrap items-stretch justify-end gap-2 border-t border-border px-4 py-3 sm:items-center sm:px-5 max-sm:[&_button]:min-h-11",
+        "kq-fill-row shrink-0 items-stretch justify-end border-t border-border px-4 py-3 sm:items-center sm:px-5 max-sm:[&_button]:min-h-11 fluent:[&>*]:grow-0",
         className,
       )}
       {...props}

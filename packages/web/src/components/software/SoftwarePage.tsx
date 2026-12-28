@@ -915,10 +915,10 @@ function SoftwareStickyControls({
   const { t } = useTranslation();
   return (
     <div
-      className="z-10 space-y-3 border-b border-border bg-card py-2 md:sticky md:top-14"
+      className="z-10 space-y-3 bg-background py-2 md:sticky md:top-14 fluent:border-b fluent:border-border fluent:bg-card"
       data-testid="software-sticky-controls"
     >
-      <TabsList className="grid h-auto w-full grid-cols-2 sm:flex sm:flex-wrap sm:justify-start [&>button]:gap-1.5 [&>button]:whitespace-normal [&>button]:px-2 [&_svg]:size-4 [&_svg]:shrink-0">
+      <TabsList className="flex h-auto w-full flex-wrap justify-start fluent:max-sm:grid fluent:max-sm:grid-cols-2 fluent:[&>button]:gap-1.5 fluent:[&>button]:whitespace-normal fluent:[&>button]:px-2 fluent:[&_svg]:size-4 fluent:[&_svg]:shrink-0">
         <TabsTrigger value="templates" data-testid="software-tab-templates">
           <Workflow />
           {t("software.tabs.templates")}
@@ -1419,7 +1419,7 @@ function CatalogToolbar({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="space-y-3 pb-1">
+    <div className="space-y-3 py-3 fluent:pt-0 fluent:pb-1">
       <ListToolbar
         search={{
           "aria-label": searchPlaceholder,

@@ -223,7 +223,7 @@ export function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLD
   return (
     <div
       className={cn(
-        "flex min-w-0 shrink-0 flex-wrap items-stretch justify-end gap-2 rounded-b-[inherit] border-t border-border px-4 py-3 sm:items-center sm:px-6 max-sm:[&_button]:min-h-11",
+        "kq-fill-row shrink-0 items-stretch justify-end rounded-b-[inherit] border-t border-border px-4 py-3 sm:items-center sm:px-6 max-sm:[&_button]:min-h-11 fluent:[&>*]:grow-0",
         className,
       )}
       {...props}
