@@ -159,18 +159,24 @@ export function FunctionMapView({
   const observations = new Map(runtime?.observations.map((item) => [item.nodeId, item]));
   const text = (value: Parameters<typeof mapText>[0]) => mapText(value, language);
   function entrance(item: MapNode) {
-    const [path, hash] = item.route.split("#");
+    const [path = "", hash = ""] = item.route.split("#");
+    const [tab, subsection] = hash.split("/");
     const routes = WORKSPACE_IDENTITIES.flatMap((identity) =>
       identity.sections.flatMap((section) => section.items.map((entry) => ({ identity, entry }))),
     );
     const match =
-      routes.find(({ entry }) => entry.to === path && (entry.hash ?? "") === (hash ?? "")) ??
-      routes.find(({ entry }) => entry.to === mapNavigationPath(path ?? ""));
+      routes.find(({ entry }) => entry.to === path && (entry.hash ?? "") === hash) ??
+      routes.find(({ entry }) => entry.to === path && entry.hash === tab) ??
+      routes.find(({ entry }) => entry.to === mapNavigationPath(path));
     const domain = WORKSPACE_DOMAINS.find((domain) => domain.id === match?.identity.domain);
+    const section = "labelKey" in item.section ? t(item.section.labelKey) : text(item.section);
     return [
       domain ? t(domain.labelKey) : null,
       match ? t(match.entry.labelKey) : text(model.title),
-      item.section.zh ? text(item.section) : null,
+      path === "/settings" && subsection && match?.entry.hash === tab
+        ? t(`settings.sections.${subsection}`)
+        : null,
+      section,
     ]
       .filter((part, index, parts) => part && part !== parts[index - 1])
       .join(" / ");
@@ -373,7 +379,7 @@ export function FunctionMapView({
               <DialogDescription>{text(model.title)}</DialogDescription>
             </DialogHeader>
             <DialogBody className="space-y-4">
-              <dl className="grid items-baseline gap-x-4 gap-y-3 text-sm leading-6 sm:grid-cols-[7rem_minmax(0,1fr)]">
+              <dl className="grid items-baseline gap-x-4 gap-y-3 text-balance text-sm leading-6 sm:grid-cols-[7rem_minmax(0,1fr)]">
                 <dt className="text-muted-foreground">{t("functionMaps.mainFunction")}</dt>
                 <dd className="leading-6">
                   {node.id.endsWith(".scope")

@@ -251,7 +251,7 @@
         "date-fns": "^4.4.0",
         "echarts": "^6.1.0",
         "echarts-for-react": "^3.1.0",
-        "helpful-flow": "0.6.1",
+        "helpful-flow": "0.6.2",
         "i18next": "^27.2.10",
         "lucide-react": "^1.86.0",
         "monaco-editor": "^0.58.0",
@@ -1502,7 +1502,7 @@
 
     "hast-util-whitespace": ["hast-util-whitespace@3.0.0", "", { "dependencies": { "@types/hast": "^3.0.0" } }, "sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw=="],
 
-    "helpful-flow": ["helpful-flow@0.6.1", "", { "dependencies": { "@dagrejs/dagre": "^3.1.5", "@radix-ui/react-dialog": "^1.3.6" }, "peerDependencies": { "react": "^18.2.0 || ^19.0.0", "react-dom": "^18.2.0 || ^19.0.0" }, "bin": { "helpful-flow": "bin/helpful-flow.mjs" } }, "sha512-m2VcfjMMH4sCR2hS8xCxbdr2X0V1tbsmx0MB/ULAlffn1/86guDKnRxUMBnrPkMJfTJxa3RMr3o3nc3RlwHY7Q=="],
+    "helpful-flow": ["helpful-flow@0.6.2", "", { "dependencies": { "@dagrejs/dagre": "^3.1.5", "@radix-ui/react-dialog": "^1.3.6" }, "peerDependencies": { "react": "^18.2.0 || ^19.0.0", "react-dom": "^18.2.0 || ^19.0.0" }, "bin": { "helpful-flow": "bin/helpful-flow.mjs" } }, "sha512-Xx08vrYQRHe5t7CrypKXmg41DVhNiScNAfegeIabdYgBHob0wREKfWxg+8CLBodO/c34HPm8jeIvSkHJTxazqQ=="],
 
     "hono": ["hono@4.13.23", "", {}, "sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg=="],
 

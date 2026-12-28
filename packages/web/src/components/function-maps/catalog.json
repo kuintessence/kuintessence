@@ -1529,8 +1529,7 @@
         "labelEn": "Choose template",
         "descriptionEn": "Reuse a computation structure",
         "section": {
-          "zh": "",
-          "en": ""
+          "labelKey": "software.tabs.templates"
         },
         "lane": "user",
         "symbol": "task",
@@ -1960,8 +1959,7 @@
         "labelEn": "Provider review",
         "descriptionEn": "Decide within resource scope",
         "section": {
-          "zh": "访问申请",
-          "en": "Access requests"
+          "labelKey": "cp.data.permissions"
         },
         "lane": "user",
         "symbol": "wait",
@@ -2645,8 +2643,7 @@
         "labelEn": "Software catalog",
         "descriptionEn": "Choose software and version",
         "section": {
-          "zh": "",
-          "en": ""
+          "labelKey": "software.tabs.spack"
         },
         "lane": "user",
         "symbol": "task",
@@ -2668,8 +2665,7 @@
         "labelEn": "Install policy",
         "descriptionEn": "Operations permitted by the provider",
         "section": {
-          "zh": "集群策略",
-          "en": "Cluster policies"
+          "labelKey": "cp.software.views.clusters"
         },
         "lane": "user",
         "symbol": "condition",
@@ -2691,8 +2687,7 @@
         "labelEn": "Runtime inputs",
         "descriptionEn": "Install inputs and runtime contract",
         "section": {
-          "zh": "运行环境与材料",
-          "en": "Runtime and materials"
+          "labelKey": "cp.software.views.runtime"
         },
         "lane": "user",
         "symbol": "task",
@@ -2792,8 +2787,7 @@
         "labelEn": "Choose source",
         "descriptionEn": "Choose cluster files, upload a file or use your drive.",
         "section": {
-          "zh": "版本导入",
-          "en": "Version import"
+          "labelKey": "cp.data.import"
         },
         "lane": "user",
         "symbol": "task",
@@ -2815,8 +2809,7 @@
         "labelEn": "Dataset asset",
         "descriptionEn": "Create or select a dataset before importing its first or next version.",
         "section": {
-          "zh": "数据资产",
-          "en": "Datasets"
+          "labelKey": "cp.data.assets"
         },
         "lane": "user",
         "symbol": "task",
@@ -2838,8 +2831,7 @@
         "labelEn": "Dataset version",
         "descriptionEn": "Immutable content identity",
         "section": {
-          "zh": "版本管理",
-          "en": "Versions"
+          "labelKey": "cp.data.replica"
         },
         "lane": "user",
         "symbol": "task",
@@ -2861,8 +2853,7 @@
         "labelEn": "Publish and review",
         "descriptionEn": "Visibility and access requests",
         "section": {
-          "zh": "访问申请",
-          "en": "Access requests"
+          "labelKey": "cp.data.permissions"
         },
         "lane": "user",
         "symbol": "task",
@@ -4512,8 +4503,7 @@
         "labelEn": "Asset submission",
         "descriptionEn": "Submit software or an access request",
         "section": {
-          "zh": "软件目录",
-          "en": "Software catalog"
+          "labelKey": "software.tabs.spack"
         },
         "lane": "user",
         "symbol": "task",
@@ -4695,8 +4685,7 @@
         "labelEn": "License evidence",
         "descriptionEn": "References, digests and justification",
         "section": {
-          "zh": "许可声明",
-          "en": "License claims"
+          "labelKey": "software.license.claimsTitle"
         },
         "lane": "user",
         "symbol": "task",
@@ -4791,8 +4780,7 @@
         "labelEn": "Bind runtime",
         "descriptionEn": "Environment, materials and target cluster",
         "section": {
-          "zh": "运行环境与材料",
-          "en": "Runtime and materials"
+          "labelKey": "cp.software.views.runtime"
         },
         "lane": "user",
         "symbol": "end",
@@ -5355,8 +5343,7 @@
         "labelEn": "Prepare materials",
         "descriptionEn": "Agreement, snapshot and environment lock",
         "section": {
-          "zh": "",
-          "en": ""
+          "labelKey": "federation.assets.materials"
         },
         "capability": "asset.read",
         "lane": "user",
@@ -5379,8 +5366,7 @@
         "labelEn": "Submit delegation",
         "descriptionEn": "Resources and cost ceiling",
         "section": {
-          "zh": "提交任务",
-          "en": "New delegation"
+          "labelKey": "federation.tasks.new"
         },
         "capability": "delegation.submit",
         "lane": "user",
@@ -5535,8 +5521,7 @@
         "labelEn": "Public demand",
         "descriptionEn": "Publish and browse the directory",
         "section": {
-          "zh": "公开需求",
-          "en": "Demand"
+          "labelKey": "federation.market.directory"
         },
         "capability": "market.read",
         "lane": "user",
@@ -5583,8 +5568,7 @@
         "labelEn": "Review claim",
         "descriptionEn": "Bind the contract and original request",
         "section": {
-          "zh": "需求详情",
-          "en": "Request details"
+          "labelKey": "federation.market.directory"
         },
         "capability": "market.read",
         "lane": "user",
@@ -5607,8 +5591,7 @@
         "labelEn": "Ledger record",
         "descriptionEn": "Acceptance, submission and reconciliation",
         "section": {
-          "zh": "本机构操作",
-          "en": "Transactions"
+          "labelKey": "federation.market.operations"
         },
         "capability": "market.read",
         "lane": "user",
@@ -5715,8 +5698,7 @@
         "labelEn": "Terms",
         "descriptionEn": "Resources, time window and cost limits",
         "section": {
-          "zh": "协议条款",
-          "en": "Terms"
+          "labelKey": "federation.agreements.importTerms"
         },
         "capability": "agreement.read",
         "lane": "user",
@@ -6444,8 +6426,7 @@
         "labelEn": "Encrypted file",
         "descriptionEn": "Manifest, signature and digests",
         "section": {
-          "zh": "介质包导出",
-          "en": "Export package"
+          "labelKey": "federation.delivery.outgoing"
         },
         "capability": "asset.read",
         "lane": "system",
@@ -6468,8 +6449,7 @@
         "labelEn": "Media handover",
         "descriptionEn": "Track transport independently",
         "section": {
-          "zh": "运输批次",
-          "en": "Shipments"
+          "labelKey": "federation.logistics.shipments"
         },
         "capability": "media.logistics",
         "lane": "user",
@@ -6492,8 +6472,7 @@
         "labelEn": "Receive files",
         "descriptionEn": "Approve key release and data import",
         "section": {
-          "zh": "导入",
-          "en": "Import"
+          "labelKey": "federation.delivery.incoming"
         },
         "capability": "asset.read",
         "lane": "user",
@@ -6516,8 +6495,7 @@
         "labelEn": "Import receipt",
         "descriptionEn": "Validate and exchange the original receipt",
         "section": {
-          "zh": "导入记录",
-          "en": "Import history"
+          "labelKey": "federation.delivery.incoming"
         },
         "capability": "asset.read",
         "lane": "system",
@@ -6596,8 +6574,7 @@
         "labelEn": "Register case",
         "descriptionEn": "Bind an existing case and contract",
         "section": {
-          "zh": "案件登记",
-          "en": "New case"
+          "labelKey": "federation.evidence.register"
         },
         "capability": "disclosure.receive",
         "lane": "user",
@@ -6771,8 +6748,7 @@
         "labelEn": "Register media",
         "descriptionEn": "Carrier identity and ownership",
         "section": {
-          "zh": "介质",
-          "en": "Devices"
+          "labelKey": "federation.logistics.devices"
         },
         "capability": "media.logistics",
         "lane": "user",
@@ -6795,8 +6771,7 @@
         "labelEn": "Shipment",
         "descriptionEn": "Organizations and associated packages",
         "section": {
-          "zh": "运输批次",
-          "en": "Shipments"
+          "labelKey": "federation.logistics.shipments"
         },
         "capability": "media.logistics",
         "lane": "user",
@@ -6819,8 +6794,7 @@
         "labelEn": "Handover events",
         "descriptionEn": "Append actual custody events",
         "section": {
-          "zh": "批次详情",
-          "en": "Shipment details"
+          "labelKey": "federation.logistics.shipments"
         },
         "capability": "media.logistics",
         "lane": "user",
@@ -6843,8 +6817,7 @@
         "labelEn": "Delivery check",
         "descriptionEn": "Inspect the package and its import",
         "section": {
-          "zh": "",
-          "en": ""
+          "labelKey": "federation.delivery.incoming"
         },
         "capability": "asset.read",
         "lane": "user",
@@ -7437,8 +7410,7 @@
         "labelEn": "Agreement",
         "descriptionEn": "Cooperation mode and scope",
         "section": {
-          "zh": "条款",
-          "en": "Terms"
+          "labelKey": "federation.agreements.importTerms"
         },
         "capability": "agreement.read",
         "lane": "user",
@@ -7509,8 +7481,7 @@
         "labelEn": "Coordinated",
         "descriptionEn": "Claim the original request, lock the budget and obtain an execution permit.",
         "section": {
-          "zh": "公开需求",
-          "en": "Demand"
+          "labelKey": "federation.market.directory"
         },
         "capability": "market.read",
         "lane": "user",

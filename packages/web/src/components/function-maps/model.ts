@@ -26,7 +26,7 @@ export interface MapNode {
   summary?: MapText;
   kind: ObjectKind;
   route: string;
-  section: MapText;
+  section: MapText | { labelKey: string };
   prerequisites?: MapText;
   input?: MapText;
   output?: MapText;

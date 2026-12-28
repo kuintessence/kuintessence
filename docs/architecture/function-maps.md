@@ -54,6 +54,7 @@
 - 42 张图的入口、适用角色和源码依据在 `packages/web/src/components/function-maps/catalog.json` 中。22 张资源依赖图和 2 张运行状态图在这里定义节点和关系。
 - 18 张业务流程图用 HelpfulFlow DSL v1 描述。每张图对应同目录的 `flows/<图号>.flow.json`，可单独导入 HelpfulFlow Studio。修改步骤名称、用途和入口时编辑 `steps`，修改分支、回环和条件时编辑 `paths`。步骤顺序也决定键盘浏览顺序。例见 [G01 作业提交](../../packages/web/src/components/function-maps/flows/G01.flow.json)。
 - `catalog.ts` 用 `compileFlow` 编译 DSL。目录中的 `details` 按步骤 ID 提供英文、权限、图标和弹窗所需的前置条件、输入、输出，`conditions` 按本图的中文条件补充英文和关系类型。改名时同步检查两种语言。添加流程时在 `catalog.ts` 注册对应文件。
+- 节点详情的“入口位置”沿用目标页的名称。跳到固定页签、标题或按钮时，`section.labelKey` 使用该控件的翻译键。需要交代多级路径或区分申请人和审批人时，保留对应的中英文路径。
 - `access.ts` 按当前组织、导航权限和联邦能力过滤节点及相连边，不补造跨越隐藏节点的连线。`ProcessFlow.tsx` 将可见步骤和关系交给 `InlineHelpfulFlow`。组件只负责选中步骤，打开实际入口仍由 `FunctionMaps.tsx` 处理，以保留组织与页面上下文。
 - `FunctionMapView.tsx` 复用节点详情弹窗。资源依赖图和运行状态图沿用 Dagre 与 SVG，节点宽 208px，运行节点额外保留状态摘要高度。Dagre 排版时为关系文字预留位置，SVG 边界包含最外侧的连线拐点。作业资源图和可编辑工作流画布各自保留原有交互。
 - 231 个配置节点和运行时节点通过 `icons.tsx` 使用现有 Lucide 图标。图标表示业务类型，状态另用文字显示。
