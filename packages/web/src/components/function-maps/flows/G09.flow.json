@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "title": "提供方数据：版本、发布与访问",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g09.n1",
+      "label": "文件来源",
+      "description": "选定集群与文件根",
+      "href": "/cp/data"
+    },
+    {
+      "id": "g09.n2",
+      "label": "数据资产",
+      "description": "描述与归属",
+      "href": "/cp/data"
+    },
+    {
+      "id": "g09.n3",
+      "label": "数据版本",
+      "description": "内容与不可变标识",
+      "href": "/cp/data"
+    },
+    {
+      "id": "g09.n4",
+      "label": "发布与审批",
+      "description": "可见范围、访问申请",
+      "href": "/cp/data"
+    },
+    {
+      "id": "g09.n5",
+      "label": "消费目录",
+      "description": "用户发现与申请",
+      "href": "/data-market"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g09.n1",
+      "to": "g09.n2",
+      "label": "登记"
+    },
+    {
+      "from": "g09.n2",
+      "to": "g09.n3",
+      "label": "版本"
+    },
+    {
+      "from": "g09.n3",
+      "to": "g09.n4",
+      "label": "管理许可"
+    },
+    {
+      "from": "g09.n4",
+      "to": "g09.n5",
+      "label": "获准可见"
+    }
+  ]
+}

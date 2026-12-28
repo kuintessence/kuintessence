@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "title": "联邦任务：委派、观察与结果",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g21.n1",
+      "label": "准备材料",
+      "description": "协议、快照与环境锁",
+      "href": "/federation#assets"
+    },
+    {
+      "id": "g21.n2",
+      "label": "提交委派",
+      "description": "核对资源与费用上限",
+      "href": "/federation#tasks"
+    },
+    {
+      "id": "g21.n3",
+      "label": "送达与执行",
+      "description": "分开显示接收和计算",
+      "href": "/federation#tasks"
+    },
+    {
+      "id": "g21.n4",
+      "label": "取回云盘",
+      "description": "复制、校验和可用",
+      "href": "/federation#tasks"
+    },
+    {
+      "id": "g21.n5",
+      "label": "交付确认",
+      "description": "确认原结果回执",
+      "href": "/federation#tasks"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g21.n1",
+      "to": "g21.n2",
+      "label": "材料"
+    },
+    {
+      "from": "g21.n2",
+      "to": "g21.n3",
+      "label": "原委派"
+    },
+    {
+      "from": "g21.n3",
+      "to": "g21.n4",
+      "label": "结果"
+    },
+    {
+      "from": "g21.n4",
+      "to": "g21.n5",
+      "label": "签收"
+    },
+    {
+      "from": "g21.n3",
+      "to": "g21.n3",
+      "label": "不确定：重试原请求；取消等待 stopped"
+    }
+  ]
+}

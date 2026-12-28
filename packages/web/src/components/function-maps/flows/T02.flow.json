@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "title": "联盟链专题：三种合作模式",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "t02.n1",
+      "label": "双方协议",
+      "description": "约定合作模式与范围",
+      "href": "/federation#agreements"
+    },
+    {
+      "id": "t02.n2",
+      "label": "双边直连",
+      "description": "不依赖联盟链执行",
+      "href": "/federation#agreements"
+    },
+    {
+      "id": "t02.n3",
+      "label": "异步存证",
+      "description": "批准边界内先执行后存证",
+      "href": "/federation#commercial"
+    },
+    {
+      "id": "t02.n4",
+      "label": "链上协调",
+      "description": "先认领、锁额和许可",
+      "href": "/federation#market"
+    },
+    {
+      "id": "t02.n5",
+      "label": "真实任务",
+      "description": "执行状态独立跟踪",
+      "href": "/federation#tasks"
+    },
+    {
+      "id": "t02.n6",
+      "label": "账务与链回执",
+      "description": "分别核查入账与存证",
+      "href": "/federation#commercial"
+    }
+  ],
+  "paths": [
+    {
+      "from": "t02.n1",
+      "to": "t02.n2",
+      "label": "bilateral_direct"
+    },
+    {
+      "from": "t02.n1",
+      "to": "t02.n3",
+      "label": "bilateral_attested"
+    },
+    {
+      "from": "t02.n1",
+      "to": "t02.n4",
+      "label": "ledger_coordinated"
+    },
+    {
+      "from": "t02.n2",
+      "to": "t02.n5",
+      "label": "双方协议与本地授权有效"
+    },
+    {
+      "from": "t02.n3",
+      "to": "t02.n5",
+      "label": "批准的风险与容量边界内"
+    },
+    {
+      "from": "t02.n4",
+      "to": "t02.n5",
+      "label": "已认领、锁额和许可有效"
+    },
+    {
+      "from": "t02.n5",
+      "to": "t02.n6",
+      "label": "执行、入账和存证分别判断"
+    }
+  ]
+}

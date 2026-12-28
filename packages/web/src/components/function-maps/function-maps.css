@@ -96,3 +96,44 @@
     animation: none;
   }
 }
+
+.helpful-flow.function-map-process {
+  color-scheme: inherit;
+  --helpful-flow-font: var(--font-sans);
+  --helpful-flow-accent: var(--brand);
+  --helpful-flow-accent-ink: var(--brand);
+  --helpful-flow-accent-line: var(--brand);
+  --helpful-flow-accent-soft: var(--brand-soft);
+  --helpful-flow-background: var(--background);
+  --helpful-flow-surface: var(--card);
+  --helpful-flow-text: var(--foreground);
+  --helpful-flow-muted: var(--muted-foreground);
+  --helpful-flow-border: var(--border);
+  --helpful-flow-node-radius: var(--radius);
+}
+.function-map-process.helpful-flow-inline {
+  border: 0;
+  background: transparent;
+}
+.function-map-process.helpful-flow-inline [data-helpful-flow="viewport"] {
+  overscroll-behavior: auto;
+  background: transparent;
+}
+.function-map-process [data-helpful-flow="viewport"] [data-helpful-flow="node"] {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  box-shadow: none;
+}
+.function-map-process .function-map-icon {
+  width: 18px;
+  height: 18px;
+}
+.function-map-process .helpful-flow-edge-label {
+  color: var(--muted-foreground);
+  padding-inline: 4px;
+}

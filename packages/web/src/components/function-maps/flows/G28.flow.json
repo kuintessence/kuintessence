@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "title": "介质运输：载体、批次与交接",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g28.n1",
+      "label": "登记载体",
+      "description": "介质标识与归属",
+      "href": "/federation#logistics"
+    },
+    {
+      "id": "g28.n2",
+      "label": "运输批次",
+      "description": "收发机构与关联包",
+      "href": "/federation#logistics"
+    },
+    {
+      "id": "g28.n3",
+      "label": "交接记录",
+      "description": "按实际交接追加事件",
+      "href": "/federation#logistics"
+    },
+    {
+      "id": "g28.n4",
+      "label": "交付核查",
+      "description": "回到对应包和导入",
+      "href": "/federation#delivery"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g28.n1",
+      "to": "g28.n2",
+      "label": "关联载体"
+    },
+    {
+      "from": "g28.n2",
+      "to": "g28.n3",
+      "label": "追加记录"
+    },
+    {
+      "from": "g28.n3",
+      "to": "g28.n4",
+      "label": "核查交付"
+    }
+  ]
+}

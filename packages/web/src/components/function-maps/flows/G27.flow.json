@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "title": "仲裁案件：限定证据与独立裁决",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g27.n1",
+      "label": "登记案件",
+      "description": "绑定既有案件与合同",
+      "href": "/federation#cases"
+    },
+    {
+      "id": "g27.n2",
+      "label": "获准证据",
+      "description": "按当前授权读取字段",
+      "href": "/federation#cases"
+    },
+    {
+      "id": "g27.n3",
+      "label": "核对并裁决",
+      "description": "理由、结果与精确金额",
+      "href": "/federation#cases"
+    },
+    {
+      "id": "g27.n4",
+      "label": "送达与存证",
+      "description": "分别跟踪双方和链",
+      "href": "/federation#cases"
+    },
+    {
+      "id": "g27.n5",
+      "label": "双方执行",
+      "description": "各机构独立批准入账",
+      "href": "/federation#commercial"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g27.n1",
+      "to": "g27.n2",
+      "label": "限定字段"
+    },
+    {
+      "from": "g27.n2",
+      "to": "g27.n3",
+      "label": "独立签发"
+    },
+    {
+      "from": "g27.n3",
+      "to": "g27.n4",
+      "label": "原裁决"
+    },
+    {
+      "from": "g27.n4",
+      "to": "g27.n5",
+      "label": "由双方处理"
+    }
+  ]
+}

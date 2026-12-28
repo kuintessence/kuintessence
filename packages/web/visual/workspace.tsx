@@ -10,7 +10,7 @@ import { ClipboardCheck } from "lucide-react";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AttentionOverviewCard } from "../src/components/dashboard/AttentionOverviewCard";
-import catalog from "../src/components/function-maps/catalog.json";
+import { FUNCTION_MAPS as catalog } from "../src/components/function-maps/catalog";
 import { FunctionMapView } from "../src/components/function-maps/FunctionMapView";
 import type { FunctionMap } from "../src/components/function-maps/model";
 import { Button } from "../src/components/ui/button";

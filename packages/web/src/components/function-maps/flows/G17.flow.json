@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "title": "软件管理：申请、审核与生命周期",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g17.n1",
+      "label": "资产申请",
+      "description": "提交软件或复用请求",
+      "href": "/software#spack"
+    },
+    {
+      "id": "g17.n2",
+      "label": "平台审核",
+      "description": "核对来源与发布范围",
+      "href": "/software#spack"
+    },
+    {
+      "id": "g17.n3",
+      "label": "发布与派生",
+      "description": "官方派生和可见版本",
+      "href": "/software#spack"
+    },
+    {
+      "id": "g17.n4",
+      "label": "生命周期",
+      "description": "停用、撤回与恢复",
+      "href": "/software#spack"
+    },
+    {
+      "id": "g17.n5",
+      "label": "下游授权",
+      "description": "补齐使用与安装许可",
+      "href": "/software#spack"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g17.n1",
+      "to": "g17.n2",
+      "label": "申请"
+    },
+    {
+      "from": "g17.n2",
+      "to": "g17.n3",
+      "label": "审批"
+    },
+    {
+      "from": "g17.n3",
+      "to": "g17.n4",
+      "label": "维护"
+    },
+    {
+      "from": "g17.n3",
+      "to": "g17.n5",
+      "label": "独立授权"
+    },
+    {
+      "from": "g17.n2",
+      "to": "g17.n1",
+      "label": "拒绝：按审核意见修正"
+    }
+  ]
+}

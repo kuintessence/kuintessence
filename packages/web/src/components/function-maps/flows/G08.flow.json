@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "title": "集群软件：策略、材料与运行",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g08.n1",
+      "label": "软件目录",
+      "description": "选择软件与版本",
+      "href": "/software#spack"
+    },
+    {
+      "id": "g08.n2",
+      "label": "安装策略",
+      "description": "提供方允许的操作",
+      "href": "/cp/software"
+    },
+    {
+      "id": "g08.n3",
+      "label": "材料与环境",
+      "description": "安装输入和运行约定",
+      "href": "/cp/software"
+    },
+    {
+      "id": "g08.n4",
+      "label": "集群状态",
+      "description": "实际安装与可用性",
+      "href": "/cp/software"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g08.n1",
+      "to": "g08.n2",
+      "label": "管理"
+    },
+    {
+      "from": "g08.n2",
+      "to": "g08.n3",
+      "label": "核对"
+    },
+    {
+      "from": "g08.n3",
+      "to": "g08.n4",
+      "label": "准备结果"
+    },
+    {
+      "from": "g08.n2",
+      "to": "g08.n4",
+      "label": "仅预装：核查已安装映射"
+    }
+  ]
+}

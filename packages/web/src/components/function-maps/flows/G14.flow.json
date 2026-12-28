@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "title": "SSH 会话：凭据、连接与审计",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g14.n1",
+      "label": "凭据管理",
+      "description": "受控保存连接材料",
+      "href": "/settings#security/ssh-vault"
+    },
+    {
+      "id": "g14.n2",
+      "label": "发起终端",
+      "description": "按授权连接资源",
+      "href": "/terminal"
+    },
+    {
+      "id": "g14.n3",
+      "label": "活动会话",
+      "description": "观察与管理连接",
+      "href": "/settings#security/ssh-sessions"
+    },
+    {
+      "id": "g14.n4",
+      "label": "录制回放",
+      "description": "读取可访问记录",
+      "href": "/settings#security/ssh-recordings"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g14.n1",
+      "to": "g14.n2",
+      "label": "按权限使用"
+    },
+    {
+      "from": "g14.n2",
+      "to": "g14.n3",
+      "label": "连接观察"
+    },
+    {
+      "from": "g14.n3",
+      "to": "g14.n4",
+      "label": "录制记录"
+    }
+  ]
+}

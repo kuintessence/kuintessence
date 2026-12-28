@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "title": "Agent 证书：登记、有效性与撤销",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g30.n1",
+      "label": "Agent 登记",
+      "description": "按提供方完成接入",
+      "href": "/cp/agent-registration"
+    },
+    {
+      "id": "g30.n2",
+      "label": "证书清单",
+      "description": "查看有效性和身份",
+      "href": "/settings#security/agent-certs"
+    },
+    {
+      "id": "g30.n3",
+      "label": "撤销与恢复指引",
+      "description": "按现有流程处理身份",
+      "href": "/settings#security/agent-certs"
+    },
+    {
+      "id": "g30.n4",
+      "label": "实际连接",
+      "description": "核查 Agent 当前状态",
+      "href": "/cp/agents"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g30.n1",
+      "to": "g30.n2",
+      "label": "登记身份"
+    },
+    {
+      "from": "g30.n2",
+      "to": "g30.n3",
+      "label": "生命周期操作"
+    },
+    {
+      "from": "g30.n3",
+      "to": "g30.n4",
+      "label": "核查连接"
+    }
+  ]
+}

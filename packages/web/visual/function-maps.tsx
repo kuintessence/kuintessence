@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import catalog from "../src/components/function-maps/catalog.json";
+import { FUNCTION_MAPS as models } from "../src/components/function-maps/catalog";
 import { FunctionMapView } from "../src/components/function-maps/FunctionMapView";
-import { type FunctionMap, mapText } from "../src/components/function-maps/model";
+import { MapPreferencesPanel } from "../src/components/function-maps/MapPreferencesPanel";
+import { mapText } from "../src/components/function-maps/model";
 import {
   authorizationRuntime,
   infrastructureRuntime,
@@ -12,7 +13,6 @@ import { PageHeader, PageShell } from "../src/components/ui/page";
 import { setLang } from "../src/lib/i18n";
 import "./function-maps.css";
 
-const models = catalog as FunctionMap[];
 const params = new URLSearchParams(window.location.search);
 function Preview() {
   const [id, setId] = useState(params.get("map") ?? "G12");
@@ -147,6 +147,7 @@ function Preview() {
         <PageHeader title={mapText(model.title, language)} />
         <FunctionMapView
           key={`${id}:${language}:${state}`}
+          embedded
           model={graph}
           language={language}
           runtime={demo}
@@ -156,6 +157,10 @@ function Preview() {
         />
         {opened ? <p role="status">{opened}</p> : null}
       </PageShell>
+      <details>
+        <summary>{language === "en" ? "Appearance" : "外观设置"}</summary>
+        <MapPreferencesPanel />
+      </details>
     </main>
   );
 }

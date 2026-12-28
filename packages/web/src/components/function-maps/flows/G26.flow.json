@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "title": "介质交付：加密包到可用结果",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g26.n1",
+      "label": "任务文件",
+      "description": "原输入或结果范围",
+      "href": "/federation#tasks"
+    },
+    {
+      "id": "g26.n2",
+      "label": "加密介质包",
+      "description": "核对清单、签名与摘要",
+      "href": "/federation#delivery"
+    },
+    {
+      "id": "g26.n3",
+      "label": "介质交接",
+      "description": "独立记录运输过程",
+      "href": "/federation#logistics"
+    },
+    {
+      "id": "g26.n4",
+      "label": "接收与导入",
+      "description": "批准密钥和数据导入",
+      "href": "/federation#delivery"
+    },
+    {
+      "id": "g26.n5",
+      "label": "导入回执",
+      "description": "校验完成与对方确认",
+      "href": "/federation#delivery"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g26.n1",
+      "to": "g26.n2",
+      "label": "导出"
+    },
+    {
+      "from": "g26.n2",
+      "to": "g26.n3",
+      "label": "物理通道"
+    },
+    {
+      "from": "g26.n3",
+      "to": "g26.n4",
+      "label": "收件核对"
+    },
+    {
+      "from": "g26.n4",
+      "to": "g26.n5",
+      "label": "原回执"
+    }
+  ]
+}
