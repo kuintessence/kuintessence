@@ -13,6 +13,10 @@ import i18n from "../../lib/i18n";
 import * as client from "../../lib/spack-materials-client";
 import * as upstream from "../../lib/spack-upstream-client";
 
+vi.mock("../../lib/use-organization-name", () => ({
+  useOrganizationName: () => (id: string) => `Research center ${id}`,
+}));
+
 // Keep t stable like the real hook, including effects that depend on it.
 export const translation = { t: i18n.t.bind(i18n) };
 

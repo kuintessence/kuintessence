@@ -40,6 +40,7 @@ interface RequestReviewQueueProps {
   loading: boolean;
   failed: boolean;
   readOnly?: boolean;
+  noteVisibility?: string;
   noteMode?: "required" | "optional" | "hidden";
   refresh: () => void;
   decide: (id: string, decision: "approved" | "rejected", note: string) => Promise<unknown>;
@@ -56,6 +57,7 @@ export function RequestReviewQueue({
   failed,
   readOnly,
   noteMode = "required",
+  noteVisibility,
   refresh,
   decide,
 }: RequestReviewQueueProps) {
@@ -268,6 +270,9 @@ export function RequestReviewQueue({
                       ? t("settings.review.noteOptional")
                       : t("settings.review.note")}
                   </span>
+                  {noteVisibility && (
+                    <span className="text-xs text-muted-foreground">{noteVisibility}</span>
+                  )}
                   <Textarea
                     required={noteMode === "required"}
                     maxLength={noteMode === "optional" ? 2000 : undefined}

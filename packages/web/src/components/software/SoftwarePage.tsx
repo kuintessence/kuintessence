@@ -62,6 +62,7 @@ import {
   type SoftwareSection,
 } from "../../lib/software-navigation";
 import { useSoftwarePublishingAccess } from "../../lib/software-publishing-access";
+import { useListHistory, useRestoreListPosition } from "../../lib/use-list-history";
 import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
@@ -213,15 +214,33 @@ export function SoftwarePage() {
   }, [canManagePlatform, reviewRequested]);
   const [requestedAsset, setRequestedAsset] = useState<SoftwareAssetSummary | null>(null);
   const [requestReason, setRequestReason] = useState("");
-  const [search, setSearch] = useState("");
-  const [activeTag, setActiveTag] = useState<string | null>(null);
-  const [templatePage, setTemplatePage] = useState(1);
-  const [usecaseSearch, setUsecaseSearch] = useState("");
-  const [usecasePage, setUsecasePage] = useState(1);
   const activeTab = resolveSoftwareSection(softwarePathname, softwareHash) ?? "templates";
-  const [spackCatalogSearch, setSpackCatalogSearch] = useState("");
-  const [spackCatalogSource, setSpackCatalogSource] = useState<SpackCatalogSourceFilter>("all");
-  const [spackCatalogPage, setSpackCatalogPage] = useState(1);
+  const { filters, setFilters, position } = useListHistory("/software", {
+    search: "",
+    activeTag: null as string | null,
+    templatePage: 1,
+    usecaseSearch: "",
+    usecasePage: 1,
+    spackCatalogSearch: "",
+    spackCatalogSource: "all" as SpackCatalogSourceFilter,
+    spackCatalogPage: 1,
+  });
+  const {
+    search,
+    activeTag,
+    templatePage,
+    usecaseSearch,
+    usecasePage,
+    spackCatalogSearch,
+    spackCatalogSource,
+    spackCatalogPage,
+  } = filters;
+  const setTemplatePage = (page: number) =>
+    setFilters((current) => ({ ...current, templatePage: page }));
+  const setUsecasePage = (page: number) =>
+    setFilters((current) => ({ ...current, usecasePage: page }));
+  const setSpackCatalogPage = (page: number) =>
+    setFilters((current) => ({ ...current, spackCatalogPage: page }));
   const { favorites, toggleFavorite } = useSoftwareFavorites();
   const activeOrganizationId = useActiveOrganizationId();
   const templatesQ = useQuery({
@@ -258,7 +277,6 @@ export function SoftwarePage() {
         spackCatalogPage,
       ),
     staleTime: 5 * 60_000,
-    placeholderData: (previousData) => previousData,
     retry: false,
   });
   const [reviewPage, setReviewPage] = useState(1);
@@ -304,6 +322,42 @@ export function SoftwarePage() {
   const usecasePageResult = usecaseLoadError ? null : (usecasesQ.data ?? null);
   const usecases: UsecasePackage[] = usecasePageResult?.usecasePackages ?? [];
   const spackCatalog = spackCatalogLoadError ? null : (spackCatalogQ.data ?? null);
+  useRestoreListPosition(
+    position,
+    activeTab === "templates"
+      ? templatesQ.isSuccess
+      : activeTab === "usecases"
+        ? usecasesQ.isSuccess
+        : activeTab === "spack" && spackCatalogQ.isSuccess,
+  );
+  const templatePages = templatePageResult?.totalPages;
+  const usecasePages = usecasePageResult?.totalPages;
+  const spackPages = spackCatalog?.totalPages;
+  useEffect(() => {
+    const nextTemplate = Math.min(templatePage, Math.max(1, templatePages ?? templatePage));
+    const nextUsecase = Math.min(usecasePage, Math.max(1, usecasePages ?? usecasePage));
+    const nextSpack = Math.min(spackCatalogPage, Math.max(1, spackPages ?? spackCatalogPage));
+    if (
+      nextTemplate !== templatePage ||
+      nextUsecase !== usecasePage ||
+      nextSpack !== spackCatalogPage
+    ) {
+      setFilters((current) => ({
+        ...current,
+        templatePage: nextTemplate,
+        usecasePage: nextUsecase,
+        spackCatalogPage: nextSpack,
+      }));
+    }
+  }, [
+    templatePages,
+    usecasePages,
+    spackPages,
+    templatePage,
+    usecasePage,
+    spackCatalogPage,
+    setFilters,
+  ]);
   const reviewQueue = reviewQueueLoadError ? null : reviewQueueQ.data;
   const reviewPageCount = Math.max(1, Math.ceil((reviewQueue?.total ?? 0) / REVIEW_PAGE_SIZE));
   useEffect(() => {
@@ -321,12 +375,10 @@ export function SoftwarePage() {
   const visibleUsecases = usecases;
   const visibleSpackPackages = spackCatalogPackages;
   const updateSpackCatalogSearch = (value: string) => {
-    setSpackCatalogSearch(value);
-    setSpackCatalogPage(1);
+    setFilters((current) => ({ ...current, spackCatalogSearch: value, spackCatalogPage: 1 }));
   };
   const updateSpackCatalogSource = (value: SpackCatalogSourceFilter) => {
-    setSpackCatalogSource(value);
-    setSpackCatalogPage(1);
+    setFilters((current) => ({ ...current, spackCatalogSource: value, spackCatalogPage: 1 }));
   };
   const activeDirectoryError =
     activeTab === "templates"
@@ -370,16 +422,13 @@ export function SoftwarePage() {
     );
   };
   const updateTemplateSearch = (value: string) => {
-    setSearch(value);
-    setTemplatePage(1);
+    setFilters((current) => ({ ...current, search: value, templatePage: 1 }));
   };
   const updateTemplateTag = (value: string | null) => {
-    setActiveTag(value);
-    setTemplatePage(1);
+    setFilters((current) => ({ ...current, activeTag: value, templatePage: 1 }));
   };
   const updateUsecaseSearch = (value: string) => {
-    setUsecaseSearch(value);
-    setUsecasePage(1);
+    setFilters((current) => ({ ...current, usecaseSearch: value, usecasePage: 1 }));
   };
   const refreshAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["software-templates"] });

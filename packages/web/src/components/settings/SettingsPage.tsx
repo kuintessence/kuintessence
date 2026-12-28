@@ -301,7 +301,18 @@ export function SettingsPage() {
       : requestedTab === "security" || requestedTab === "infrastructure"
         ? requestedTab
         : null;
-  const restrictedPlatformPage = requestedPlatformTab !== null && !canManagePlatform;
+  const restrictedCost =
+    requestedPlatformTab === "infrastructure" &&
+    requestedSection === "cost-rates" &&
+    !canManageCost;
+  const restrictedPlatformPage =
+    requestedPlatformTab !== null && (!canManagePlatform || restrictedCost);
+  const invalidSection =
+    requestedSection &&
+    (requestedPlatformTab === "infrastructure" || requestedPlatformTab === "security") &&
+    !(
+      requestedPlatformTab === "infrastructure" ? INFRASTRUCTURE_SECTIONS : SECURITY_SECTIONS
+    ).includes(requestedSection);
   const activeTab = canManagePlatform && requestedPlatformTab ? requestedPlatformTab : "personal";
   const personalSection =
     requestedSection === "execution-accounts" || requestedSection === "appearance"
@@ -330,11 +341,23 @@ export function SettingsPage() {
   }, [activeTab, requestedPlatformTab, requestedSection]);
   return (
     <PageShell data-testid="settings-page">
-      {restrictedPlatformPage ? (
+      {restrictedPlatformPage || invalidSection ? (
         <div data-testid="settings-restricted-deep-link" className="space-y-4">
           <PageHeader
-            title={t("settings.restrictedDeepLink.title")}
-            subtitle={t("settings.restrictedDeepLink.description")}
+            title={t(
+              !restrictedPlatformPage
+                ? "settings.restrictedDeepLink.missing"
+                : "settings.restrictedDeepLink.title",
+            )}
+            subtitle={
+              !restrictedPlatformPage
+                ? undefined
+                : t(
+                    restrictedCost
+                      ? "settings.restrictedDeepLink.cost"
+                      : "settings.restrictedDeepLink.description",
+                  )
+            }
           />
           <section>
             <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">

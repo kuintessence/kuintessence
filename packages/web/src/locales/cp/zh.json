@@ -232,6 +232,7 @@
       }
     },
     "queues": {
+      "needsAgent": "当前范围没有接入代理。请先注册代理，再配置队列。",
       "title": "队列注册表",
       "subtitle": "维护对外开放的调度队列、接入代理映射和组织可见范围。",
       "create": "新建队列",
@@ -844,8 +845,8 @@
       "totalCount": "共 {{total}} 条事件"
     },
     "agents": {
-      "title": "集群",
-      "subtitle": "在你管理的组织中注册的集群。",
+      "title": "接入代理",
+      "subtitle": "在你管理的组织中注册的接入代理。",
       "col": {
         "id": "ID",
         "hostname": "主机名",
@@ -853,11 +854,11 @@
         "status": "状态",
         "actions": "操作"
       },
-      "empty": "范围内暂无注册集群。",
-      "noSick": "当前没有异常集群",
-      "noOffline": "当前没有离线集群",
+      "empty": "范围内暂无注册接入代理。",
+      "noSick": "当前没有异常接入代理",
+      "noOffline": "当前没有离线接入代理",
       "checked": "最近更新 {{time}}",
-      "viewAll": "查看全部 {{total}} 个集群",
+      "viewAll": "查看全部 {{total}} 个接入代理",
       "roots": {
         "button": "根目录",
         "title": "集群文件根目录",

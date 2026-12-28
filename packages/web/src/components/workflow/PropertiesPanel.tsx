@@ -1190,6 +1190,9 @@ function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
               <Input
                 id={`${prefix}-rf-case-${index}`}
                 required
+                aria-invalid={!c.when.expr.trim()}
+                aria-describedby={!c.when.expr.trim() ? `${prefix}-case-error-${index}` : undefined}
+                data-branch-field={`when-${index}`}
                 data-testid={`rf-prop-switch-case-when-${index}`}
                 value={c.when.expr}
                 placeholder={t("workflow.editor.properties.expression")}
@@ -1197,11 +1200,23 @@ function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
                 onChange={(e: ChangeEvent<HTMLInputElement>) => setCaseWhen(index, e.target.value)}
                 onBlur={() => commitCaseField(index)}
               />
+              {!c.when.expr.trim() && (
+                <p className="text-xs text-status-failed" id={`${prefix}-case-error-${index}`}>
+                  {t("workflow.editor.properties.enterCondition")}
+                </p>
+              )}
               <div className="grid min-w-0 gap-1">
                 {nodes ? (
                   <ResourceSelect
                     label={t("workflow.editor.properties.routeTo", { index: index + 1 })}
                     placeholder={t("workflow.editor.properties.chooseTarget")}
+                    id={`${prefix}-target-${index}`}
+                    aria-invalid={!targetOptions.some((option) => option.value === c.to)}
+                    aria-describedby={
+                      !targetOptions.some((option) => option.value === c.to)
+                        ? `${prefix}-target-error-${index}`
+                        : undefined
+                    }
                     data-testid={`rf-prop-switch-case-to-select-${index}`}
                     options={targetOptions}
                     value={c.to}
@@ -1221,6 +1236,15 @@ function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
                     onChange={(event) => setCaseTo(index, event.target.value)}
                     onBlur={() => commitCaseField(index)}
                   />
+                )}
+                {nodes && !targetOptions.some((option) => option.value === c.to) && (
+                  <p id={`${prefix}-target-error-${index}`} className="text-xs text-status-failed">
+                    {t(
+                      targetOptions.length
+                        ? "workflow.editor.properties.chooseTarget"
+                        : "workflow.editor.properties.addTargetFirst",
+                    )}
+                  </p>
                 )}
                 {cases.length > 1 ? (
                   <Button

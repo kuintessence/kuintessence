@@ -301,6 +301,10 @@
       "draining": "Draining"
     },
     "events": {
+      "costRatesUpdated": "Updated cluster cost rates",
+      "quota_create": "Requested storage quota",
+      "quota_approved": "Approved storage quota",
+      "quota_rejected": "Rejected storage quota",
       "executionAccountCreated": "Registered execution account",
       "executionAccountQueuesUpdated": "Updated account queue access",
       "categoryAccess": "Access",
@@ -326,9 +330,9 @@
       "provider_create": "Created compute center",
       "provider_update": "Updated compute center",
       "provider_delete": "Deleted compute center",
-      "center_create": "Created compute center",
-      "center_update": "Updated compute center",
-      "center_delete": "Deleted compute center",
+      "center_create": "Created availability zone",
+      "center_update": "Updated availability zone",
+      "center_delete": "Deleted availability zone",
       "cluster_create": "Created cluster",
       "cluster_update": "Updated cluster",
       "cluster_delete": "Deleted cluster",
@@ -537,6 +541,8 @@
       "generic": "Unable to load job details"
     },
     "overview": {
+      "notStarted": "Not started",
+      "cancelledAt": "Cancelled at",
       "jobId": "Job ID",
       "name": "Name",
       "command": "Command",
@@ -562,6 +568,8 @@
       "memory": "Requested memory"
     },
     "logs": {
+      "noSchedulerLog": "The job ended without a scheduler log.",
+      "waitingForScheduler": "Waiting for a scheduler job ID. Logs will appear here automatically.",
       "empty": "No log output yet.",
       "connecting": "Connecting to log feed…",
       "unavailable": "The log has not been created yet or has been cleaned.",
@@ -700,6 +708,7 @@
     "empty": "No jobs yet"
   },
   "workflows": {
+    "waitingForConnection": "Offline. Runs will update when the connection returns.",
     "runId": "Run ID",
     "title": "Workflows",
     "subtitle": "Track submitted, queued, running, and terminal workflow runs.",
@@ -829,6 +838,19 @@
       "apply": "Use this template"
     },
     "creation": {
+      "incompleteBranch": "Complete the branch conditions and targets",
+      "savedEarlier": "Earlier changes saved. Your latest edits are still unsaved.",
+      "leaveTitle": "Leave the workflow editor?",
+      "leaveDetail": "Your latest changes are unsaved.",
+      "waitForWrite": "Wait for the current operation to finish.",
+      "stay": "Keep editing",
+      "discard": "Discard and leave",
+      "saveAndLeave": "Save and leave",
+      "draftChanged": "This draft has changed in another window",
+      "draftDeleted": "This draft was deleted",
+      "conflictDetail": "Your edits are still here. Save a copy to keep them.",
+      "reloadDraft": "Discard my edits and reload",
+      "saveCopy": "Save a copy",
       "accessDenied": "Your account cannot create workflows",
       "accessGuidance": "Ask your organization admin for workflow creation access.",
       "stepsLabel": "Workflow creation steps",
@@ -1383,6 +1405,8 @@
       "scripts": "Data-processing scripts"
     },
     "manage": {
+      "requiredField": "This field is required.",
+      "checkTemplate": "Check the workflow definition, node references and required parameters. Templates must pass static validation.",
       "publishAccessTitle": "Software ecosystem publishing",
       "publishAccessDenied": "Publishing access required",
       "publishAccessGuidance": "Ask an organization or platform admin for publishing access.",
@@ -1824,6 +1848,8 @@
       "infrastructure": "Manage platform-level file roots and cost rates."
     },
     "restrictedDeepLink": {
+      "cost": "Only a super administrator can set platform rates.",
+      "missing": "This settings link is no longer available",
       "title": "Platform configuration is restricted",
       "description": "This setting requires platform administrator access.",
       "guidance": "Contact a platform administrator to configure this area, or return to settings available to your current identity.",
@@ -2147,7 +2173,7 @@
       "loadFailed": "Failed to load cost rates",
       "errorEmptyCluster": "Select an available cluster",
       "errorDuplicateCluster": "Duplicate cluster name: {{cluster}}",
-      "errorInvalidRate": "Rate for {{cluster}} must be a non-negative number",
+      "errorInvalidRate": "Enter a rate of zero or more.",
       "rateLabel": "Rate per CPU-hour",
       "providerDescription": "Set the cost per CPU-hour for this provider. These rates take precedence over platform defaults.",
       "legacyRates": "Legacy rates still in use",
@@ -2413,6 +2439,15 @@
     "globalCloud": "Global NetDrive",
     "cloudSelected": "Global NetDrive: {{value}}",
     "quota": {
+      "covered": "You already have enough space for this period. To add {{extra}} GB to {{current}}, request {{total}} GB in total.",
+      "afterApproval": "Total after approval: {{value}}.",
+      "deferred": "Your current allocation takes priority. After {{date}}, the expected total is {{value}}.",
+      "pendingAmount": "Your request for {{value}} is awaiting review.",
+      "pendingExists": "A request is pending. Check recent requests.",
+      "decisionNote": "Review note",
+      "noteVisible": "The applicant will see this note.",
+      "noIncrease": "The current allocation covers this period. Approval would not increase capacity.",
+      "compare": "Current {{current}}, requested total {{value}}",
       "action": "Request quota",
       "title": "Cloud storage quota",
       "description": "Check storage usage or request a permanent or temporary quota.",
@@ -2666,6 +2701,9 @@
         "preview": "Predicted cluster"
       },
       "noDecision": {
+        "noCandidates": "No clusters available for evaluation",
+        "checkAgents": "Check cluster connections (new window)",
+        "removedAt": "All remaining candidates were eliminated at {{stage}}.",
         "title": "No agent passed the placement pipeline",
         "body": "Expand the stages below to see which filter rejected each candidate."
       },
@@ -2721,7 +2759,7 @@
     "inUse": "This compute center still has members, resources, or historical records and cannot be deleted.",
     "deleteFailed": "Unable to delete the compute center. Please try again.",
     "invalidFields": "Check these fields: {{fields}}",
-    "viewAgents": "View clusters for {{name}} ({{count}})",
+    "viewAgents": "View agents for {{name}} ({{count}})",
     "viewMembers": "View members for {{name}} ({{count}})",
     "view": "View"
   },

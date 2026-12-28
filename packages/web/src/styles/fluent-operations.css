@@ -14,7 +14,11 @@
   background: color-mix(in srgb, var(--brand) 7%, var(--card));
 }
 
-.kq-fluent .kq-ops-alerts > div:where(:last-child) {
+.kq-fluent .kq-ops-alerts > div[data-attention="neutral"] {
+  background: var(--card);
+}
+
+.kq-fluent .kq-ops-alerts > div[data-attention="failed"] {
   background: color-mix(in srgb, var(--status-failed) 5%, var(--card));
 }
 

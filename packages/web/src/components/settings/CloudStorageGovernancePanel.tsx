@@ -35,6 +35,7 @@ interface QuotaRequestRow {
   userId: string;
   userDisplayName?: string | null;
   userEmail?: string | null;
+  impact?: { currentBytes: number; effectiveAfter: string | null; redundant: boolean };
   requestedQuotaBytes: number;
   requestedExpiresAt: string | null;
   reason: string;
@@ -192,21 +193,46 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
       failed={requestsQ.isError}
       readOnly={mobileReadOnly}
       noteMode="optional"
+      noteVisibility={t("files.quota.noteVisible")}
       requests={pendingRequests.map((request) => {
         const name = request.userDisplayName || request.userEmail || request.userId;
         const expires = request.requestedExpiresAt ? new Date(request.requestedExpiresAt) : null;
+        const impact = request.impact;
+        const period = expires
+          ? t("settings.review.until", { date: expires.toLocaleString(i18n?.language) })
+          : t("settings.review.permanent");
+        const amount = formatBytes(request.requestedQuotaBytes);
+        const timing =
+          impact?.effectiveAfter && !impact.redundant
+            ? t("files.quota.deferred", {
+                date: new Date(impact.effectiveAfter).toLocaleString(i18n?.language),
+                value: amount,
+              })
+            : null;
         return {
           id: request.id,
           title: `${name} · ${formatBytes(request.requestedQuotaBytes)}`,
-          target: expires
-            ? t("settings.review.until", { date: expires.toLocaleString(i18n?.language) })
-            : t("settings.review.permanent"),
+          target: [
+            impact &&
+              t("files.quota.compare", {
+                current: formatBytes(impact.currentBytes),
+                value: amount,
+              }),
+            period,
+            timing,
+          ]
+            .filter(Boolean)
+            .join(" · "),
           requester: request.userEmail || request.userId,
           identifiers: [request.userId],
           reason: request.reason,
           createdAt: request.createdAt,
           approvalBlocked:
-            expires && expires.getTime() <= Date.now() ? t("settings.review.expired") : undefined,
+            expires && expires.getTime() <= Date.now()
+              ? t("settings.review.expired")
+              : impact?.redundant
+                ? t("files.quota.noIncrease")
+                : undefined,
         };
       })}
       decide={async (requestId, decision, note) => {

@@ -217,7 +217,7 @@ export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetail
                 />
               </TabsContent>
               <TabsContent value="logs">
-                <JobLogsTab jobId={jobId} />
+                <JobLogsTab jobId={jobId} status={detailQ.data?.status} />
               </TabsContent>
               <TabsContent value="resources">
                 <JobResourcesTab job={detailQ.data} loading={detailQ.isLoading} />

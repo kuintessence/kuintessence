@@ -39,7 +39,10 @@ vi.mock("react-i18next", () => ({
           : (opts?.defaultValue ?? key),
   }),
 }));
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => navigate,
+  useBlocker: () => ({ status: "idle" }),
+}));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("../../lib/api-client", () => ({
   api: {
@@ -329,6 +332,9 @@ describe("NewWorkflowPage", () => {
         .contains(screen.getByTestId("workflow-template-picker-open")),
     ).toBe(false);
     fireEvent.click(screen.getByTestId("workflow-title-next"));
+    expect(screen.getByTestId("workflow-resources-step")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("workflow-title-previous"));
+    fireEvent.click(screen.getByTestId("workflow-step-inputs"));
     expect(screen.getByTestId("workflow-inputs-step")).toBeTruthy();
     expect(screen.queryByTestId("workflow-confirm-file-bindings")).toBeNull();
     expect(screen.queryByTestId("workflow-dataset-requirements")).toBeNull();
@@ -532,6 +538,7 @@ describe("NewWorkflowPage", () => {
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith({
         to: "/workflows/$runId",
+        ignoreBlocker: true,
         params: { runId: "workflow-run-1" },
       }),
     );

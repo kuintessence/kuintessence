@@ -105,6 +105,7 @@ function UnboundAgents({ data, onSave }: { data: InterconnectSnapshot; onSave: (
   );
 }
 function Table({
+  hasRecords = true,
   headers,
   children,
   empty,
@@ -112,6 +113,7 @@ function Table({
   headers: string[];
   children: ReactNode;
   empty: boolean;
+  hasRecords?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -131,7 +133,9 @@ function Table({
         </TableBody>
       </UiTable>
       {empty && (
-        <p className="p-8 text-center text-muted-foreground">{t("interconnect.noMatches")}</p>
+        <p className="p-8 text-center text-muted-foreground">
+          {t(hasRecords ? "interconnect.noMatches" : "common.empty")}
+        </p>
       )}
     </div>
   );
@@ -960,6 +964,7 @@ function DashboardContent({
               t("interconnect.storageShort"),
               ...(data.canManage ? [t("interconnect.actions")] : []),
             ]}
+            hasRecords={data.centers.length > 0}
             empty={!centers.length}
           >
             {pageRows(centers).map((c) => {
@@ -1040,6 +1045,7 @@ function DashboardContent({
               t("interconnect.updatedAt"),
               ...(data.canManage ? [t("interconnect.actions")] : []),
             ]}
+            hasRecords={data.clusters.length > 0}
             empty={!clusters.length}
           >
             {pageRows(clusters).map((c) => (
@@ -1195,6 +1201,7 @@ function DashboardContent({
               t("interconnect.observedAt"),
               ...(data.canManage ? [t("interconnect.actions")] : []),
             ]}
+            hasRecords={data.links.length > 0}
             empty={!links.length}
           >
             {pageRows(links).map((l) => (

@@ -151,7 +151,7 @@ test.each(["provider", "operator"] as const)(
   "%s links agent/member counts and offers view for read-only users",
   async (mode) => {
     const { client, unmount } = setup(mode, { ...directory, canManage: false });
-    const agents = await screen.findByRole("link", { name: "查看研究中心的集群（4）" });
+    const agents = await screen.findByRole("link", { name: "查看研究中心的接入代理（4）" });
     const members = screen.getByRole("link", { name: "查看研究中心的成员（2）" });
     expect(agents.getAttribute("href")).toBe(
       mode === "operator"

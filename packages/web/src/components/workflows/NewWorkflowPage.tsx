@@ -4,7 +4,7 @@ import {
   workflowDsl,
 } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useBlocker, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -118,6 +118,7 @@ interface VisibleQueuesResp {
 }
 
 interface WorkflowDraftResp {
+  updatedAt: string;
   id: string;
   name: string;
   placementConfig: Partial<WorkflowPlacementConfig>;
@@ -199,6 +200,11 @@ export function NewWorkflowPage() {
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [pendingTemplate, setPendingTemplate] = useState<WorkflowSource | null>(null);
   const [modified, setModified] = useState(!initialDraft.showStart);
+  const changes = useRef(0);
+  const markModified = useCallback(() => {
+    changes.current += 1;
+    setModified(true);
+  }, []);
   const [fileDraftId, setFileDraftId] = useState(() => crypto.randomUUID());
   const [showMissingValues, setShowMissingValues] = useState(false);
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
@@ -217,7 +223,14 @@ export function NewWorkflowPage() {
   const [draftLoading, setDraftLoading] = useState(Boolean(draftRequest.id));
   const [draftLoadError, setDraftLoadError] = useState<unknown>(null);
   const [savingDraft, setSavingDraft] = useState(false);
+  const [draftUpdatedAt, setDraftUpdatedAt] = useState<string>();
+  const [draftConflict, setDraftConflict] = useState<"changed" | "deleted" | null>(null);
   const saveInFlight = useRef(false);
+  const blocker = useBlocker({
+    shouldBlockFn: () => modified || saveInFlight.current || busy,
+    enableBeforeUnload: () => modified || saveInFlight.current || busy,
+    withResolver: true,
+  });
   const isCurrentView = useWorkspaceGuard();
   const [values, setValues] = useState<Record<string, string>>({});
   const [candidates, setCandidates] = useState<WorkflowFileCandidate[]>([]);
@@ -240,10 +253,10 @@ export function NewWorkflowPage() {
 
   const patchDatasetBinding = useCallback(
     (key: string, binding: WorkflowDatasetCandidate | null) => {
-      setModified(true);
+      markModified();
       setDatasetBindings((current) => ({ ...current, [key]: binding }));
     },
-    [],
+    [markModified],
   );
   const patchDatasetValidity = useCallback((key: string, valid: boolean) => {
     setDatasetValidity((current) => ({ ...current, [key]: valid }));
@@ -309,6 +322,7 @@ export function NewWorkflowPage() {
       .get<WorkflowDraftResp>(`/workflows/drafts/${encodeURIComponent(draftRequest.id)}`)
       .then((draft) => {
         if (cancelled) return;
+        setDraftUpdatedAt(draft.updatedAt);
         setYaml(draft.yaml);
         setModified(false);
         setWorkflowName(draft.name);
@@ -454,6 +468,15 @@ export function NewWorkflowPage() {
     return datasetValidity[requirement.key] !== true;
   });
   const unresolvedSubworkflowRefs = inputModel.unresolvedSubworkflowRefs;
+  const needsInputs = Boolean(
+    inputModel.values.length ||
+      inputModel.datasets.length ||
+      inputModel.files.length ||
+      unresolvedSubworkflowRefs.length ||
+      byVersionInputsQ.isFetching,
+  );
+  const branchIncomplete =
+    !parsed.ok && parsed.issues?.some((issue) => issue.path.includes("cases"));
   const budgetValid = isWorkflowBudgetValid(placementDraft.budgetCap);
   const warnAboutBudget =
     !queuesQ.isLoading &&
@@ -465,7 +488,12 @@ export function NewWorkflowPage() {
       return t("workflows.creation.readinessChecking");
     if (!workflowName.trim()) return t("workflows.creation.nameRequired");
     if (!budgetValid) return t("workflows.creation.resources.invalidBudget");
-    if (!parsed.ok) return t("workflows.creation.readiness.fixYaml");
+    if (!parsed.ok)
+      return t(
+        branchIncomplete
+          ? "workflows.creation.incompleteBranch"
+          : "workflows.creation.readiness.fixYaml",
+      );
     if (parsedNodeCount === 0) return t("workflows.creation.readiness.addNode");
     if (invalidNode) return invalidNode;
     if (malformedValues.length) {
@@ -550,8 +578,20 @@ export function NewWorkflowPage() {
     window.history.replaceState(window.history.state, "", url);
   }
 
-  async function saveDraft() {
+  async function saveDraft(asCopy = false) {
     if (saveInFlight.current || draftLoading || draftLoadError) return false;
+    if (!parsed.ok) {
+      setPendingTemplate(null);
+      setActiveStep("edit");
+      toast.error(
+        t(
+          branchIncomplete
+            ? "workflows.creation.incompleteBranch"
+            : "workflows.creation.readiness.fixYaml",
+        ),
+      );
+      return false;
+    }
     if (!workflowName.trim() || !budgetValid) {
       setPendingTemplate(null);
       if (!workflowName.trim()) {
@@ -566,7 +606,7 @@ export function NewWorkflowPage() {
     if (nextYaml === null) return false;
     saveInFlight.current = true;
     setSavingDraft(true);
-    setModified(false);
+    const savingRevision = changes.current;
     setYaml(nextYaml);
     try {
       const budgetCap = placementDraft.budgetCap.trim();
@@ -578,18 +618,39 @@ export function NewWorkflowPage() {
           budgetCap: budgetCap ? Number(budgetCap) : null,
         },
       };
-      const saved = savedDraftId
-        ? await api.put<WorkflowDraftResp>(`/workflows/drafts/${savedDraftId}`, payload)
-        : await api.post<WorkflowDraftResp>("/workflows/drafts", payload);
+      const saved =
+        savedDraftId && !asCopy
+          ? await api.put<WorkflowDraftResp>(`/workflows/drafts/${savedDraftId}`, {
+              ...payload,
+              updatedAt: draftUpdatedAt,
+            })
+          : await api.post<WorkflowDraftResp>("/workflows/drafts", payload);
       void queryClient.invalidateQueries({ queryKey: ["workflow-drafts"] });
       if (!isCurrentView()) return false;
+      setDraftConflict(null);
+      setDraftUpdatedAt(saved.updatedAt);
       updateDraftLocation(saved.id);
+      if (changes.current !== savingRevision) {
+        toast.success(t("workflows.creation.savedEarlier"));
+        return false;
+      }
+      setModified(false);
       toast.success(t("workflows.creation.draftSaved"));
       return true;
     } catch (error) {
       if (isCurrentView()) {
         setModified(true);
-        toast.error(toUserFacingError(error, t("workflows.creation.draftSaveFailed")));
+        if (
+          !asCopy &&
+          savedDraftId &&
+          error instanceof ApiError &&
+          (error.code === "WORKFLOW_DRAFT_CHANGED" || error.status === 404)
+        ) {
+          setPendingTemplate(null);
+          setDraftConflict(error.status === 404 ? "deleted" : "changed");
+        } else {
+          toast.error(toUserFacingError(error, t("workflows.creation.draftSaveFailed")));
+        }
       }
       return false;
     } finally {
@@ -624,7 +685,7 @@ export function NewWorkflowPage() {
           count: parsedNodeCount,
         }),
       );
-      navigate({ to: "/workflows/$runId", params: { runId: r.runId } });
+      navigate({ to: "/workflows/$runId", params: { runId: r.runId }, ignoreBlocker: true });
     } catch (err) {
       if (!isCurrentView()) return;
       if (err instanceof ApiError) setSubmissionBlocks(workflowPrerequisiteBlocks(err));
@@ -657,7 +718,7 @@ export function NewWorkflowPage() {
     setActiveStep("edit");
     setYaml(template.yamlContent);
     resetInputs(template.yamlContent);
-    setModified(true);
+    markModified();
     setFocusTarget("workflow-name");
   }
 
@@ -693,7 +754,13 @@ export function NewWorkflowPage() {
       return;
     }
     if (!parsed.ok) {
-      toast.error(parsed.message);
+      toast.error(
+        t(
+          branchIncomplete
+            ? "workflows.creation.incompleteBranch"
+            : "workflows.creation.readiness.fixYaml",
+        ),
+      );
       return;
     }
     if (invalidNode) {
@@ -779,7 +846,7 @@ export function NewWorkflowPage() {
               value={workflowName}
               onChange={(event) => {
                 setWorkflowName(event.target.value);
-                setModified(true);
+                markModified();
               }}
               onBlur={commitWorkflowName}
               onKeyDown={(event) => {
@@ -822,7 +889,7 @@ export function NewWorkflowPage() {
               <Button
                 type="button"
                 size="sm"
-                onClick={() => void goToStep("inputs")}
+                onClick={() => void goToStep(needsInputs ? "inputs" : "resources")}
                 disabled={!parsed.ok || parsedNodeCount === 0 || Boolean(invalidNode)}
                 data-testid="workflow-title-next"
               >
@@ -859,7 +926,7 @@ export function NewWorkflowPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => void goToStep("inputs")}
+                  onClick={() => void goToStep(needsInputs ? "inputs" : "edit")}
                   data-testid="workflow-title-previous"
                 >
                   <ArrowLeft />
@@ -912,6 +979,93 @@ export function NewWorkflowPage() {
         />
       }
     >
+      <Dialog
+        open={blocker.status === "blocked"}
+        onOpenChange={(open) => {
+          if (!open) blocker.reset?.();
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("workflows.creation.leaveTitle")}</DialogTitle>
+            <DialogDescription>
+              {busy || savingDraft
+                ? t("workflows.creation.waitForWrite")
+                : t("workflows.creation.leaveDetail")}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => blocker.reset?.()}>
+              {t("workflows.creation.stay")}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy || savingDraft}
+              onClick={() => blocker.proceed?.()}
+            >
+              {t("workflows.creation.discard")}
+            </Button>
+            <Button
+              disabled={busy || savingDraft}
+              onClick={async () => {
+                if (await saveDraft()) blocker.proceed?.();
+                else blocker.reset?.();
+              }}
+            >
+              {t("workflows.creation.saveAndLeave")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={draftConflict !== null}
+        onOpenChange={(open) => {
+          if (!open) setDraftConflict(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {draftConflict === "deleted"
+                ? t("workflows.creation.draftDeleted")
+                : t("workflows.creation.draftChanged")}
+            </DialogTitle>
+            <DialogDescription>{t("workflows.creation.conflictDetail")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDraftConflict(null)}>
+              {t("workflows.creation.stay")}
+            </Button>
+            {draftConflict === "changed" && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setDraftConflict(null);
+                  setActiveStep("edit");
+                  setValues({});
+                  setBindings({});
+                  setCandidates([]);
+                  setDatasetBindings({});
+                  setDatasetValidity({});
+                  setInputsConfirmed(false);
+                  setDraftRequest({ id: savedDraftId });
+                }}
+              >
+                {t("workflows.creation.reloadDraft")}
+              </Button>
+            )}
+            <Button
+              disabled={savingDraft}
+              onClick={() => {
+                setDraftConflict(null);
+                void saveDraft(true);
+              }}
+            >
+              {t("workflows.creation.saveCopy")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <WorkflowTemplatePickerDialog
         error={templatesQ.error ?? null}
         onRetry={() => void templatesQ.refetch()}
@@ -1044,7 +1198,7 @@ export function NewWorkflowPage() {
                 onImport={(yamlContent, name) => chooseTemplate({ yamlContent, name })}
                 onChange={(nextYaml) => {
                   setYaml(nextYaml);
-                  setModified(true);
+                  markModified();
                   setInputsConfirmed(false);
                   setSubmissionBlocks([]);
                 }}
@@ -1094,12 +1248,12 @@ export function NewWorkflowPage() {
           model={inputModel}
           onBindingsChange={(nextBindings) => {
             setBindings(nextBindings);
-            setModified(true);
+            markModified();
             setInputsConfirmed(false);
           }}
           onCandidatesChange={(nextCandidates) => {
             setCandidates(nextCandidates);
-            setModified(true);
+            markModified();
             setInputsConfirmed(false);
           }}
           onConfirmedChange={setInputsConfirmed}
@@ -1107,7 +1261,7 @@ export function NewWorkflowPage() {
           onDatasetValidityChange={patchDatasetValidity}
           onValuesChange={(nextValues) => {
             setValues(nextValues);
-            setModified(true);
+            markModified();
           }}
           values={values}
         />
@@ -1138,11 +1292,11 @@ export function NewWorkflowPage() {
           estimate={workflowEstimate}
           onDraftChange={(draft) => {
             setPlacementDraft(draft);
-            setModified(true);
+            markModified();
           }}
           onYamlChange={(nextYaml) => {
             setYaml(nextYaml);
-            setModified(true);
+            markModified();
           }}
           queues={queuesQ.data?.queues ?? []}
           queuesLoading={queuesQ.isLoading}

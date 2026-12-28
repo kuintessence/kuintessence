@@ -114,6 +114,9 @@
         "federationHint": "Contract, materials and market policy"
       },
       "properties": {
+        "enterCondition": "Enter a CEL condition, such as true.",
+        "addTargetFirst": "Add an eligible target node to the canvas first.",
+        "locateBranch": "Check condition {{index}} and its target in {{name}}",
         "title": "Properties",
         "edgeTitle": "Edge properties",
         "empty": "No node or connection selected",

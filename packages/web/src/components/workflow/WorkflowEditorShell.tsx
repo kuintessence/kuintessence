@@ -249,7 +249,7 @@ export function WorkflowEditorShell({
         },
         error: null,
       });
-    } else {
+    } else if (changed) {
       setState((prev) => ({
         graph: prev.graph,
         error: { ok: false, message: parsed.message },
@@ -263,6 +263,20 @@ export function WorkflowEditorShell({
 
   const graphYaml = useMemo(() => graphToYaml(graph.header, graph.nodes, graph.edges), [graph]);
   const graphValidation = useMemo(() => parseWorkflowYaml(graphYaml), [graphYaml]);
+
+  function firstIncompleteBranch() {
+    for (const node of graph.nodes) {
+      const raw = node.data.raw;
+      if (raw.type !== "Switch") continue;
+      const index = raw.cases.findIndex(
+        (branch) =>
+          !branch.when.expr.trim() || !graph.nodes.some((target) => target.id === branch.to),
+      );
+      if (index !== -1) return { node, index };
+    }
+    return null;
+  }
+  const incomplete = graphValidation.ok ? null : firstIncompleteBranch();
 
   function handleGraphChange(
     nextNodes: GraphNode[],
@@ -812,6 +826,34 @@ export function WorkflowEditorShell({
           data-testid="rf-shell-reference-error"
           className="border-b border-border p-3 text-sm"
         >
+          {incomplete && (
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto whitespace-normal p-0 text-left"
+              onClick={() => {
+                setSelectedId(incomplete.node.id);
+                setSelectedEdgeId(null);
+                setPropsCollapsed(false);
+                requestAnimationFrame(() => {
+                  const panel = canvasRef.current?.parentElement?.querySelector("aside:last-child");
+                  const condition = panel?.querySelector<HTMLInputElement>(
+                    `[data-branch-field="when-${incomplete.index}"]`,
+                  );
+                  const field = condition?.value.trim()
+                    ? panel?.querySelector<HTMLElement>(`[id$="-target-${incomplete.index}"]`)
+                    : condition;
+                  field?.focus();
+                  field?.scrollIntoView({ block: "center" });
+                });
+              }}
+            >
+              {t("workflow.editor.properties.locateBranch", {
+                name: incomplete.node.data.name,
+                index: incomplete.index + 1,
+              })}
+            </Button>
+          )}
           <details>
             <summary className="cursor-pointer font-medium text-status-failed">
               {t("workflow.editor.validationDetails")}

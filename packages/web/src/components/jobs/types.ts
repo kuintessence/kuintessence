@@ -31,6 +31,7 @@ export interface JobDetail extends JobRow, RequestedResources {
     Array<{ fileMetadataId: string; fileMetadataName: string }>
   > | null;
   command?: string | null;
+  dispatchEpoch?: number;
   schedulerJobId?: string | null;
   agentId?: string | null;
   node?: string | null;

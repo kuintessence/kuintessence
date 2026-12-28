@@ -80,6 +80,14 @@ export function PlacementPipelineView({
     return aIdx - bIdx;
   });
 
+  const noCandidates =
+    ordered.length > 0 &&
+    ordered.every(
+      (stage) => stage.inputCount === 0 && !stage.passed.length && !stage.rejected.length,
+    );
+  const eliminated = ordered.find(
+    (stage) => stage.inputCount > 0 && !stage.passed.length && stage.rejected.length > 0,
+  );
   const stages = (
     <ol className="space-y-2" data-testid="placement-stages">
       {ordered.map((stage, idx) => (
@@ -95,14 +103,27 @@ export function PlacementPipelineView({
   );
 
   return (
-    <div className="space-y-3" data-testid="placement-pipeline">
-      <FinalDecisionBanner trace={trace} onAgentPick={onAgentPick} />
-      {trace.preview && trace.finalDecision && ordered.length > 0 ? (
+    <div className="@container space-y-3" data-testid="placement-pipeline">
+      {!trace.finalDecision && noCandidates ? (
+        <div data-testid="placement-no-decision" className="space-y-1 text-sm">
+          <p className="font-medium">{t("scheduler.placement.noDecision.noCandidates")}</p>
+          <a className="text-brand underline" href="/agents" target="_blank" rel="noreferrer">
+            {t("scheduler.placement.noDecision.checkAgents")}
+          </a>
+        </div>
+      ) : (
+        <FinalDecisionBanner
+          trace={trace}
+          eliminatedAt={eliminated?.name}
+          onAgentPick={onAgentPick}
+        />
+      )}
+      {noCandidates || (trace.preview && trace.finalDecision && ordered.length > 0) ? (
         <details>
           <summary className="cursor-pointer py-1 text-sm font-medium text-brand">
             {t("scheduler.placement.checks")}
           </summary>
-          {!onAgentPick && typeof trace.finalDecision.score === "number" && (
+          {!onAgentPick && typeof trace.finalDecision?.score === "number" && (
             <p className="mb-2 text-sm text-muted-foreground">
               {t("scheduler.placement.score")} {trace.finalDecision.score.toFixed(0)}
             </p>
@@ -118,9 +139,11 @@ export function PlacementPipelineView({
 
 function FinalDecisionBanner({
   trace,
+  eliminatedAt,
   onAgentPick,
 }: {
   trace: PlacementTrace;
+  eliminatedAt?: string;
   onAgentPick?: (agentId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -135,9 +158,16 @@ function FinalDecisionBanner({
             })}
           </div>
           <div className="text-muted-foreground">
-            {t("scheduler.placement.noDecision.body", {
-              defaultValue: "Expand the stages below to see which filter rejected each candidate.",
-            })}
+            {eliminatedAt
+              ? t("scheduler.placement.noDecision.removedAt", {
+                  stage: t(`scheduler.placement.stages.${eliminatedAt}`, {
+                    defaultValue: eliminatedAt,
+                  }),
+                })
+              : t("scheduler.placement.noDecision.body", {
+                  defaultValue:
+                    "Expand the stages below to see which filter rejected each candidate.",
+                })}
           </div>
         </div>
       </div>
@@ -235,10 +265,10 @@ function StageRow({
         <span className="font-mono text-xs text-muted-foreground tabular-nums">
           {String(index).padStart(2, "0")}
         </span>
-        <span className="min-w-0 flex-1 font-medium">
+        <span className="min-w-0 flex-1 basis-32 font-medium [overflow-wrap:anywhere]">
           {t(`scheduler.placement.stages.${stage.name}`, { defaultValue: stage.name })}
         </span>
-        <span className="flex basis-full flex-wrap gap-x-3 gap-y-1 pl-7 sm:basis-auto sm:justify-end sm:pl-0">
+        <span className="flex basis-full flex-wrap gap-x-3 gap-y-1 pl-7 @lg:basis-auto @lg:justify-end @lg:pl-0">
           <Badge variant="default">
             {t("scheduler.placement.input.label", { defaultValue: "in" })}: {stage.inputCount}
           </Badge>

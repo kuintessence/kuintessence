@@ -39,6 +39,12 @@ export function CostRatesForm({ organizationId }: { organizationId?: string } = 
   const mobileReadOnly = useMobileMutationBlocked(path);
   const [directory, setDirectory] = useState<CostRateDirectory | null>(null);
   const [rows, setRows] = useState<RateRow[] | null>(null);
+  const [fieldError, setFieldError] = useState<{ id: string; message: string } | null>(null);
+  const heading = organizationId ? null : (
+    <CardHeader>
+      <CardTitle>{t("settings.costRates.title")}</CardTitle>
+    </CardHeader>
+  );
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -68,11 +74,7 @@ export function CostRatesForm({ organizationId }: { organizationId?: string } = 
   if (loadError) {
     return (
       <Card data-testid="cost-rates-form">
-        <CardHeader>
-          <CardTitle>
-            {t("settings.costRates.title", { defaultValue: "Cluster cost rates" })}
-          </CardTitle>
-        </CardHeader>
+        {heading}
         <CardContent>
           <div className="text-sm text-status-failed" data-testid="cost-rates-load-error">
             {loadError}
@@ -88,11 +90,7 @@ export function CostRatesForm({ organizationId }: { organizationId?: string } = 
   if (rows === null) {
     return (
       <Card data-testid="cost-rates-form">
-        <CardHeader>
-          <CardTitle>
-            {t("settings.costRates.title", { defaultValue: "Cluster cost rates" })}
-          </CardTitle>
-        </CardHeader>
+        {heading}
         <CardContent>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -111,6 +109,7 @@ export function CostRatesForm({ organizationId }: { organizationId?: string } = 
   };
 
   function updateRow(idx: number, patch: Partial<RateRow>) {
+    setFieldError(null);
     setRows((prev) =>
       prev ? prev.map((row, i) => (i === idx ? { ...row, ...patch } : row)) : prev,
     );
@@ -123,6 +122,7 @@ export function CostRatesForm({ organizationId }: { organizationId?: string } = 
   }
 
   function removeRow(idx: number) {
+    setFieldError(null);
     setRows((prev) => (prev ? prev.filter((_, i) => i !== idx) : prev));
   }
 
@@ -130,11 +130,17 @@ export function CostRatesForm({ organizationId }: { organizationId?: string } = 
     e.preventDefault();
     if (!rows || !directory || saving || mobileReadOnly) return;
 
+    function invalid(id: string, message: string) {
+      setFieldError({ id, message });
+      document.getElementById(id)?.focus();
+    }
+    setFieldError(null);
     const costRates: Record<string, number> = {};
     for (const row of rows) {
       const cluster = row.cluster.trim();
       if (!directory.clusters.some((item) => item.id === cluster)) {
-        toast.error(
+        invalid(
+          `cluster-${row.id}`,
           t("settings.costRates.errorEmptyCluster", {
             defaultValue: "Cluster name cannot be empty",
           }),
@@ -142,7 +148,8 @@ export function CostRatesForm({ organizationId }: { organizationId?: string } = 
         return;
       }
       if (cluster in costRates) {
-        toast.error(
+        invalid(
+          `cluster-${row.id}`,
           t("settings.costRates.errorDuplicateCluster", {
             defaultValue: "Duplicate cluster name: {{cluster}}",
             cluster: clusterLabel(cluster),
@@ -152,10 +159,10 @@ export function CostRatesForm({ organizationId }: { organizationId?: string } = 
       }
       const rate = Number(row.rate);
       if (!row.rate.trim() || !Number.isFinite(rate) || rate < 0) {
-        toast.error(
+        invalid(
+          `rate-${row.id}`,
           t("settings.costRates.errorInvalidRate", {
-            defaultValue: "Rate for {{cluster}} must be a non-negative number",
-            cluster: clusterLabel(cluster),
+            defaultValue: "Enter a rate of zero or more.",
           }),
         );
         return;
@@ -187,11 +194,7 @@ export function CostRatesForm({ organizationId }: { organizationId?: string } = 
 
   return (
     <Card data-testid="cost-rates-form">
-      <CardHeader>
-        <CardTitle>
-          {t("settings.costRates.title", { defaultValue: "Cluster cost rates" })}
-        </CardTitle>
-      </CardHeader>
+      {heading}
       <CardContent className="space-y-4">
         <p className="text-sm text-muted-foreground">
           {t(
@@ -213,11 +216,15 @@ export function CostRatesForm({ organizationId }: { organizationId?: string } = 
             </dl>
           </details>
         )}
-        <form className="space-y-3" onSubmit={onSave}>
+        <form
+          aria-label={t("settings.costRates.title")}
+          className="min-w-0 space-y-3"
+          onSubmit={onSave}
+        >
           {mobileReadOnly && (
             <p className="text-sm text-muted-foreground">{t("settings.desktopManage")}</p>
           )}
-          <fieldset disabled={saving || mobileReadOnly} className="space-y-3">
+          <fieldset disabled={saving || mobileReadOnly} className="min-w-0 space-y-3">
             {rows.length === 0 ? (
               <p className="text-[11px] text-muted-foreground" data-testid="cost-rates-empty">
                 {t("settings.costRates.empty", {
@@ -229,55 +236,90 @@ export function CostRatesForm({ organizationId }: { organizationId?: string } = 
               <div
                 key={row.id}
                 data-testid={`cost-rates-row-${idx}`}
-                className="flex items-center gap-2"
+                className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_8rem_auto]"
               >
-                <ResourceSelectField
-                  resourceType="clusters"
-                  data-testid={`cost-rates-cluster-${idx}`}
-                  aria-label={t("settings.costRates.clusterPlaceholder")}
-                  value={row.cluster}
-                  onChange={(event) => updateRow(idx, { cluster: event.target.value })}
-                  className="min-w-0 flex-1"
-                  disabled={saving || mobileReadOnly}
-                >
-                  <option value="">{t("settings.costRates.clusterPlaceholder")}</option>
-                  {row.cluster && !directory?.clusters.some((item) => item.id === row.cluster) && (
-                    <option value={row.cluster}>
-                      {t("settings.costRates.unavailableCluster", { id: row.cluster })}
-                    </option>
-                  )}
-                  {directory?.clusters.map(({ id }) => (
-                    <option
-                      key={id}
-                      value={id}
-                      disabled={row.cluster !== id && rows.some((entry) => entry.cluster === id)}
-                    >
-                      {clusterLabel(id)}
-                    </option>
-                  ))}
-                </ResourceSelectField>
-                <Input
-                  data-testid={`cost-rates-rate-${idx}`}
-                  aria-label={t("settings.costRates.rateLabel")}
-                  type="text"
-                  inputMode="decimal"
-                  value={row.rate}
-                  onChange={(e) => updateRow(idx, { rate: e.target.value })}
-                  placeholder={t("settings.costRates.ratePlaceholder", {
-                    defaultValue: "0.00",
-                  })}
-                  className="w-32"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  data-testid={`cost-rates-remove-${idx}`}
-                  onClick={() => removeRow(idx)}
-                  aria-label={t("common.remove", { defaultValue: "Remove" })}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
+                {mobileReadOnly && row.cluster ? (
+                  <div className="col-span-full text-sm [overflow-wrap:anywhere]">
+                    {clusterLabel(row.cluster)}
+                  </div>
+                ) : (
+                  <ResourceSelectField
+                    id={`cluster-${row.id}`}
+                    aria-invalid={fieldError?.id === `cluster-${row.id}`}
+                    aria-describedby={
+                      fieldError?.id === `cluster-${row.id}` ? "cost-rate-error" : undefined
+                    }
+                    resourceType="clusters"
+                    data-testid={`cost-rates-cluster-${idx}`}
+                    aria-label={t("settings.costRates.clusterPlaceholder")}
+                    value={row.cluster}
+                    onChange={(event) => updateRow(idx, { cluster: event.target.value })}
+                    className="col-span-full min-w-0 sm:col-auto"
+                    disabled={saving || mobileReadOnly}
+                  >
+                    <option value="">{t("settings.costRates.clusterPlaceholder")}</option>
+                    {row.cluster &&
+                      !directory?.clusters.some((item) => item.id === row.cluster) && (
+                        <option value={row.cluster}>
+                          {t("settings.costRates.unavailableCluster", { id: row.cluster })}
+                        </option>
+                      )}
+                    {directory?.clusters.map(({ id }) => (
+                      <option
+                        key={id}
+                        value={id}
+                        disabled={row.cluster !== id && rows.some((entry) => entry.cluster === id)}
+                      >
+                        {clusterLabel(id)}
+                      </option>
+                    ))}
+                  </ResourceSelectField>
+                )}
+                {mobileReadOnly ? (
+                  <p className="col-span-full text-sm tabular-nums">
+                    {t("settings.costRates.rateLabel")}　{row.rate}
+                  </p>
+                ) : (
+                  <Input
+                    id={`rate-${row.id}`}
+                    aria-invalid={fieldError?.id === `rate-${row.id}`}
+                    aria-describedby={
+                      fieldError?.id === `rate-${row.id}` ? "cost-rate-error" : undefined
+                    }
+                    data-testid={`cost-rates-rate-${idx}`}
+                    aria-label={t("settings.costRates.rateLabel")}
+                    type="text"
+                    inputMode="decimal"
+                    value={row.rate}
+                    onChange={(e) => updateRow(idx, { rate: e.target.value })}
+                    placeholder={t("settings.costRates.ratePlaceholder", {
+                      defaultValue: "0.00",
+                    })}
+                    className="min-w-0 w-full tabular-nums"
+                  />
+                )}
+                {!mobileReadOnly && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    data-testid={`cost-rates-remove-${idx}`}
+                    onClick={() => removeRow(idx)}
+                    aria-label={t("common.remove", { defaultValue: "Remove" })}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
+                {(fieldError?.id === `rate-${row.id}` ||
+                  fieldError?.id === `cluster-${row.id}`) && (
+                  <p
+                    id="cost-rate-error"
+                    role="alert"
+                    className="col-span-full text-sm text-status-failed [overflow-wrap:anywhere]"
+                  >
+                    {fieldError.message}
+                  </p>
+                )}
               </div>
             ))}
             <div className="flex flex-wrap items-center gap-2 pt-1">

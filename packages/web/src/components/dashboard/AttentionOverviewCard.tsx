@@ -39,9 +39,10 @@ export function AttentionOverviewCard({
   const knownCounts = items.flatMap((item) => (item.count == null ? [] : [item.count]));
   const total = knownCounts.reduce((sum, count) => sum + count, 0);
   const hasUnknown = knownCounts.length !== items.length;
-  const badgeVariant = total > 0 ? tone : "succeeded";
+  const quiet = total === 0 && !hasUnknown && !partialFailure;
+  const badgeVariant = total > 0 ? tone : "outline";
 
-  if (compact && total === 0 && !hasUnknown && !partialFailure) {
+  if (compact && quiet) {
     return (
       <a
         href={items[0]?.href}
@@ -54,7 +55,7 @@ export function AttentionOverviewCard({
     );
   }
   return (
-    <Card data-testid={testId}>
+    <Card data-testid={testId} data-attention={total > 0 ? tone : "neutral"}>
       <CardHeader className={compact ? "p-0 pb-3" : undefined}>
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
@@ -63,16 +64,18 @@ export function AttentionOverviewCard({
               {title}
             </CardTitle>
           </div>
-          <Badge
-            variant={badgeVariant}
-            className={`shrink-0 text-2xl font-semibold tabular-nums ${total > 0 ? (tone === "failed" ? "text-status-failed" : "text-brand") : ""}`}
-          >
-            {hasUnknown ? "—" : total}
-          </Badge>
+          {!quiet && (
+            <Badge
+              variant={badgeVariant}
+              className={`shrink-0 text-2xl font-semibold tabular-nums ${total > 0 ? (tone === "failed" ? "text-status-failed" : "text-brand") : ""}`}
+            >
+              {hasUnknown ? "—" : total}
+            </Badge>
+          )}
         </div>
       </CardHeader>
       <CardContent className={compact ? "space-y-2 p-0" : "space-y-2"}>
-        {total === 0 && !hasUnknown ? (
+        {quiet ? (
           <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
             <CheckCircle2 className="h-4 w-4 text-[var(--status-succeeded)]" />
             {emptyLabel}
@@ -93,7 +96,9 @@ export function AttentionOverviewCard({
                   {item.label}
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
-                  <span className="text-sm font-semibold tabular-nums">{item.count ?? "—"}</span>
+                  {!quiet && (
+                    <span className="text-sm font-semibold tabular-nums">{item.count ?? "—"}</span>
+                  )}
                   <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground" />
                 </span>
               </a>

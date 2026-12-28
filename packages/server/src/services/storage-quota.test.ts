@@ -111,6 +111,38 @@ describe("StorageQuotaService", () => {
     expect(summary.activeGrant?.expiresAt).toBe("2026-08-20T08:00:00.000Z");
   });
 
+  test("rejects covered totals but retains an increase that outlasts temporary storage", async () => {
+    const gigabyte = 1024 ** 3;
+    const input = {
+      scope: "cloud" as const,
+      scopeId: "global",
+      requestedQuotaBytes: 10 * gigabyte,
+      reason: "archive",
+    };
+    await expect(service.createRequest(USER_ID, input)).rejects.toMatchObject({
+      code: ErrorCode.VALIDATION_ERROR,
+    });
+
+    const expiresAt = "2026-08-20T08:00:00.000Z";
+    await service.createGrant(ADMIN_ID, {
+      userId: USER_ID,
+      scope: "cloud",
+      scopeId: "global",
+      quotaBytes: 100 * gigabyte,
+      expiresAt,
+      note: "temporary workspace",
+    });
+    const archive = { ...input, requestedQuotaBytes: 80 * gigabyte };
+    await expect(
+      service.createRequest(USER_ID, { ...archive, requestedExpiresAt: expiresAt }),
+    ).rejects.toMatchObject({ code: ErrorCode.VALIDATION_ERROR });
+    const request = await service.createRequest(USER_ID, archive);
+    await service.decideRequest(request.id, ADMIN_ID, { decision: "approved", note: "archive" });
+    expect((await service.getSummary(USER_ID)).quotaBytes).toBe(100 * gigabyte);
+    const afterExpiry = new StorageQuotaService(db, () => new Date(expiresAt));
+    expect((await afterExpiry.getSummary(USER_ID)).quotaBytes).toBe(80 * gigabyte);
+  });
+
   test("rejects writes whose projected usage exceeds the effective quota", async () => {
     await expect(
       service.assertCloudWriteAllowed(USER_ID, "research/oversized.bin", 51 * 1024 * 1024 * 1024),

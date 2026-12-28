@@ -77,7 +77,7 @@ export function CpDashboard() {
                     title={t("cp.dashboard.kpi.jobsCompleted")}
                     titleSuffix={t("cp.dashboard.kpi.period24Hours")}
                     icon={CheckCircle2}
-                    tone="succeeded"
+                    tone={!isLoading && metrics.jobsCompleted > 0 ? "succeeded" : "default"}
                     value={isLoading ? "—" : metrics.jobsCompleted}
                     testId="cp-kpi-jobsCompleted"
                   />
@@ -85,7 +85,7 @@ export function CpDashboard() {
                     title={t("cp.dashboard.kpi.jobsFailed")}
                     titleSuffix={t("cp.dashboard.kpi.period24Hours")}
                     icon={AlertTriangle}
-                    tone="failed"
+                    tone={!isLoading && metrics.jobsFailed > 0 ? "failed" : "default"}
                     value={isLoading ? "—" : metrics.jobsFailed}
                     testId="cp-kpi-jobsFailed"
                   />
@@ -122,14 +122,14 @@ export function CpDashboard() {
                 <KpiTile
                   title={t("cp.dashboard.kpi.agentsHealthy")}
                   icon={Layers}
-                  tone="succeeded"
+                  tone={!isLoading && metrics.agentsHealthy > 0 ? "succeeded" : "default"}
                   value={isLoading ? "—" : metrics.agentsHealthy}
                   testId="cp-kpi-agentsHealthy"
                 />
                 <KpiTile
                   title={t("cp.dashboard.kpi.agentsSick")}
                   icon={AlertTriangle}
-                  tone="failed"
+                  tone={!isLoading && metrics.agentsSick > 0 ? "failed" : "default"}
                   value={isLoading ? "—" : metrics.agentsSick}
                   testId="cp-kpi-agentsSick"
                 />
@@ -240,11 +240,19 @@ export function CpDashboard() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <AgentsHealthBar
-                    healthy={metrics?.agentsHealthy ?? 0}
-                    sick={metrics?.agentsSick ?? 0}
-                    offline={metrics?.agentsOffline ?? 0}
-                  />
+                  {isLoading ? (
+                    <p className="text-sm text-muted-foreground">
+                      {dashboard.error ? "—" : t("cp.common.loading")}
+                    </p>
+                  ) : agentTotal === 0 ? (
+                    <p className="text-sm text-muted-foreground">{t("cp.queues.noAgents")}</p>
+                  ) : (
+                    <AgentsHealthBar
+                      healthy={metrics.agentsHealthy}
+                      sick={metrics.agentsSick}
+                      offline={metrics.agentsOffline}
+                    />
+                  )}
                 </CardContent>
               </Card>
             </div>

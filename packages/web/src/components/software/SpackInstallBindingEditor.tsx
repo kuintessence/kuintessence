@@ -14,12 +14,14 @@ import { useSpackInstallBinding } from "./use-spack-install-binding";
 
 export function SpackInstallBindingEditor({
   organizationId,
+  organizationName,
   selection,
   isCurrent,
   canInspectScope,
   canWriteScope,
 }: {
   organizationId: string | null;
+  organizationName?: string;
   selection?: SpackMaterialBinding;
   isCurrent: () => boolean;
   canInspectScope: (scope: string) => boolean;
@@ -61,7 +63,9 @@ export function SpackInstallBindingEditor({
               if (canInspectScope(next) && editor.reset()) setScope(next);
             }}
           >
-            {organizationId ? <option value={organizationId}>{organizationId}</option> : null}
+            {organizationId ? (
+              <option value={organizationId}>{organizationName ?? organizationId}</option>
+            ) : null}
             {canInspectScope("platform") ? (
               <option value="platform">{t("materials.installBinding.platform")}</option>
             ) : null}
