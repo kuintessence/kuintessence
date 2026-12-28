@@ -16,15 +16,36 @@ interface LogsResp {
 
 const POLL_MS = 3_000;
 
-export function JobLogsTab({ jobId }: { jobId: string }) {
+export function JobLogsTab({ jobId, status }: { jobId: string; status?: string }) {
   const { t } = useTranslation();
   const { resolved } = useTheme();
+  const terminal = ["cancelled", "failed", "completed"].includes(status?.toLowerCase() ?? "");
   const logsQ = useQuery({
     queryKey: ["job-logs", jobId],
     queryFn: () => api.get<LogsResp>(`/jobs/${jobId}/logs?text=1`),
     retry: false,
-    refetchInterval: POLL_MS,
+    refetchInterval: (query) =>
+      terminal &&
+      query.state.error instanceof ApiError &&
+      query.state.error.code === "JOB_DISPATCH_FAILED"
+        ? false
+        : POLL_MS,
   });
+  if (
+    logsQ.error instanceof ApiError &&
+    logsQ.error.code === "JOB_DISPATCH_FAILED" &&
+    logsQ.error.status === 409
+  ) {
+    return (
+      <p
+        role="status"
+        className="py-3 text-sm text-muted-foreground"
+        data-testid="job-logs-unavailable"
+      >
+        {t(terminal ? "jobs.logs.noSchedulerLog" : "jobs.logs.waitingForScheduler")}
+      </p>
+    );
+  }
   const error = logsQ.error
     ? logsQ.error instanceof ApiError && logsQ.error.code === "JOB_LOG_UNAVAILABLE"
       ? t("jobs.logs.unavailable")

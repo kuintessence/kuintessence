@@ -140,7 +140,7 @@ export function JobDetailPage({
         </TabsContent>
         {!job.federationRunId ? (
           <TabsContent value="logs">
-            <JobLogsTab jobId={jobId} />
+            <JobLogsTab jobId={jobId} status={detailQ.data?.status} />
           </TabsContent>
         ) : null}
         <TabsContent value="resources">

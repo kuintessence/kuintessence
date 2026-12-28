@@ -11,6 +11,7 @@ import { useMeCapabilities } from "../../lib/platform-capabilities";
 import { canWriteRecipeRepository } from "../../lib/recipe-repository-access";
 import { canManageSpackInstallBinding } from "../../lib/spack-install-binding-access";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
+import { useOrganizationName } from "../../lib/use-organization-name";
 import { MaterialCatalog } from "./MaterialCatalog";
 import {
   MaterialManagementCatalog,
@@ -132,6 +133,7 @@ function MaterialSession({
   canInspectBindingScope: (scope: string) => boolean;
   canWriteBindingScope: (scope: string) => boolean;
 }) {
+  const organizationName = useOrganizationName(Boolean(organizationId && canInspectBindings));
   const [selection, setSelection] = useState<{
     binding: SpackMaterialBinding;
     revision: number;
@@ -212,6 +214,7 @@ function MaterialSession({
       />
       {canInspectBindings ? (
         <SpackInstallBindingEditor
+          organizationName={organizationId ? organizationName(organizationId) : undefined}
           organizationId={organizationId}
           selection={selection?.binding}
           isCurrent={isCurrent}

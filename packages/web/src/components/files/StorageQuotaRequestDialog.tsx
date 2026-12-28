@@ -1,4 +1,5 @@
 import {
+  quotaRequestImpact,
   StorageQuotaRequestCreateSchema,
   type StorageQuotaSummary,
   type StorageScope,
@@ -8,7 +9,7 @@ import { AlertCircle, CalendarClock, ChevronRight, Loader2, RefreshCw, Send } fr
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { api } from "../../lib/api-client";
+import { ApiError, api } from "../../lib/api-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
@@ -41,6 +42,7 @@ interface QuotaRequestRow {
   requestedQuotaBytes: number;
   requestedExpiresAt: string | null;
   status: string;
+  decisionNote?: string | null;
   reason: string;
   createdAt: string;
 }
@@ -77,26 +79,66 @@ export function StorageQuotaRequestDialog({
   const cloudRequests = (requestsQ.data?.requests ?? []).filter(
     (request) => request.scope === "cloud" && request.scopeId === "global",
   );
+  const pending = cloudRequests.find((request) => request.status === "pending");
+  const requestedGb = Number(quotaGb);
+  const requestedBytes = requestedGb * 1024 ** 3;
+  const expiry = expiresAt ? new Date(expiresAt) : null;
+  const impact =
+    summary &&
+    Number.isInteger(requestedGb) &&
+    requestedGb > 0 &&
+    (!expiry || expiry.getTime() > Date.now())
+      ? quotaRequestImpact(
+          summary.policy.defaultQuotaBytes,
+          summary.activePeriods ?? (summary.activeGrant ? [summary.activeGrant] : []),
+          requestedBytes,
+          expiry?.toISOString() ?? null,
+        )
+      : null;
   const summaryUnavailable =
     summaryLoading ||
     Boolean(summaryError) ||
     !summary ||
     summary.policy.requestMode === "disabled";
+  function describeImpact() {
+    if (!impact || !summary || summaryUnavailable) return null;
+    const limit = summary.policy.maxQuotaBytes;
+    if (limit != null && requestedBytes > limit) return null;
+    if (impact.redundant) {
+      const total = Math.ceil((impact.currentBytes + requestedBytes) / 1024 ** 3);
+      if (limit != null && total * 1024 ** 3 > limit) return t("files.quota.noIncrease");
+      return t("files.quota.covered", {
+        current: fmtBytes(impact.currentBytes),
+        extra: requestedGb,
+        total,
+      });
+    }
+    const value = fmtBytes(requestedBytes);
+    return impact.effectiveAfter
+      ? t("files.quota.deferred", {
+          date: new Date(impact.effectiveAfter).toLocaleString(i18n.language),
+          value,
+        })
+      : t("files.quota.afterApproval", { value });
+  }
+  const impactText = describeImpact();
   const submit = async (form: HTMLFormElement) => {
-    if (submittingRef.current || summaryUnavailable || !summary) return;
+    if (submittingRef.current || summaryUnavailable || !summary || pending) return;
     const invalid = (field: string, key: string) => {
       setFieldError({ field, key });
       form.querySelector<HTMLElement>(`#storage-quota-${field}`)?.focus();
     };
     setSubmitError(null);
-    const requestedGb = Number(quotaGb);
     if (!Number.isInteger(requestedGb) || requestedGb < 1) {
       invalid("gb", "files.quota.invalidQuota");
       return;
     }
-    const expiry = expiresAt ? new Date(expiresAt) : null;
     if (expiry && (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= Date.now())) {
       invalid("expires-at", "files.quota.expiryMustBeFuture");
+      return;
+    }
+    if (impact?.redundant) {
+      form.querySelector<HTMLElement>("#storage-quota-gb")?.focus();
       return;
     }
     const input = StorageQuotaRequestCreateSchema.safeParse({
@@ -133,7 +175,13 @@ export function StorageQuotaRequestDialog({
       queryClient.invalidateQueries({ queryKey: ["storage-quota-requests"] });
       queryClient.invalidateQueries({ queryKey: ["storage-summary"] });
     } catch (error) {
-      setSubmitError(toUserFacingError(error, t("files.quota.requestFailed")));
+      void requestsQ.refetch();
+      void queryClient.invalidateQueries({ queryKey: ["storage-summary"] });
+      setSubmitError(
+        error instanceof ApiError && error.status === 409
+          ? t("files.quota.pendingExists")
+          : toUserFacingError(error, t("files.quota.requestFailed")),
+      );
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -179,7 +227,29 @@ export function StorageQuotaRequestDialog({
               />
             </div>
           )}
+          {pending && (
+            <div role="status" className="flex items-center justify-between gap-2 text-sm">
+              <span>
+                {t("files.quota.pendingAmount", { value: fmtBytes(pending.requestedQuotaBytes) })}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={requestsQ.isFetching}
+                onClick={() => {
+                  setSubmitError(null);
+                  void requestsQ.refetch();
+                  void queryClient.invalidateQueries({ queryKey: ["storage-summary"] });
+                }}
+              >
+                <RefreshCw />
+                {t("common.refresh")}
+              </Button>
+            </div>
+          )}
           <form
+            hidden={Boolean(pending)}
             id="storage-quota-form"
             noValidate
             onSubmit={(event) => {
@@ -204,6 +274,7 @@ export function StorageQuotaRequestDialog({
                           summary?.policy.maxQuotaBytes != null &&
                           "storage-quota-limit",
                         errorFor("gb") && "storage-quota-gb-error",
+                        impactText && "storage-quota-impact",
                       ]
                         .filter(Boolean)
                         .join(" ") || undefined
@@ -218,7 +289,7 @@ export function StorageQuotaRequestDialog({
                     }
                     value={quotaGb}
                     required
-                    aria-invalid={errorFor("gb")}
+                    aria-invalid={errorFor("gb") || impact?.redundant}
                     onChange={(event) => {
                       setQuotaGb(event.target.value);
                       if (errorFor("gb")) setFieldError(null);
@@ -255,6 +326,15 @@ export function StorageQuotaRequestDialog({
                   {errorMessage("expires-at")}
                 </div>
               </div>
+              {impact && impactText && (
+                <p
+                  className={cn("text-sm", impact.redundant && "text-status-failed")}
+                  id="storage-quota-impact"
+                  role="status"
+                >
+                  {impactText}
+                </p>
+              )}
               <div className="space-y-1.5 text-sm">
                 <label htmlFor="storage-quota-reason" className="font-medium">
                   {t("files.quota.reason")}
@@ -334,8 +414,17 @@ export function StorageQuotaRequestDialog({
                       </Badge>
                     </summary>
                     <p className="whitespace-pre-wrap pb-2 pl-6 text-sm [overflow-wrap:anywhere]">
+                      <span className="block text-muted-foreground">{t("files.quota.reason")}</span>
                       {request.reason}
                     </p>
+                    {request.decisionNote?.trim() && (
+                      <p className="whitespace-pre-wrap pb-2 pl-6 text-sm [overflow-wrap:anywhere]">
+                        <span className="block text-muted-foreground">
+                          {t("files.quota.decisionNote")}
+                        </span>
+                        {request.decisionNote}
+                      </p>
+                    )}
                   </details>
                 ))}
               </div>
@@ -357,7 +446,8 @@ export function StorageQuotaRequestDialog({
           <Button
             type="submit"
             form="storage-quota-form"
-            disabled={submitting || summaryUnavailable}
+            hidden={Boolean(pending)}
+            disabled={submitting || summaryUnavailable || Boolean(pending || impact?.redundant)}
           >
             {submitting ? (
               <Loader2 className="animate-spin motion-reduce:animate-none" />

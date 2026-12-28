@@ -46,6 +46,9 @@ export function JobOverviewTab({ job, loading, placement, onReuse }: JobOverview
   if (loading || !job) {
     return <div className="text-sm text-muted-foreground">{t("common.loading")}</div>;
   }
+  const cancelled = job.status.toLowerCase() === "cancelled";
+  const neverDispatched =
+    cancelled && job.dispatchEpoch === 0 && !job.agentId && !job.schedulerJobId;
   const failed = job.status.toLowerCase() === "failed";
   const recordedFailure = job.errorMessage ?? job.reason;
   const failureReason = recordedFailure
@@ -172,10 +175,16 @@ export function JobOverviewTab({ job, loading, placement, onReuse }: JobOverview
         />
         <Field
           label={t("jobs.overview.started")}
-          value={job.startedAt ? relativeFromNow(job.startedAt, undefined, language) : "—"}
+          value={
+            neverDispatched
+              ? t("jobs.overview.notStarted")
+              : job.startedAt
+                ? relativeFromNow(job.startedAt, undefined, language)
+                : "—"
+          }
         />
         <Field
-          label={t("jobs.overview.completed")}
+          label={t(cancelled ? "jobs.overview.cancelledAt" : "jobs.overview.completed")}
           value={job.completedAt ? relativeFromNow(job.completedAt, undefined, language) : "—"}
         />
       </dl>

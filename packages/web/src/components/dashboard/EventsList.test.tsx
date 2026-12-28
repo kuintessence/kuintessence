@@ -20,7 +20,7 @@ test("resource audits retain action/object meaning and configurable feed length"
   setLang("zh");
   const { rerender } = render(<EventsList entries={entries} />);
   expect(screen.getAllByRole("listitem")).toHaveLength(10);
-  expect(screen.getByText("新增算力中心")).toBeTruthy();
+  expect(screen.getByText("新增可用区")).toBeTruthy();
   expect(screen.getByText("北京中心")).toBeTruthy();
   expect(screen.getByText("修改算力中心")).toBeTruthy();
   expect(screen.getByText("科研提供者")).toBeTruthy();
@@ -46,7 +46,7 @@ test("legacy delete.update events remain recognizable without inventing object n
       ]}
     />,
   );
-  expect(screen.getByText("删除算力中心")).toBeTruthy();
+  expect(screen.getByText("删除可用区")).toBeTruthy();
   expect(screen.getByText("legacy-center")).toBeTruthy();
 });
 

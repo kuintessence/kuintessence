@@ -65,7 +65,7 @@ interface QueueFormState {
   providerOrgId: string;
   visibleOrgIds: string;
   agentId: string;
-  schedulerType: SchedulerType;
+  schedulerType: SchedulerType | null;
   targetMode: QueueTargetMode;
   queueName: string;
   qos: string;
@@ -86,7 +86,7 @@ function newQueueForm(providerOrgId = ""): QueueFormState {
     providerOrgId,
     visibleOrgIds: "",
     agentId: "",
-    schedulerType: "slurm",
+    schedulerType: null,
     targetMode: "named",
     queueName: "",
     qos: "",
@@ -751,10 +751,12 @@ function QueueInventoryAgentSection({
 }
 
 export function CpQueuesPage({
+  registrationHref = "/cp/agent-registration",
   target,
   agentTarget,
   onClearTarget,
 }: {
+  registrationHref?: string;
   agentTarget?: { agentId: string; provider: string };
   target?: { queueId: string; provider: string };
   onClearTarget?: () => void;
@@ -787,6 +789,11 @@ export function CpQueuesPage({
   const formAgents = agentsQuery.isError
     ? []
     : agents.filter((agent) => agent.providerOrgId === form.providerOrgId);
+  const availableProviders = providerOrgs.filter((provider) =>
+    agents.some((agent) => agent.providerOrgId === provider.id),
+  );
+  const missingAgent =
+    agentsQuery.isSuccess && queueContext.isSuccess && availableProviders.length === 0;
   const targetAgent =
     agentTarget && !agentsQuery.isError
       ? agents.find(
@@ -795,9 +802,10 @@ export function CpQueuesPage({
         )
       : undefined;
   const selectedInventoryQuery = useCpQueueInventory(form.agentId || null, dialogMode !== null);
-  const selectedInventory = selectedInventoryQuery.isError
-    ? undefined
-    : selectedInventoryQuery.data;
+  const selectedInventory =
+    selectedInventoryQuery.isError || selectedInventoryQuery.data?.agentId !== form.agentId
+      ? undefined
+      : selectedInventoryQuery.data;
   let formLoadError: string | null = null;
   if (queueContext.isError) {
     formLoadError = t("cp.organizationSelector.loadFailed");
@@ -858,10 +866,10 @@ export function CpQueuesPage({
   }, [loadError]);
 
   useEffect(() => {
-    const defaultProviderOrgId = providerOrgs[0]?.id;
+    const defaultProviderOrgId = availableProviders[0]?.id;
     if (dialogMode !== "create" || form.providerOrgId || !defaultProviderOrgId) return;
     setForm((current) => ({ ...current, providerOrgId: defaultProviderOrgId }));
-  }, [dialogMode, form.providerOrgId, providerOrgs]);
+  }, [dialogMode, form.providerOrgId, availableProviders]);
 
   useEffect(() => {
     if (!selectedInventory || selectedInventory.agentId !== form.agentId) return;
@@ -899,7 +907,7 @@ export function CpQueuesPage({
   function openCreate() {
     if (loadError) return;
     setEditingQueueId(null);
-    const initial = newQueueForm(targetAgent?.providerOrgId ?? providerOrgs[0]?.id ?? "");
+    const initial = newQueueForm(targetAgent?.providerOrgId ?? availableProviders[0]?.id ?? "");
     setForm(targetAgent ? { ...initial, agentId: targetAgent.id } : initial);
     setFormErrors({});
     setDialogMode("create");
@@ -927,7 +935,7 @@ export function CpQueuesPage({
       agentId,
       queueName: "",
       qos: "",
-      schedulerType: "slurm",
+      schedulerType: null,
       targetMode: "named",
     }));
     setFormErrors((current) => ({ ...current, agentId: "", queueName: "" }));
@@ -972,7 +980,7 @@ export function CpQueuesPage({
     ) {
       nextErrors.queueName = t("cp.queues.validation.discoveredQueueRequired");
     }
-    if (Object.keys(nextErrors).length > 0) {
+    if (Object.keys(nextErrors).length > 0 || !schedulerType) {
       setFormErrors(nextErrors);
       return;
     }
@@ -1034,7 +1042,15 @@ export function CpQueuesPage({
             <Button
               type="button"
               onClick={openCreate}
-              disabled={Boolean(loadError || (agentTarget && !targetAgent))}
+              disabled={Boolean(
+                loadError ||
+                  missingAgent ||
+                  agentsQuery.isError ||
+                  queueContext.isError ||
+                  agentsQuery.isLoading ||
+                  queueContext.isLoading ||
+                  (agentTarget && !targetAgent),
+              )}
               data-testid="cp-queues-create"
             >
               <Plus aria-hidden="true" />
@@ -1044,6 +1060,17 @@ export function CpQueuesPage({
         }
       />
 
+      {!readOnly && view === "managed" && missingAgent && !loadError && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground"
+        >
+          {t("cp.queues.needsAgent")}
+          <a href={registrationHref} className="text-brand underline">
+            {t("cp.nav.agentRegistration")}
+          </a>
+        </div>
+      )}
       {readOnly && <p className="text-sm text-muted-foreground">{t("cp.common.desktopManage")}</p>}
       {loadError ? (
         <div className=" p-3 text-sm" data-testid="cp-queues-error" role="alert">
@@ -1291,7 +1318,11 @@ export function CpQueuesPage({
                     className="flex h-11 w-full sm:h-9"
                   >
                     {providerOrgs.map((org) => (
-                      <option key={org.id} value={org.id}>
+                      <option
+                        key={org.id}
+                        value={org.id}
+                        disabled={dialogMode === "create" && !availableProviders.includes(org)}
+                      >
                         {org.name}
                       </option>
                     ))}
@@ -1344,7 +1375,7 @@ export function CpQueuesPage({
                     ? "—"
                     : selectedInventoryQuery.isLoading && form.agentId
                       ? t("cp.common.loading")
-                      : schedulerType}
+                      : (schedulerType ?? "—")}
                 </output>
               </Field>
               <fieldset

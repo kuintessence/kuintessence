@@ -75,7 +75,7 @@ export function LogViewer({
         params.set("search", filter.search);
         const term = filter.search.toLocaleLowerCase(i18n.language);
         const actions = auditActionCodes.filter((action) => {
-          const event = describeEvent({ action, id: "", actor: "", target: "", createdAt: "" });
+          const event = describeEvent({ action, actor: "", target: "" });
           const label = t(event.labelKey, { defaultValue: event.defaultLabel });
           return label.toLocaleLowerCase(i18n.language).includes(term);
         });
@@ -226,11 +226,9 @@ export function LogViewer({
                   const event = entry.action
                     ? describeEvent({
                         ...entry,
-                        id: entry.id ?? "",
                         actor: entry.actor ?? "",
                         action: entry.action,
                         target: entry.target ?? "",
-                        createdAt: entry.createdAt ?? "",
                       })
                     : null;
                   const timestamp = Date.parse(entry.createdAt ?? "");

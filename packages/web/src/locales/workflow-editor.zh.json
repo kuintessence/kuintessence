@@ -114,6 +114,9 @@
         "federationHint": "指定合同、材料和授权"
       },
       "properties": {
+        "enterCondition": "填写 CEL 条件，例如 true。",
+        "addTargetFirst": "请先在画布上添加可用的目标节点。",
+        "locateBranch": "检查「{{name}}」的条件 {{index}} 和目标节点",
         "title": "节点属性",
         "edgeTitle": "连线属性",
         "empty": "未选中节点或连线",

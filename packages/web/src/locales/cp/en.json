@@ -232,6 +232,7 @@
       }
     },
     "queues": {
+      "needsAgent": "Register an agent in this scope before creating a queue.",
       "title": "Queue registry",
       "subtitle": "Manage exposed scheduler queues, agent bindings, and tenant visibility.",
       "create": "New queue",

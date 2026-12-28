@@ -1,11 +1,22 @@
 import { type PgDb, workflowDrafts } from "@kuintessence/db";
 import type { WorkflowPlacementConfig } from "@kuintessence/shared";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 
 export interface WorkflowDraftInput {
   name: string;
   placementConfig: WorkflowPlacementConfig;
   yaml: string;
+}
+
+// PostgreSQL stores microseconds. The API exposes millisecond precision, so keep
+// every successful update in a new millisecond even for two writes in one tick.
+function ownedVersion(id: string, ownerId: string, updatedAt: Date) {
+  return and(
+    eq(workflowDrafts.id, id),
+    eq(workflowDrafts.ownerId, ownerId),
+    gte(workflowDrafts.updatedAt, updatedAt),
+    lt(workflowDrafts.updatedAt, new Date(updatedAt.getTime() + 1)),
+  );
 }
 
 export class WorkflowDraftService {
@@ -42,24 +53,24 @@ export class WorkflowDraftService {
       .orderBy(desc(workflowDrafts.updatedAt));
   }
 
-  async updateOwned(id: string, ownerId: string, input: WorkflowDraftInput) {
+  async updateOwned(id: string, ownerId: string, input: WorkflowDraftInput, updatedAt: Date) {
     const [row] = await this.db
       .update(workflowDrafts)
       .set({
         name: input.name,
         yaml: input.yaml,
         placementConfig: input.placementConfig,
-        updatedAt: new Date(),
+        updatedAt: sql`greatest(clock_timestamp() at time zone 'UTC', ${workflowDrafts.updatedAt} + interval '1 millisecond')`,
       })
-      .where(and(eq(workflowDrafts.id, id), eq(workflowDrafts.ownerId, ownerId)))
+      .where(ownedVersion(id, ownerId, updatedAt))
       .returning();
     return row ?? null;
   }
 
-  async deleteOwned(id: string, ownerId: string): Promise<boolean> {
+  async deleteOwned(id: string, ownerId: string, updatedAt: Date): Promise<boolean> {
     const rows = await this.db
       .delete(workflowDrafts)
-      .where(and(eq(workflowDrafts.id, id), eq(workflowDrafts.ownerId, ownerId)))
+      .where(ownedVersion(id, ownerId, updatedAt))
       .returning({ id: workflowDrafts.id });
     return rows.length > 0;
   }

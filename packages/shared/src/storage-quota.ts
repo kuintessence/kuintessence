@@ -84,7 +84,35 @@ export type StorageQuotaRequestCreate = z.infer<typeof StorageQuotaRequestCreate
 export type StorageQuotaRequestDecision = z.infer<typeof StorageQuotaRequestDecisionSchema>;
 export type StorageQuotaGrantCreate = z.infer<typeof StorageQuotaGrantCreateSchema>;
 
+export interface QuotaPeriod {
+  quotaBytes: number;
+  expiresAt: string | null;
+}
+
+// A smaller grant can still matter after a larger temporary one expires.
+export function quotaRequestImpact(
+  defaultBytes: number,
+  grants: QuotaPeriod[],
+  requestedBytes: number,
+  expiresAt: string | null,
+) {
+  let currentBytes = defaultBytes;
+  let effectiveAfter: string | null = null;
+  let redundant = requestedBytes <= defaultBytes;
+  for (const grant of grants) {
+    currentBytes = Math.max(currentBytes, grant.quotaBytes);
+    if (grant.quotaBytes < requestedBytes) continue;
+    if (!grant.expiresAt || (expiresAt && grant.expiresAt >= expiresAt)) {
+      redundant = true;
+    } else if (!effectiveAfter || grant.expiresAt > effectiveAfter) {
+      effectiveAfter = grant.expiresAt;
+    }
+  }
+  return { currentBytes, effectiveAfter, redundant };
+}
+
 export interface StorageQuotaSummary {
+  activePeriods?: QuotaPeriod[];
   scope: StorageScope;
   scopeId: string;
   usedBytes: number;

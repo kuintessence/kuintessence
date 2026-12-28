@@ -83,6 +83,7 @@ test("org-admin uses verified active org, not the stored platform role", async (
   const select = bindingUi().getByLabelText("Binding scope");
   expect(select).toHaveProperty("value", BINDING_ORG);
   expect(select.querySelectorAll("option")).toHaveLength(1);
+  expect(select.querySelector("option")?.textContent).toBe(`Research center ${BINDING_ORG}`);
   expect(bindingUi().queryByRole("option", { name: "Platform default" })).toBeNull();
   fireEvent.change(select, { target: { value: "platform" } });
   expect(select).toHaveProperty("value", BINDING_ORG);

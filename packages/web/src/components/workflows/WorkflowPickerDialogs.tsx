@@ -533,7 +533,9 @@ export function WorkflowUsecasePickerDialog({
                 text={toUserFacingError(error, t("workflow.editor.usecasePicker.loadFailed"))}
               />
             ) : filtered.length === 0 ? (
-              <PickerState text={t("software.noMatches")} />
+              <PickerState
+                text={t(packages.length ? "software.noMatches" : "software.usecaseEmptyTitle")}
+              />
             ) : (
               filtered.map((pkg) => {
                 const selectable = Boolean(pkg.publishedSoftwareRevisionId);

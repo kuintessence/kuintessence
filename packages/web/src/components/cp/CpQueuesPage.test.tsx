@@ -246,7 +246,10 @@ describe("CpQueuesPage", () => {
   test("filters agents by provider and clears dependent fields when the provider changes", async () => {
     const fetchMock = installFetch(true);
     render(<CpQueuesPage />, { wrapper: makeWrapper() });
-    fireEvent.click(await screen.findByTestId("cp-queues-create"));
+    await waitFor(() =>
+      expect(screen.getByTestId("cp-queues-create")).toHaveProperty("disabled", false),
+    );
+    fireEvent.click(screen.getByTestId("cp-queues-create"));
     const provider = await screen.findByTestId("cp-queue-field-provider-org-id");
     let agent = screen.getByTestId("cp-queue-field-agent-id") as HTMLSelectElement;
     await waitFor(() =>
@@ -268,7 +271,7 @@ describe("CpQueuesPage", () => {
     expect(agent.value).toBe("");
     expect(screen.getByTestId("cp-queue-field-queue-name")).toHaveProperty("value", "");
     expect(screen.getByTestId("cp-queue-field-qos")).toHaveProperty("value", "");
-    expect(screen.getByTestId("cp-queue-field-scheduler-type").textContent).toBe("slurm");
+    expect(screen.getByTestId("cp-queue-field-scheduler-type").textContent).toBe("—");
     fireEvent.click(screen.getByTestId("cp-queue-submit"));
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
     fireEvent.change(agent, { target: { value: "agent-other" } });
@@ -887,7 +890,9 @@ describe("CpQueuesPage", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(<CpQueuesPage />, { wrapper: makeWrapper() });
-    await waitFor(() => screen.getByTestId("cp-queues-create"));
+    await waitFor(() =>
+      expect(screen.getByTestId("cp-queues-create")).toHaveProperty("disabled", false),
+    );
     fireEvent.click(screen.getByTestId("cp-queues-create"));
     fireEvent.change(nativeControl(screen.getByTestId("cp-queue-field-queue-id")), {
       target: { value: "queue-stale" },

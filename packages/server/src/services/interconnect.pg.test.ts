@@ -252,6 +252,7 @@ test("audit preserves resource metadata and records deletion as deletion", async
   await service.saveCenter(globalScope, center.id, centerInput(orgA, "Renamed center"));
   await service.remove(globalScope, "center", center.id);
   const entries = await db.select().from(auditLog).where(eq(auditLog.target, center.id));
+  expect(entries.every((entry) => entry.orgId === orgA)).toBe(true);
   expect(entries.find((e) => e.action === "interconnect.center.create")?.diff).toMatchObject({
     after: { metadata: { name: "Audit center" } },
   });

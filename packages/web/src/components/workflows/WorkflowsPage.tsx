@@ -4,6 +4,7 @@ import { FilePenLine, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api-client";
+import { useListHistory, useRestoreListPosition } from "../../lib/use-list-history";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
 import { ListPageHeader } from "../ListPageHeader";
@@ -75,9 +76,12 @@ function countByBucket(runs: WorkflowRunRow[], bucket: WorkflowBucket): number {
 export function WorkflowsPage() {
   const { t } = useTranslation();
   const fluent = useFluentAppearance();
-  const [search, setSearch] = useState<string>("");
-  const [status, setStatus] = useState<WorkflowFilter>("ALL");
-  const [offset, setOffset] = useState(0);
+  const {
+    filters: list,
+    setFilters: setList,
+    position,
+  } = useListHistory("/workflows", { search: "", status: "ALL" as WorkflowFilter, offset: 0 });
+  const { search, status, offset } = list;
   const navigate = useNavigate();
   const [deletingDraft, setDeletingDraft] = useState<WorkflowDraftRow | null>(null);
   const [deletePending, setDeletePending] = useState(false);
@@ -97,17 +101,6 @@ export function WorkflowsPage() {
   const runsQ = useQuery({
     queryKey: ["workflows-list", { offset, search: search.trim(), status }],
     queryFn: () => api.get<WorkflowsResp>(listPath),
-    placeholderData: (previous, previousQuery) => {
-      const previousFilter = previousQuery?.queryKey[1];
-      if (
-        typeof previousFilter === "object" &&
-        previousFilter &&
-        previousFilter.offset === offset
-      ) {
-        return previous;
-      }
-      return undefined;
-    },
     refetchInterval: (q) => {
       const data = q.state.data;
       const hasActive = data?.runs?.some((r) => isActiveWorkflowStatus(r.status));
@@ -119,6 +112,7 @@ export function WorkflowsPage() {
     queryFn: () => api.get<{ drafts: WorkflowDraftRow[] }>("/workflows/drafts"),
   });
 
+  useRestoreListPosition(position, runsQ.isSuccess && !draftsQ.isPending);
   const loadError = runsQ.error as Error | null;
   const runs = loadError ? [] : (runsQ.data?.runs ?? []);
   const total = loadError ? 0 : (runsQ.data?.total ?? runs.length);
@@ -130,22 +124,28 @@ export function WorkflowsPage() {
   const cancelled = loadError
     ? 0
     : (runsQ.data?.summary?.cancelled ?? countByBucket(runs, "cancelled"));
-  const visibleValue = loadError ? "—" : runs.length;
-  const totalValue = loadError ? "—" : total;
+  const visibleValue = loadError || runsQ.isPending ? "—" : runs.length;
+  const totalValue = loadError || runsQ.isPending ? "—" : total;
 
   useEffect(() => {
-    if (runsQ.isLoading || runsQ.isFetching || loadError || offset === 0 || offset < total) return;
-    setOffset(total === 0 ? 0 : Math.floor((total - 1) / PAGE_SIZE) * PAGE_SIZE);
-  }, [loadError, offset, runsQ.isFetching, runsQ.isLoading, total]);
+    if (runsQ.isPending || runsQ.isFetching || loadError || offset === 0 || offset < total) return;
+    setList((current) => ({
+      ...current,
+      offset: total === 0 ? 0 : Math.floor((total - 1) / PAGE_SIZE) * PAGE_SIZE,
+    }));
+  }, [loadError, offset, runsQ.isFetching, runsQ.isPending, total, setList]);
 
   const page = Math.floor(offset / PAGE_SIZE) + 1;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const hasFilters = search.trim() !== "" || status !== "ALL";
-  const emptyState = runsQ.isLoading
-    ? t("workflows.loading")
-    : hasFilters
-      ? t("workflows.noMatches")
-      : t("workflows.empty");
+  const emptyState =
+    runsQ.isPaused && runsQ.isPending
+      ? t("workflows.waitingForConnection")
+      : runsQ.isPending
+        ? t("workflows.loading")
+        : hasFilters
+          ? t("workflows.noMatches")
+          : t("workflows.empty");
   const statusCounts: Record<Exclude<WorkflowFilter, "ALL">, number> = {
     ACTIVE: active,
     COMPLETED: completed,
@@ -155,8 +155,7 @@ export function WorkflowsPage() {
 
   function selectStatus(next: string) {
     if (!next) return;
-    setStatus(next as WorkflowFilter);
-    setOffset(0);
+    setList({ ...list, status: next as WorkflowFilter, offset: 0 });
   }
 
   function filterLabel(filter: WorkflowFilter) {
@@ -177,10 +176,13 @@ export function WorkflowsPage() {
     setDeletePending(true);
     setDeleteError(null);
     try {
-      await api.delete(`/workflows/drafts/${encodeURIComponent(deletingDraft.id)}`);
+      await api.delete(
+        `/workflows/drafts/${encodeURIComponent(deletingDraft.id)}?updatedAt=${encodeURIComponent(deletingDraft.updatedAt)}`,
+      );
       setDeletingDraft(null);
       await draftsQ.refetch();
     } catch (error) {
+      void draftsQ.refetch();
       setDeleteError(toUserFacingError(error, t("workflows.drafts.deleteFailed")));
     } finally {
       deleteInFlight.current = false;
@@ -219,7 +221,7 @@ export function WorkflowsPage() {
               className="tabular-nums"
               data-testid={`workflows-summary-${filter.toLowerCase()}`}
             >
-              {loadError ? "—" : statusCounts[filter]}
+              {loadError || runsQ.isPending ? "—" : statusCounts[filter]}
             </span>
           ) : null}
         </ToggleGroupItem>
@@ -363,8 +365,7 @@ export function WorkflowsPage() {
               "aria-label": t("workflows.searchPlaceholder"),
               value: search,
               onChange: (e) => {
-                setSearch(e.target.value);
-                setOffset(0);
+                setList({ ...list, search: e.target.value, offset: 0 });
               },
               placeholder: t("workflows.searchPlaceholder"),
               className:
@@ -378,9 +379,7 @@ export function WorkflowsPage() {
                   variant="ghost"
                   size="sm"
                   onClick={() => {
-                    setSearch("");
-                    setStatus("ALL");
-                    setOffset(0);
+                    setList({ search: "", status: "ALL", offset: 0 });
                   }}
                   disabled={!hasFilters}
                   data-testid="workflows-clear-filters"
@@ -400,7 +399,9 @@ export function WorkflowsPage() {
               {WORKFLOW_FILTERS.map((filter) => (
                 <option key={filter} value={filter}>
                   {filterLabel(filter)}
-                  {filter !== "ALL" && !loadError ? ` (${statusCounts[filter]})` : ""}
+                  {filter !== "ALL" && !loadError && !runsQ.isPending
+                    ? ` (${statusCounts[filter]})`
+                    : ""}
                 </option>
               ))}
             </NativeSelect>
@@ -417,11 +418,7 @@ export function WorkflowsPage() {
           ) : null}
 
           {loadError ? null : (
-            <div
-              aria-busy={runsQ.isPlaceholderData}
-              inert={runsQ.isPlaceholderData}
-              className="motion-safe:transition-opacity inert:opacity-50"
-            >
+            <div aria-busy={runsQ.isLoading} aria-live="polite">
               <WorkflowsTable
                 runs={runs}
                 globalFilter=""
@@ -446,13 +443,13 @@ export function WorkflowsPage() {
               <PaginationControls
                 previous={{
                   disabled: offset === 0 || runsQ.isFetching,
-                  onClick: () => setOffset((value) => Math.max(0, value - PAGE_SIZE)),
+                  onClick: () => setList({ ...list, offset: Math.max(0, offset - PAGE_SIZE) }),
                   "data-testid": "workflows-previous-page",
                   children: t("common.previous"),
                 }}
                 next={{
                   disabled: offset + PAGE_SIZE >= total || runsQ.isFetching,
-                  onClick: () => setOffset((value) => value + PAGE_SIZE),
+                  onClick: () => setList({ ...list, offset: offset + PAGE_SIZE }),
                   "data-testid": "workflows-next-page",
                   children: t("common.next"),
                 }}

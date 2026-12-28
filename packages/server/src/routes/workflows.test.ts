@@ -161,11 +161,14 @@ describe("workflow draft routes", () => {
     const updateRes = await app.request(`/api/workflows/drafts/${draftId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "renamed", yaml: draftYaml }),
+      body: JSON.stringify({ name: "renamed", yaml: draftYaml, updatedAt: "2026-01-01T00:00:00Z" }),
     });
-    const deleteRes = await app.request(`/api/workflows/drafts/${draftId}`, {
-      method: "DELETE",
-    });
+    const deleteRes = await app.request(
+      `/api/workflows/drafts/${draftId}?updatedAt=2026-01-01T00:00:00Z`,
+      {
+        method: "DELETE",
+      },
+    );
 
     expect(readRes.status).toBe(200);
     expect(updateRes.status).toBe(200);

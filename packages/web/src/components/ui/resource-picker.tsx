@@ -550,7 +550,11 @@ export function ResourceSelect<T extends ResourceOption>({
               ) : (
                 <CommandList aria-label={title}>
                   <CommandEmpty className="px-3 py-8 text-center text-sm text-muted-foreground">
-                    {t("ui.noMatches")}
+                    {t(
+                      query.trim() || options.some((option) => option.value)
+                        ? "ui.noMatches"
+                        : "common.empty",
+                    )}
                   </CommandEmpty>
                   {visibleRecents.length ? (
                     <CommandGroup heading={t("ui.recent")}>{visibleRecents.map(item)}</CommandGroup>

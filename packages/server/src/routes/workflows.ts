@@ -49,6 +49,8 @@ export interface WorkflowRouteDeps {
   syncRunEnabled?: boolean;
 }
 
+const draftVersion = z.iso.datetime().transform((value) => new Date(value));
+
 const WorkflowDraftBodySchema = z.object({
   name: z.string().trim().min(1).max(255),
   yaml: z.string().min(1),
@@ -286,9 +288,18 @@ export function createWorkflowRoutes(deps: WorkflowRouteDeps) {
       const { actorId } = requireWorkflowPrincipal(c);
       if (!deps.drafts) return c.json({ error: "Workflow drafts are unavailable" }, 503);
       const draftId = parseUuidParam(c.req.param("draftId"), "workflow draft id");
-      const body = WorkflowDraftBodySchema.parse(await c.req.json());
-      const draft = await deps.drafts.updateOwned(draftId, actorId, body);
-      return draft ? c.json(draft) : c.json({ error: "Workflow draft not found" }, 404);
+      const body = WorkflowDraftBodySchema.extend({ updatedAt: draftVersion }).parse(
+        await c.req.json(),
+      );
+      const draft = await deps.drafts.updateOwned(draftId, actorId, body, body.updatedAt);
+      if (draft) return c.json(draft);
+      if (!(await deps.drafts.getOwned(draftId, actorId))) {
+        return c.json({ error: "Workflow draft not found" }, 404);
+      }
+      return c.json(
+        { error: { code: "WORKFLOW_DRAFT_CHANGED", message: "Draft has changed" } },
+        409,
+      );
     } catch (err) {
       if (err instanceof RunFailure) return c.json({ error: err.message }, err.status);
       if (err instanceof z.ZodError)
@@ -302,8 +313,17 @@ export function createWorkflowRoutes(deps: WorkflowRouteDeps) {
       const { actorId } = requireWorkflowPrincipal(c);
       if (!deps.drafts) return c.json({ error: "Workflow drafts are unavailable" }, 503);
       const draftId = parseUuidParam(c.req.param("draftId"), "workflow draft id");
-      const deleted = await deps.drafts.deleteOwned(draftId, actorId);
-      return deleted ? c.json({ ok: true }) : c.json({ error: "Workflow draft not found" }, 404);
+      const version = draftVersion.safeParse(c.req.query("updatedAt"));
+      if (!version.success) return c.json({ error: "Invalid or missing draft version" }, 400);
+      const deleted = await deps.drafts.deleteOwned(draftId, actorId, version.data);
+      if (deleted) return c.json({ ok: true });
+      if (!(await deps.drafts.getOwned(draftId, actorId))) {
+        return c.json({ error: "Workflow draft not found" }, 404);
+      }
+      return c.json(
+        { error: { code: "WORKFLOW_DRAFT_CHANGED", message: "Draft has changed" } },
+        409,
+      );
     } catch (err) {
       if (err instanceof RunFailure) return c.json({ error: err.message }, err.status);
       throw err;

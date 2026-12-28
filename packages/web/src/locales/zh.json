@@ -300,6 +300,10 @@
       "draining": "停止接收任务"
     },
     "events": {
+      "costRatesUpdated": "修改集群成本费率",
+      "quota_create": "提交配额申请",
+      "quota_approved": "批准配额申请",
+      "quota_rejected": "拒绝配额申请",
       "executionAccountCreated": "登记集群账号",
       "executionAccountQueuesUpdated": "修改账号队列授权",
       "categoryAccess": "访问",
@@ -325,9 +329,9 @@
       "provider_create": "新增算力中心",
       "provider_update": "修改算力中心",
       "provider_delete": "删除算力中心",
-      "center_create": "新增算力中心",
-      "center_update": "修改算力中心",
-      "center_delete": "删除算力中心",
+      "center_create": "新增可用区",
+      "center_update": "修改可用区",
+      "center_delete": "删除可用区",
       "cluster_create": "新增集群",
       "cluster_update": "修改集群",
       "cluster_delete": "删除集群",
@@ -535,6 +539,8 @@
       "generic": "无法加载作业详情"
     },
     "overview": {
+      "notStarted": "未开始",
+      "cancelledAt": "取消时间",
       "jobId": "作业 ID",
       "name": "名称",
       "command": "命令",
@@ -560,6 +566,8 @@
       "memory": "申请内存"
     },
     "logs": {
+      "noSchedulerLog": "作业已结束，没有可读取的调度器日志。",
+      "waitingForScheduler": "正在等待调度器分配作业编号。日志可用后会自动显示。",
       "empty": "暂无日志输出。",
       "connecting": "连接日志流中…",
       "unavailable": "日志尚未生成或已被清理。",
@@ -699,6 +707,7 @@
     "empty": "暂无作业"
   },
   "workflows": {
+    "waitingForConnection": "已离线，恢复连接后将更新运行记录。",
     "runId": "运行 ID",
     "title": "工作流",
     "subtitle": "跟踪已提交、排队中、运行中和已结束的工作流运行。",
@@ -828,6 +837,19 @@
       "apply": "使用此模板"
     },
     "creation": {
+      "incompleteBranch": "请补全分支条件和目标节点",
+      "savedEarlier": "已保存先前版本，最新修改尚未保存",
+      "leaveTitle": "离开工作流编辑器？",
+      "leaveDetail": "当前修改尚未保存。",
+      "waitForWrite": "正在处理，请等待操作完成。",
+      "stay": "继续编辑",
+      "discard": "放弃修改并离开",
+      "saveAndLeave": "保存并离开",
+      "draftChanged": "这份草稿已在其他窗口修改",
+      "draftDeleted": "这份草稿已删除",
+      "conflictDetail": "本次修改仍在当前页面。另存副本可保留这些修改。",
+      "reloadDraft": "放弃本次修改并重新加载",
+      "saveCopy": "另存副本",
       "accessDenied": "当前账号不能新建工作流",
       "accessGuidance": "请向机构管理员申请工作流创建权限。",
       "stepsLabel": "工作流创建步骤",
@@ -1382,6 +1404,8 @@
       "scripts": "数据处理脚本"
     },
     "manage": {
+      "requiredField": "请填写此项。",
+      "checkTemplate": "请检查工作流定义、节点引用和必填参数。发布前需通过静态校验。",
       "publishAccessTitle": "软件生态发布",
       "publishAccessDenied": "没有发布权限",
       "publishAccessGuidance": "请向机构或平台管理员申请发布权限。",
@@ -1823,6 +1847,8 @@
       "infrastructure": "管理平台级文件根目录与成本费率。"
     },
     "restrictedDeepLink": {
+      "cost": "平台默认费率仅限超级管理员设置。",
+      "missing": "此设置链接已失效",
       "title": "平台配置受限",
       "description": "此设置需要平台管理员权限。",
       "guidance": "请联系平台管理员配置此区域，或返回当前身份可访问的设置。",
@@ -2146,7 +2172,7 @@
       "loadFailed": "加载成本费率失败",
       "errorEmptyCluster": "请选择可用的集群",
       "errorDuplicateCluster": "集群名称重复：{{cluster}}",
-      "errorInvalidRate": "{{cluster}} 的费率必须为非负数",
+      "errorInvalidRate": "请填写大于或等于 0 的费率。",
       "rateLabel": "每 CPU 小时费率",
       "providerDescription": "设置当前算力中心的每 CPU 小时成本。这里的费率优先于平台默认值。",
       "legacyRates": "仍有效的历史费率",
@@ -2412,6 +2438,15 @@
     "globalCloud": "全局平台文件空间",
     "cloudSelected": "全局平台文件空间：{{value}}",
     "quota": {
+      "covered": "这段时间已有足够空间。当前共 {{current}}，如需再增加 {{extra}} GB，请填写 {{total}} GB。",
+      "afterApproval": "批准后总空间为 {{value}}。",
+      "deferred": "现有额度先使用。{{date}} 到期后，总空间预计为 {{value}}。",
+      "pendingAmount": "已申请 {{value}}，正在等待审批。",
+      "pendingExists": "已有申请正在审批，请查看最近申请。",
+      "decisionNote": "审批意见",
+      "noteVisible": "申请人可见这条意见。",
+      "noIncrease": "已有额度覆盖申请期限，批准后空间不会增加。",
+      "compare": "当前 {{current}}，申请总额 {{value}}",
       "action": "申请配额",
       "title": "云存储配额",
       "description": "查看存储用量，申请长期或临时配额。",
@@ -2665,6 +2700,9 @@
         "preview": "预计运行集群"
       },
       "noDecision": {
+        "noCandidates": "当前没有可评估的集群",
+        "checkAgents": "查看集群接入状态（新窗口）",
+        "removedAt": "所有剩余候选均在「{{stage}}」阶段被排除。",
         "title": "没有集群通过选址流水线",
         "body": "展开下方阶段以查看每个候选被剔除的原因。"
       },
@@ -2692,7 +2730,7 @@
     "website": "网站",
     "centers": "可用区",
     "viewCenters": "查看{{name}}的可用区（{{count}}）",
-    "agents": "Agent",
+    "agents": "接入代理",
     "members": "成员",
     "actions": "操作",
     "search": "搜索算力中心",
@@ -2720,7 +2758,7 @@
     "inUse": "该算力中心仍有关联成员、资源或历史业务记录，不能删除",
     "deleteFailed": "删除失败，请重试。",
     "invalidFields": "请检查以下字段：{{fields}}",
-    "viewAgents": "查看{{name}}的集群（{{count}}）",
+    "viewAgents": "查看{{name}}的接入代理（{{count}}）",
     "viewMembers": "查看{{name}}的成员（{{count}}）",
     "view": "查看"
   },

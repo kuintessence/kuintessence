@@ -5,6 +5,7 @@ import type { AuditEntry } from "../../lib/cp-client";
 import { compactUuid } from "../../lib/format";
 import { useCpSearchAudit } from "../../lib/use-cp-audit";
 import { toUserFacingError } from "../../lib/user-facing-error";
+import { describeEvent } from "../dashboard/EventsList";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -311,7 +312,23 @@ export function AuditSearchPanel() {
                 const action = String(row.action ?? "");
                 const target = String(row.target ?? "");
                 const actionLabel = accountActions.get(action) ?? queueActions.get(action);
-                const summary = [actionLabel && t(actionLabel), auditSummary(row, t)]
+                const event = describeEvent({
+                  action,
+                  target,
+                  actor: row.actor ?? "",
+                  diff: row.diff,
+                });
+                const isResource =
+                  action.startsWith("interconnect.") || action.startsWith("compute-provider.");
+                const isQuota = action.startsWith("storage.quota.request.");
+                const useEvent =
+                  isResource || isQuota || action === "preferences.cluster_cost_rates.update";
+                const summary = [
+                  useEvent
+                    ? t(event.labelKey, { defaultValue: event.defaultLabel })
+                    : actionLabel && t(actionLabel),
+                  isResource ? event.subject : isQuota ? null : auditSummary(row, t),
+                ]
                   .filter(Boolean)
                   .join(" · ");
                 const timestamp = Date.parse(row.createdAt ?? "");
@@ -338,7 +355,7 @@ export function AuditSearchPanel() {
                       <TableCell className="px-3 py-2">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge variant={categoryVariant(category)}>
-                            {t(`cp.audit.category.${category}`)}
+                            {useEvent ? t(event.categoryKey) : t(`cp.audit.category.${category}`)}
                           </Badge>
                           <code className="text-xs">{action}</code>
                           {action ? (

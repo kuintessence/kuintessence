@@ -2,6 +2,7 @@ import { GitBranch } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkflowTemplateCreate } from "../../lib/software-client";
+import { parsePublishedWorkflowTemplate } from "../../lib/workflow-parser";
 import { Button } from "../ui/button";
 import { FormField } from "../ui/form-field";
 import { Input, Textarea } from "../ui/input";
@@ -19,15 +20,35 @@ export function WorkflowTemplateForm({
   const [name, setName] = useState("");
   const [version, setVersion] = useState("0.1.0");
   const [description, setDescription] = useState("");
-  const [tags, setTags] = useState("demo");
+  const [tags, setTags] = useState("");
+  const [attempted, setAttempted] = useState(false);
   const [yamlContent, setYamlContent] = useState("");
+  const missing = t("software.manage.requiredField");
+  const yamlError = !yamlContent.trim()
+    ? missing
+    : attempted && !parsePublishedWorkflowTemplate(yamlContent).ok
+      ? t("software.manage.checkTemplate")
+      : null;
   return (
     <form
+      noValidate
       className="grid grid-cols-1 gap-3 border-b border-border p-3"
       data-testid="software-template-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!name.trim() || !version.trim() || !yamlContent.trim()) return;
+        if (isPending) return;
+        setAttempted(true);
+        const invalid = !name.trim()
+          ? "name"
+          : !version.trim()
+            ? "version"
+            : !parsePublishedWorkflowTemplate(yamlContent).ok
+              ? "yamlContent"
+              : null;
+        if (invalid) {
+          document.getElementById(`${id}-${invalid}`)?.focus();
+          return;
+        }
         onSubmit({
           name: name.trim(),
           version: version.trim(),
@@ -38,12 +59,27 @@ export function WorkflowTemplateForm({
       }}
     >
       <div className="grid gap-2 md:grid-cols-[1fr_140px]">
-        <FormField id={`${id}-name`} label={t("software.manage.templateName")}>
-          {(field) => <Input {...field} value={name} onChange={(e) => setName(e.target.value)} />}
-        </FormField>
-        <FormField id={`${id}-version`} label={t("software.manage.version")}>
+        <FormField
+          id={`${id}-name`}
+          error={attempted && !name.trim() && missing}
+          label={t("software.manage.templateName")}
+        >
           {(field) => (
-            <Input {...field} value={version} onChange={(e) => setVersion(e.target.value)} />
+            <Input {...field} required value={name} onChange={(e) => setName(e.target.value)} />
+          )}
+        </FormField>
+        <FormField
+          id={`${id}-version`}
+          error={attempted && !version.trim() && missing}
+          label={t("software.manage.version")}
+        >
+          {(field) => (
+            <Input
+              {...field}
+              required
+              value={version}
+              onChange={(e) => setVersion(e.target.value)}
+            />
           )}
         </FormField>
       </div>
@@ -53,12 +89,24 @@ export function WorkflowTemplateForm({
         )}
       </FormField>
       <FormField id={`${id}-tags`} label={t("software.manage.tags")}>
-        {(field) => <Input {...field} value={tags} onChange={(e) => setTags(e.target.value)} />}
+        {(field) => (
+          <Input
+            {...field}
+            placeholder="demo"
+            value={tags}
+            onChange={(e) => setTags(e.target.value)}
+          />
+        )}
       </FormField>
-      <FormField id={`${id}-yamlContent`} label={t("software.detail.yamlSource")}>
+      <FormField
+        id={`${id}-yamlContent`}
+        error={attempted && yamlError}
+        label={t("software.detail.yamlSource")}
+      >
         {(field) => (
           <Textarea
             {...field}
+            required
             value={yamlContent}
             onChange={(e) => setYamlContent(e.target.value)}
             placeholder={t("software.manage.yamlPlaceholder")}

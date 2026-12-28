@@ -36,7 +36,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function subjectName(entry: AuditEntry): string | null {
+type EventDetails = Pick<AuditEntry, "actor" | "action" | "target"> & {
+  diff?: unknown;
+};
+
+function subjectName(entry: EventDetails): string | null {
   const group = auditSubjectGroups.find(({ actions }) => actions.includes(entry.action));
   for (const path of group?.paths ?? ["after.path", "before.path"]) {
     let value: unknown = entry.diff;
@@ -60,10 +64,29 @@ function actorLabel(actor: string): string | null {
   return actor.length > 0 ? actor : null;
 }
 
-export function describeEvent(entry: AuditEntry): EventCopy {
+export function describeEvent(entry: EventDetails): EventCopy {
   const name = subjectName(entry);
   const actor = actorLabel(entry.actor);
   const subject = name ?? readableTarget(entry.target) ?? actor ?? "平台记录";
+  if (entry.action === "preferences.cluster_cost_rates.update") {
+    return {
+      labelKey: "dashboard.events.costRatesUpdated",
+      defaultLabel: "修改集群成本费率",
+      categoryKey: "dashboard.events.categoryCompute",
+      defaultCategory: "算力",
+      subject: compactUuid(entry.target) || subject,
+    };
+  }
+  const quota = /^storage\.quota\.request\.(create|approved|rejected)$/.exec(entry.action);
+  if (quota) {
+    return {
+      labelKey: `dashboard.events.quota_${quota[1]}`,
+      defaultLabel: entry.action,
+      categoryKey: "dashboard.events.categoryPlatform",
+      defaultCategory: "平台",
+      subject: compactUuid(entry.target) || subject,
+    };
+  }
   const resource =
     /^(compute-provider|interconnect\.(center|cluster|link))\.(create|update|delete)$/.exec(
       entry.action.replace(/\.delete\.update$/, ".delete"),

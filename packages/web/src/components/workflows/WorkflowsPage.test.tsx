@@ -362,7 +362,9 @@ describe("workflow draft deletion", () => {
     fireEvent.click(screen.getByTestId("workflow-draft-delete-confirm"));
     fireEvent.click(screen.getByTestId("workflow-draft-delete-confirm"));
     expect(api.delete).toHaveBeenCalledTimes(1);
-    expect(api.delete).toHaveBeenCalledWith("/workflows/drafts/draft-review");
+    expect(api.delete).toHaveBeenCalledWith(
+      "/workflows/drafts/draft-review?updatedAt=2026-10-05T00%3A00%3A00Z",
+    );
     expect(screen.getByTestId("workflow-draft-delete-confirm")).toHaveProperty("disabled", true);
     expect(screen.getByRole("button", { name: "common.cancel" })).toHaveProperty("disabled", true);
     finishDelete?.();

@@ -40,7 +40,13 @@ export const auditSubjectGroups = [
   },
 ];
 
-export const auditActionCodes = auditSubjectGroups.flatMap((group) => group.actions);
+export const auditActionCodes = [
+  ...auditSubjectGroups.flatMap((group) => group.actions),
+  "storage.quota.request.create",
+  "storage.quota.request.approved",
+  "storage.quota.request.rejected",
+  "preferences.cluster_cost_rates.update",
+];
 
 export interface AuditSearchFields {
   action: boolean;

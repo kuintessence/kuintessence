@@ -268,7 +268,7 @@ CLI 当前没有独立的参数覆盖或 planner flags，额外 placement 配置
 | `GET /api/workflows/:runId` | run detail，含 graph、stepJobs、result 与错误诊断 |
 | `POST /api/workflows/:runId/cancel` | 请求取消，返回 `{ runId, status }` |
 | `GET/POST /api/workflows/drafts` | 列出或创建自己的草稿 |
-| `GET/PUT/DELETE /api/workflows/drafts/:draftId` | 读取、更新或删除自己的草稿 |
+| `GET/PUT/DELETE /api/workflows/drafts/:draftId` | 读取、更新或删除自己的草稿。更新在 JSON 请求体、删除在查询参数中原样传入上次读取的 `updatedAt`。缺少版本返回 400，版本冲突返回 409（`WORKFLOW_DRAFT_CHANGED`），客户端须保留本地修改。 |
 | `GET /api/workflows/:runId/placement-plans` | 查看 placement plans |
 | `POST /api/workflows/:runId/replan` | 请求重新规划 |
 | `POST /api/workflows/:runId/placement-plans/:planId/approve` | 审批计划并恢复排队 |

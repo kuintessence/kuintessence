@@ -323,7 +323,7 @@ export class InterconnectService {
           .update(computeCenters)
           .set({ metadata: input.metadata, updatedAt: new Date() })
           .where(eq(computeCenters.id, id));
-        return id;
+        return { id, orgId: previous.orgId };
       }
       const [org] = await tx.select({ id: orgs.id }).from(orgs).where(eq(orgs.id, input.orgId));
       if (!org) fail("组织不存在");
@@ -332,7 +332,7 @@ export class InterconnectService {
         .values(input)
         .returning({ id: computeCenters.id });
       if (!row) throw new Error("Inventory insert returned no row");
-      return row.id;
+      return { id: row.id, orgId: input.orgId };
     });
   }
 
@@ -403,14 +403,15 @@ export class InterconnectService {
         await tx
           .insert(computeClusterAgents)
           .values(input.agentIds.map((agentId) => ({ agentId, clusterId })));
-      return clusterId;
+      return { id: clusterId, orgId: center.orgId };
     });
   }
 
   async saveLink(scope: InterconnectScope, id: string | null, input: LinkInput) {
     return this.mutate(scope, "link", id, async (tx) => {
-      await centerForScope(tx, scope, input.fromCenterId);
-      await centerForScope(tx, scope, input.toCenterId);
+      const from = await centerForScope(tx, scope, input.fromCenterId);
+      const to = await centerForScope(tx, scope, input.toCenterId);
+      let orgId = from.orgId === to.orgId ? from.orgId : null;
       for (const [clusterId, centerId] of [
         [input.metadata.fromClusterId, input.fromCenterId],
         [input.metadata.toClusterId, input.toCenterId],
@@ -428,20 +429,22 @@ export class InterconnectService {
           .from(computeInterconnects)
           .where(eq(computeInterconnects.id, id));
         if (!old) fail("链路不存在", 404);
-        await centerForScope(tx, scope, old.fromCenterId);
-        await centerForScope(tx, scope, old.toCenterId);
+        const oldFrom = await centerForScope(tx, scope, old.fromCenterId);
+        const oldTo = await centerForScope(tx, scope, old.toCenterId);
+        // A diff spanning organizations stays in platform audit only.
+        if (oldFrom.orgId !== orgId || oldTo.orgId !== orgId) orgId = null;
         await tx
           .update(computeInterconnects)
           .set({ ...input, updatedAt: new Date() })
           .where(eq(computeInterconnects.id, id));
-        return id;
+        return { id, orgId };
       }
       const [row] = await tx
         .insert(computeInterconnects)
         .values(input)
         .returning({ id: computeInterconnects.id });
       if (!row) throw new Error("Inventory insert returned no row");
-      return row.id;
+      return { id: row.id, orgId };
     });
   }
 
@@ -451,8 +454,9 @@ export class InterconnectService {
       kind,
       id,
       async (tx) => {
+        let orgId: string | null;
         if (kind === "center") {
-          await centerForScope(tx, scope, id);
+          orgId = (await centerForScope(tx, scope, id)).orgId;
           const children = await tx
             .select({ id: computeClusters.id })
             .from(computeClusters)
@@ -472,7 +476,7 @@ export class InterconnectService {
             .where(eq(computeClusters.id, id))
             .for("update");
           if (!row) fail("集群不存在", 404);
-          await centerForScope(tx, scope, row.centerId);
+          orgId = (await centerForScope(tx, scope, row.centerId)).orgId;
           const links = await tx
             .select({ id: computeInterconnects.id })
             .from(computeInterconnects)
@@ -505,11 +509,12 @@ export class InterconnectService {
             .from(computeInterconnects)
             .where(eq(computeInterconnects.id, id));
           if (!row) fail("链路不存在", 404);
-          await centerForScope(tx, scope, row.fromCenterId);
-          await centerForScope(tx, scope, row.toCenterId);
+          const from = await centerForScope(tx, scope, row.fromCenterId);
+          const to = await centerForScope(tx, scope, row.toCenterId);
+          orgId = from.orgId === to.orgId ? from.orgId : null;
           await tx.delete(computeInterconnects).where(eq(computeInterconnects.id, id));
         }
-        return id;
+        return { id, orgId };
       },
       true,
     );
@@ -529,7 +534,7 @@ export class InterconnectService {
     scope: InterconnectScope,
     kind: "center" | "cluster" | "link",
     id: string | null,
-    write: (tx: Db) => Promise<string>,
+    write: (tx: Db) => Promise<{ id: string; orgId: string | null }>,
     deleting = false,
   ) {
     if (!scope.canManage) fail("无权维护算力档案", 403);
@@ -548,7 +553,7 @@ export class InterconnectService {
             .from(table)
             .where(eq(table.id, id))
         : [];
-      const result = await write(tx);
+      const { id: result, orgId } = await write(tx);
       const [after] = deleting
         ? []
         : await tx
@@ -556,6 +561,7 @@ export class InterconnectService {
             .from(table)
             .where(eq(table.id, result));
       await tx.insert(auditLog).values({
+        orgId,
         actor: scope.userId,
         action: `interconnect.${kind}.${deleting ? "delete" : id ? "update" : "create"}`,
         target: result,

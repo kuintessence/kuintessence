@@ -43,6 +43,7 @@ export function WorkflowsTable({
             <button
               type="button"
               className="max-w-[28rem] whitespace-normal text-left [overflow-wrap:anywhere] font-medium text-brand fluent:text-foreground fluent:hover:text-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              data-list-row={row.original.id}
               title={row.original.name}
               onClick={(event) => {
                 event.stopPropagation();
@@ -120,6 +121,7 @@ export function WorkflowsTable({
           runs.map((run) => (
             <button
               key={run.id}
+              data-list-row={run.id}
               type="button"
               data-testid={`workflow-row-${run.id}`}
               onClick={() => onRowClick(run)}

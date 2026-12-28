@@ -44,7 +44,7 @@ export function OperationsResources({ area }: { area: ResourceArea }) {
         {area === "overview" && <OperationsOverview />}
         {area === "clusters" && <CpAgentsTable />}
         {area === "registration" && <AgentRegistrationPage />}
-        {area === "queues" && <CpQueuesPage />}
+        {area === "queues" && <CpQueuesPage registrationHref="/operations#registration" />}
         {area === "accounts" && <CpAccountsPage />}
         {area === "software" && <SoftwarePolicyTable canManage />}
         {area === "users" && <PlatformUsersTable />}
