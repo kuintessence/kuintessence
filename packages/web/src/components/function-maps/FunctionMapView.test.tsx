@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { setLang } from "../../lib/i18n";
-import catalog from "./catalog.json";
+import { FUNCTION_MAPS as catalog } from "./catalog";
 import { FunctionMapView } from "./FunctionMapView";
 import { functionMapIcons } from "./icons";
 import { MapPreferencesPanel } from "./MapPreferencesPanel";
@@ -12,7 +12,7 @@ test("every catalog node and runtime placeholder has a registered inline SVG ico
   for (const model of catalog) {
     for (const node of model.nodes) {
       expect(node.icon, `${model.id}:${node.id}`).toBeTruthy();
-      expect(node.icon in functionMapIcons, `${model.id}:${node.id}`).toBe(true);
+      expect(node.icon && node.icon in functionMapIcons, `${model.id}:${node.id}`).toBe(true);
     }
   }
   const runtime = infrastructureRuntime({
@@ -24,16 +24,14 @@ test("every catalog node and runtime placeholder has a registered inline SVG ico
   expect(runtime.nodes?.[0]?.icon).toBe("search");
   const model = catalog.find((map) => map.id === "T02") as FunctionMap;
   const { container } = render(<FunctionMapView model={model} language="zh" onOpen={() => {}} />);
-  for (const selector of ["foreignObject button"]) {
-    const buttons = container.querySelectorAll(selector);
-    expect(buttons.length).toBe(model.nodes.length);
-    buttons.forEach((button, index) => {
-      const icon = button.querySelector("svg[data-function-map-icon]");
-      expect(icon?.getAttribute("data-function-map-icon")).toBe(model.nodes[index]?.icon);
-      expect(icon?.getAttribute("aria-hidden")).toBe("true");
-      expect(icon?.querySelector("path, circle, rect, line, polyline, polygon")).toBeTruthy();
-    });
-  }
+  const buttons = container.querySelectorAll('[data-helpful-flow="node"]');
+  expect(buttons.length).toBe(model.nodes.length);
+  buttons.forEach((button, index) => {
+    const icon = button.querySelector("svg[data-function-map-icon]");
+    expect(icon?.getAttribute("data-function-map-icon")).toBe(model.nodes[index]?.icon);
+    expect(icon?.getAttribute("aria-hidden")).toBe("true");
+    expect(icon?.querySelector("path, circle, rect, line, polyline, polygon")).toBeTruthy();
+  });
 });
 
 test("runtime summaries expose health independently of fetching and keep long evidence in details", () => {
@@ -104,14 +102,18 @@ test("appearance controls change flow and line styling without changing business
   expect(container.querySelector(".function-map-flow")).toBeNull();
 });
 
-test("long processes wrap into readable rows while retaining every relationship", () => {
+test("a wrapped process exposes all steps and conditions to keyboard users", () => {
   const model = catalog.find((map) => map.id === "G01") as FunctionMap;
   const { container } = render(<FunctionMapView model={model} language="zh" onOpen={() => {}} />);
-  const nodes = container.querySelectorAll("foreignObject:has(button)");
-  expect(nodes).toHaveLength(model.nodes.length);
-  expect(nodes[0]?.getAttribute("y")).not.toBe(nodes[nodes.length - 1]?.getAttribute("y"));
-  expect(container.querySelectorAll(".function-map-connection")).toHaveLength(model.edges.length);
-  expect(
-    Number(container.querySelector(".function-map-canvas > svg")?.getAttribute("width")),
-  ).toBeLessThan(1000);
+  const buttons = container.querySelectorAll(
+    '[data-layout="wrap"] button[data-helpful-flow="node"]',
+  );
+  expect(Array.from(buttons, (button) => button.getAttribute("data-id"))).toEqual(
+    model.nodes.map((node) => node.id),
+  );
+  for (const edge of model.edges) {
+    const button = container.querySelector(`[data-id="${edge.source}"]`);
+    const description = document.getElementById(button?.getAttribute("aria-describedby") ?? "");
+    expect(description?.textContent).toContain(edge.label.zh);
+  }
 });

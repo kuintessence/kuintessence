@@ -1260,10 +1260,6 @@
   },
   {
     "id": "G01",
-    "title": {
-      "zh": "计算任务：选择、提交与跟踪",
-      "en": "Submit and follow a compute job"
-    },
     "summary": {
       "zh": "本地集群与获准合作集群共用选择入口，实际执行按目标分派。",
       "en": "Use the graph to inspect submit and follow a compute job."
@@ -1291,19 +1287,18 @@
       "zh": "远端取消请求发出不等于已停止；结果位置仍需按任务核实。",
       "en": "Use the existing form and server checks. Execution, delivery, accounting and evidence are independent."
     },
-    "nodes": [
-      {
-        "id": "g01.n1",
-        "name": {
-          "zh": "输入与文件",
-          "en": "Inputs and files"
-        },
-        "purpose": {
-          "zh": "准备任务材料",
-          "en": "Prepare task materials"
-        },
-        "kind": "action",
-        "route": "/files",
+    "sources": [
+      "packages/web/src/components/jobs/JobsPage.tsx",
+      "packages/web/src/components/jobs/SubmitJobPage.tsx",
+      "packages/web/src/lib/queue-selection.ts",
+      "packages/server/src/routes/jobs.ts",
+      "packages/server/src/routes/federation-outbound.ts"
+    ],
+    "titleEn": "Submit and follow a compute job",
+    "details": {
+      "g01.n1": {
+        "labelEn": "Inputs and files",
+        "descriptionEn": "Prepare task materials",
         "section": {
           "zh": "",
           "en": ""
@@ -1324,18 +1319,9 @@
         },
         "icon": "input"
       },
-      {
-        "id": "g01.n2",
-        "name": {
-          "zh": "资源选择",
-          "en": "Resource choice"
-        },
-        "purpose": {
-          "zh": "本地或合作集群",
-          "en": "Local or authorized partner cluster"
-        },
-        "kind": "action",
-        "route": "/jobs",
+      "g01.n2": {
+        "labelEn": "Resource choice",
+        "descriptionEn": "Local or authorized partner cluster",
         "section": {
           "zh": "提交作业弹窗",
           "en": "Local or authorized partner cluster"
@@ -1356,18 +1342,9 @@
         },
         "icon": "server"
       },
-      {
-        "id": "g01.n3",
-        "name": {
-          "zh": "提交确认",
-          "en": "Review submission"
-        },
-        "purpose": {
-          "zh": "参数、队列与额度",
-          "en": "Parameters, queue and quota"
-        },
-        "kind": "action",
-        "route": "/jobs",
+      "g01.n3": {
+        "labelEn": "Review submission",
+        "descriptionEn": "Parameters, queue and quota",
         "section": {
           "zh": "提交作业弹窗",
           "en": "Parameters, queue and quota"
@@ -1388,82 +1365,9 @@
         },
         "icon": "send"
       },
-      {
-        "id": "g01.n4",
-        "name": {
-          "zh": "执行状态",
-          "en": "Execution record"
-        },
-        "purpose": {
-          "zh": "本地或远端观察",
-          "en": "Local or remote observations"
-        },
-        "kind": "action",
-        "route": "/jobs",
-        "section": {
-          "zh": "",
-          "en": ""
-        },
-        "lane": "user",
-        "symbol": "wait",
-        "prerequisites": {
-          "zh": "需要当前主体具备对应入口权限；具体校验以现有表单为准",
-          "en": "Requires access to the existing entrance; its form enforces the actual checks"
-        },
-        "input": {
-          "zh": "提交确认",
-          "en": "Review submission"
-        },
-        "output": {
-          "zh": "本地或远端观察",
-          "en": "Local or remote observations"
-        },
-        "icon": "activity"
-      },
-      {
-        "id": "g01.n5",
-        "name": {
-          "zh": "结果文件",
-          "en": "Output files"
-        },
-        "purpose": {
-          "zh": "核查可用输出",
-          "en": "Verify available results"
-        },
-        "kind": "action",
-        "route": "/files",
-        "section": {
-          "zh": "",
-          "en": ""
-        },
-        "lane": "user",
-        "symbol": "end",
-        "prerequisites": {
-          "zh": "需要当前主体具备对应入口权限；具体校验以现有表单为准",
-          "en": "Requires access to the existing entrance; its form enforces the actual checks"
-        },
-        "input": {
-          "zh": "执行状态",
-          "en": "Execution record"
-        },
-        "output": {
-          "zh": "核查可用输出",
-          "en": "Verify available results"
-        },
-        "icon": "folder"
-      },
-      {
-        "id": "g01.n6",
-        "name": {
-          "zh": "本地调度",
-          "en": "Local dispatch"
-        },
-        "purpose": {
-          "zh": "本地目标提交后按作业记录核查排队、执行和输出。",
-          "en": "For a local target, inspect the job record for queueing, execution and outputs."
-        },
-        "kind": "action",
-        "route": "/jobs",
+      "g01.n6": {
+        "labelEn": "Local dispatch",
+        "descriptionEn": "For a local target, inspect the job record for queueing, execution and outputs.",
         "section": {
           "zh": "",
           "en": ""
@@ -1484,18 +1388,9 @@
         },
         "icon": "server"
       },
-      {
-        "id": "g01.n7",
-        "name": {
-          "zh": "合作目标委派",
-          "en": "Partner delegation"
-        },
-        "purpose": {
-          "zh": "合作目标另经协议、资源 profile、人员能力、预算及远端执行检查。",
-          "en": "Partner targets additionally validate agreement, resource profile, personnel grants, budget and remote execution."
-        },
-        "kind": "action",
-        "route": "/federation#tasks",
+      "g01.n7": {
+        "labelEn": "Partner delegation",
+        "descriptionEn": "Partner targets additionally validate agreement, resource profile, personnel grants, budget and remote execution.",
         "section": {
           "zh": "",
           "en": ""
@@ -1516,94 +1411,87 @@
           "en": "An inspectable original job or delegation record"
         },
         "icon": "network"
-      }
-    ],
-    "edges": [
-      {
-        "source": "g01.n1",
-        "target": "g01.n2",
-        "kind": "flow",
-        "label": {
-          "zh": "输入",
-          "en": "Local or authorized partner cluster"
-        },
-        "basis": "design"
       },
-      {
-        "source": "g01.n2",
-        "target": "g01.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "核对",
-          "en": "Parameters, queue and quota"
+      "g01.n4": {
+        "labelEn": "Execution record",
+        "descriptionEn": "Local or remote observations",
+        "section": {
+          "zh": "",
+          "en": ""
         },
-        "basis": "design"
+        "lane": "user",
+        "symbol": "wait",
+        "prerequisites": {
+          "zh": "需要当前主体具备对应入口权限；具体校验以现有表单为准",
+          "en": "Requires access to the existing entrance; its form enforces the actual checks"
+        },
+        "input": {
+          "zh": "提交确认",
+          "en": "Review submission"
+        },
+        "output": {
+          "zh": "本地或远端观察",
+          "en": "Local or remote observations"
+        },
+        "icon": "activity"
       },
-      {
-        "source": "g01.n4",
-        "target": "g01.n5",
-        "kind": "flow",
-        "label": {
-          "zh": "输出",
+      "g01.n5": {
+        "labelEn": "Output files",
+        "descriptionEn": "Verify available results",
+        "section": {
+          "zh": "",
+          "en": ""
+        },
+        "lane": "user",
+        "symbol": "end",
+        "prerequisites": {
+          "zh": "需要当前主体具备对应入口权限；具体校验以现有表单为准",
+          "en": "Requires access to the existing entrance; its form enforces the actual checks"
+        },
+        "input": {
+          "zh": "执行状态",
+          "en": "Execution record"
+        },
+        "output": {
+          "zh": "核查可用输出",
           "en": "Verify available results"
         },
-        "basis": "design"
-      },
-      {
-        "source": "g01.n3",
-        "target": "g01.n6",
-        "kind": "flow",
-        "label": {
-          "zh": "本地目标",
-          "en": "Local target"
-        },
-        "basis": "design"
-      },
-      {
-        "source": "g01.n3",
-        "target": "g01.n7",
-        "kind": "flow",
-        "label": {
-          "zh": "合作目标",
-          "en": "Partner target"
-        },
-        "basis": "design"
-      },
-      {
-        "source": "g01.n6",
-        "target": "g01.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "受理后跟踪",
-          "en": "Follow after acceptance"
-        },
-        "basis": "design"
-      },
-      {
-        "source": "g01.n7",
-        "target": "g01.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "委派后跟踪",
-          "en": "Follow after delegation"
-        },
-        "basis": "design"
+        "icon": "folder"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/jobs/JobsPage.tsx",
-      "packages/web/src/components/jobs/SubmitJobPage.tsx",
-      "packages/web/src/lib/queue-selection.ts",
-      "packages/server/src/routes/jobs.ts",
-      "packages/server/src/routes/federation-outbound.ts"
-    ]
+    },
+    "conditions": {
+      "输入": {
+        "en": "Local or authorized partner cluster",
+        "kind": "flow"
+      },
+      "核对": {
+        "en": "Parameters, queue and quota",
+        "kind": "flow"
+      },
+      "输出": {
+        "en": "Verify available results",
+        "kind": "flow"
+      },
+      "本地目标": {
+        "en": "Local target",
+        "kind": "flow"
+      },
+      "合作目标": {
+        "en": "Partner target",
+        "kind": "flow"
+      },
+      "受理后跟踪": {
+        "en": "Follow after acceptance",
+        "kind": "flow"
+      },
+      "委派后跟踪": {
+        "en": "Follow after delegation",
+        "kind": "flow"
+      }
+    }
   },
   {
     "id": "G02",
-    "title": {
-      "zh": "工作流：模板、编排与运行",
-      "en": "Compose and run a workflow"
-    },
     "summary": {
       "zh": "输入映射与步骤关系属于工作流，运行许可仍由后端独立检查。",
       "en": "Use the graph to inspect compose and run a workflow."
@@ -1631,19 +1519,15 @@
       "zh": "",
       "en": ""
     },
-    "nodes": [
-      {
-        "id": "g02.n1",
-        "name": {
-          "zh": "选择模板",
-          "en": "Choose template"
-        },
-        "purpose": {
-          "zh": "复用已有计算结构",
-          "en": "Reuse a computation structure"
-        },
-        "kind": "action",
-        "route": "/software#workflow-templates",
+    "sources": [
+      "packages/web/src/components/workflows/NewWorkflowPage.tsx",
+      "packages/web/src/components/workflows/WorkflowRunGraph.tsx"
+    ],
+    "titleEn": "Compose and run a workflow",
+    "details": {
+      "g02.n1": {
+        "labelEn": "Choose template",
+        "descriptionEn": "Reuse a computation structure",
         "section": {
           "zh": "",
           "en": ""
@@ -1664,18 +1548,9 @@
         },
         "icon": "workflow"
       },
-      {
-        "id": "g02.n2",
-        "name": {
-          "zh": "编排与参数",
-          "en": "Compose and configure"
-        },
-        "purpose": {
-          "zh": "节点与输入输出映射",
-          "en": "Steps and input/output mappings"
-        },
-        "kind": "action",
-        "route": "/workflows/new",
+      "g02.n2": {
+        "labelEn": "Compose and configure",
+        "descriptionEn": "Steps and input/output mappings",
         "section": {
           "zh": "",
           "en": ""
@@ -1696,18 +1571,9 @@
         },
         "icon": "settings"
       },
-      {
-        "id": "g02.n3",
-        "name": {
-          "zh": "资源与许可",
-          "en": "Resources and grants"
-        },
-        "purpose": {
-          "zh": "目标队列、软件与账号",
-          "en": "Queue, software and execution identity"
-        },
-        "kind": "action",
-        "route": "/workflows/new",
+      "g02.n3": {
+        "labelEn": "Resources and grants",
+        "descriptionEn": "Queue, software and execution identity",
         "section": {
           "zh": "",
           "en": ""
@@ -1728,18 +1594,9 @@
         },
         "icon": "license"
       },
-      {
-        "id": "g02.n4",
-        "name": {
-          "zh": "运行跟踪",
-          "en": "Follow runs"
-        },
-        "purpose": {
-          "zh": "节点、日志与输出",
-          "en": "Steps, logs and outputs"
-        },
-        "kind": "action",
-        "route": "/workflows",
+      "g02.n4": {
+        "labelEn": "Follow runs",
+        "descriptionEn": "Steps, logs and outputs",
         "section": {
           "zh": "",
           "en": ""
@@ -1760,43 +1617,21 @@
         },
         "icon": "activity"
       }
-    ],
-    "edges": [
-      {
-        "source": "g02.n1",
-        "target": "g02.n2",
-        "kind": "flow",
-        "label": {
-          "zh": "模板",
-          "en": "Steps and input/output mappings"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "模板": {
+        "en": "Steps and input/output mappings",
+        "kind": "flow"
       },
-      {
-        "source": "g02.n2",
-        "target": "g02.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "配置",
-          "en": "Queue, software and execution identity"
-        },
-        "basis": "design"
+      "配置": {
+        "en": "Queue, software and execution identity",
+        "kind": "flow"
       },
-      {
-        "source": "g02.n3",
-        "target": "g02.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "确认提交",
-          "en": "Steps, logs and outputs"
-        },
-        "basis": "design"
+      "确认提交": {
+        "en": "Steps, logs and outputs",
+        "kind": "flow"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/workflows/NewWorkflowPage.tsx",
-      "packages/web/src/components/workflows/WorkflowRunGraph.tsx"
-    ]
+    }
   },
   {
     "id": "G03",
@@ -2041,10 +1876,6 @@
   },
   {
     "id": "G04",
-    "title": {
-      "zh": "数据市场：发现、许可与使用",
-      "en": "Find and request a dataset"
-    },
     "summary": {
       "zh": "数据版本、访问申请与实际材料准备分别处理。",
       "en": "Use the graph to inspect find and request a dataset."
@@ -2072,19 +1903,16 @@
       "zh": "目录可见不表示已获下载或计算使用权。",
       "en": "Use the existing form and server checks. Execution, delivery, accounting and evidence are independent."
     },
-    "nodes": [
-      {
-        "id": "g04.n1",
-        "name": {
-          "zh": "发现数据",
-          "en": "Discover"
-        },
-        "purpose": {
-          "zh": "查看目录与版本",
-          "en": "Browse datasets and versions"
-        },
-        "kind": "action",
-        "route": "/data-market",
+    "sources": [
+      "packages/web/src/routes/data-market.tsx",
+      "packages/web/src/components/cp/CpDataPage.tsx",
+      "packages/web/src/components/data-market/DataMarketPage.tsx"
+    ],
+    "titleEn": "Find and request a dataset",
+    "details": {
+      "g04.n1": {
+        "labelEn": "Discover",
+        "descriptionEn": "Browse datasets and versions",
         "section": {
           "zh": "",
           "en": ""
@@ -2105,18 +1933,9 @@
         },
         "icon": "search"
       },
-      {
-        "id": "g04.n2",
-        "name": {
-          "zh": "申请访问",
-          "en": "Request access"
-        },
-        "purpose": {
-          "zh": "按策略提交依据",
-          "en": "Submit the required justification"
-        },
-        "kind": "action",
-        "route": "/data-market",
+      "g04.n2": {
+        "labelEn": "Request access",
+        "descriptionEn": "Submit the required justification",
         "section": {
           "zh": "数据详情与访问申请",
           "en": "Submit the required justification"
@@ -2137,18 +1956,9 @@
         },
         "icon": "license"
       },
-      {
-        "id": "g04.n3",
-        "name": {
-          "zh": "提供方审批",
-          "en": "Provider review"
-        },
-        "purpose": {
-          "zh": "按资源范围决定",
-          "en": "Decide within resource scope"
-        },
-        "kind": "action",
-        "route": "/cp/data",
+      "g04.n3": {
+        "labelEn": "Provider review",
+        "descriptionEn": "Decide within resource scope",
         "section": {
           "zh": "",
           "en": ""
@@ -2169,18 +1979,9 @@
         },
         "icon": "approval"
       },
-      {
-        "id": "g04.n4",
-        "name": {
-          "zh": "获得材料",
-          "en": "Obtain materials"
-        },
-        "purpose": {
-          "zh": "按获准版本取用",
-          "en": "Use the authorized version"
-        },
-        "kind": "action",
-        "route": "/files",
+      "g04.n4": {
+        "labelEn": "Obtain materials",
+        "descriptionEn": "Use the authorized version",
         "section": {
           "zh": "",
           "en": ""
@@ -2201,64 +2002,29 @@
         },
         "icon": "download"
       }
-    ],
-    "edges": [
-      {
-        "source": "g04.n1",
-        "target": "g04.n2",
-        "kind": "navigation",
-        "label": {
-          "zh": "申请入口",
-          "en": "Submit the required justification"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "申请入口": {
+        "en": "Submit the required justification",
+        "kind": "navigation"
       },
-      {
-        "source": "g04.n2",
-        "target": "g04.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "审批",
-          "en": "Decide within resource scope"
-        },
-        "basis": "design"
+      "审批": {
+        "en": "Decide within resource scope",
+        "kind": "flow"
       },
-      {
-        "source": "g04.n3",
-        "target": "g04.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "按许可取用",
-          "en": "Use the authorized version"
-        },
-        "basis": "design"
+      "按许可取用": {
+        "en": "Use the authorized version",
+        "kind": "flow"
       },
-      {
-        "source": "g04.n1",
-        "target": "g04.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "已具有效使用权／自有非许可材料",
-          "en": "Active use / owned non-licensed material"
-        },
-        "basis": "design"
+      "已具有效使用权／自有非许可材料": {
+        "en": "Active use / owned non-licensed material",
+        "kind": "flow"
       },
-      {
-        "source": "g04.n3",
-        "target": "g04.n2",
-        "kind": "navigation",
-        "label": {
-          "zh": "拒绝或授权未生效：核查原申请",
-          "en": "Rejected / inactive: inspect original request"
-        },
-        "basis": "design"
+      "拒绝或授权未生效：核查原申请": {
+        "en": "Rejected / inactive: inspect original request",
+        "kind": "navigation"
       }
-    ],
-    "sources": [
-      "packages/web/src/routes/data-market.tsx",
-      "packages/web/src/components/cp/CpDataPage.tsx",
-      "packages/web/src/components/data-market/DataMarketPage.tsx"
-    ]
+    }
   },
   {
     "id": "G05",
@@ -2823,10 +2589,6 @@
   },
   {
     "id": "G08",
-    "title": {
-      "zh": "集群软件：策略、材料与运行",
-      "en": "Prepare cluster software"
-    },
     "summary": {
       "zh": "目录资产经过材料和运行环境准备，才能在目标集群运行。",
       "en": "Use the graph to inspect prepare cluster software."
@@ -2854,19 +2616,15 @@
       "zh": "目录存在、环境锁导入与镜像含 Spack 均不代表安装完成。",
       "en": "Use the existing form and server checks. Execution, delivery, accounting and evidence are independent."
     },
-    "nodes": [
-      {
-        "id": "g08.n1",
-        "name": {
-          "zh": "软件目录",
-          "en": "Software catalog"
-        },
-        "purpose": {
-          "zh": "选择软件与版本",
-          "en": "Choose software and version"
-        },
-        "kind": "action",
-        "route": "/software#spack",
+    "sources": [
+      "packages/web/src/components/cp/SoftwarePolicyTable.tsx",
+      "packages/web/src/components/software/EcosystemGovernancePanels.tsx"
+    ],
+    "titleEn": "Prepare cluster software",
+    "details": {
+      "g08.n1": {
+        "labelEn": "Software catalog",
+        "descriptionEn": "Choose software and version",
         "section": {
           "zh": "",
           "en": ""
@@ -2887,18 +2645,9 @@
         },
         "icon": "package"
       },
-      {
-        "id": "g08.n2",
-        "name": {
-          "zh": "安装策略",
-          "en": "Install policy"
-        },
-        "purpose": {
-          "zh": "提供方允许的操作",
-          "en": "Operations permitted by the provider"
-        },
-        "kind": "action",
-        "route": "/cp/software",
+      "g08.n2": {
+        "labelEn": "Install policy",
+        "descriptionEn": "Operations permitted by the provider",
         "section": {
           "zh": "",
           "en": ""
@@ -2919,18 +2668,9 @@
         },
         "icon": "settings"
       },
-      {
-        "id": "g08.n3",
-        "name": {
-          "zh": "材料与环境",
-          "en": "Materials and runtime"
-        },
-        "purpose": {
-          "zh": "安装输入和运行约定",
-          "en": "Install inputs and runtime contract"
-        },
-        "kind": "action",
-        "route": "/cp/software",
+      "g08.n3": {
+        "labelEn": "Materials and runtime",
+        "descriptionEn": "Install inputs and runtime contract",
         "section": {
           "zh": "运行环境与材料",
           "en": "Install inputs and runtime contract"
@@ -2951,18 +2691,9 @@
         },
         "icon": "layers"
       },
-      {
-        "id": "g08.n4",
-        "name": {
-          "zh": "集群状态",
-          "en": "Cluster result"
-        },
-        "purpose": {
-          "zh": "实际安装与可用性",
-          "en": "Check actual installation and availability"
-        },
-        "kind": "action",
-        "route": "/cp/software",
+      "g08.n4": {
+        "labelEn": "Cluster result",
+        "descriptionEn": "Check actual installation and availability",
         "section": {
           "zh": "",
           "en": ""
@@ -2983,60 +2714,28 @@
         },
         "icon": "activity"
       }
-    ],
-    "edges": [
-      {
-        "source": "g08.n1",
-        "target": "g08.n2",
-        "kind": "navigation",
-        "label": {
-          "zh": "管理",
-          "en": "Operations permitted by the provider"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "管理": {
+        "en": "Operations permitted by the provider",
+        "kind": "navigation"
       },
-      {
-        "source": "g08.n2",
-        "target": "g08.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "核对",
-          "en": "Install inputs and runtime contract"
-        },
-        "basis": "design"
+      "核对": {
+        "en": "Install inputs and runtime contract",
+        "kind": "flow"
       },
-      {
-        "source": "g08.n3",
-        "target": "g08.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "准备结果",
-          "en": "Check actual installation and availability"
-        },
-        "basis": "design"
+      "准备结果": {
+        "en": "Check actual installation and availability",
+        "kind": "flow"
       },
-      {
-        "source": "g08.n2",
-        "target": "g08.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "仅预装：核查已安装映射",
-          "en": "Preinstalled only: verify actual mapping"
-        },
-        "basis": "design"
+      "仅预装：核查已安装映射": {
+        "en": "Preinstalled only: verify actual mapping",
+        "kind": "flow"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/cp/SoftwarePolicyTable.tsx",
-      "packages/web/src/components/software/EcosystemGovernancePanels.tsx"
-    ]
+    }
   },
   {
     "id": "G09",
-    "title": {
-      "zh": "提供方数据：版本、发布与访问",
-      "en": "Publish and govern a dataset"
-    },
     "summary": {
       "zh": "资产、不可变版本、发布范围和访问审批构成数据管理关系。",
       "en": "Use the graph to inspect publish and govern a dataset."
@@ -3064,19 +2763,15 @@
       "zh": "",
       "en": ""
     },
-    "nodes": [
-      {
-        "id": "g09.n1",
-        "name": {
-          "zh": "文件来源",
-          "en": "Source files"
-        },
-        "purpose": {
-          "zh": "选定集群与文件根",
-          "en": "Select cluster and file root"
-        },
-        "kind": "action",
-        "route": "/cp/data",
+    "sources": [
+      "packages/web/src/components/cp/CpDataPage.tsx",
+      "packages/web/src/lib/data-market-client.ts"
+    ],
+    "titleEn": "Publish and govern a dataset",
+    "details": {
+      "g09.n1": {
+        "labelEn": "Source files",
+        "descriptionEn": "Select cluster and file root",
         "section": {
           "zh": "来源选择",
           "en": "Select cluster and file root"
@@ -3097,18 +2792,9 @@
         },
         "icon": "folder"
       },
-      {
-        "id": "g09.n2",
-        "name": {
-          "zh": "数据资产",
-          "en": "Dataset asset"
-        },
-        "purpose": {
-          "zh": "描述与归属",
-          "en": "Description and ownership"
-        },
-        "kind": "action",
-        "route": "/cp/data",
+      "g09.n2": {
+        "labelEn": "Dataset asset",
+        "descriptionEn": "Description and ownership",
         "section": {
           "zh": "资产列表",
           "en": "Description and ownership"
@@ -3129,18 +2815,9 @@
         },
         "icon": "database"
       },
-      {
-        "id": "g09.n3",
-        "name": {
-          "zh": "数据版本",
-          "en": "Dataset version"
-        },
-        "purpose": {
-          "zh": "内容与不可变标识",
-          "en": "Immutable content identity"
-        },
-        "kind": "action",
-        "route": "/cp/data",
+      "g09.n3": {
+        "labelEn": "Dataset version",
+        "descriptionEn": "Immutable content identity",
         "section": {
           "zh": "版本管理",
           "en": "Immutable content identity"
@@ -3161,18 +2838,9 @@
         },
         "icon": "layers"
       },
-      {
-        "id": "g09.n4",
-        "name": {
-          "zh": "发布与审批",
-          "en": "Publication and access"
-        },
-        "purpose": {
-          "zh": "可见范围、访问申请",
-          "en": "Visibility and access requests"
-        },
-        "kind": "action",
-        "route": "/cp/data",
+      "g09.n4": {
+        "labelEn": "Publication and access",
+        "descriptionEn": "Visibility and access requests",
         "section": {
           "zh": "访问申请",
           "en": "Visibility and access requests"
@@ -3193,18 +2861,9 @@
         },
         "icon": "approval"
       },
-      {
-        "id": "g09.n5",
-        "name": {
-          "zh": "消费目录",
-          "en": "Consumer catalog"
-        },
-        "purpose": {
-          "zh": "用户发现与申请",
-          "en": "Discover and request data"
-        },
-        "kind": "action",
-        "route": "/data-market",
+      "g09.n5": {
+        "labelEn": "Consumer catalog",
+        "descriptionEn": "Discover and request data",
         "section": {
           "zh": "",
           "en": ""
@@ -3225,53 +2884,25 @@
         },
         "icon": "database"
       }
-    ],
-    "edges": [
-      {
-        "source": "g09.n1",
-        "target": "g09.n2",
-        "kind": "flow",
-        "label": {
-          "zh": "登记",
-          "en": "Description and ownership"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "登记": {
+        "en": "Description and ownership",
+        "kind": "flow"
       },
-      {
-        "source": "g09.n2",
-        "target": "g09.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "版本",
-          "en": "Immutable content identity"
-        },
-        "basis": "design"
+      "版本": {
+        "en": "Immutable content identity",
+        "kind": "flow"
       },
-      {
-        "source": "g09.n3",
-        "target": "g09.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "管理许可",
-          "en": "Visibility and access requests"
-        },
-        "basis": "design"
+      "管理许可": {
+        "en": "Visibility and access requests",
+        "kind": "flow"
       },
-      {
-        "source": "g09.n4",
-        "target": "g09.n5",
-        "kind": "navigation",
-        "label": {
-          "zh": "获准可见",
-          "en": "Discover and request data"
-        },
-        "basis": "design"
+      "获准可见": {
+        "en": "Discover and request data",
+        "kind": "navigation"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/cp/CpDataPage.tsx",
-      "packages/web/src/lib/data-market-client.ts"
-    ]
+    }
   },
   {
     "id": "G10",
@@ -4218,10 +3849,6 @@
   },
   {
     "id": "G14",
-    "title": {
-      "zh": "SSH 会话：凭据、连接与审计",
-      "en": "SSH access and recorded sessions"
-    },
     "summary": {
       "zh": "凭据服务支持会话建立；会话观察和录制回放保留独立入口。",
       "en": "Use the graph to inspect ssh access and recorded sessions."
@@ -4249,19 +3876,17 @@
       "zh": "",
       "en": ""
     },
-    "nodes": [
-      {
-        "id": "g14.n1",
-        "name": {
-          "zh": "凭据管理",
-          "en": "Credentials"
-        },
-        "purpose": {
-          "zh": "受控保存连接材料",
-          "en": "Controlled connection materials"
-        },
-        "kind": "action",
-        "route": "/settings#security/ssh-vault",
+    "sources": [
+      "packages/web/src/components/settings/SshCredentialsForm.tsx",
+      "packages/web/src/components/settings/SshActiveSessions.tsx",
+      "packages/web/src/components/settings/SshRecordingPlayer.tsx",
+      "packages/web/src/components/terminal/TerminalPage.tsx"
+    ],
+    "titleEn": "SSH access and recorded sessions",
+    "details": {
+      "g14.n1": {
+        "labelEn": "Credentials",
+        "descriptionEn": "Controlled connection materials",
         "section": {
           "zh": "",
           "en": ""
@@ -4282,18 +3907,9 @@
         },
         "icon": "key"
       },
-      {
-        "id": "g14.n2",
-        "name": {
-          "zh": "发起终端",
-          "en": "Open terminal"
-        },
-        "purpose": {
-          "zh": "按授权连接资源",
-          "en": "Connect to an authorized resource"
-        },
-        "kind": "action",
-        "route": "/terminal",
+      "g14.n2": {
+        "labelEn": "Open terminal",
+        "descriptionEn": "Connect to an authorized resource",
         "section": {
           "zh": "",
           "en": ""
@@ -4314,18 +3930,9 @@
         },
         "icon": "terminal"
       },
-      {
-        "id": "g14.n3",
-        "name": {
-          "zh": "活动会话",
-          "en": "Active sessions"
-        },
-        "purpose": {
-          "zh": "观察与管理连接",
-          "en": "Inspect and manage connections"
-        },
-        "kind": "action",
-        "route": "/settings#security/ssh-sessions",
+      "g14.n3": {
+        "labelEn": "Active sessions",
+        "descriptionEn": "Inspect and manage connections",
         "section": {
           "zh": "",
           "en": ""
@@ -4346,18 +3953,9 @@
         },
         "icon": "activity"
       },
-      {
-        "id": "g14.n4",
-        "name": {
-          "zh": "录制回放",
-          "en": "Playback"
-        },
-        "purpose": {
-          "zh": "读取可访问记录",
-          "en": "Read accessible recordings"
-        },
-        "kind": "action",
-        "route": "/settings#security/ssh-recordings",
+      "g14.n4": {
+        "labelEn": "Playback",
+        "descriptionEn": "Read accessible recordings",
         "section": {
           "zh": "",
           "en": ""
@@ -4378,45 +3976,21 @@
         },
         "icon": "evidence"
       }
-    ],
-    "edges": [
-      {
-        "source": "g14.n1",
-        "target": "g14.n2",
-        "kind": "flow",
-        "label": {
-          "zh": "按权限使用",
-          "en": "Connect to an authorized resource"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "按权限使用": {
+        "en": "Connect to an authorized resource",
+        "kind": "flow"
       },
-      {
-        "source": "g14.n2",
-        "target": "g14.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "连接观察",
-          "en": "Inspect and manage connections"
-        },
-        "basis": "design"
+      "连接观察": {
+        "en": "Inspect and manage connections",
+        "kind": "flow"
       },
-      {
-        "source": "g14.n3",
-        "target": "g14.n4",
-        "kind": "evidence",
-        "label": {
-          "zh": "录制记录",
-          "en": "Read accessible recordings"
-        },
-        "basis": "design"
+      "录制记录": {
+        "en": "Read accessible recordings",
+        "kind": "evidence"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/settings/SshCredentialsForm.tsx",
-      "packages/web/src/components/settings/SshActiveSessions.tsx",
-      "packages/web/src/components/settings/SshRecordingPlayer.tsx",
-      "packages/web/src/components/terminal/TerminalPage.tsx"
-    ]
+    }
   },
   {
     "id": "G15",
@@ -4882,10 +4456,6 @@
   },
   {
     "id": "G17",
-    "title": {
-      "zh": "软件管理：申请、审核与生命周期",
-      "en": "Software publication and lifecycle"
-    },
     "summary": {
       "zh": "资产提交和审核控制发布，生命周期及下游授权分别管理。",
       "en": "Use the graph to inspect software publication and lifecycle."
@@ -4913,19 +4483,15 @@
       "zh": "发布、可见与可运行是三种不同状态。",
       "en": "Use the existing form and server checks. Execution, delivery, accounting and evidence are independent."
     },
-    "nodes": [
-      {
-        "id": "g17.n1",
-        "name": {
-          "zh": "资产申请",
-          "en": "Asset submission"
-        },
-        "purpose": {
-          "zh": "提交软件或复用请求",
-          "en": "Submit software or an access request"
-        },
-        "kind": "action",
-        "route": "/software#spack",
+    "sources": [
+      "packages/web/src/components/software/SoftwarePage.tsx",
+      "packages/web/src/components/software/MaterialLifecycle.tsx"
+    ],
+    "titleEn": "Software publication and lifecycle",
+    "details": {
+      "g17.n1": {
+        "labelEn": "Asset submission",
+        "descriptionEn": "Submit software or an access request",
         "section": {
           "zh": "软件申请与提交",
           "en": "Submit software or an access request"
@@ -4946,18 +4512,9 @@
         },
         "icon": "document"
       },
-      {
-        "id": "g17.n2",
-        "name": {
-          "zh": "平台审核",
-          "en": "Platform review"
-        },
-        "purpose": {
-          "zh": "核对来源与发布范围",
-          "en": "Verify provenance and publication scope"
-        },
-        "kind": "action",
-        "route": "/software#spack",
+      "g17.n2": {
+        "labelEn": "Platform review",
+        "descriptionEn": "Verify provenance and publication scope",
         "section": {
           "zh": "审核队列",
           "en": "Verify provenance and publication scope"
@@ -4978,18 +4535,9 @@
         },
         "icon": "approval"
       },
-      {
-        "id": "g17.n3",
-        "name": {
-          "zh": "发布与派生",
-          "en": "Publish and derive"
-        },
-        "purpose": {
-          "zh": "官方派生和可见版本",
-          "en": "Official derivatives and visible versions"
-        },
-        "kind": "action",
-        "route": "/software#spack",
+      "g17.n3": {
+        "labelEn": "Publish and derive",
+        "descriptionEn": "Official derivatives and visible versions",
         "section": {
           "zh": "发布管理",
           "en": "Official derivatives and visible versions"
@@ -5010,18 +4558,9 @@
         },
         "icon": "package"
       },
-      {
-        "id": "g17.n4",
-        "name": {
-          "zh": "生命周期",
-          "en": "Lifecycle"
-        },
-        "purpose": {
-          "zh": "停用、撤回与恢复",
-          "en": "Deprecate, revoke or restore"
-        },
-        "kind": "action",
-        "route": "/software#spack",
+      "g17.n4": {
+        "labelEn": "Lifecycle",
+        "descriptionEn": "Deprecate, revoke or restore",
         "section": {
           "zh": "生命周期操作",
           "en": "Deprecate, revoke or restore"
@@ -5042,18 +4581,9 @@
         },
         "icon": "layers"
       },
-      {
-        "id": "g17.n5",
-        "name": {
-          "zh": "下游授权",
-          "en": "Downstream grants"
-        },
-        "purpose": {
-          "zh": "补齐使用与安装许可",
-          "en": "Use and installation permissions"
-        },
-        "kind": "action",
-        "route": "/software#spack",
+      "g17.n5": {
+        "labelEn": "Downstream grants",
+        "descriptionEn": "Use and installation permissions",
         "section": {
           "zh": "下游授权",
           "en": "Use and installation permissions"
@@ -5074,70 +4604,32 @@
         },
         "icon": "license"
       }
-    ],
-    "edges": [
-      {
-        "source": "g17.n1",
-        "target": "g17.n2",
-        "kind": "flow",
-        "label": {
-          "zh": "申请",
-          "en": "Verify provenance and publication scope"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "申请": {
+        "en": "Verify provenance and publication scope",
+        "kind": "flow"
       },
-      {
-        "source": "g17.n2",
-        "target": "g17.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "审批",
-          "en": "Official derivatives and visible versions"
-        },
-        "basis": "design"
+      "审批": {
+        "en": "Official derivatives and visible versions",
+        "kind": "flow"
       },
-      {
-        "source": "g17.n3",
-        "target": "g17.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "维护",
-          "en": "Deprecate, revoke or restore"
-        },
-        "basis": "design"
+      "维护": {
+        "en": "Deprecate, revoke or restore",
+        "kind": "flow"
       },
-      {
-        "source": "g17.n3",
-        "target": "g17.n5",
-        "kind": "flow",
-        "label": {
-          "zh": "独立授权",
-          "en": "Use and installation permissions"
-        },
-        "basis": "design"
+      "独立授权": {
+        "en": "Use and installation permissions",
+        "kind": "flow"
       },
-      {
-        "source": "g17.n2",
-        "target": "g17.n1",
-        "kind": "navigation",
-        "label": {
-          "zh": "拒绝：按审核意见修正",
-          "en": "Rejected: revise under review feedback"
-        },
-        "basis": "design"
+      "拒绝：按审核意见修正": {
+        "en": "Rejected: revise under review feedback",
+        "kind": "navigation"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/software/SoftwarePage.tsx",
-      "packages/web/src/components/software/MaterialLifecycle.tsx"
-    ]
+    }
   },
   {
     "id": "G18",
-    "title": {
-      "zh": "软件授权：证据、审批与环境绑定",
-      "en": "License evidence and runtime binding"
-    },
     "summary": {
       "zh": "使用方运行许可与提供方源码／安装许可分别核查。",
       "en": "Use the graph to inspect license evidence and runtime binding."
@@ -5165,19 +4657,12 @@
       "zh": "此图不表示审批后自动安装，实际软件和材料仍须准备。",
       "en": "Use the existing form and server checks. Execution, delivery, accounting and evidence are independent."
     },
-    "nodes": [
-      {
-        "id": "g18.n1",
-        "name": {
-          "zh": "授权证据",
-          "en": "License evidence"
-        },
-        "purpose": {
-          "zh": "提交引用、摘要与依据",
-          "en": "References, digests and justification"
-        },
-        "kind": "action",
-        "route": "/software#spack",
+    "sources": ["packages/web/src/components/software/EcosystemGovernancePanels.tsx"],
+    "titleEn": "License evidence and runtime binding",
+    "details": {
+      "g18.n1": {
+        "labelEn": "License evidence",
+        "descriptionEn": "References, digests and justification",
         "section": {
           "zh": "License 授权声明",
           "en": "References, digests and justification"
@@ -5198,18 +4683,9 @@
         },
         "icon": "evidence"
       },
-      {
-        "id": "g18.n2",
-        "name": {
-          "zh": "平台审批",
-          "en": "Review"
-        },
-        "purpose": {
-          "zh": "核对用途与主体范围",
-          "en": "Check purpose and subject scope"
-        },
-        "kind": "action",
-        "route": "/software#spack",
+      "g18.n2": {
+        "labelEn": "Review",
+        "descriptionEn": "Check purpose and subject scope",
         "section": {
           "zh": "声明审批",
           "en": "Check purpose and subject scope"
@@ -5230,18 +4706,9 @@
         },
         "icon": "approval"
       },
-      {
-        "id": "g18.n3",
-        "name": {
-          "zh": "使用方许可",
-          "en": "Consumer grant"
-        },
-        "purpose": {
-          "zh": "运行软件的授权范围",
-          "en": "Permission to run software"
-        },
-        "kind": "action",
-        "route": "/software#spack",
+      "g18.n3": {
+        "labelEn": "Consumer grant",
+        "descriptionEn": "Permission to run software",
         "section": {
           "zh": "consumer-use",
           "en": "Permission to run software"
@@ -5262,18 +4729,9 @@
         },
         "icon": "license"
       },
-      {
-        "id": "g18.n4",
-        "name": {
-          "zh": "提供方许可",
-          "en": "Provider grant"
-        },
-        "purpose": {
-          "zh": "源码与安装授权范围",
-          "en": "Source and installation permission"
-        },
-        "kind": "action",
-        "route": "/cp/software",
+      "g18.n4": {
+        "labelEn": "Provider grant",
+        "descriptionEn": "Source and installation permission",
         "section": {
           "zh": "provider-source-install",
           "en": "Source and installation permission"
@@ -5294,18 +4752,9 @@
         },
         "icon": "license"
       },
-      {
-        "id": "g18.n5",
-        "name": {
-          "zh": "运行绑定",
-          "en": "Runtime binding"
-        },
-        "purpose": {
-          "zh": "环境、材料与目标集群",
-          "en": "Environment, materials and target cluster"
-        },
-        "kind": "action",
-        "route": "/cp/software",
+      "g18.n5": {
+        "labelEn": "Runtime binding",
+        "descriptionEn": "Environment, materials and target cluster",
         "section": {
           "zh": "runtime／材料绑定",
           "en": "Environment, materials and target cluster"
@@ -5326,60 +4775,25 @@
         },
         "icon": "link"
       }
-    ],
-    "edges": [
-      {
-        "source": "g18.n1",
-        "target": "g18.n2",
-        "kind": "flow",
-        "label": {
-          "zh": "提交证据",
-          "en": "Check purpose and subject scope"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "提交证据": {
+        "en": "Check purpose and subject scope",
+        "kind": "flow"
       },
-      {
-        "source": "g18.n2",
-        "target": "g18.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "运行用途",
-          "en": "Permission to run software"
-        },
-        "basis": "design"
+      "运行用途": {
+        "en": "Permission to run software",
+        "kind": "flow"
       },
-      {
-        "source": "g18.n2",
-        "target": "g18.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "安装用途",
-          "en": "Source and installation permission"
-        },
-        "basis": "design"
+      "安装用途": {
+        "en": "Source and installation permission",
+        "kind": "flow"
       },
-      {
-        "source": "g18.n3",
-        "target": "g18.n5",
-        "kind": "flow",
-        "label": {
-          "zh": "核查",
-          "en": "Environment, materials and target cluster"
-        },
-        "basis": "design"
-      },
-      {
-        "source": "g18.n4",
-        "target": "g18.n5",
-        "kind": "flow",
-        "label": {
-          "zh": "核查",
-          "en": "Environment, materials and target cluster"
-        },
-        "basis": "design"
+      "核查": {
+        "en": "Environment, materials and target cluster",
+        "kind": "flow"
       }
-    ],
-    "sources": ["packages/web/src/components/software/EcosystemGovernancePanels.tsx"]
+    }
   },
   {
     "id": "G19",
@@ -5868,10 +5282,6 @@
   },
   {
     "id": "G21",
-    "title": {
-      "zh": "联邦任务：委派、观察与结果",
-      "en": "Delegate a federated task"
-    },
     "summary": {
       "zh": "本站意图、远端接收、真实计算和结果交付分别跟踪。",
       "en": "Use the graph to inspect delegate a federated task."
@@ -5899,19 +5309,16 @@
       "zh": "送达不等于已执行；取消需远端实际停止确认，重试原请求不重投新任务。",
       "en": "Use the existing form and server checks. Execution, delivery, accounting and evidence are independent."
     },
-    "nodes": [
-      {
-        "id": "g21.n1",
-        "name": {
-          "zh": "准备材料",
-          "en": "Prepare materials"
-        },
-        "purpose": {
-          "zh": "协议、快照与环境锁",
-          "en": "Agreement, snapshot and environment lock"
-        },
-        "kind": "action",
-        "route": "/federation#assets",
+    "sources": [
+      "packages/web/src/components/federation/FederationTasksPanel.tsx",
+      "packages/web/src/components/federation/FederationTaskCreate.tsx",
+      "packages/web/src/components/federation/FederationTaskDetail.tsx"
+    ],
+    "titleEn": "Delegate a federated task",
+    "details": {
+      "g21.n1": {
+        "labelEn": "Prepare materials",
+        "descriptionEn": "Agreement, snapshot and environment lock",
         "section": {
           "zh": "",
           "en": ""
@@ -5933,18 +5340,9 @@
         },
         "icon": "input"
       },
-      {
-        "id": "g21.n2",
-        "name": {
-          "zh": "提交委派",
-          "en": "Submit delegation"
-        },
-        "purpose": {
-          "zh": "核对资源与费用上限",
-          "en": "Resources and cost ceiling"
-        },
-        "kind": "action",
-        "route": "/federation#tasks",
+      "g21.n2": {
+        "labelEn": "Submit delegation",
+        "descriptionEn": "Resources and cost ceiling",
         "section": {
           "zh": "提交任务",
           "en": "Resources and cost ceiling"
@@ -5966,18 +5364,9 @@
         },
         "icon": "send"
       },
-      {
-        "id": "g21.n3",
-        "name": {
-          "zh": "送达与执行",
-          "en": "Delivery and execution"
-        },
-        "purpose": {
-          "zh": "分开显示接收和计算",
-          "en": "Separate receipt from computation"
-        },
-        "kind": "action",
-        "route": "/federation#tasks",
+      "g21.n3": {
+        "labelEn": "Delivery and execution",
+        "descriptionEn": "Separate receipt from computation",
         "section": {
           "zh": "任务详情",
           "en": "Separate receipt from computation"
@@ -5999,18 +5388,9 @@
         },
         "icon": "activity"
       },
-      {
-        "id": "g21.n4",
-        "name": {
-          "zh": "取回云盘",
-          "en": "Retrieve to drive"
-        },
-        "purpose": {
-          "zh": "复制、校验和可用",
-          "en": "Copy, verify and make usable"
-        },
-        "kind": "action",
-        "route": "/federation#tasks",
+      "g21.n4": {
+        "labelEn": "Retrieve to drive",
+        "descriptionEn": "Copy, verify and make usable",
         "section": {
           "zh": "结果取回",
           "en": "Copy, verify and make usable"
@@ -6032,18 +5412,9 @@
         },
         "icon": "download"
       },
-      {
-        "id": "g21.n5",
-        "name": {
-          "zh": "交付确认",
-          "en": "Confirm delivery"
-        },
-        "purpose": {
-          "zh": "确认原结果回执",
-          "en": "Confirm the original result receipt"
-        },
-        "kind": "action",
-        "route": "/federation#tasks",
+      "g21.n5": {
+        "labelEn": "Confirm delivery",
+        "descriptionEn": "Confirm the original result receipt",
         "section": {
           "zh": "结果确认",
           "en": "Confirm the original result receipt"
@@ -6065,71 +5436,32 @@
         },
         "icon": "complete"
       }
-    ],
-    "edges": [
-      {
-        "source": "g21.n1",
-        "target": "g21.n2",
-        "kind": "flow",
-        "label": {
-          "zh": "材料",
-          "en": "Resources and cost ceiling"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "材料": {
+        "en": "Resources and cost ceiling",
+        "kind": "flow"
       },
-      {
-        "source": "g21.n2",
-        "target": "g21.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "原委派",
-          "en": "Separate receipt from computation"
-        },
-        "basis": "design"
+      "原委派": {
+        "en": "Separate receipt from computation",
+        "kind": "flow"
       },
-      {
-        "source": "g21.n3",
-        "target": "g21.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "结果",
-          "en": "Copy, verify and make usable"
-        },
-        "basis": "design"
+      "结果": {
+        "en": "Copy, verify and make usable",
+        "kind": "flow"
       },
-      {
-        "source": "g21.n4",
-        "target": "g21.n5",
-        "kind": "evidence",
-        "label": {
-          "zh": "签收",
-          "en": "Confirm the original result receipt"
-        },
-        "basis": "design"
+      "签收": {
+        "en": "Confirm the original result receipt",
+        "kind": "evidence"
       },
-      {
-        "source": "g21.n3",
-        "target": "g21.n3",
-        "kind": "navigation",
-        "label": {
-          "zh": "不确定：重试原请求；取消等待 stopped",
-          "en": "Uncertain: retry original; cancellation awaits stopped"
-        },
-        "basis": "design"
+      "不确定：重试原请求；取消等待 stopped": {
+        "en": "Uncertain: retry original; cancellation awaits stopped",
+        "kind": "navigation"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/federation/FederationTasksPanel.tsx",
-      "packages/web/src/components/federation/FederationTaskCreate.tsx",
-      "packages/web/src/components/federation/FederationTaskDetail.tsx"
-    ]
+    }
   },
   {
     "id": "G22",
-    "title": {
-      "zh": "任务市场：公开需求与原请求认领",
-      "en": "Demand discovery and original-request claim"
-    },
     "summary": {
       "zh": "公开需求不包含私有材料和价格；认领关联已送达的原预约请求。",
       "en": "Use the graph to inspect demand discovery and original-request claim."
@@ -6157,19 +5489,16 @@
       "zh": "认领不授予预算或执行权；无链模式不读取链上目录。",
       "en": "Use the existing form and server checks. Execution, delivery, accounting and evidence are independent."
     },
-    "nodes": [
-      {
-        "id": "g22.n1",
-        "name": {
-          "zh": "公开需求",
-          "en": "Public demand"
-        },
-        "purpose": {
-          "zh": "发布与浏览目录",
-          "en": "Publish and browse the directory"
-        },
-        "kind": "action",
-        "route": "/federation#market",
+    "sources": [
+      "packages/web/src/components/federation/FederationMarketPanel.tsx",
+      "packages/web/src/components/federation/MarketClaimForm.tsx",
+      "packages/web/src/components/federation/CommercialMarketRequestsPanel.tsx"
+    ],
+    "titleEn": "Demand discovery and original-request claim",
+    "details": {
+      "g22.n1": {
+        "labelEn": "Public demand",
+        "descriptionEn": "Publish and browse the directory",
         "section": {
           "zh": "",
           "en": ""
@@ -6191,18 +5520,9 @@
         },
         "icon": "globe"
       },
-      {
-        "id": "g22.n2",
-        "name": {
-          "zh": "私有原请求",
-          "en": "Private request"
-        },
-        "purpose": {
-          "zh": "合同内查询原预约",
-          "en": "Find the original reservation in its contract"
-        },
-        "kind": "action",
-        "route": "/federation#commercial",
+      "g22.n2": {
+        "labelEn": "Private request",
+        "descriptionEn": "Find the original reservation in its contract",
         "section": {
           "zh": "私有需求",
           "en": "Find the original reservation in its contract"
@@ -6224,18 +5544,9 @@
         },
         "icon": "lock"
       },
-      {
-        "id": "g22.n3",
-        "name": {
-          "zh": "核对认领",
-          "en": "Review claim"
-        },
-        "purpose": {
-          "zh": "绑定合同与原编号",
-          "en": "Bind the contract and original request"
-        },
-        "kind": "action",
-        "route": "/federation#market",
+      "g22.n3": {
+        "labelEn": "Review claim",
+        "descriptionEn": "Bind the contract and original request",
         "section": {
           "zh": "需求详情／认领",
           "en": "Bind the contract and original request"
@@ -6257,18 +5568,9 @@
         },
         "icon": "approval"
       },
-      {
-        "id": "g22.n4",
-        "name": {
-          "zh": "链交易记录",
-          "en": "Ledger record"
-        },
-        "purpose": {
-          "zh": "受理、提交与复核",
-          "en": "Acceptance, submission and reconciliation"
-        },
-        "kind": "action",
-        "route": "/federation#market",
+      "g22.n4": {
+        "labelEn": "Ledger record",
+        "descriptionEn": "Acceptance, submission and reconciliation",
         "section": {
           "zh": "本机构操作",
           "en": "Acceptance, submission and reconciliation"
@@ -6290,18 +5592,9 @@
         },
         "icon": "link"
       },
-      {
-        "id": "g22.n5",
-        "name": {
-          "zh": "实际任务",
-          "en": "Actual task"
-        },
-        "purpose": {
-          "zh": "执行许可与真实调度",
-          "en": "Execution permit and real scheduling"
-        },
-        "kind": "action",
-        "route": "/federation#tasks",
+      "g22.n5": {
+        "labelEn": "Actual task",
+        "descriptionEn": "Execution permit and real scheduling",
         "section": {
           "zh": "",
           "en": ""
@@ -6323,71 +5616,32 @@
         },
         "icon": "queue"
       }
-    ],
-    "edges": [
-      {
-        "source": "g22.n1",
-        "target": "g22.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "需求绑定",
-          "en": "Bind the contract and original request"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "需求绑定": {
+        "en": "Bind the contract and original request",
+        "kind": "flow"
       },
-      {
-        "source": "g22.n2",
-        "target": "g22.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "原预约",
-          "en": "Bind the contract and original request"
-        },
-        "basis": "design"
+      "原预约": {
+        "en": "Bind the contract and original request",
+        "kind": "flow"
       },
-      {
-        "source": "g22.n3",
-        "target": "g22.n4",
-        "kind": "evidence",
-        "label": {
-          "zh": "原交易",
-          "en": "Acceptance, submission and reconciliation"
-        },
-        "basis": "design"
+      "原交易": {
+        "en": "Acceptance, submission and reconciliation",
+        "kind": "evidence"
       },
-      {
-        "source": "g22.n4",
-        "target": "g22.n5",
-        "kind": "navigation",
-        "label": {
-          "zh": "另查执行",
-          "en": "Execution permit and real scheduling"
-        },
-        "basis": "design"
+      "另查执行": {
+        "en": "Execution permit and real scheduling",
+        "kind": "navigation"
       },
-      {
-        "source": "g22.n4",
-        "target": "g22.n4",
-        "kind": "navigation",
-        "label": {
-          "zh": "待确认／需复核：恢复原交易",
-          "en": "Pending / needs review: recover original"
-        },
-        "basis": "design"
+      "待确认／需复核：恢复原交易": {
+        "en": "Pending / needs review: recover original",
+        "kind": "navigation"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/federation/FederationMarketPanel.tsx",
-      "packages/web/src/components/federation/MarketClaimForm.tsx",
-      "packages/web/src/components/federation/CommercialMarketRequestsPanel.tsx"
-    ]
+    }
   },
   {
     "id": "G23",
-    "title": {
-      "zh": "合作协议：条款、双签与有效范围",
-      "en": "Approve a cooperation agreement"
-    },
     "summary": {
       "zh": "双方执行同意与资源范围是任务委派的前置条件。",
       "en": "Use the graph to inspect approve a cooperation agreement."
@@ -6415,19 +5669,16 @@
       "zh": "",
       "en": ""
     },
-    "nodes": [
-      {
-        "id": "g23.n1",
-        "name": {
-          "zh": "协议条款",
-          "en": "Terms"
-        },
-        "purpose": {
-          "zh": "资源、时限与费用上限",
-          "en": "Resources, time window and cost limits"
-        },
-        "kind": "action",
-        "route": "/federation#agreements",
+    "sources": [
+      "packages/web/src/components/federation/AgreementPanel.tsx",
+      "packages/web/src/components/federation/AgreementTerms.tsx",
+      "packages/web/src/components/federation/AgreementExchangeStatus.tsx"
+    ],
+    "titleEn": "Approve a cooperation agreement",
+    "details": {
+      "g23.n1": {
+        "labelEn": "Terms",
+        "descriptionEn": "Resources, time window and cost limits",
         "section": {
           "zh": "条款",
           "en": "Resources, time window and cost limits"
@@ -6449,18 +5700,9 @@
         },
         "icon": "document"
       },
-      {
-        "id": "g23.n2",
-        "name": {
-          "zh": "本站批准",
-          "en": "Local approval"
-        },
-        "purpose": {
-          "zh": "按人员能力签署",
-          "en": "Sign with an explicit capability"
-        },
-        "kind": "action",
-        "route": "/federation#agreements",
+      "g23.n2": {
+        "labelEn": "Local approval",
+        "descriptionEn": "Sign with an explicit capability",
         "section": {
           "zh": "本站批准",
           "en": "Sign with an explicit capability"
@@ -6482,18 +5724,9 @@
         },
         "icon": "approval"
       },
-      {
-        "id": "g23.n3",
-        "name": {
-          "zh": "对方签名",
-          "en": "Counterparty signature"
-        },
-        "purpose": {
-          "zh": "核对同文条款与双方",
-          "en": "Verify identical terms and identities"
-        },
-        "kind": "action",
-        "route": "/federation#agreements",
+      "g23.n3": {
+        "labelEn": "Counterparty signature",
+        "descriptionEn": "Verify identical terms and identities",
         "section": {
           "zh": "对方批准",
           "en": "Verify identical terms and identities"
@@ -6515,18 +5748,9 @@
         },
         "icon": "key"
       },
-      {
-        "id": "g23.n4",
-        "name": {
-          "zh": "有效合作",
-          "en": "Effective agreement"
-        },
-        "purpose": {
-          "zh": "范围、时间与同意均有效",
-          "en": "Scope, time and consent checks"
-        },
-        "kind": "action",
-        "route": "/federation#agreements",
+      "g23.n4": {
+        "labelEn": "Effective agreement",
+        "descriptionEn": "Scope, time and consent checks",
         "section": {
           "zh": "",
           "en": ""
@@ -6548,18 +5772,9 @@
         },
         "icon": "shield"
       },
-      {
-        "id": "g23.n5",
-        "name": {
-          "zh": "任务与恢复",
-          "en": "Task preparation"
-        },
-        "purpose": {
-          "zh": "按原请求执行和追踪",
-          "en": "Execute and follow the original request"
-        },
-        "kind": "action",
-        "route": "/federation#tasks",
+      "g23.n5": {
+        "labelEn": "Task preparation",
+        "descriptionEn": "Execute and follow the original request",
         "section": {
           "zh": "",
           "en": ""
@@ -6581,64 +5796,29 @@
         },
         "icon": "tools"
       }
-    ],
-    "edges": [
-      {
-        "source": "g23.n1",
-        "target": "g23.n2",
-        "kind": "flow",
-        "label": {
-          "zh": "本站签署",
-          "en": "Local signature"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "本站签署": {
+        "en": "Local signature",
+        "kind": "flow"
       },
-      {
-        "source": "g23.n1",
-        "target": "g23.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "同文条款的对方批准",
-          "en": "Counterparty approval of identical terms"
-        },
-        "basis": "design"
+      "同文条款的对方批准": {
+        "en": "Counterparty approval of identical terms",
+        "kind": "flow"
       },
-      {
-        "source": "g23.n2",
-        "target": "g23.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "本站签名有效",
-          "en": "Local signature valid"
-        },
-        "basis": "design"
+      "本站签名有效": {
+        "en": "Local signature valid",
+        "kind": "flow"
       },
-      {
-        "source": "g23.n3",
-        "target": "g23.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "对方签名有效",
-          "en": "Counterparty signature valid"
-        },
-        "basis": "design"
+      "对方签名有效": {
+        "en": "Counterparty signature valid",
+        "kind": "flow"
       },
-      {
-        "source": "g23.n4",
-        "target": "g23.n5",
-        "kind": "flow",
-        "label": {
-          "zh": "双方、范围和时限均有效",
-          "en": "Both consents, scope and time valid"
-        },
-        "basis": "design"
+      "双方、范围和时限均有效": {
+        "en": "Both consents, scope and time valid",
+        "kind": "flow"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/federation/AgreementPanel.tsx",
-      "packages/web/src/components/federation/AgreementTerms.tsx",
-      "packages/web/src/components/federation/AgreementExchangeStatus.tsx"
-    ]
+    }
   },
   {
     "id": "G24",
@@ -7171,10 +6351,6 @@
   },
   {
     "id": "G26",
-    "title": {
-      "zh": "介质交付：加密包到可用结果",
-      "en": "Deliver an encrypted media package"
-    },
     "summary": {
       "zh": "包导出、运输、批准解密和导入回执分别记录。",
       "en": "Use the graph to inspect deliver an encrypted media package."
@@ -7202,19 +6378,16 @@
       "zh": "运输完成不代表解密、导入或计算任务完成。",
       "en": "Use the existing form and server checks. Execution, delivery, accounting and evidence are independent."
     },
-    "nodes": [
-      {
-        "id": "g26.n1",
-        "name": {
-          "zh": "任务文件",
-          "en": "Task files"
-        },
-        "purpose": {
-          "zh": "原输入或结果范围",
-          "en": "Original input or result scope"
-        },
-        "kind": "action",
-        "route": "/federation#tasks",
+    "sources": [
+      "packages/web/src/components/federation/MediaDeliveryPanel.tsx",
+      "packages/web/src/components/federation/MediaDeliveryDetail.tsx",
+      "packages/web/src/components/federation/MediaDeliveryForm.tsx"
+    ],
+    "titleEn": "Deliver an encrypted media package",
+    "details": {
+      "g26.n1": {
+        "labelEn": "Task files",
+        "descriptionEn": "Original input or result scope",
         "section": {
           "zh": "",
           "en": ""
@@ -7236,18 +6409,9 @@
         },
         "icon": "folder"
       },
-      {
-        "id": "g26.n2",
-        "name": {
-          "zh": "加密介质包",
-          "en": "Encrypted package"
-        },
-        "purpose": {
-          "zh": "核对清单、签名与摘要",
-          "en": "Manifest, signature and digests"
-        },
-        "kind": "action",
-        "route": "/federation#delivery",
+      "g26.n2": {
+        "labelEn": "Encrypted package",
+        "descriptionEn": "Manifest, signature and digests",
         "section": {
           "zh": "包导出",
           "en": "Manifest, signature and digests"
@@ -7269,18 +6433,9 @@
         },
         "icon": "lock"
       },
-      {
-        "id": "g26.n3",
-        "name": {
-          "zh": "介质交接",
-          "en": "Media handover"
-        },
-        "purpose": {
-          "zh": "独立记录运输过程",
-          "en": "Track transport independently"
-        },
-        "kind": "action",
-        "route": "/federation#logistics",
+      "g26.n3": {
+        "labelEn": "Media handover",
+        "descriptionEn": "Track transport independently",
         "section": {
           "zh": "",
           "en": ""
@@ -7302,18 +6457,9 @@
         },
         "icon": "transfer"
       },
-      {
-        "id": "g26.n4",
-        "name": {
-          "zh": "接收与导入",
-          "en": "Receive and import"
-        },
-        "purpose": {
-          "zh": "批准密钥和数据导入",
-          "en": "Approve key release and data import"
-        },
-        "kind": "action",
-        "route": "/federation#delivery",
+      "g26.n4": {
+        "labelEn": "Receive and import",
+        "descriptionEn": "Approve key release and data import",
         "section": {
           "zh": "接收批准与导入",
           "en": "Approve key release and data import"
@@ -7335,18 +6481,9 @@
         },
         "icon": "download"
       },
-      {
-        "id": "g26.n5",
-        "name": {
-          "zh": "导入回执",
-          "en": "Import receipt"
-        },
-        "purpose": {
-          "zh": "校验完成与对方确认",
-          "en": "Validate and exchange the original receipt"
-        },
-        "kind": "action",
-        "route": "/federation#delivery",
+      "g26.n5": {
+        "labelEn": "Import receipt",
+        "descriptionEn": "Validate and exchange the original receipt",
         "section": {
           "zh": "导入回执",
           "en": "Validate and exchange the original receipt"
@@ -7368,61 +6505,28 @@
         },
         "icon": "evidence"
       }
-    ],
-    "edges": [
-      {
-        "source": "g26.n1",
-        "target": "g26.n2",
-        "kind": "flow",
-        "label": {
-          "zh": "导出",
-          "en": "Manifest, signature and digests"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "导出": {
+        "en": "Manifest, signature and digests",
+        "kind": "flow"
       },
-      {
-        "source": "g26.n2",
-        "target": "g26.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "物理通道",
-          "en": "Track transport independently"
-        },
-        "basis": "design"
+      "物理通道": {
+        "en": "Track transport independently",
+        "kind": "flow"
       },
-      {
-        "source": "g26.n3",
-        "target": "g26.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "收件核对",
-          "en": "Approve key release and data import"
-        },
-        "basis": "design"
+      "收件核对": {
+        "en": "Approve key release and data import",
+        "kind": "flow"
       },
-      {
-        "source": "g26.n4",
-        "target": "g26.n5",
-        "kind": "evidence",
-        "label": {
-          "zh": "原回执",
-          "en": "Validate and exchange the original receipt"
-        },
-        "basis": "design"
+      "原回执": {
+        "en": "Validate and exchange the original receipt",
+        "kind": "evidence"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/federation/MediaDeliveryPanel.tsx",
-      "packages/web/src/components/federation/MediaDeliveryDetail.tsx",
-      "packages/web/src/components/federation/MediaDeliveryForm.tsx"
-    ]
+    }
   },
   {
     "id": "G27",
-    "title": {
-      "zh": "仲裁案件：限定证据与独立裁决",
-      "en": "Arbitrate with limited evidence"
-    },
     "summary": {
       "zh": "仲裁机构 R 只按双方许可读取限定证据并签发原裁决。",
       "en": "Use the graph to inspect arbitrate with limited evidence."
@@ -7450,19 +6554,16 @@
       "zh": "收到裁决不自动执行；关闭案件不结清双方账目。",
       "en": "Use the existing form and server checks. Execution, delivery, accounting and evidence are independent."
     },
-    "nodes": [
-      {
-        "id": "g27.n1",
-        "name": {
-          "zh": "登记案件",
-          "en": "Register case"
-        },
-        "purpose": {
-          "zh": "绑定既有案件与合同",
-          "en": "Bind an existing case and contract"
-        },
-        "kind": "action",
-        "route": "/federation#cases",
+    "sources": [
+      "packages/web/src/components/federation/FederationEvidencePanel.tsx",
+      "packages/web/src/components/federation/EvidenceCaseDetail.tsx",
+      "packages/web/src/components/federation/ArbitrationDecisionPanel.tsx"
+    ],
+    "titleEn": "Arbitrate with limited evidence",
+    "details": {
+      "g27.n1": {
+        "labelEn": "Register case",
+        "descriptionEn": "Bind an existing case and contract",
         "section": {
           "zh": "",
           "en": ""
@@ -7484,18 +6585,9 @@
         },
         "icon": "arbitration"
       },
-      {
-        "id": "g27.n2",
-        "name": {
-          "zh": "获准证据",
-          "en": "Authorized evidence"
-        },
-        "purpose": {
-          "zh": "按当前授权读取字段",
-          "en": "Read currently permitted fields"
-        },
-        "kind": "action",
-        "route": "/federation#cases",
+      "g27.n2": {
+        "labelEn": "Authorized evidence",
+        "descriptionEn": "Read currently permitted fields",
         "section": {
           "zh": "证据读取",
           "en": "Read currently permitted fields"
@@ -7517,18 +6609,9 @@
         },
         "icon": "evidence"
       },
-      {
-        "id": "g27.n3",
-        "name": {
-          "zh": "核对并裁决",
-          "en": "Review and decide"
-        },
-        "purpose": {
-          "zh": "理由、结果与精确金额",
-          "en": "Reasons, outcome and exact amounts"
-        },
-        "kind": "action",
-        "route": "/federation#cases",
+      "g27.n3": {
+        "labelEn": "Review and decide",
+        "descriptionEn": "Reasons, outcome and exact amounts",
         "section": {
           "zh": "裁决预览",
           "en": "Reasons, outcome and exact amounts"
@@ -7550,18 +6633,9 @@
         },
         "icon": "arbitration"
       },
-      {
-        "id": "g27.n4",
-        "name": {
-          "zh": "送达与存证",
-          "en": "Deliver and attest"
-        },
-        "purpose": {
-          "zh": "分别跟踪双方和链",
-          "en": "Track both parties and ledger separately"
-        },
-        "kind": "action",
-        "route": "/federation#cases",
+      "g27.n4": {
+        "labelEn": "Deliver and attest",
+        "descriptionEn": "Track both parties and ledger separately",
         "section": {
           "zh": "交付进度",
           "en": "Track both parties and ledger separately"
@@ -7583,18 +6657,9 @@
         },
         "icon": "send"
       },
-      {
-        "id": "g27.n5",
-        "name": {
-          "zh": "双方执行",
-          "en": "Local execution"
-        },
-        "purpose": {
-          "zh": "各机构独立批准入账",
-          "en": "Independent approval and posting by each party"
-        },
-        "kind": "action",
-        "route": "/federation#commercial",
+      "g27.n5": {
+        "labelEn": "Local execution",
+        "descriptionEn": "Independent approval and posting by each party",
         "section": {
           "zh": "争议处理",
           "en": "Independent approval and posting by each party"
@@ -7616,61 +6681,28 @@
         },
         "icon": "complete"
       }
-    ],
-    "edges": [
-      {
-        "source": "g27.n1",
-        "target": "g27.n2",
-        "kind": "flow",
-        "label": {
-          "zh": "限定字段",
-          "en": "Read currently permitted fields"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "限定字段": {
+        "en": "Read currently permitted fields",
+        "kind": "flow"
       },
-      {
-        "source": "g27.n2",
-        "target": "g27.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "独立签发",
-          "en": "Reasons, outcome and exact amounts"
-        },
-        "basis": "design"
+      "独立签发": {
+        "en": "Reasons, outcome and exact amounts",
+        "kind": "flow"
       },
-      {
-        "source": "g27.n3",
-        "target": "g27.n4",
-        "kind": "evidence",
-        "label": {
-          "zh": "原裁决",
-          "en": "Track both parties and ledger separately"
-        },
-        "basis": "design"
+      "原裁决": {
+        "en": "Track both parties and ledger separately",
+        "kind": "evidence"
       },
-      {
-        "source": "g27.n4",
-        "target": "g27.n5",
-        "kind": "navigation",
-        "label": {
-          "zh": "由双方处理",
-          "en": "Independent approval and posting by each party"
-        },
-        "basis": "design"
+      "由双方处理": {
+        "en": "Independent approval and posting by each party",
+        "kind": "navigation"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/federation/FederationEvidencePanel.tsx",
-      "packages/web/src/components/federation/EvidenceCaseDetail.tsx",
-      "packages/web/src/components/federation/ArbitrationDecisionPanel.tsx"
-    ]
+    }
   },
   {
     "id": "G28",
-    "title": {
-      "zh": "介质运输：载体、批次与交接",
-      "en": "Track physical media"
-    },
     "summary": {
       "zh": "运输记录关联介质与交付包，和逻辑数据导入保持独立。",
       "en": "Use the graph to inspect track physical media."
@@ -7698,19 +6730,15 @@
       "zh": "",
       "en": ""
     },
-    "nodes": [
-      {
-        "id": "g28.n1",
-        "name": {
-          "zh": "登记载体",
-          "en": "Register media"
-        },
-        "purpose": {
-          "zh": "介质标识与归属",
-          "en": "Carrier identity and ownership"
-        },
-        "kind": "action",
-        "route": "/federation#logistics",
+    "sources": [
+      "packages/web/src/components/federation/MediaLogisticsPanel.tsx",
+      "packages/web/src/components/federation/MediaLogisticsForm.tsx"
+    ],
+    "titleEn": "Track physical media",
+    "details": {
+      "g28.n1": {
+        "labelEn": "Register media",
+        "descriptionEn": "Carrier identity and ownership",
         "section": {
           "zh": "介质登记",
           "en": "Carrier identity and ownership"
@@ -7732,18 +6760,9 @@
         },
         "icon": "storage"
       },
-      {
-        "id": "g28.n2",
-        "name": {
-          "zh": "运输批次",
-          "en": "Shipment"
-        },
-        "purpose": {
-          "zh": "收发机构与关联包",
-          "en": "Organizations and associated packages"
-        },
-        "kind": "action",
-        "route": "/federation#logistics",
+      "g28.n2": {
+        "labelEn": "Shipment",
+        "descriptionEn": "Organizations and associated packages",
         "section": {
           "zh": "批次管理",
           "en": "Organizations and associated packages"
@@ -7765,18 +6784,9 @@
         },
         "icon": "transport"
       },
-      {
-        "id": "g28.n3",
-        "name": {
-          "zh": "交接记录",
-          "en": "Handover events"
-        },
-        "purpose": {
-          "zh": "按实际交接追加事件",
-          "en": "Append actual custody events"
-        },
-        "kind": "action",
-        "route": "/federation#logistics",
+      "g28.n3": {
+        "labelEn": "Handover events",
+        "descriptionEn": "Append actual custody events",
         "section": {
           "zh": "交接记录",
           "en": "Append actual custody events"
@@ -7798,18 +6808,9 @@
         },
         "icon": "transfer"
       },
-      {
-        "id": "g28.n4",
-        "name": {
-          "zh": "交付核查",
-          "en": "Delivery check"
-        },
-        "purpose": {
-          "zh": "回到对应包和导入",
-          "en": "Inspect the package and its import"
-        },
-        "kind": "action",
-        "route": "/federation#delivery",
+      "g28.n4": {
+        "labelEn": "Delivery check",
+        "descriptionEn": "Inspect the package and its import",
         "section": {
           "zh": "",
           "en": ""
@@ -7831,43 +6832,21 @@
         },
         "icon": "approval"
       }
-    ],
-    "edges": [
-      {
-        "source": "g28.n1",
-        "target": "g28.n2",
-        "kind": "flow",
-        "label": {
-          "zh": "关联载体",
-          "en": "Organizations and associated packages"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "关联载体": {
+        "en": "Organizations and associated packages",
+        "kind": "flow"
       },
-      {
-        "source": "g28.n2",
-        "target": "g28.n3",
-        "kind": "evidence",
-        "label": {
-          "zh": "追加记录",
-          "en": "Append actual custody events"
-        },
-        "basis": "design"
+      "追加记录": {
+        "en": "Append actual custody events",
+        "kind": "evidence"
       },
-      {
-        "source": "g28.n3",
-        "target": "g28.n4",
-        "kind": "navigation",
-        "label": {
-          "zh": "核查交付",
-          "en": "Inspect the package and its import"
-        },
-        "basis": "design"
+      "核查交付": {
+        "en": "Inspect the package and its import",
+        "kind": "navigation"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/federation/MediaLogisticsPanel.tsx",
-      "packages/web/src/components/federation/MediaLogisticsForm.tsx"
-    ]
+    }
   },
   {
     "id": "G29",
@@ -8112,10 +7091,6 @@
   },
   {
     "id": "G30",
-    "title": {
-      "zh": "Agent 证书：登记、有效性与撤销",
-      "en": "Manage an Agent certificate"
-    },
     "summary": {
       "zh": "证书身份支持 Agent 接入；证书有效与调度可用是独立状态。",
       "en": "Use the graph to inspect manage an agent certificate."
@@ -8143,19 +7118,16 @@
       "zh": "证书撤销不等于恢复旧证书；重新接入依照现有注册流程办理。",
       "en": "Use the existing form and server checks. Execution, delivery, accounting and evidence are independent."
     },
-    "nodes": [
-      {
-        "id": "g30.n1",
-        "name": {
-          "zh": "Agent 登记",
-          "en": "Register Agent"
-        },
-        "purpose": {
-          "zh": "按提供方完成接入",
-          "en": "Enroll through the provider"
-        },
-        "kind": "action",
-        "route": "/cp/agent-registration",
+    "sources": [
+      "packages/web/src/components/settings/AgentCertsPanel.tsx",
+      "packages/web/src/components/agent/AgentCertRevokeDialog.tsx",
+      "packages/web/src/components/cp/AgentRegistrationPage.tsx"
+    ],
+    "titleEn": "Manage an Agent certificate",
+    "details": {
+      "g30.n1": {
+        "labelEn": "Register Agent",
+        "descriptionEn": "Enroll through the provider",
         "section": {
           "zh": "",
           "en": ""
@@ -8176,18 +7148,9 @@
         },
         "icon": "server"
       },
-      {
-        "id": "g30.n2",
-        "name": {
-          "zh": "证书清单",
-          "en": "Certificates"
-        },
-        "purpose": {
-          "zh": "查看有效性和身份",
-          "en": "Check identity and validity"
-        },
-        "kind": "action",
-        "route": "/settings#security/agent-certs",
+      "g30.n2": {
+        "labelEn": "Certificates",
+        "descriptionEn": "Check identity and validity",
         "section": {
           "zh": "",
           "en": ""
@@ -8208,18 +7171,9 @@
         },
         "icon": "certificate"
       },
-      {
-        "id": "g30.n3",
-        "name": {
-          "zh": "撤销与恢复指引",
-          "en": "Revoke and recover"
-        },
-        "purpose": {
-          "zh": "按现有流程处理身份",
-          "en": "Use existing identity procedures"
-        },
-        "kind": "action",
-        "route": "/settings#security/agent-certs",
+      "g30.n3": {
+        "labelEn": "Revoke and recover",
+        "descriptionEn": "Use existing identity procedures",
         "section": {
           "zh": "证书撤销",
           "en": "Use existing identity procedures"
@@ -8240,18 +7194,9 @@
         },
         "icon": "shield"
       },
-      {
-        "id": "g30.n4",
-        "name": {
-          "zh": "实际连接",
-          "en": "Connection check"
-        },
-        "purpose": {
-          "zh": "核查 Agent 当前状态",
-          "en": "Inspect actual Agent state"
-        },
-        "kind": "action",
-        "route": "/cp/agents",
+      "g30.n4": {
+        "labelEn": "Connection check",
+        "descriptionEn": "Inspect actual Agent state",
         "section": {
           "zh": "",
           "en": ""
@@ -8272,44 +7217,21 @@
         },
         "icon": "network"
       }
-    ],
-    "edges": [
-      {
-        "source": "g30.n1",
-        "target": "g30.n2",
-        "kind": "flow",
-        "label": {
-          "zh": "登记身份",
-          "en": "Check identity and validity"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "登记身份": {
+        "en": "Check identity and validity",
+        "kind": "flow"
       },
-      {
-        "source": "g30.n2",
-        "target": "g30.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "生命周期操作",
-          "en": "Use existing identity procedures"
-        },
-        "basis": "design"
+      "生命周期操作": {
+        "en": "Use existing identity procedures",
+        "kind": "flow"
       },
-      {
-        "source": "g30.n3",
-        "target": "g30.n4",
-        "kind": "navigation",
-        "label": {
-          "zh": "核查连接",
-          "en": "Inspect actual Agent state"
-        },
-        "basis": "design"
+      "核查连接": {
+        "en": "Inspect actual Agent state",
+        "kind": "navigation"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/settings/AgentCertsPanel.tsx",
-      "packages/web/src/components/agent/AgentCertRevokeDialog.tsx",
-      "packages/web/src/components/cp/AgentRegistrationPage.tsx"
-    ]
+    }
   },
   {
     "id": "T01",
@@ -8445,10 +7367,6 @@
   },
   {
     "id": "T02",
-    "title": {
-      "zh": "联盟链专题：三种合作模式",
-      "en": "Choose a federation mode"
-    },
     "summary": {
       "zh": "按协议模式分别观察执行、账务和存证，联盟链是条件性参与方。",
       "en": "Use the graph to inspect choose a federation mode."
@@ -8476,19 +7394,17 @@
       "zh": "direct 不请求链；异步存证失败不重做业务；协调模式未获链许可不能执行。",
       "en": "Use the existing form and server checks. Execution, delivery, accounting and evidence are independent."
     },
-    "nodes": [
-      {
-        "id": "t02.n1",
-        "name": {
-          "zh": "双方协议",
-          "en": "Agreement"
-        },
-        "purpose": {
-          "zh": "约定合作模式与范围",
-          "en": "Cooperation mode and scope"
-        },
-        "kind": "action",
-        "route": "/federation#agreements",
+    "sources": [
+      "packages/web/src/components/federation/AgreementTerms.tsx",
+      "packages/web/src/components/federation/CommercialDetail.tsx",
+      "packages/web/src/components/federation/GovernanceProgress.tsx",
+      "packages/shared/src/federation/index.ts"
+    ],
+    "titleEn": "Choose a federation mode",
+    "details": {
+      "t02.n1": {
+        "labelEn": "Agreement",
+        "descriptionEn": "Cooperation mode and scope",
         "section": {
           "zh": "",
           "en": ""
@@ -8510,18 +7426,9 @@
         },
         "icon": "document"
       },
-      {
-        "id": "t02.n2",
-        "name": {
-          "zh": "双边直连",
-          "en": "Bilateral direct"
-        },
-        "purpose": {
-          "zh": "不依赖联盟链执行",
-          "en": "No ledger execution dependency"
-        },
-        "kind": "action",
-        "route": "/federation#agreements",
+      "t02.n2": {
+        "labelEn": "Bilateral direct",
+        "descriptionEn": "No ledger execution dependency",
         "section": {
           "zh": "direct",
           "en": "No ledger execution dependency"
@@ -8543,18 +7450,9 @@
         },
         "icon": "link"
       },
-      {
-        "id": "t02.n3",
-        "name": {
-          "zh": "异步存证",
-          "en": "Asynchronous evidence"
-        },
-        "purpose": {
-          "zh": "批准边界内先执行后存证",
-          "en": "Execute within approved bounds then attest"
-        },
-        "kind": "action",
-        "route": "/federation#commercial",
+      "t02.n3": {
+        "labelEn": "Asynchronous evidence",
+        "descriptionEn": "Execute within approved bounds then attest",
         "section": {
           "zh": "async／存证明细",
           "en": "Execute within approved bounds then attest"
@@ -8576,18 +7474,9 @@
         },
         "icon": "evidence"
       },
-      {
-        "id": "t02.n4",
-        "name": {
-          "zh": "链上协调",
-          "en": "Ledger coordinated"
-        },
-        "purpose": {
-          "zh": "先认领、锁额和许可",
-          "en": "Claim, reservation and permit first"
-        },
-        "kind": "action",
-        "route": "/federation#market",
+      "t02.n4": {
+        "labelEn": "Ledger coordinated",
+        "descriptionEn": "Claim, reservation and permit first",
         "section": {
           "zh": "ledger_coordinated",
           "en": "Claim, reservation and permit first"
@@ -8609,18 +7498,9 @@
         },
         "icon": "network"
       },
-      {
-        "id": "t02.n5",
-        "name": {
-          "zh": "真实任务",
-          "en": "Actual task"
-        },
-        "purpose": {
-          "zh": "执行状态独立跟踪",
-          "en": "Observe execution separately"
-        },
-        "kind": "action",
-        "route": "/federation#tasks",
+      "t02.n5": {
+        "labelEn": "Actual task",
+        "descriptionEn": "Observe execution separately",
         "section": {
           "zh": "",
           "en": ""
@@ -8642,18 +7522,9 @@
         },
         "icon": "queue"
       },
-      {
-        "id": "t02.n6",
-        "name": {
-          "zh": "账务与链回执",
-          "en": "Accounting and receipts"
-        },
-        "purpose": {
-          "zh": "分别核查入账与存证",
-          "en": "Inspect posting and evidence separately"
-        },
-        "kind": "action",
-        "route": "/federation#commercial",
+      "t02.n6": {
+        "labelEn": "Accounting and receipts",
+        "descriptionEn": "Inspect posting and evidence separately",
         "section": {
           "zh": "账务与存证明细",
           "en": "Inspect posting and evidence separately"
@@ -8675,85 +7546,37 @@
         },
         "icon": "receipt"
       }
-    ],
-    "edges": [
-      {
-        "source": "t02.n1",
-        "target": "t02.n2",
-        "kind": "flow",
-        "label": {
-          "zh": "bilateral_direct",
-          "en": "bilateral_direct"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "bilateral_direct": {
+        "en": "bilateral_direct",
+        "kind": "flow"
       },
-      {
-        "source": "t02.n1",
-        "target": "t02.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "bilateral_attested",
-          "en": "bilateral_attested"
-        },
-        "basis": "design"
+      "bilateral_attested": {
+        "en": "bilateral_attested",
+        "kind": "flow"
       },
-      {
-        "source": "t02.n1",
-        "target": "t02.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "ledger_coordinated",
-          "en": "Claim, reservation and permit first"
-        },
-        "basis": "design"
+      "ledger_coordinated": {
+        "en": "Claim, reservation and permit first",
+        "kind": "flow"
       },
-      {
-        "source": "t02.n2",
-        "target": "t02.n5",
-        "kind": "flow",
-        "label": {
-          "zh": "双方协议与本地授权有效",
-          "en": "Observe execution separately"
-        },
-        "basis": "design"
+      "双方协议与本地授权有效": {
+        "en": "Observe execution separately",
+        "kind": "flow"
       },
-      {
-        "source": "t02.n3",
-        "target": "t02.n5",
-        "kind": "flow",
-        "label": {
-          "zh": "批准的风险与容量边界内",
-          "en": "Observe execution separately"
-        },
-        "basis": "design"
+      "批准的风险与容量边界内": {
+        "en": "Observe execution separately",
+        "kind": "flow"
       },
-      {
-        "source": "t02.n4",
-        "target": "t02.n5",
-        "kind": "flow",
-        "label": {
-          "zh": "已认领、锁额和许可有效",
-          "en": "Observe execution separately"
-        },
-        "basis": "design"
+      "已认领、锁额和许可有效": {
+        "en": "Observe execution separately",
+        "kind": "flow"
       },
-      {
-        "source": "t02.n5",
-        "target": "t02.n6",
-        "kind": "evidence",
-        "label": {
-          "zh": "执行、入账和存证分别判断",
-          "en": "Inspect posting and evidence separately"
-        },
-        "basis": "design"
+      "执行、入账和存证分别判断": {
+        "en": "Inspect posting and evidence separately",
+        "kind": "evidence"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/federation/AgreementTerms.tsx",
-      "packages/web/src/components/federation/CommercialDetail.tsx",
-      "packages/web/src/components/federation/GovernanceProgress.tsx",
-      "packages/shared/src/federation/index.ts"
-    ]
+    }
   },
   {
     "id": "T03",
@@ -9014,10 +7837,6 @@
   },
   {
     "id": "T04",
-    "title": {
-      "zh": "争议专题：冻结、裁决与执行",
-      "en": "Resolve a dispute"
-    },
     "summary": {
       "zh": "开案、披露、裁决送达和实际执行保留各自的人员责任。",
       "en": "Use the graph to inspect resolve a dispute."
@@ -9045,19 +7864,16 @@
       "zh": "通用和解不必先签发 R 裁决；裁决路线只是争议处理的一条路径。",
       "en": "Use the existing form and server checks. Execution, delivery, accounting and evidence are independent."
     },
-    "nodes": [
-      {
-        "id": "t04.n1",
-        "name": {
-          "zh": "原财务记录",
-          "en": "Original financial record"
-        },
-        "purpose": {
-          "zh": "精确类型、编号与摘要",
-          "en": "Exact type, ID and digest"
-        },
-        "kind": "action",
-        "route": "/federation#commercial",
+    "sources": [
+      "packages/web/src/components/federation/CommercialDisputePanel.tsx",
+      "packages/web/src/components/federation/CommercialArbitrationPanel.tsx",
+      "packages/web/src/components/federation/CommercialDisputeProgress.tsx"
+    ],
+    "titleEn": "Resolve a dispute",
+    "details": {
+      "t04.n1": {
+        "labelEn": "Original financial record",
+        "descriptionEn": "Exact type, ID and digest",
         "section": {
           "zh": "账务原件",
           "en": "Exact type, ID and digest"
@@ -9079,18 +7895,9 @@
         },
         "icon": "receipt"
       },
-      {
-        "id": "t04.n2",
-        "name": {
-          "zh": "发起争议",
-          "en": "Open dispute"
-        },
-        "purpose": {
-          "zh": "草拟、核对与送达",
-          "en": "Draft, review and deliver"
-        },
-        "kind": "action",
-        "route": "/federation#commercial",
+      "t04.n2": {
+        "labelEn": "Open dispute",
+        "descriptionEn": "Draft, review and deliver",
         "section": {
           "zh": "争议",
           "en": "Draft, review and deliver"
@@ -9112,18 +7919,9 @@
         },
         "icon": "arbitration"
       },
-      {
-        "id": "t04.n3",
-        "name": {
-          "zh": "授权披露",
-          "en": "Authorize disclosure"
-        },
-        "purpose": {
-          "zh": "政策与单次读取分别批准",
-          "en": "Policy and individual read grants"
-        },
-        "kind": "action",
-        "route": "/federation#commercial",
+      "t04.n3": {
+        "labelEn": "Authorize disclosure",
+        "descriptionEn": "Policy and individual read grants",
         "section": {
           "zh": "仲裁与披露",
           "en": "Policy and individual read grants"
@@ -9145,18 +7943,9 @@
         },
         "icon": "lock"
       },
-      {
-        "id": "t04.n4",
-        "name": {
-          "zh": "仲裁裁决",
-          "en": "Arbitration"
-        },
-        "purpose": {
-          "zh": "R 按获准范围签发",
-          "en": "Independent decision within evidence scope"
-        },
-        "kind": "action",
-        "route": "/federation#cases",
+      "t04.n4": {
+        "labelEn": "Arbitration",
+        "descriptionEn": "Independent decision within evidence scope",
         "section": {
           "zh": "",
           "en": ""
@@ -9178,18 +7967,9 @@
         },
         "icon": "arbitration"
       },
-      {
-        "id": "t04.n5",
-        "name": {
-          "zh": "本站执行",
-          "en": "Local execution"
-        },
-        "purpose": {
-          "zh": "批准、入账和结案分开",
-          "en": "Approval, posting and closing remain separate"
-        },
-        "kind": "action",
-        "route": "/federation#commercial",
+      "t04.n5": {
+        "labelEn": "Local execution",
+        "descriptionEn": "Approval, posting and closing remain separate",
         "section": {
           "zh": "裁决执行",
           "en": "Approval, posting and closing remain separate"
@@ -9211,64 +7991,29 @@
         },
         "icon": "complete"
       }
-    ],
-    "edges": [
-      {
-        "source": "t04.n1",
-        "target": "t04.n2",
-        "kind": "evidence",
-        "label": {
-          "zh": "原记录",
-          "en": "Draft, review and deliver"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "原记录": {
+        "en": "Draft, review and deliver",
+        "kind": "evidence"
       },
-      {
-        "source": "t04.n2",
-        "target": "t04.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "限定披露",
-          "en": "Policy and individual read grants"
-        },
-        "basis": "design"
+      "限定披露": {
+        "en": "Policy and individual read grants",
+        "kind": "flow"
       },
-      {
-        "source": "t04.n3",
-        "target": "t04.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "获准证据",
-          "en": "Independent decision within evidence scope"
-        },
-        "basis": "design"
+      "获准证据": {
+        "en": "Independent decision within evidence scope",
+        "kind": "flow"
       },
-      {
-        "source": "t04.n4",
-        "target": "t04.n5",
-        "kind": "flow",
-        "label": {
-          "zh": "独立批准",
-          "en": "Approval, posting and closing remain separate"
-        },
-        "basis": "design"
+      "独立批准": {
+        "en": "Approval, posting and closing remain separate",
+        "kind": "flow"
       },
-      {
-        "source": "t04.n2",
-        "target": "t04.n5",
-        "kind": "flow",
-        "label": {
-          "zh": "通用和解路径：无需 R 裁决",
-          "en": "General settlement: no R decision required"
-        },
-        "basis": "design"
+      "通用和解路径：无需 R 裁决": {
+        "en": "General settlement: no R decision required",
+        "kind": "flow"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/federation/CommercialDisputePanel.tsx",
-      "packages/web/src/components/federation/CommercialArbitrationPanel.tsx",
-      "packages/web/src/components/federation/CommercialDisputeProgress.tsx"
-    ]
+    }
   },
   {
     "id": "T05",
@@ -9504,10 +8249,6 @@
   },
   {
     "id": "T06",
-    "title": {
-      "zh": "合作集群：统一选择与远端执行",
-      "en": "Select a partner cluster and execute remotely"
-    },
     "summary": {
       "zh": "映射远端队列后，普通作业选择器显示获准合作集群。",
       "en": "Use the graph to inspect select a partner cluster and execute remotely."
@@ -9535,19 +8276,17 @@
       "zh": "统一选择界面不绕过原协议、人员权限和远端调度；请求取消不等于已确认停止。",
       "en": "Use the existing form and server checks. Execution, delivery, accounting and evidence are independent."
     },
-    "nodes": [
-      {
-        "id": "t06.n1",
-        "name": {
-          "zh": "合作配置",
-          "en": "Partner configuration"
-        },
-        "purpose": {
-          "zh": "协议、远端队列与 profile",
-          "en": "Agreement, remote queue and profile"
-        },
-        "kind": "action",
-        "route": "/settings#security/federation-clusters",
+    "sources": [
+      "packages/web/src/components/settings/FederationClustersPanel.tsx",
+      "packages/web/src/components/settings/FederationClusterProfiles.tsx",
+      "packages/web/src/components/jobs/SubmitJobPage.tsx",
+      "packages/web/src/lib/queue-selection.ts"
+    ],
+    "titleEn": "Select a partner cluster and execute remotely",
+    "details": {
+      "t06.n1": {
+        "labelEn": "Partner configuration",
+        "descriptionEn": "Agreement, remote queue and profile",
         "section": {
           "zh": "",
           "en": ""
@@ -9568,18 +8307,9 @@
         },
         "icon": "settings"
       },
-      {
-        "id": "t06.n2",
-        "name": {
-          "zh": "普通作业入口",
-          "en": "Job entrance"
-        },
-        "purpose": {
-          "zh": "本地与合作资源统一选择",
-          "en": "Unified local and partner resource choice"
-        },
-        "kind": "action",
-        "route": "/jobs",
+      "t06.n2": {
+        "labelEn": "Job entrance",
+        "descriptionEn": "Unified local and partner resource choice",
         "section": {
           "zh": "提交作业弹窗",
           "en": "Unified local and partner resource choice"
@@ -9600,18 +8330,9 @@
         },
         "icon": "queue"
       },
-      {
-        "id": "t06.n3",
-        "name": {
-          "zh": "联邦委派",
-          "en": "Delegation"
-        },
-        "purpose": {
-          "zh": "后端复查许可与额度",
-          "en": "Server rechecks permission and budget"
-        },
-        "kind": "action",
-        "route": "/federation#tasks",
+      "t06.n3": {
+        "labelEn": "Delegation",
+        "descriptionEn": "Server rechecks permission and budget",
         "section": {
           "zh": "",
           "en": ""
@@ -9633,18 +8354,9 @@
         },
         "icon": "network"
       },
-      {
-        "id": "t06.n4",
-        "name": {
-          "zh": "远端调度",
-          "en": "Remote scheduling"
-        },
-        "purpose": {
-          "zh": "远端资源实际接收执行",
-          "en": "Remote acceptance and actual execution"
-        },
-        "kind": "action",
-        "route": "/federation#tasks",
+      "t06.n4": {
+        "labelEn": "Remote scheduling",
+        "descriptionEn": "Remote acceptance and actual execution",
         "section": {
           "zh": "执行机构状态",
           "en": "Remote acceptance and actual execution"
@@ -9666,18 +8378,9 @@
         },
         "icon": "server"
       },
-      {
-        "id": "t06.n5",
-        "name": {
-          "zh": "结果与停止",
-          "en": "Results and stop"
-        },
-        "purpose": {
-          "zh": "原结果交付和停止回执",
-          "en": "Original result delivery and stop receipt"
-        },
-        "kind": "action",
-        "route": "/jobs",
+      "t06.n5": {
+        "labelEn": "Results and stop",
+        "descriptionEn": "Original result delivery and stop receipt",
         "section": {
           "zh": "远端作业详情",
           "en": "Original result delivery and stop receipt"
@@ -9698,54 +8401,24 @@
         },
         "icon": "folder"
       }
-    ],
-    "edges": [
-      {
-        "source": "t06.n1",
-        "target": "t06.n2",
-        "kind": "flow",
-        "label": {
-          "zh": "可见资源",
-          "en": "Unified local and partner resource choice"
-        },
-        "basis": "design"
+    },
+    "conditions": {
+      "可见资源": {
+        "en": "Unified local and partner resource choice",
+        "kind": "flow"
       },
-      {
-        "source": "t06.n2",
-        "target": "t06.n3",
-        "kind": "flow",
-        "label": {
-          "zh": "远端目标",
-          "en": "Server rechecks permission and budget"
-        },
-        "basis": "design"
+      "远端目标": {
+        "en": "Server rechecks permission and budget",
+        "kind": "flow"
       },
-      {
-        "source": "t06.n3",
-        "target": "t06.n4",
-        "kind": "flow",
-        "label": {
-          "zh": "许可有效",
-          "en": "Remote acceptance and actual execution"
-        },
-        "basis": "design"
+      "许可有效": {
+        "en": "Remote acceptance and actual execution",
+        "kind": "flow"
       },
-      {
-        "source": "t06.n4",
-        "target": "t06.n5",
-        "kind": "evidence",
-        "label": {
-          "zh": "原回执",
-          "en": "Original result delivery and stop receipt"
-        },
-        "basis": "design"
+      "原回执": {
+        "en": "Original result delivery and stop receipt",
+        "kind": "evidence"
       }
-    ],
-    "sources": [
-      "packages/web/src/components/settings/FederationClustersPanel.tsx",
-      "packages/web/src/components/settings/FederationClusterProfiles.tsx",
-      "packages/web/src/components/jobs/SubmitJobPage.tsx",
-      "packages/web/src/lib/queue-selection.ts"
-    ]
+    }
   }
 ]

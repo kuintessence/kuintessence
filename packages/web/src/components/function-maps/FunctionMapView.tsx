@@ -22,79 +22,32 @@ import {
   type MapRuntime,
   mapText,
 } from "./model";
+import { ProcessFlow } from "./ProcessFlow";
 import { useMapPreferences } from "./preferences";
 import "./function-maps.css";
 
 const WIDTH = 208;
+const EDGE_LABEL = { width: 106, height: 64, labelpos: "c" } as const;
+const MARGIN = 12;
+
 function layout(model: FunctionMap, height: number) {
   const graph = new dagre.graphlib.Graph({ multigraph: true });
-  graph.setGraph({ rankdir: "LR", ranksep: 56, nodesep: 24, marginx: 12, marginy: 12 });
+  const hasLabels = model.edges.some((edge) => edge.kind !== "contains");
+  graph.setGraph({
+    rankdir: "LR",
+    ranksep: hasLabels ? 32 : 56,
+    nodesep: 24,
+    marginx: MARGIN,
+    marginy: MARGIN,
+  });
   graph.setDefaultEdgeLabel(() => ({}));
   for (const node of model.nodes) graph.setNode(node.id, { width: WIDTH, height: height });
   model.edges.forEach((edge, index) => {
-    graph.setEdge(edge.source, edge.target, {}, String(index));
+    // Dagre positions labels and nodes together. Each edge needs its own mutable bounds.
+    const label = edge.kind === "contains" ? {} : { ...EDGE_LABEL };
+    graph.setEdge(edge.source, edge.target, label, String(index));
   });
   dagre.layout(graph);
-  const ranks = [...new Set(model.nodes.map((node) => graph.node(node.id).x))].sort(
-    (a, b) => a - b,
-  );
-  if (model.type === "process" && ranks.length > 4) {
-    const groups = ranks.map((x) => model.nodes.filter((node) => graph.node(node.id).x === x));
-    const nodeRanks = new Map(
-      groups.flatMap((nodes, rank) => nodes.map((node) => [node.id, rank] as const)),
-    );
-    const rowTops: number[] = [];
-    let top = 12;
-    for (let row = 0; row < Math.ceil(groups.length / 3); row++) {
-      rowTops.push(top);
-      const rowGroups = groups.slice(row * 3, row * 3 + 3);
-      const rowHeight = Math.max(...rowGroups.map((nodes) => nodes.length * (height + 24) - 24));
-      rowGroups.forEach((nodes, column) => {
-        nodes.forEach((node, index) => {
-          Object.assign(graph.node(node.id), {
-            x: 12 + WIDTH / 2 + (row % 2 ? 2 - column : column) * (WIDTH + 88),
-            y: top + rowHeight / 2 + (index - (nodes.length - 1) / 2) * (height + 24),
-          });
-        });
-      });
-      top += rowHeight + 64;
-    }
-    model.edges.forEach((edge, index) => {
-      const source = graph.node(edge.source);
-      const target = graph.node(edge.target);
-      const route = graph.edge({ v: edge.source, w: edge.target, name: String(index) });
-      const sourceRow = Math.floor((nodeRanks.get(edge.source) ?? 0) / 3);
-      const targetRow = Math.floor((nodeRanks.get(edge.target) ?? 0) / 3);
-      if (sourceRow === targetRow) {
-        const direction = Math.sign(target.x - source.x);
-        const middle = (source.x + target.x) / 2;
-        route.points = [
-          { x: source.x + (direction * WIDTH) / 2, y: source.y },
-          { x: middle, y: source.y },
-          { x: middle, y: target.y },
-          { x: target.x - (direction * WIDTH) / 2, y: target.y },
-        ];
-        route.x = middle;
-        route.y = (source.y + target.y) / 2 - 12;
-      } else {
-        const sourceRail = source.x + WIDTH / 2 + 40;
-        const targetRail = target.x + WIDTH / 2 + 40;
-        const bus = (rowTops[Math.max(sourceRow, targetRow)] ?? 0) - 32;
-        route.points = [
-          { x: source.x + WIDTH / 2, y: source.y },
-          { x: sourceRail, y: source.y },
-          { x: sourceRail, y: bus },
-          { x: targetRail, y: bus },
-          { x: targetRail, y: target.y },
-          { x: target.x + WIDTH / 2, y: target.y },
-        ];
-        route.x = targetRail;
-        route.y = target.y - 12;
-      }
-    });
-    graph.graph().width = 3 * WIDTH + 2 * 88 + 104;
-    graph.graph().height = top - 52;
-  }
   if (!model.edges.length && model.nodes.length) {
     const columns = Math.min(6, model.nodes.length, Math.ceil(Math.sqrt(model.nodes.length * 1.2)));
     model.nodes.forEach((node, index) => {
@@ -146,7 +99,20 @@ function layout(model: FunctionMap, height: number) {
         48 + height + 136 + Math.floor((model.nodes.length - 2) / columns) * (height + 48);
     }
   }
-  return graph;
+  // Dagre can route long edges outside the bounds of the nodes and labels.
+  let left = 0;
+  let top = 0;
+  let right = graph.graph().width ?? 0;
+  let bottom = graph.graph().height ?? 0;
+  for (const edge of graph.edges()) {
+    for (const point of graph.edge(edge).points) {
+      left = Math.min(left, point.x - MARGIN);
+      top = Math.min(top, point.y - MARGIN);
+      right = Math.max(right, point.x + MARGIN);
+      bottom = Math.max(bottom, point.y + MARGIN);
+    }
+  }
+  return { graph, left, top, width: right - left, height: bottom - top };
 }
 export function FunctionMapView({
   model,
@@ -168,6 +134,7 @@ export function FunctionMapView({
   const { prefs } = useMapPreferences();
   const { flow, color, lineWidth, duration } = prefs.appearance;
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const [flowKey, setFlowKey] = useState(0);
   const [selected, setSelected] = useState<string | null>(() =>
     window.matchMedia("(min-width: 768px)").matches ? (initialNodeId ?? null) : null,
   );
@@ -182,8 +149,10 @@ export function FunctionMapView({
     return () => media.removeEventListener("change", closeOnSmallScreen);
   }, []);
   const height = model.type === "runtime" ? 112 : 96;
-  const graph = useMemo(() => layout(model, height), [model, height]);
-  const dimensions = graph.graph();
+  const diagram = useMemo(
+    () => (model.type === "process" ? null : layout(model, height)),
+    [model, height],
+  );
   const node = model.nodes.find((item) => item.id === selected);
   const observations = new Map(runtime?.observations.map((item) => [item.nodeId, item]));
   const text = (value: Parameters<typeof mapText>[0]) => mapText(value, language);
@@ -245,122 +214,143 @@ export function FunctionMapView({
             } as CSSProperties
           }
           aria-label={t("functionMaps.canvas")}
+          onClickCapture={(event) => {
+            if (event.target instanceof Element) trigger.current = event.target.closest("button");
+          }}
         >
-          <svg
-            width={dimensions.width}
-            height={dimensions.height}
-            style={{ maxWidth: dimensions.width, marginInline: "auto" }}
-            viewBox={`0 0 ${dimensions.width} ${dimensions.height}`}
-            aria-label={text(model.title)}
-          >
-            <title>{text(model.title)}</title>
-            <defs>
-              <marker
-                id={marker}
-                viewBox="0 0 10 10"
-                refX="9"
-                refY="5"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto-start-reverse"
-              >
-                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--map-line-color)" />
-              </marker>
-            </defs>
-            {model.edges.map((edge, index) => {
-              const route = graph.edge({ v: edge.source, w: edge.target, name: String(index) });
-              const points = route.points;
-              const fallback = points[Math.floor(points.length / 2)];
-              const middle: { x: number; y: number } | undefined = fallback
-                ? { x: route.x ?? fallback.x, y: route.y ?? fallback.y }
-                : undefined;
-              if (!middle) return null;
-              return (
-                <g key={`${edge.source}:${edge.target}:${edge.kind}:${edge.label.zh}`}>
-                  <path
-                    d={points
-                      .map(
-                        (point: { x: number; y: number }, i: number) =>
-                          `${i ? "L" : "M"}${point.x},${point.y}`,
-                      )
-                      .join(" ")}
-                    className="function-map-connection"
-                    fill="none"
-                    strokeDasharray={
-                      edge.kind === "contains" || edge.kind === "observes" ? "4 4" : undefined
-                    }
-                    markerEnd={`url(#${marker})`}
-                  />
-                  {flow ? (
+          {diagram ? (
+            <svg
+              width={diagram.width}
+              height={diagram.height}
+              style={{ maxWidth: diagram.width, marginInline: "auto" }}
+              viewBox={`${diagram.left} ${diagram.top} ${diagram.width} ${diagram.height}`}
+              aria-label={text(model.title)}
+            >
+              <title>{text(model.title)}</title>
+              <defs>
+                <marker
+                  id={marker}
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--map-line-color)" />
+                </marker>
+              </defs>
+              {model.edges.map((edge, index) => {
+                const route = diagram.graph.edge({
+                  v: edge.source,
+                  w: edge.target,
+                  name: String(index),
+                });
+                const points = route.points;
+                const fallback = points[Math.floor(points.length / 2)];
+                const middle: { x: number; y: number } | undefined = fallback
+                  ? { x: route.x ?? fallback.x, y: route.y ?? fallback.y }
+                  : undefined;
+                if (!middle) return null;
+                return (
+                  <g key={`${edge.source}:${edge.target}:${edge.kind}:${edge.label.zh}`}>
                     <path
-                      className="function-map-flow"
                       d={points
                         .map(
                           (point: { x: number; y: number }, i: number) =>
                             `${i ? "L" : "M"}${point.x},${point.y}`,
                         )
                         .join(" ")}
+                      className="function-map-connection"
                       fill="none"
+                      strokeDasharray={
+                        edge.kind === "contains" || edge.kind === "observes" ? "4 4" : undefined
+                      }
+                      markerEnd={`url(#${marker})`}
                     />
-                  ) : null}
-                  {edge.kind !== "contains" ? (
-                    <foreignObject x={middle.x - 38} y={middle.y - 24} width="76" height="48">
-                      <div
-                        title={text(edge.label)}
-                        className="function-map-edge line-clamp-3 text-center text-[11px] leading-tight"
+                    {flow ? (
+                      <path
+                        className="function-map-flow"
+                        d={points
+                          .map(
+                            (point: { x: number; y: number }, i: number) =>
+                              `${i ? "L" : "M"}${point.x},${point.y}`,
+                          )
+                          .join(" ")}
+                        fill="none"
+                      />
+                    ) : null}
+                    {edge.kind !== "contains" ? (
+                      <foreignObject
+                        x={middle.x - EDGE_LABEL.width / 2}
+                        y={middle.y - EDGE_LABEL.height / 2}
+                        width={EDGE_LABEL.width}
+                        height={EDGE_LABEL.height}
                       >
-                        {text(edge.label)}
-                      </div>
-                    </foreignObject>
-                  ) : null}
-                </g>
-              );
-            })}
-            {model.nodes.map((item) => {
-              const position = graph.node(item.id);
-              const x = position.x - WIDTH / 2;
-              const y = position.y - height / 2;
-              return (
-                <g key={item.id}>
-                  <foreignObject x={x} y={y} width={WIDTH} height={height}>
-                    <button
-                      type="button"
-                      className="function-map-node h-full w-full text-left"
-                      aria-haspopup="dialog"
-                      aria-expanded={selected === item.id}
-                      onClick={(event) => {
-                        trigger.current = event.currentTarget;
-                        setSelected(item.id);
-                      }}
-                    >
-                      <FunctionMapIcon name={item.icon} />
-                      <span className="function-map-node-content">
-                        {observations.has(item.id) ? (
-                          <>
-                            <span className="line-clamp-2 text-sm font-semibold leading-tight">
-                              {text(item.name)}
-                            </span>
-                            <ObservationSummary observation={observations.get(item.id)} />
-                          </>
-                        ) : (
-                          <>
-                            <span className="line-clamp-2 text-sm font-semibold leading-tight">
-                              {text(item.name)}
-                            </span>
-                            {item.summary ? (
-                              <span className="mt-1 line-clamp-2 text-xs leading-tight text-muted-foreground">
-                                {text(item.summary)}
+                        <div className="flex h-full items-center justify-center">
+                          <span
+                            title={text(edge.label)}
+                            className="function-map-edge text-center text-xs leading-tight"
+                          >
+                            {text(edge.label)}
+                          </span>
+                        </div>
+                      </foreignObject>
+                    ) : null}
+                  </g>
+                );
+              })}
+              {model.nodes.map((item) => {
+                const position = diagram.graph.node(item.id);
+                const x = position.x - WIDTH / 2;
+                const y = position.y - height / 2;
+                return (
+                  <g key={item.id}>
+                    <foreignObject x={x} y={y} width={WIDTH} height={height}>
+                      <button
+                        type="button"
+                        className="function-map-node h-full w-full text-left"
+                        aria-haspopup="dialog"
+                        aria-expanded={selected === item.id}
+                        onClick={() => setSelected(item.id)}
+                      >
+                        <FunctionMapIcon name={item.icon} />
+                        <span className="function-map-node-content">
+                          {observations.has(item.id) ? (
+                            <>
+                              <span className="line-clamp-2 text-sm font-semibold leading-tight">
+                                {text(item.name)}
                               </span>
-                            ) : null}
-                          </>
-                        )}
-                      </span>
-                    </button>
-                  </foreignObject>
-                </g>
-              );
-            })}
-          </svg>
+                              <ObservationSummary observation={observations.get(item.id)} />
+                            </>
+                          ) : (
+                            <>
+                              <span className="line-clamp-2 text-sm font-semibold leading-tight">
+                                {text(item.name)}
+                              </span>
+                              {item.summary ? (
+                                <span className="mt-1 line-clamp-2 text-xs leading-tight text-muted-foreground">
+                                  {text(item.summary)}
+                                </span>
+                              ) : null}
+                            </>
+                          )}
+                        </span>
+                      </button>
+                    </foreignObject>
+                  </g>
+                );
+              })}
+            </svg>
+          ) : (
+            <ProcessFlow
+              key={flowKey}
+              model={model}
+              language={language}
+              appearance={prefs.appearance}
+              onSelect={setSelected}
+            />
+          )}
         </section>
       )}
       <Dialog
@@ -426,6 +416,10 @@ export function FunctionMapView({
                   size="sm"
                   onClick={() => {
                     setSelected(null);
+                    // A same-page action can leave the full workflow open above its target.
+                    if (trigger.current?.closest('[data-helpful-flow="panel"]')) {
+                      setFlowKey((key) => key + 1);
+                    }
                     onOpen(node);
                   }}
                 >

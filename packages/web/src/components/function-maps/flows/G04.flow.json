@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "title": "数据市场：发现、许可与使用",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g04.n1",
+      "label": "发现数据",
+      "description": "查看目录与版本",
+      "href": "/data-market"
+    },
+    {
+      "id": "g04.n2",
+      "label": "申请访问",
+      "description": "按策略提交依据",
+      "href": "/data-market"
+    },
+    {
+      "id": "g04.n3",
+      "label": "提供方审批",
+      "description": "按资源范围决定",
+      "href": "/cp/data"
+    },
+    {
+      "id": "g04.n4",
+      "label": "获得材料",
+      "description": "按获准版本取用",
+      "href": "/files"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g04.n1",
+      "to": "g04.n2",
+      "label": "申请入口"
+    },
+    {
+      "from": "g04.n2",
+      "to": "g04.n3",
+      "label": "审批"
+    },
+    {
+      "from": "g04.n3",
+      "to": "g04.n4",
+      "label": "按许可取用"
+    },
+    {
+      "from": "g04.n1",
+      "to": "g04.n4",
+      "label": "已具有效使用权／自有非许可材料"
+    },
+    {
+      "from": "g04.n3",
+      "to": "g04.n2",
+      "label": "拒绝或授权未生效：核查原申请"
+    }
+  ]
+}

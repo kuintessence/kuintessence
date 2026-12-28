@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "title": "任务市场：公开需求与原请求认领",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g22.n1",
+      "label": "公开需求",
+      "description": "发布与浏览目录",
+      "href": "/federation#market"
+    },
+    {
+      "id": "g22.n2",
+      "label": "私有原请求",
+      "description": "合同内查询原预约",
+      "href": "/federation#commercial"
+    },
+    {
+      "id": "g22.n3",
+      "label": "核对认领",
+      "description": "绑定合同与原编号",
+      "href": "/federation#market"
+    },
+    {
+      "id": "g22.n4",
+      "label": "链交易记录",
+      "description": "受理、提交与复核",
+      "href": "/federation#market"
+    },
+    {
+      "id": "g22.n5",
+      "label": "实际任务",
+      "description": "执行许可与真实调度",
+      "href": "/federation#tasks"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g22.n1",
+      "to": "g22.n3",
+      "label": "需求绑定"
+    },
+    {
+      "from": "g22.n2",
+      "to": "g22.n3",
+      "label": "原预约"
+    },
+    {
+      "from": "g22.n3",
+      "to": "g22.n4",
+      "label": "原交易"
+    },
+    {
+      "from": "g22.n4",
+      "to": "g22.n5",
+      "label": "另查执行"
+    },
+    {
+      "from": "g22.n4",
+      "to": "g22.n4",
+      "label": "待确认／需复核：恢复原交易"
+    }
+  ]
+}

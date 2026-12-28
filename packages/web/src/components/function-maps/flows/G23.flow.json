@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "title": "合作协议：条款、双签与有效范围",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g23.n1",
+      "label": "协议条款",
+      "description": "资源、时限与费用上限",
+      "href": "/federation#agreements"
+    },
+    {
+      "id": "g23.n2",
+      "label": "本站批准",
+      "description": "按人员能力签署",
+      "href": "/federation#agreements"
+    },
+    {
+      "id": "g23.n3",
+      "label": "对方签名",
+      "description": "核对同文条款与双方",
+      "href": "/federation#agreements"
+    },
+    {
+      "id": "g23.n4",
+      "label": "有效合作",
+      "description": "范围、时间与同意均有效",
+      "href": "/federation#agreements"
+    },
+    {
+      "id": "g23.n5",
+      "label": "任务与恢复",
+      "description": "按原请求执行和追踪",
+      "href": "/federation#tasks"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g23.n1",
+      "to": "g23.n2",
+      "label": "本站签署"
+    },
+    {
+      "from": "g23.n1",
+      "to": "g23.n3",
+      "label": "同文条款的对方批准"
+    },
+    {
+      "from": "g23.n2",
+      "to": "g23.n4",
+      "label": "本站签名有效"
+    },
+    {
+      "from": "g23.n3",
+      "to": "g23.n4",
+      "label": "对方签名有效"
+    },
+    {
+      "from": "g23.n4",
+      "to": "g23.n5",
+      "label": "双方、范围和时限均有效"
+    }
+  ]
+}

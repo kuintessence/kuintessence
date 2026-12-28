@@ -11,13 +11,13 @@ import { toCapabilitySet, useMeCapabilities } from "../../lib/platform-capabilit
 import { Button } from "../ui/button";
 import { NativeSelect } from "../ui/native-select";
 import { mapDestination, visibleMap } from "./access";
-import catalog from "./catalog.json";
+import { FUNCTION_MAPS } from "./catalog";
 import { FunctionMapRegion } from "./FunctionMapRegion";
 import { FunctionMapView } from "./FunctionMapView";
-import { type FunctionMap, type MapNode, type MapRuntime, mapText } from "./model";
+import { type MapNode, type MapRuntime, mapText } from "./model";
 import type { MapDisplay } from "./preferences";
 
-export const FUNCTION_MAPS: readonly FunctionMap[] = catalog as FunctionMap[];
+export { FUNCTION_MAPS };
 export interface FunctionMapsProps {
   ids: readonly string[];
   runtime?: MapRuntime;

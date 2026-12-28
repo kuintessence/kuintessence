@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "title": "计算任务：选择、提交与跟踪",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g01.n1",
+      "label": "输入与文件",
+      "description": "准备任务材料",
+      "href": "/files"
+    },
+    {
+      "id": "g01.n2",
+      "label": "资源选择",
+      "description": "本地或合作集群",
+      "href": "/jobs"
+    },
+    {
+      "id": "g01.n3",
+      "label": "提交确认",
+      "description": "参数、队列与额度",
+      "href": "/jobs"
+    },
+    {
+      "id": "g01.n6",
+      "label": "本地调度",
+      "description": "本地目标提交后按作业记录核查排队、执行和输出。",
+      "href": "/jobs"
+    },
+    {
+      "id": "g01.n7",
+      "label": "合作目标委派",
+      "description": "合作目标另经协议、资源 profile、人员能力、预算及远端执行检查。",
+      "href": "/federation#tasks"
+    },
+    {
+      "id": "g01.n4",
+      "label": "执行状态",
+      "description": "本地或远端观察",
+      "href": "/jobs"
+    },
+    {
+      "id": "g01.n5",
+      "label": "结果文件",
+      "description": "核查可用输出",
+      "href": "/files"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g01.n1",
+      "to": "g01.n2",
+      "label": "输入"
+    },
+    {
+      "from": "g01.n2",
+      "to": "g01.n3",
+      "label": "核对"
+    },
+    {
+      "from": "g01.n4",
+      "to": "g01.n5",
+      "label": "输出"
+    },
+    {
+      "from": "g01.n3",
+      "to": "g01.n6",
+      "label": "本地目标"
+    },
+    {
+      "from": "g01.n3",
+      "to": "g01.n7",
+      "label": "合作目标"
+    },
+    {
+      "from": "g01.n6",
+      "to": "g01.n4",
+      "label": "受理后跟踪"
+    },
+    {
+      "from": "g01.n7",
+      "to": "g01.n4",
+      "label": "委派后跟踪"
+    }
+  ]
+}

@@ -51,12 +51,14 @@
 
 ## 实现组织
 
-- `packages/web/src/components/function-maps/catalog.json` 是固定 42 个位置的结构化业务模型，包含中英文名称、目的、角色、起止条件、节点前置条件／输入／输出、类型化关系、真实页面入口和源码依据。维护时直接修改该文件，并同步两种语言。它不保存实例进度或运行健康。
-- 每个节点通过 `icon` 指定业务语义图标，`icons.tsx` 静态引用现有 Lucide SVG 组件；231 个配置节点均已指定图标，运行时 Agent 和空清单查询节点也有各自图标。桌面节点使用同一图标组件，以现有 `--brand` 适配深浅主题，无需网络、字体图标或外部图片。图标不表示实时健康；文字仍负责名称、类型与状态说明。桌面节点宽度为 208px，为图标与文本保留独立空间；运行节点额外保留状态摘要高度。
-- `model.ts` 定义模型、关系和数据获取状态；`access.ts` 复用工作区导航授权与显式联邦能力，过滤节点及相连边，不补造跨越隐藏节点的连线。
-- `FunctionMaps.tsx` 接入现有 TanStack Router、Query、登录和活动组织；`FunctionMapView.tsx` 仅负责模型布局、SVG 交互和节点弹窗。已有 Dagre 自动布局；较长流程按原有图层折为三列往返行，保留分支及每条关系的箭头方向，避免横向长链缩成难以辨认的小字；纯包含关系及无连线节点使用紧凑网格布局，业务含义不依赖坐标。
+- 42 张图的入口、适用角色和源码依据在 `packages/web/src/components/function-maps/catalog.json` 中。22 张资源依赖图和 2 张运行状态图在这里定义节点和关系。
+- 18 张业务流程图用 HelpfulFlow DSL v1 描述。每张图对应同目录的 `flows/<图号>.flow.json`，可单独导入 HelpfulFlow Studio。修改步骤名称、用途和入口时编辑 `steps`，修改分支、回环和条件时编辑 `paths`。步骤顺序也决定键盘浏览顺序。例见 [G01 作业提交](../../packages/web/src/components/function-maps/flows/G01.flow.json)。
+- `catalog.ts` 用 `compileFlow` 编译 DSL。目录中的 `details` 按步骤 ID 提供英文、权限、图标和弹窗所需的前置条件、输入、输出，`conditions` 按本图的中文条件补充英文和关系类型。改名时同步检查两种语言。添加流程时在 `catalog.ts` 注册对应文件。
+- `access.ts` 按当前组织、导航权限和联邦能力过滤节点及相连边，不补造跨越隐藏节点的连线。`ProcessFlow.tsx` 将可见步骤和关系交给 `InlineHelpfulFlow`。组件只负责选中步骤，打开实际入口仍由 `FunctionMaps.tsx` 处理，以保留组织与页面上下文。
+- `FunctionMapView.tsx` 复用节点详情弹窗。资源依赖图和运行状态图沿用 Dagre 与 SVG，节点宽 208px，运行节点额外保留状态摘要高度。Dagre 排版时为关系文字预留位置，SVG 边界包含最外侧的连线拐点。作业资源图和可编辑工作流画布各自保留原有交互。
+- 231 个配置节点和运行时节点通过 `icons.tsx` 使用现有 Lucide 图标。图标表示业务类型，状态另用文字显示。
 - `runtime.ts` 是纯数据适配层。基础设施页把现有查询结果传入，授权页把现有手动刷新快照传入；绘图组件不判断业务操作是否成功，不触发安装、提交、授权、撤销、重建或入账。
-- `function-maps.css` 仅引用 `app.css` 的语义变量，浅色／深色均跟随现有主题。节点使用平面轮廓，移除 2.5D 底座；外层沿用无卡片外框的 PageShell。图形自动缩放到可用宽度，高度不超过 360px 或视口高度的 46%，不提供内部滚动、拖拽、缩放或展开大图。
+- `function-maps.css` 沿用应用的主题变量，外层使用无卡片外框的 PageShell。业务流程使用 `layout="wrap"`，目标高度为 300px，内嵌区上限取 360px 和视口高度 46% 的较小值。优先折行保留完整条件，空间仍不足时使用组件提供的完整流程入口。
 
 ## 选型中的关键判断
 
@@ -123,18 +125,19 @@ G05 最多展示获准清单前 24 项，并说明已显示数／清单数；没
 
 ## 可访问性与本地验证方法
 
-SVG 内使用原生 button，支持 Tab、Enter、Space 与可见焦点，以 aria-haspopup 和 aria-expanded 表达节点弹窗。弹窗复用现有 Dialog，支持 Escape、点击外部关闭及焦点返回。宽度小于 768px 时隐藏图体及其页内切换／折叠工具栏；已有仪表盘显示数据概览，个人中心的偏好设置与页面业务入口继续可用。主题与状态均保留文字，不只靠颜色。
+用 Tab 进入业务流程图，方向键切换步骤，Home 和 End 跳到首尾。资源依赖图、运行状态图使用 Tab 切换节点。按 Enter 或空格打开详情。弹窗复用现有 Dialog，支持 Escape、点击外部关闭及焦点返回。宽度小于 768px 时隐藏图体及其页内切换／折叠工具栏；已有仪表盘显示数据概览，个人中心的偏好设置与页面业务入口继续可用。主题与状态均保留文字，不只靠颜色。
 
-个人中心 → 外观与界面统一提供静态／流动切换、语义颜色、1–3px 线宽与 1–5 秒流动周期；所有图和作业资源图共用设置，默认静态。图节点使用 card 背景和清晰边框，与页面背景分开。动态粒子沿原有关系方向移动，不改变实线／虚线语义，不表示业务实际执行中；系统减少动态效果设置会关闭流动。滚轮直接滚动页面。
+个人中心 → 外观与界面统一提供静态／流动切换、语义颜色、1–3px 线宽与 1–5 秒流动周期；所有图和作业资源图共用设置，默认静态。图节点使用 card 背景和清晰边框，与页面背景分开。流动效果标示关系方向，不表示业务执行进度。系统启用减少动态效果时关闭流动。图在内嵌区域完整显示时，滚轮直接滚动页面。
 
 `packages/web/visual/` 是本地组件验收夹具，复用正式组件及 app.css；其模拟数据始终标记为本地演示，按钮只显示目标，不连接后端。它没有进入正式路由。构建与验证不会启动平台服务：
 
 ```bash
+bunx --no-install helpful-flow check packages/web/src/components/function-maps/flows/*.flow.json
 bun node_modules/vite/bin/vite.js build --config packages/web/visual/function-maps.config.ts
 node packages/web/visual/verify-function-maps.mjs
 ```
 
-若单次检查受执行时限限制，可按 `KQ_MAP_THEME=light`／`dark` 拆分深浅主题，并分别设置 `KQ_MAP_WIDTH=1440`、`390`、`320` 运行同一脚本；每批写独立的 verification JSON，汇总三批计数并保留原报告。
+若单次检查受执行时限限制，可按 `KQ_MAP_THEME=light`／`dark` 拆分深浅主题，并分别设置 `KQ_MAP_WIDTH=1440`、`390`、`320` 运行同一脚本；每批写独立的 verification JSON，按所选主题和宽度汇总并保留原报告。
 
 浏览器脚本从本机已有 Patchright 读取 Chromium；`KQ_CHROMIUM_PATH` 可以指定本机路径。输出位于 `.impeccable/review/`，包括尺寸、语言、主题和交互统计。
 

@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "title": "软件授权：证据、审批与环境绑定",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g18.n1",
+      "label": "授权证据",
+      "description": "提交引用、摘要与依据",
+      "href": "/software#spack"
+    },
+    {
+      "id": "g18.n2",
+      "label": "平台审批",
+      "description": "核对用途与主体范围",
+      "href": "/software#spack"
+    },
+    {
+      "id": "g18.n3",
+      "label": "使用方许可",
+      "description": "运行软件的授权范围",
+      "href": "/software#spack"
+    },
+    {
+      "id": "g18.n4",
+      "label": "提供方许可",
+      "description": "源码与安装授权范围",
+      "href": "/cp/software"
+    },
+    {
+      "id": "g18.n5",
+      "label": "运行绑定",
+      "description": "环境、材料与目标集群",
+      "href": "/cp/software"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g18.n1",
+      "to": "g18.n2",
+      "label": "提交证据"
+    },
+    {
+      "from": "g18.n2",
+      "to": "g18.n3",
+      "label": "运行用途"
+    },
+    {
+      "from": "g18.n2",
+      "to": "g18.n4",
+      "label": "安装用途"
+    },
+    {
+      "from": "g18.n3",
+      "to": "g18.n5",
+      "label": "核查"
+    },
+    {
+      "from": "g18.n4",
+      "to": "g18.n5",
+      "label": "核查"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import type { CompiledFlow } from "helpful-flow/dsl";
 import type { MapIconName } from "./icons";
 
 export interface MapText {
@@ -34,6 +35,7 @@ export interface MapNode {
   capability?: string;
 }
 export interface MapEdge {
+  dashed?: boolean;
   source: string;
   target: string;
   kind: RelationKind;
@@ -41,6 +43,7 @@ export interface MapEdge {
   basis: "design" | "configuration" | "observation";
 }
 export interface FunctionMap {
+  flowOptions?: Omit<CompiledFlow, "nodes" | "edges" | "title">;
   id: string;
   title: MapText;
   summary: MapText;

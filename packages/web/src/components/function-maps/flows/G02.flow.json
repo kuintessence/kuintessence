@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "title": "工作流：模板、编排与运行",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "g02.n1",
+      "label": "选择模板",
+      "description": "复用已有计算结构",
+      "href": "/software#workflow-templates"
+    },
+    {
+      "id": "g02.n2",
+      "label": "编排与参数",
+      "description": "节点与输入输出映射",
+      "href": "/workflows/new"
+    },
+    {
+      "id": "g02.n3",
+      "label": "资源与许可",
+      "description": "目标队列、软件与账号",
+      "href": "/workflows/new"
+    },
+    {
+      "id": "g02.n4",
+      "label": "运行跟踪",
+      "description": "节点、日志与输出",
+      "href": "/workflows"
+    }
+  ],
+  "paths": [
+    {
+      "from": "g02.n1",
+      "to": "g02.n2",
+      "label": "模板"
+    },
+    {
+      "from": "g02.n2",
+      "to": "g02.n3",
+      "label": "配置"
+    },
+    {
+      "from": "g02.n3",
+      "to": "g02.n4",
+      "label": "确认提交"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "title": "合作集群：统一选择与远端执行",
+  "layout": "wrap",
+  "targetHeight": 300,
+  "maxHeight": 360,
+  "density": "compact",
+  "steps": [
+    {
+      "id": "t06.n1",
+      "label": "合作配置",
+      "description": "协议、远端队列与 profile",
+      "href": "/settings#security/federation-clusters"
+    },
+    {
+      "id": "t06.n2",
+      "label": "普通作业入口",
+      "description": "本地与合作资源统一选择",
+      "href": "/jobs"
+    },
+    {
+      "id": "t06.n3",
+      "label": "联邦委派",
+      "description": "后端复查许可与额度",
+      "href": "/federation#tasks"
+    },
+    {
+      "id": "t06.n4",
+      "label": "远端调度",
+      "description": "远端资源实际接收执行",
+      "href": "/federation#tasks"
+    },
+    {
+      "id": "t06.n5",
+      "label": "结果与停止",
+      "description": "原结果交付和停止回执",
+      "href": "/jobs"
+    }
+  ],
+  "paths": [
+    {
+      "from": "t06.n1",
+      "to": "t06.n2",
+      "label": "可见资源"
+    },
+    {
+      "from": "t06.n2",
+      "to": "t06.n3",
+      "label": "远端目标"
+    },
+    {
+      "from": "t06.n3",
+      "to": "t06.n4",
+      "label": "许可有效"
+    },
+    {
+      "from": "t06.n4",
+      "to": "t06.n5",
+      "label": "原回执"
+    }
+  ]
+}

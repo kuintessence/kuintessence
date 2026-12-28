@@ -3,11 +3,10 @@ import { resolve } from "node:path";
 import type { PlatformCapability } from "@kuintessence/shared/browser";
 import { describe, expect, test } from "vitest";
 import { canSeeMapRoute, type MapAccess, mapDestination, visibleMap } from "./access";
-import catalog from "./catalog.json";
-import type { FunctionMap, MapNode } from "./model";
+import { FUNCTION_MAPS as maps } from "./catalog";
+import type { MapNode } from "./model";
 import { acquisitionState, authorizationRuntime, infrastructureRuntime } from "./runtime";
 
-const maps = catalog as FunctionMap[];
 const access: MapAccess = {
   role: "user",
   local: false,

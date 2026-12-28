@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "helpful-flow/styles.css";
 @import "./fluent-type.css";
 @import "./fluent-tasks.css";
 @import "./fluent-workflow.css";
