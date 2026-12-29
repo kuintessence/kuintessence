@@ -3,8 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   Boxes,
-  ChevronLeft,
-  ChevronRight,
   Edit3,
   Eye,
   GitBranch,
@@ -37,7 +35,6 @@ import {
 } from "../ui/dialog";
 import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
-import { PaginationControls } from "../ui/pagination-controls";
 import {
   Sheet,
   SheetBody,
@@ -54,7 +51,12 @@ import {
   clickableCardClass,
 } from "./card-navigation";
 import { SoftwareCardGrid } from "./SoftwareCardGrid";
-import { AssetStatusBadges, FavoriteButton, favoriteKey } from "./SoftwareCatalogControls";
+import {
+  AssetStatusBadges,
+  FavoriteButton,
+  favoriteKey,
+  ServerPagination,
+} from "./SoftwareCatalogControls";
 import { SpackSourceEditor } from "./SpackSourceEditor";
 import { optionalText, parseTagInput, sourceLabel } from "./software-fields";
 import { catalogPackageKey } from "./spack-catalog";
@@ -205,48 +207,16 @@ function SpackCatalogPackageList({
   if (!catalog) return null;
   return (
     <div className="grid min-w-0 content-start gap-3" data-testid="software-spack-list">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="sr-only">{t("software.manage.catalogResults")}</div>
-          <div className="text-xs text-muted-foreground">
-            {t("software.manage.catalogResultCount", {
-              shown: packages.length,
-              total: catalog.totalCount,
-            })}
-          </div>
-        </div>
-        <PaginationControls
-          previous={{
-            disabled: !catalog.hasPrevious,
-            onClick: () => setPage(Math.max(1, catalog.page - 1)),
-            "data-testid": "software-spack-catalog-prev",
-            children: (
-              <>
-                <ChevronLeft />
-                {t("software.manage.previousPage")}
-              </>
-            ),
-          }}
-          next={{
-            disabled: !catalog.hasNext,
-            onClick: () => setPage(catalog.page + 1),
-            "data-testid": "software-spack-catalog-next",
-            children: (
-              <>
-                {t("software.manage.nextPage")}
-                <ChevronRight />
-              </>
-            ),
-          }}
-        >
-          <span className="font-mono text-[11px] text-muted-foreground">
-            {t("software.manage.catalogPageStatus", {
-              page: catalog.page,
-              total: catalog.totalPages,
-            })}
-          </span>
-        </PaginationControls>
-      </div>
+      <h3 className="sr-only">{t("software.manage.catalogResults")}</h3>
+      <ServerPagination
+        kind="spack"
+        hasNext={catalog.hasNext}
+        page={catalog.page}
+        totalPages={catalog.totalPages}
+        setPage={setPage}
+        shown={packages.length}
+        total={catalog.totalCount}
+      />
       <SoftwareCardGrid className="gap-3" data-testid="software-spack-catalog-list">
         {packages.length === 0 ? (
           <span className="text-muted-foreground">{t("software.manage.catalogNoMatches")}</span>
@@ -290,6 +260,7 @@ function SpackCatalogPackageList({
                     </div>
                     <div className={`flex shrink-0 items-center gap-1.5 ${cardActionLayerClass}`}>
                       <FavoriteButton
+                        name={pkg.name}
                         active={favorites.has(key)}
                         onClick={() => toggleFavorite(key)}
                       />

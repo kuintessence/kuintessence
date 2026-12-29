@@ -49,6 +49,7 @@ export interface SpackCatalogPackage {
 }
 
 export interface SpackCatalogQuery {
+  ids?: string[];
   q?: string;
   limit?: number;
   page?: number;
@@ -120,16 +121,26 @@ export class SpackCatalogService {
       ...(await this.listEcosystemPackages()),
       ...(await this.listCustomPackages()),
     ].filter((pkg) => isCatalogPackageVisible(pkg, input.principal ?? null));
+    const selected = input.ids ? new Set(input.ids) : undefined;
     const custom = customPackages
+      .filter(
+        (pkg) =>
+          !selected ||
+          (pkg.id && selected.has(pkg.id)) ||
+          selected.has(`catalog:${pkg.source}:${pkg.name}`),
+      )
       .filter((pkg) => source === "all" || pkg.source === source)
       .filter((pkg) => query.length === 0 || pkg.name.toLowerCase().includes(query));
-    const upstreamNames =
+    const upstream =
       source === "all" || source === "upstream" ? this.listUpstreamPackageNames(query) : [];
+    const upstreamNames = selected
+      ? upstream.filter((name) => selected.has(`catalog:upstream:${name}`))
+      : upstream;
     const totalCount = custom.length + upstreamNames.length;
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
     const currentPage = Math.min(page, totalPages);
     const start = (currentPage - 1) * pageSize;
-    const packages = await this.pagePackages(custom, upstreamNames, start, pageSize);
+    const packages = await this.pagePackages(custom, upstreamNames, start, pageSize, query);
     return {
       source: this.data.source,
       sourceRepository: this.data.sourceRepository,
@@ -350,23 +361,28 @@ export class SpackCatalogService {
     upstreamNames: string[],
     start: number,
     pageSize: number,
+    query: string,
   ): Promise<SpackCatalogPackage[]> {
-    const customPage = custom.slice(start, start + pageSize);
-    const remaining = pageSize - customPage.length;
-    if (remaining <= 0) return this.enrichAssets(customPage);
-    const upstreamStart = Math.max(0, start - custom.length);
-    return this.enrichAssets([
-      ...customPage,
-      ...upstreamNames.slice(upstreamStart, upstreamStart + remaining).map((name) => {
-        const packageMetadata = UPSTREAM_METADATA[name];
-        return {
-          name,
-          source: "upstream" as const,
-          tags: [],
-          ...(packageMetadata ? { metadata: packageMetadata } : {}),
-        };
-      }),
-    ]);
+    // Rank before slicing. Short package names such as "r" can have thousands of partial matches.
+    const matches = [...custom, ...upstreamNames];
+    if (query) {
+      const rank = (entry: SpackCatalogPackage | string) => {
+        const name = typeof entry === "string" ? entry : entry.name;
+        return name.toLowerCase() === query ? 0 : 1;
+      };
+      matches.sort((left, right) => rank(left) - rank(right));
+    }
+    const page = matches.slice(start, start + pageSize).map((entry): SpackCatalogPackage => {
+      if (typeof entry !== "string") return entry;
+      const metadata = UPSTREAM_METADATA[entry];
+      return {
+        name: entry,
+        source: "upstream",
+        tags: [],
+        ...(metadata ? { metadata } : {}),
+      };
+    });
+    return this.enrichAssets(page);
   }
 
   private async enrichAssets(packages: SpackCatalogPackage[]): Promise<SpackCatalogPackage[]> {

@@ -15,7 +15,17 @@ import { Button } from "../ui/button";
 import { ResourceSelectField } from "../ui/resource-select-field";
 
 const CP_ROLES = new Set(["owner", "admin", "operator", "platform_admin", "super_admin"]);
-export function ProviderOrganizationSelector() {
+export function ProviderOrganizationSelector({
+  publication,
+  disabled = false,
+}: {
+  publication?: {
+    organizationId: string | null;
+    onChange: (organizationId: string | null) => void;
+    allowPlatform?: boolean;
+  };
+  disabled?: boolean;
+} = {}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const activeOrganizationId = useActiveOrganizationId();
@@ -39,7 +49,8 @@ export function ProviderOrganizationSelector() {
     CP_ROLES.has(item.role),
   );
 
-  if (context.isLoading || (!context.error && organizations.length === 0)) return null;
+  if (context.isLoading || (!context.error && !publication && organizations.length === 0))
+    return null;
 
   if (context.error) {
     return (
@@ -64,20 +75,44 @@ export function ProviderOrganizationSelector() {
     );
   }
 
+  const requireOrganization = publication && !publication.allowPlatform;
+  if (requireOrganization && organizations.length === 0) {
+    return (
+      <p role="alert" className="text-sm text-status-failed">
+        {t("software.manage.noPublishingOrganization")}
+      </p>
+    );
+  }
+  const label = publication
+    ? t("software.manage.publishTo")
+    : t("cp.organizationSelector.ariaLabel");
+  const emptyOption = requireOrganization
+    ? t("software.manage.selectPublishingOrganization")
+    : publication?.allowPlatform
+      ? t("software.manage.platformScope")
+      : t("cp.organizationSelector.allOrganizations");
   return (
     <label className="grid w-full min-w-0 gap-2 text-sm" data-testid="cp-organization-selector">
-      <span className="sr-only">{t("cp.organizationSelector.label")}</span>
+      {publication ? (
+        <span className="kq-field-label">{label}</span>
+      ) : (
+        <span className="sr-only">{t("cp.organizationSelector.label")}</span>
+      )}
       <ResourceSelectField
         resourceType="organizations"
         recent
         expandable
-        aria-label={t("cp.organizationSelector.ariaLabel")}
+        aria-label={label}
         className="w-full min-w-0"
-        disabled={update.isPending}
-        value={activeOrganizationId ?? ""}
-        onChange={(event) => update.mutate(event.target.value || null)}
+        disabled={disabled || update.isPending}
+        value={(publication ? publication.organizationId : activeOrganizationId) ?? ""}
+        onChange={(event) => {
+          const organizationId = event.target.value || null;
+          if (publication) publication.onChange(organizationId);
+          else update.mutate(organizationId);
+        }}
       >
-        <option value="">{t("cp.organizationSelector.allOrganizations")}</option>
+        <option value="">{emptyOption}</option>
         {organizations.map((organization) => (
           <option key={organization.orgId} value={organization.orgId}>
             {organization.name}

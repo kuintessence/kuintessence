@@ -1,4 +1,6 @@
+import type { NetDriveListItem as NetDriveFile } from "@kuintessence/shared/browser";
 import { useQuery } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import {
   ArrowUp,
   Cloud,
@@ -13,7 +15,8 @@ import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
-import { api, uploadFileToNetDrive } from "../../lib/api-client";
+import { uploadFileToNetDrive } from "../../lib/api-client";
+import { listAllNetDriveFiles, netDriveFilesKey } from "../../lib/netdrive-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { fmtBytes } from "../files/path-picker-utils";
 import { Badge } from "../ui/badge";
@@ -38,21 +41,6 @@ export interface CommandWorkdirEntry {
   stagePath: string;
   size: number | null;
 }
-
-interface NetDriveListResp {
-  success: true;
-  data: {
-    files: Array<{
-      id: string;
-      path: string;
-      size: number;
-      mtime: string;
-    }>;
-    total: number;
-  };
-}
-
-type NetDriveFile = NetDriveListResp["data"]["files"][number];
 
 interface BrowserFolderRow {
   kind: "folder";
@@ -90,16 +78,19 @@ export function CommandWorkdirDialog({
   const activeOrganizationId = useActiveOrganizationId();
   const [draft, setDraft] = useState<CommandWorkdirEntry[]>(entries);
   const [query, setQuery] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | { entryId: string; message: string } | null>(null);
+  const entryError = typeof error === "string" ? null : error;
   const [uploading, setUploading] = useState(false);
   const [cloudPrefix, setCloudPrefix] = useState("");
   const [workdirPrefix, setWorkdirPrefix] = useState("");
   const [workdirFolders, setWorkdirFolders] = useState<string[]>([]);
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [newFolderName, setNewFolderName] = useState("");
 
   useEffect(() => {
     if (!open) return;
     setDraft(entries);
+    setEditingEntryId(null);
     setError(null);
     setQuery("");
     setCloudPrefix("");
@@ -109,8 +100,9 @@ export function CommandWorkdirDialog({
   }, [entries, folders, open]);
 
   const cloudQ = useQuery({
-    queryKey: ["command-workdir-cloud-files", activeOrganizationId],
-    queryFn: () => api.get<NetDriveListResp>("/netdrive/files"),
+    queryKey: netDriveFilesKey(activeOrganizationId),
+    queryFn: listAllNetDriveFiles,
+    retry: false,
     enabled: open,
     refetchInterval: open ? 30_000 : false,
   });
@@ -125,17 +117,31 @@ export function CommandWorkdirDialog({
       )
     : null;
   const cloudActionsDisabled = cloudQ.isLoading || Boolean(cloudError);
-  const confirmBlockedByCloudState = cloudActionsDisabled && draft.length > 0;
+  const confirmBlockedByCloudState =
+    uploading || ((cloudQ.isFetching || cloudActionsDisabled) && draft.length > 0);
+  const stagedIds = new Set(draft.map((entry) => entry.fileMetadataId));
+  const usableIds = useMemo(
+    () => new Set(files.filter((file) => file.canUse).map((file) => file.id)),
+    [files],
+  );
   const cloudRows = useMemo(
     () => buildBrowserRows(files, cloudPrefix, query),
     [cloudPrefix, files, query],
   );
   const workdirRows = useMemo(
-    () => buildWorkdirRows(draft, workdirFolders, workdirPrefix),
-    [draft, workdirFolders, workdirPrefix],
+    () => buildWorkdirRows(draft, workdirFolders, workdirPrefix, editingEntryId),
+    [draft, workdirFolders, workdirPrefix, editingEntryId],
   );
 
+  const openFolder = (prefix: string) => {
+    setEditingEntryId(null);
+    setWorkdirPrefix(prefix);
+    setError(null);
+  };
+
   const addCloudFile = (file: NetDriveFile) => {
+    if (!file.canUse) return;
+    setError(null);
     setDraft((current) => {
       if (current.some((entry) => entry.fileMetadataId === file.id)) return current;
       return [
@@ -154,17 +160,20 @@ export function CommandWorkdirDialog({
   };
 
   const removeEntry = (id: string) => {
+    setError(null);
     setDraft((current) => current.filter((entry) => entry.id !== id));
   };
 
   const updateStagePath = (id: string, stagePath: string) => {
+    setEditingEntryId(id);
+    setError(null);
     setDraft((current) =>
       current.map((entry) => (entry.id === id ? { ...entry, stagePath } : entry)),
     );
   };
 
   const onUpload = async (filesList: FileList | null) => {
-    if (cloudActionsDisabled || !filesList || filesList.length === 0) return;
+    if (cloudActionsDisabled || uploading || !filesList || filesList.length === 0) return;
     setUploading(true);
     setError(null);
     try {
@@ -186,6 +195,7 @@ export function CommandWorkdirDialog({
     } catch (err) {
       toast.error(toUserFacingError(err, t("jobs.commandWorkdir.uploadFailed")));
     } finally {
+      await cloudQ.refetch();
       setUploading(false);
     }
   };
@@ -215,9 +225,20 @@ export function CommandWorkdirDialog({
 
   const renameWorkdirFolder = (fromPath: string, nextName: string) => {
     const name = normalizeFolderSegment(nextName);
-    if (!name) return;
+    if (!name) {
+      setError(t("jobs.commandWorkdir.folderNameInvalid"));
+      return false;
+    }
     const toPath = `${parentFolderPath(fromPath)}${name}/`;
-    if (toPath === fromPath) return;
+    if (toPath === fromPath) return true;
+    if (
+      workdirFolders.includes(toPath) ||
+      draft.some((entry) => entry.stagePath.startsWith(toPath))
+    ) {
+      setError(t("jobs.commandWorkdir.folderExists"));
+      return false;
+    }
+    setError(null);
     setWorkdirFolders((current) => renameFolderPaths(current, fromPath, toPath));
     setDraft((current) =>
       current.map((entry) =>
@@ -229,6 +250,7 @@ export function CommandWorkdirDialog({
     if (workdirPrefix.startsWith(fromPath)) {
       setWorkdirPrefix(`${toPath}${workdirPrefix.slice(fromPath.length)}`);
     }
+    return true;
   };
 
   const deleteWorkdirFolder = (path: string) => {
@@ -248,12 +270,21 @@ export function CommandWorkdirDialog({
       );
       return;
     }
-    const validationError = validateEntries(draft, t);
-    if (validationError) {
-      setError(validationError);
-      return;
+    const seen = new Set<string>();
+    const entries = draft.map((entry) => ({ ...entry, stagePath: entry.stagePath.trim() }));
+    for (const entry of entries) {
+      const message = usableIds.has(entry.fileMetadataId)
+        ? validateStagePath(entry.stagePath, seen, t)
+        : t("jobs.commandWorkdir.inputUnavailable", { name: entry.fileMetadataName });
+      if (message) {
+        setWorkdirPrefix(parentFolderPath(entry.stagePath));
+        setEditingEntryId(entry.id);
+        setError({ entryId: entry.id, message });
+        requestAnimationFrame(() => document.getElementById(`stage-path-${entry.id}`)?.focus());
+        return;
+      }
     }
-    onApply(draft, mergeFolderPaths(workdirFolders, folderPathsFromEntries(draft)));
+    onApply(entries, mergeFolderPaths(workdirFolders, folderPathsFromEntries(entries)));
     onOpenChange(false);
   };
 
@@ -319,10 +350,19 @@ export function CommandWorkdirDialog({
                 >
                   {t("software.unreachable", { defaultValue: "Unavailable" })}
                   <div className="mt-1 break-words text-xs text-muted-foreground">{cloudError}</div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-2"
+                    onClick={() => void cloudQ.refetch()}
+                  >
+                    {t("common.retry")}
+                  </Button>
                 </div>
               ) : cloudRows.length === 0 ? (
                 <div className="p-3 text-sm text-muted-foreground">
-                  {t("software.noMatches", { defaultValue: "No matches" })}
+                  {query.trim() ? t("software.noMatches") : t("jobs.commandWorkdir.cloudEmpty")}
                 </div>
               ) : (
                 <div className="grid gap-2">
@@ -372,11 +412,20 @@ export function CommandWorkdirDialog({
                           type="button"
                           variant="outline"
                           size="sm"
+                          disabled={!row.file.canUse || stagedIds.has(row.file.id)}
                           onClick={() => addCloudFile(row.file)}
                           data-testid={`command-workdir-add-${row.file.id}`}
                         >
-                          <FilePlus2 />
-                          {t("jobs.commandWorkdir.add", { defaultValue: "Add" })}
+                          {!row.file.canUse ? (
+                            t("jobs.commandWorkdir.unavailable")
+                          ) : stagedIds.has(row.file.id) ? (
+                            t("jobs.commandWorkdir.added")
+                          ) : (
+                            <>
+                              <FilePlus2 />
+                              {t("jobs.commandWorkdir.add", { defaultValue: "Add" })}
+                            </>
+                          )}
                         </Button>
                       </div>
                     ),
@@ -421,7 +470,9 @@ export function CommandWorkdirDialog({
                 </Button>
                 <label
                   className={`inline-flex h-8 items-center gap-2 border-b border-input fluent:[&_svg]:size-4 px-3 text-sm font-medium ${
-                    cloudActionsDisabled ? "cursor-not-allowed opacity-50" : "cursor-pointer "
+                    cloudActionsDisabled || uploading
+                      ? "cursor-not-allowed opacity-50"
+                      : "cursor-pointer "
                   }`}
                 >
                   {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
@@ -430,8 +481,11 @@ export function CommandWorkdirDialog({
                     type="file"
                     multiple
                     className="sr-only"
-                    disabled={cloudActionsDisabled}
-                    onChange={(event) => onUpload(event.target.files)}
+                    disabled={cloudActionsDisabled || uploading}
+                    onChange={(event) => {
+                      void onUpload(event.currentTarget.files);
+                      event.currentTarget.value = "";
+                    }}
                     data-testid="command-workdir-upload"
                   />
                 </label>
@@ -443,7 +497,7 @@ export function CommandWorkdirDialog({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  onClick={() => setWorkdirPrefix(parentFolderPath(workdirPrefix))}
+                  onClick={() => openFolder(parentFolderPath(workdirPrefix))}
                   aria-label={t("jobs.commandWorkdir.up", { defaultValue: "Up" })}
                   data-testid="command-workdir-up"
                 >
@@ -473,7 +527,7 @@ export function CommandWorkdirDialog({
                           <button
                             type="button"
                             className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                            onClick={() => setWorkdirPrefix(row.fullPath)}
+                            onClick={() => openFolder(row.fullPath)}
                             data-testid={`command-workdir-open-dir-${safeTestId(row.fullPath)}`}
                           >
                             <Folder className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -508,10 +562,19 @@ export function CommandWorkdirDialog({
                           </Button>
                         </div>
                         <Input
-                          value={row.name}
-                          onChange={(event) =>
-                            renameWorkdirFolder(row.fullPath, event.target.value)
-                          }
+                          defaultValue={row.name}
+                          aria-label={t("jobs.commandWorkdir.renameFolder", { name: row.name })}
+                          onBlur={(event) => {
+                            if (!renameWorkdirFolder(row.fullPath, event.currentTarget.value)) {
+                              event.currentTarget.value = row.name;
+                            }
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                              event.preventDefault();
+                              event.currentTarget.blur();
+                            }
+                          }}
                           className="min-w-0 font-mono text-xs"
                           data-testid={`command-workdir-rename-dir-${safeTestId(row.fullPath)}`}
                         />
@@ -553,7 +616,25 @@ export function CommandWorkdirDialog({
                         </div>
                         <div className="flex min-w-0 items-center gap-2">
                           <Input
+                            id={`stage-path-${row.entry.id}`}
+                            aria-label={t("jobs.commandWorkdir.pathFor", {
+                              name: row.entry.fileMetadataName,
+                            })}
+                            aria-invalid={entryError?.entryId === row.entry.id || undefined}
+                            aria-describedby={
+                              entryError?.entryId === row.entry.id ? "stage-path-error" : undefined
+                            }
                             value={row.entry.stagePath}
+                            onBlur={(event) => {
+                              if (
+                                !entryError &&
+                                !event.currentTarget.parentElement?.contains(event.relatedTarget) &&
+                                row.entry.stagePath.trim() &&
+                                !row.entry.stagePath.endsWith("/")
+                              ) {
+                                setEditingEntryId(null);
+                              }
+                            }}
                             onChange={(event) => updateStagePath(row.entry.id, event.target.value)}
                             className="min-w-0 truncate font-mono text-xs"
                             title={row.entry.stagePath}
@@ -571,14 +652,24 @@ export function CommandWorkdirDialog({
                             <Trash2 />
                           </Button>
                         </div>
+                        {entryError?.entryId === row.entry.id && (
+                          <p
+                            role="alert"
+                            id="stage-path-error"
+                            data-testid="command-workdir-error"
+                            className="text-sm text-status-failed [overflow-wrap:anywhere]"
+                          >
+                            {entryError.message}
+                          </p>
+                        )}
                       </div>
                     ),
                   )}
                 </div>
               )}
             </div>
-            {error ? (
-              <div className=" p-3 text-xs text-status-failed">
+            {typeof error === "string" ? (
+              <div role="alert" className="p-3 text-sm text-status-failed [overflow-wrap:anywhere]">
                 <span data-testid="command-workdir-error">{error}</span>
               </div>
             ) : null}
@@ -665,6 +756,7 @@ function buildWorkdirRows(
   entries: CommandWorkdirEntry[],
   folders: string[],
   prefix: string,
+  editingEntryId: string | null,
 ): WorkdirRow[] {
   const folderMap = new Map<string, WorkdirFolderRow>();
   const files: WorkdirFileRow[] = [];
@@ -672,9 +764,13 @@ function buildWorkdirRows(
     addImmediateFolder(folderMap, folder, prefix);
   }
   for (const entry of entries) {
+    // Keep the active input mounted until the user finishes typing the new path.
+    if (entry.id === editingEntryId) {
+      files.push({ kind: "file", entry });
+      continue;
+    }
     if (!entry.stagePath.startsWith(prefix)) continue;
     const rest = entry.stagePath.slice(prefix.length);
-    if (!rest) continue;
     const slash = rest.indexOf("/");
     if (slash < 0) {
       files.push({ kind: "file", entry });
@@ -797,34 +893,32 @@ function safeTestId(value: string): string {
   return value.replace(/\/+$/, "").replaceAll(/[^a-zA-Z0-9_-]+/g, "-");
 }
 
-function validateEntries(
-  entries: CommandWorkdirEntry[],
-  t: (key: string, opts: { defaultValue: string }) => string,
-): string | null {
-  const seen = new Set<string>();
-  for (const entry of entries) {
-    const stagePath = entry.stagePath.trim();
-    if (!stagePath) {
-      return t("jobs.commandWorkdir.stagePathRequired", {
-        defaultValue: "Stage path is required.",
-      });
-    }
-    if (stagePath.split("/").some((part) => part === "..")) {
-      return t("jobs.commandWorkdir.stagePathNoParent", {
-        defaultValue: "Stage path must not contain '..'.",
-      });
-    }
-    if ([...stagePath].some((char) => char.charCodeAt(0) < 0x20)) {
-      return t("jobs.commandWorkdir.stagePathNoControl", {
-        defaultValue: "Stage path must not contain control characters.",
-      });
-    }
-    if (seen.has(stagePath)) {
-      return t("jobs.commandWorkdir.stagePathUnique", {
-        defaultValue: "Stage paths must be unique.",
-      });
-    }
-    seen.add(stagePath);
+function validateStagePath(stagePath: string, seen: Set<string>, t: TFunction): string | null {
+  if (!stagePath || stagePath.endsWith("/") || stagePath.split("/").at(-1) === ".") {
+    return t("jobs.commandWorkdir.stagePathRequired", {
+      defaultValue: "Stage path is required.",
+    });
   }
+  if (stagePath.split("/").some((part) => part === "..")) {
+    return t("jobs.commandWorkdir.stagePathNoParent", {
+      defaultValue: "Stage path must not contain '..'.",
+    });
+  }
+  if ([...stagePath].some((char) => char.charCodeAt(0) < 0x20)) {
+    return t("jobs.commandWorkdir.stagePathNoControl", {
+      defaultValue: "Stage path must not contain control characters.",
+    });
+  }
+  if (stagePath.length > 1024) return t("jobs.commandWorkdir.pathTooLong");
+  const normalized = stagePath
+    .split("/")
+    .filter((part) => part && part !== ".")
+    .join("/");
+  if (seen.has(normalized)) {
+    return t("jobs.commandWorkdir.stagePathUnique", {
+      defaultValue: "Stage paths must be unique.",
+    });
+  }
+  seen.add(normalized);
   return null;
 }

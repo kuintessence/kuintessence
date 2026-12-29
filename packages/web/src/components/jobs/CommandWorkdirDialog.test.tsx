@@ -71,21 +71,35 @@ beforeEach(() => {
           path: "datasets/input/a.txt",
           size: 5,
           mtime: "2026-07-03T00:00:00.000Z",
+          canUse: true,
+          canDelete: true,
         },
         {
           id: "cloud-b",
           path: "datasets/input/nested/b.txt",
           size: 7,
           mtime: "2026-07-03T00:00:00.000Z",
+          canUse: true,
+          canDelete: true,
         },
         {
           id: "cloud-root",
           path: "root.txt",
           size: 3,
           mtime: "2026-07-03T00:00:00.000Z",
+          canUse: false,
+          canDelete: false,
+        },
+        {
+          id: "upload-1",
+          path: "jobs/command-drafts/test-draft/local.txt",
+          size: 9,
+          mtime: "2026-07-03T00:00:00.000Z",
+          canUse: true,
+          canDelete: true,
         },
       ],
-      total: 1,
+      total: 4,
     },
   });
   vi.mocked(uploadFileToNetDrive).mockResolvedValue({
@@ -144,7 +158,7 @@ describe("CommandWorkdirDialog", () => {
     renderDialog();
 
     expect(await screen.findByTestId("command-workdir-cloud-dir-datasets")).toBeTruthy();
-    expect(screen.getByTestId("command-workdir-add-cloud-root")).toBeTruthy();
+    expect(screen.getByTestId("command-workdir-add-cloud-root")).toHaveProperty("disabled", true);
     expect(screen.queryByTestId("command-workdir-add-cloud-a")).toBeNull();
 
     fireEvent.click(screen.getByTestId("command-workdir-cloud-dir-datasets"));
@@ -272,6 +286,7 @@ describe("CommandWorkdirDialog", () => {
     fireEvent.change(nativeControl(screen.getByTestId("command-workdir-rename-dir-inputs")), {
       target: { value: "renamed" },
     });
+    fireEvent.blur(nativeControl(screen.getByTestId("command-workdir-rename-dir-inputs")));
     fireEvent.click(await screen.findByTestId("command-workdir-open-dir-renamed"));
     expect(await screen.findByDisplayValue("renamed/a.txt")).toBeTruthy();
 
@@ -388,18 +403,18 @@ describe("CommandWorkdirDialog", () => {
       {
         id: "one",
         source: "cloud",
-        fileMetadataId: "one",
-        fileMetadataName: "one.txt",
-        cloudPath: "one.txt",
+        fileMetadataId: "cloud-a",
+        fileMetadataName: "a.txt",
+        cloudPath: "datasets/input/a.txt",
         stagePath: "inputs/data.txt",
         size: 1,
       },
       {
         id: "two",
         source: "cloud",
-        fileMetadataId: "two",
-        fileMetadataName: "two.txt",
-        cloudPath: "two.txt",
+        fileMetadataId: "cloud-b",
+        fileMetadataName: "b.txt",
+        cloudPath: "datasets/input/nested/b.txt",
         stagePath: "inputs/data.txt",
         size: 1,
       },
@@ -411,7 +426,9 @@ describe("CommandWorkdirDialog", () => {
     );
     fireEvent.click(screen.getByTestId("command-workdir-confirm"));
 
-    expect(await screen.findByTestId("command-workdir-error")).toBeTruthy();
+    expect((await screen.findByTestId("command-workdir-error")).textContent).toContain(
+      "Stage paths must be unique",
+    );
     expect(onApply).not.toHaveBeenCalled();
   });
 });

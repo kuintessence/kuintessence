@@ -17,7 +17,9 @@ import {
   type WorkflowTemplateCreate,
 } from "../../lib/software-client";
 import { type SoftwareSection, softwareCatalogDestination } from "../../lib/software-navigation";
+import { useOrganizationContext } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
+import { ProviderOrganizationSelector } from "../cp/ProviderOrganizationSelector";
 import { Button } from "../ui/button";
 import { PageHeader, PageShell } from "../ui/page";
 import { SpackCatalogPackageForm } from "./SpackCatalogPackageForm";
@@ -35,6 +37,8 @@ function CreatePageShell({
   title: string;
 }) {
   const { t } = useTranslation();
+  // The initial organization lookup can remount the workspace. Keep early edits out of that window.
+  const organization = useOrganizationContext(section === "usecases" || section === "spack");
   return (
     <PageShell data-testid="software-create-page">
       <PageHeader
@@ -48,7 +52,9 @@ function CreatePageShell({
           </Button>
         }
       />
-      <div className="min-w-0 max-w-5xl">{children}</div>
+      <div className="min-w-0 max-w-5xl">
+        {organization.isLoading ? <p role="status">{t("common.loading")}</p> : children}
+      </div>
     </PageShell>
   );
 }
@@ -81,6 +87,8 @@ export function SoftwareUsecaseCreatePage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const activeOrganizationId = useActiveOrganizationId();
+  const [chosenOrganization, setChosenOrganization] = useState<string | null>();
+  const publishTo = chosenOrganization === undefined ? activeOrganizationId : chosenOrganization;
   const [spackCatalogSearch, setSpackCatalogSearch] = useState("");
   const [spackCatalogSource, setSpackCatalogSource] = useState<SpackCatalogSourceFilter>("all");
   const [spackCatalogPage, setSpackCatalogPage] = useState(1);
@@ -107,23 +115,38 @@ export function SoftwareUsecaseCreatePage() {
   };
   const createUsecase = useMutation({
     mutationFn: (payload: UsecasePackageCreate) =>
-      createUsecasePackage(payload, activeOrganizationId ?? undefined),
+      createUsecasePackage(payload, publishTo ?? undefined),
     onSuccess: () => {
       toast.success(t("software.manage.usecaseCreated"));
       void queryClient.invalidateQueries({ queryKey: ["software-usecases"] });
-      void navigate(softwareCatalogDestination("usecases"));
+      void navigate({
+        ...softwareCatalogDestination("usecases"),
+        ...(publishTo && publishTo !== activeOrganizationId
+          ? { search: { organizationId: publishTo } }
+          : {}),
+      });
     },
     onError: (err) => toast.error(toUserFacingError(err, t("software.manage.createFailed"))),
   });
   return (
     <CreatePageShell section="usecases" title={t("software.manage.createUsecasePage")}>
+      <div className="mb-4 max-w-md">
+        <ProviderOrganizationSelector
+          publication={{
+            organizationId: publishTo,
+            onChange: setChosenOrganization,
+            allowPlatform: getAuthState().role !== "org_admin",
+          }}
+          disabled={createUsecase.isPending}
+        />
+      </div>
       <UsecasePackageForm
         catalog={spackCatalogError ? null : (spackCatalogQ.data ?? null)}
         catalogError={spackCatalogError}
         catalogSearch={spackCatalogSearch}
         catalogSource={spackCatalogSource}
         isPending={createUsecase.isPending}
-        requiresActiveOrganization={getAuthState().role === "org_admin" && !activeOrganizationId}
+        requiresActiveOrganization={getAuthState().role === "org_admin" && !publishTo}
         onSubmit={(payload: UsecasePackageCreate) => createUsecase.mutate(payload)}
         setCatalogPage={setSpackCatalogPage}
         setCatalogSearch={updateSpackCatalogSearch}
@@ -138,16 +161,23 @@ export function SoftwareSpackCatalogCreatePage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const activeOrganizationId = useActiveOrganizationId();
+  const [chosenOrganization, setChosenOrganization] = useState<string | null>();
+  const publishTo = chosenOrganization === undefined ? activeOrganizationId : chosenOrganization;
   const createPackage = useMutation({
     mutationFn: (payload: Parameters<typeof createSpackCatalogPackage>[0]) =>
       createSpackCatalogPackage(
         payload,
-        payload.source === "vendor" ? (activeOrganizationId ?? undefined) : undefined,
+        payload.source === "vendor" ? (publishTo ?? undefined) : undefined,
       ),
-    onSuccess: () => {
+    onSuccess: (_created, payload) => {
       toast.success(t("software.manage.catalogPackageCreated"));
       void queryClient.invalidateQueries({ queryKey: ["software-spack-catalog"] });
-      void navigate(softwareCatalogDestination("spack"));
+      void navigate({
+        ...softwareCatalogDestination("spack"),
+        ...(payload.source === "vendor" && publishTo && publishTo !== activeOrganizationId
+          ? { search: { organizationId: publishTo } }
+          : {}),
+      });
     },
     onError: (err) => toast.error(toUserFacingError(err, t("software.manage.createFailed"))),
   });
@@ -155,9 +185,9 @@ export function SoftwareSpackCatalogCreatePage() {
     <CreatePageShell section="spack" title={t("software.manage.createCatalogPackagePage")}>
       <SpackCatalogPackageForm
         isPending={createPackage.isPending}
-        requiresActiveOrganizationForVendor={
-          getAuthState().role === "org_admin" && !activeOrganizationId
-        }
+        vendorOnly={getAuthState().role === "org_admin"}
+        organizationId={publishTo}
+        onOrganizationChange={setChosenOrganization}
         onSubmit={(payload) => createPackage.mutate(payload)}
       />
     </CreatePageShell>

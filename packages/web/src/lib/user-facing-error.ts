@@ -16,6 +16,7 @@ const COPY: Record<
     notFound: string;
     conflict: string;
     validation: string;
+    invalidNetDrivePath: string;
     rateLimited: string;
     unavailable: string;
     unknown: string;
@@ -28,6 +29,8 @@ const COPY: Record<
     notFound: "资源不存在、已删除或当前不可见，请刷新后重试。",
     conflict: "资源状态已发生变化，请刷新后重试。",
     validation: "提交内容无法处理，请检查输入后重试。",
+    invalidNetDrivePath:
+      "请检查文件和目录名。可用中文、字母、数字、点、下划线、短横线、半角括号和内部空格。完整路径最多 2,048 字节。",
     rateLimited: "操作过于频繁，请稍后再试。",
     unavailable: "平台服务暂时不可用，请稍后重试。",
     unknown: "操作未完成，请稍后重试。",
@@ -41,6 +44,8 @@ const COPY: Record<
       "This resource may not exist, have been deleted, or be unavailable to your account. Refresh and try again.",
     conflict: "The resource changed while you were working. Refresh and try again.",
     validation: "The request could not be processed. Check the inputs and try again.",
+    invalidNetDrivePath:
+      "Use letters, numbers, dots, underscores, hyphens, parentheses and internal spaces in file and folder names. Keep the path within 2,048 UTF-8 bytes.",
     rateLimited: "There have been too many requests. Please try again shortly.",
     unavailable: "The platform is temporarily unavailable. Please try again shortly.",
     unknown: "The operation did not complete. Please try again shortly.",
@@ -148,6 +153,7 @@ export function toUserFacingError(error: unknown, fallback?: string): string {
       : null;
   const effectiveCode = code ?? reason;
 
+  if (effectiveCode === "NETDRIVE_INVALID_PATH") return copy.invalidNetDrivePath;
   if (status === 401 || effectiveCode === "UNAUTHORIZED") return copy.unauthorized;
   if (effectiveCode === "MOBILE_HIGH_RISK_MUTATION_BLOCKED") return copy.desktopRequired;
   if (

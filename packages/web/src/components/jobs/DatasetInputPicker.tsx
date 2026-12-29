@@ -11,6 +11,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { ResourceSelectField } from "../ui/resource-select-field";
 import { SearchInput } from "../ui/search-input";
+import { usecaseFieldId } from "./job-usecase-inputs";
 
 interface DatasetOption {
   assetId: string;
@@ -171,6 +172,7 @@ export function DatasetInputPicker({
   return (
     <div className="space-y-2" data-testid={`submit-usecase-dataset-${descriptor}`}>
       <SearchInput
+        id={usecaseFieldId(descriptor)}
         aria-label={t("jobs.usecase.datasetSearchPlaceholder")}
         data-testid={`submit-usecase-dataset-search-${descriptor}`}
         onChange={(event) => setQuery(event.target.value)}

@@ -77,6 +77,7 @@ export function createSpackCatalogRoutes(
     const pageSize = parsePositiveInteger(c.req.query("pageSize"), "pageSize");
     return c.json(
       await service.list({
+        ids: c.req.queries("id"),
         q: c.req.query("q"),
         limit,
         page,

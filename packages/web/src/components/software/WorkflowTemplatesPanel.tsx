@@ -79,9 +79,8 @@ export function WorkflowTemplatesPanel({
   hasFilter,
   hasNext,
   page,
-  setActiveTag,
+  clearFilters,
   setPage,
-  setSearch,
   toggleFavorite,
   total,
   updateTemplate,
@@ -93,9 +92,8 @@ export function WorkflowTemplatesPanel({
   hasFilter: boolean;
   hasNext: boolean;
   page: number;
-  setActiveTag: (tag: string | null) => void;
+  clearFilters: () => void;
   setPage: (value: number) => void;
-  setSearch: (value: string) => void;
   toggleFavorite: (key: string) => void;
   total: number;
   updateTemplate: (id: string, payload: WorkflowTemplateUpdate, onSuccess: () => void) => void;
@@ -176,14 +174,7 @@ export function WorkflowTemplatesPanel({
           <Box className="h-5 w-5" />
           <span>{t("software.noMatches")}</span>
           {hasFilter ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setSearch("");
-                setActiveTag(null);
-              }}
-            >
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
               {t("software.clearFilters")}
             </Button>
           ) : null}

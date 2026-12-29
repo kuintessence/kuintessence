@@ -487,7 +487,16 @@ function stripQuotes(s: string): string {
 }
 
 function contentDispositionForDownload(filename: string): string {
-  return `attachment; filename="${filename.replace(/["\\\r\n]/g, "_")}"`;
+  const name = filename.replace(/["\\\r\n]/g, "_");
+  const fallback = name.replace(/[^ -~]/g, "_");
+  const disposition = `attachment; filename="${fallback}"`;
+  if (name === fallback) return disposition;
+  // Presigned responses need an ASCII header. Browsers prefer RFC 6266 filename*.
+  const encoded = encodeURIComponent(name).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `${disposition}; filename*=UTF-8''${encoded}`;
 }
 
 /**

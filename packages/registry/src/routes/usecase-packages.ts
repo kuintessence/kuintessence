@@ -49,6 +49,7 @@ export function createUsecasePackageRoutes(
     const principal = await optionalPrincipal(c, opts);
     const orgId = readOrgId(c.req.query("orgId"), principal);
     const result = await service.listPage({
+      ids: c.req.queries("id")?.map((id) => parseUuidParam(id, "usecase package id")),
       principal,
       orgId,
       page: parsePositiveInteger(c.req.query("page"), "page"),

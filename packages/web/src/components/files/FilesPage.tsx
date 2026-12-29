@@ -19,8 +19,9 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { useActiveOrganizationId } from "../../lib/active-organization";
 import { ApiError, api, downloadAuthedFile, uploadFileToNetDrive } from "../../lib/api-client";
-import { listAllNetDriveFiles } from "../../lib/netdrive-client";
+import { listAllNetDriveFiles, netDriveFilesKey } from "../../lib/netdrive-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import type { AgentRow } from "../agents/AgentCard";
 import { ListPageHeader } from "../ListPageHeader";
@@ -63,10 +64,12 @@ const TERMINAL_TRANSFER_STATES = new Set(["succeeded", "failed", "cancelled"]);
 export function FilesPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const activeOrganizationId = useActiveOrganizationId();
   const initialSearch = useMemo(() => new URLSearchParams(window.location.search), []);
   const [cloudSelected, setCloudSelected] = useState<string | null>(
     initialSearch.get("cloudFileId"),
   );
+  const [missingCloudFile, setMissingCloudFile] = useState(false);
   const [clusterSelected, setClusterSelected] = useState<string | null>(null);
   const [agentId, setAgentId] = useState<string>("");
   const [requestedClusterPath, setRequestedClusterPath] = useState("");
@@ -94,7 +97,7 @@ export function FilesPage() {
   const seenFinishedTransfers = useRef(new Map<string, string | null>());
 
   const agentsQ = useQuery({
-    queryKey: ["agents-list"],
+    queryKey: ["agents-list", activeOrganizationId],
     queryFn: () => api.get<{ agents: AgentRow[] }>("/agents"),
     refetchInterval: 30_000,
   });
@@ -114,7 +117,7 @@ export function FilesPage() {
   }, [agentId, selectedAgent]);
 
   const cloudQ = useQuery({
-    queryKey: ["files-cloud"],
+    queryKey: netDriveFilesKey(activeOrganizationId),
     queryFn: listAllNetDriveFiles,
     refetchInterval: 30_000,
   });
@@ -126,6 +129,7 @@ export function FilesPage() {
   const clusterQ = useQuery({
     queryKey: [
       "files-cluster",
+      activeOrganizationId,
       selectedAgent?.agentId,
       selectedAgent?.siteName,
       requestedClusterPath,
@@ -142,7 +146,7 @@ export function FilesPage() {
     refetchInterval: 30_000,
   });
   const transfersQ = useQuery({
-    queryKey: ["files-transfers"],
+    queryKey: ["files-transfers", activeOrganizationId],
     queryFn: () => api.get<TransfersResp>("/files/transfers"),
     refetchInterval: 2_000,
   });
@@ -186,35 +190,49 @@ export function FilesPage() {
     ]);
   };
 
+  const cloudObjects = useMemo(() => cloudQ.data?.data.files ?? [], [cloudQ.data]);
   const handleUpload = async (files: FileList) => {
     if (uploadPendingRef.current || cloudActionsDisabled) return;
     const batch = Array.from(files);
     if (batch.length === 0) return;
     uploadPendingRef.current = true;
     const prefix = cloudPrefix.replace(/\/$/, "") || "users/me";
+    const existingPaths = new Set(cloudObjects.map((entry) => entry.path));
+    let lastUploadedPath: string | undefined;
     try {
       for (const [index, file] of batch.entries()) {
+        const path = `${prefix}/${file.name}`;
+        if (existingPaths.has(path) && !window.confirm(t("files.confirmReplace", { path }))) {
+          continue;
+        }
         setUploadProgress({ current: index + 1, total: batch.length, name: file.name, prefix });
         try {
-          await uploadFileToNetDrive(file, prefix);
+          const uploaded = await uploadFileToNetDrive(file, prefix);
+          existingPaths.add(uploaded.path);
+          lastUploadedPath = uploaded.path;
           toast.success(t("files.uploadSucceeded", { name: file.name }));
         } catch (err) {
           toast.error(toUserFacingError(err, t("files.uploadFailed", { name: file.name })));
         }
       }
+      if (!lastUploadedPath) return;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["files-cloud"] }),
         queryClient.invalidateQueries({ queryKey: ["storage-summary"] }),
         queryClient.invalidateQueries({ queryKey: ["job-files-netdrive"] }),
         queryClient.invalidateQueries({ queryKey: ["command-workdir-cloud-files"] }),
       ]);
+      // Root uploads land in users/me. Reveal the committed location, unless
+      // the user already browsed elsewhere while the transfer was running.
+      const destination = parentCloudPrefix(lastUploadedPath);
+      setCloudPrefix((current) => (current === cloudPrefix ? destination : current));
+      setMissingCloudFile(false);
     } finally {
       uploadPendingRef.current = false;
       setUploadProgress(null);
     }
   };
 
-  const cloudObjects = useMemo(() => cloudQ.data?.data.files ?? [], [cloudQ.data]);
   const clusterEntries = clusterQ.data?.entries ?? [];
   const selectedClusterEntry =
     clusterSelected && clusterQ.data?.path === clusterPath
@@ -246,9 +264,10 @@ export function FilesPage() {
   }, [cloudQ.isSuccess, cloudSelected, selectedCloudObject, cloudPrefix]);
 
   useEffect(() => {
-    if (!cloudQ.isSuccess || !cloudSelected || selectedCloudObject) return;
+    if (!cloudQ.isSuccess || cloudQ.isFetching || !cloudSelected || selectedCloudObject) return;
     setCloudSelected(null);
-  }, [cloudQ.isSuccess, cloudSelected, selectedCloudObject]);
+    setMissingCloudFile(true);
+  }, [cloudQ.isSuccess, cloudQ.isFetching, cloudSelected, selectedCloudObject]);
 
   useEffect(() => {
     if (!clusterQ.isSuccess || !clusterSelected || selectedClusterEntry) return;
@@ -522,6 +541,8 @@ export function FilesPage() {
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:gap-y-0 fluent:gap-x-4">
         <CloudPane
+          key={cloudPrefix}
+          missingSelection={missingCloudFile}
           title={t("files.netdriveTitle")}
           emptyMessage={t("files.netdriveEmpty")}
           disabledMessage={
@@ -537,7 +558,9 @@ export function FilesPage() {
           entries={cloudActionsDisabled ? [] : cloudObjects}
           selected={cloudSelectionVerified ? cloudSelected : null}
           onSelect={(next) => {
-            if (!cloudActionsDisabled) setCloudSelected(next);
+            if (cloudActionsDisabled) return;
+            setMissingCloudFile(false);
+            setCloudSelected(next);
           }}
           onRefresh={refresh}
           onUpload={cloudActionsDisabled ? undefined : handleUpload}
@@ -547,11 +570,13 @@ export function FilesPage() {
           onDelete={cloudActionsDisabled ? undefined : requestCloudDelete}
           deletingId={deletingCloudId}
           onPrefixChange={(next) => {
+            setMissingCloudFile(false);
             setCloudPrefix(next);
             setCloudSelected(null);
           }}
         />
         <ClusterPane
+          key={`${selectedAgent?.agentId}:${clusterPath}`}
           title={t("files.clusterTitle")}
           emptyMessage={t("files.clusterEmpty")}
           noAgentMessage={t("files.clusterNoAgent")}

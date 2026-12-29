@@ -125,6 +125,17 @@ describe("workflow input configuration", () => {
     const bindings = smartMatchWorkflowFiles(model.files, [TRAJECTORY], {});
 
     expect(bindings["slot:convert:trajectory"]?.[0]?.id).toBe(TRAJECTORY.id);
+
+    const backup = { ...TRAJECTORY, name: "traj.xtc.bak", path: "project/轨迹转换/traj.xtc.bak" };
+    expect(smartMatchWorkflowFiles(model.files, [backup], {})).toEqual({});
+    const other = { ...TRAJECTORY, id: "second", path: "second/traj.xtc" };
+    const sample = { ...TRAJECTORY, path: "first/traj.xtc" };
+    expect(smartMatchWorkflowFiles(model.files, [sample, other], {})).toEqual({});
+    expect(smartMatchWorkflowFiles(model.files, [other, TRAJECTORY], {})).toEqual(bindings);
+
+    const competing = model.files.map((input) => ({ ...input, key: "other-slot" }));
+    expect(smartMatchWorkflowFiles([...model.files, ...competing], [TRAJECTORY], {})).toEqual({});
+    expect(smartMatchWorkflowFiles(model.files, [other], bindings)).toEqual(bindings);
   });
 
   test("writes parameter defaults, text bindings, and file metadata back to YAML", () => {
@@ -136,7 +147,10 @@ describe("workflow input configuration", () => {
         "param:threshold": "0.75",
         "slot:convert:options": '{"stride": 10}',
       },
-      { "slot:convert:trajectory": [TRAJECTORY] },
+      { "slot:convert:trajectory": [{ ...TRAJECTORY, relativePath: "sample/traj.xtc" }] },
+    );
+    expect(extractWorkflowInputModel(yaml).files[0]?.bound[0]?.relativePath).toBe(
+      "sample/traj.xtc",
     );
     const parsed = yamlToGraph(yaml);
 

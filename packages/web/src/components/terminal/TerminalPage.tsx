@@ -17,8 +17,10 @@ import { ApiError, api } from "../../lib/api-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { CollectionView } from "../ui/collection-view";
 import { PageHeader, PageShell } from "../ui/page";
 import { RefreshButton } from "../ui/refresh-button";
+import { AuditDrawer } from "./AuditDrawer";
 import { NewSessionDialog } from "./NewSessionDialog";
 import { SessionPane } from "./SessionPane";
 
@@ -63,6 +65,7 @@ export function TerminalPage() {
   const sessionsLoadError = sessionsQ.error as Error | null;
   const sessions = sessionsLoadError ? [] : (sessionsQ.data?.sessions ?? []);
   const open = sessions.filter((s) => s.state !== "closed");
+  const closed = sessions.filter((session) => session.state === "closed");
   const active = open.find((s) => s.id === activeId) ?? open[0] ?? null;
 
   useEffect(() => () => closingFocus.current?.stop(), []);
@@ -363,7 +366,69 @@ export function TerminalPage() {
         </>
       )}
 
+      {closed.length > 0 && <ClosedSessions sessions={closed} />}
+
       <NewSessionDialog open={newOpen} onOpenChange={setNewOpen} onCreated={onCreated} />
     </PageShell>
+  );
+}
+
+function ClosedSessions({ sessions }: { sessions: TerminalSession[] }) {
+  const { t, i18n } = useTranslation();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = sessions.find((session) => session.id === selectedId);
+  const newestFirst = [...sessions].sort((left, right) =>
+    (right.closedAt ?? right.openedAt).localeCompare(left.closedAt ?? left.openedAt),
+  );
+
+  return (
+    <section className="kq-list-surface space-y-3" data-testid="terminal-history">
+      <h2 className="kq-section-title">{t("terminal.closedSessions")}</h2>
+      <CollectionView
+        data={newestFirst}
+        columns={[{ accessorKey: "closedAt", header: t("terminal.auditClosed") }]}
+        table={{ pageSize: 10 }}
+        getKey={(session) => session.id}
+        matches={(session, query) =>
+          [session.siteId, session.agentId, session.remoteUser, session.id].some((value) =>
+            value.toLocaleLowerCase().includes(query),
+          )
+        }
+        contentClassName="divide-y divide-border"
+        renderItem={(session) => (
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-3">
+            <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+              <p className="font-medium">
+                {session.remoteUser}@{session.siteId}
+              </p>
+              <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+                <span>{session.agentId}</span>
+                <span className="font-mono" title={session.id}>
+                  {session.id.slice(0, 8)}
+                </span>
+                {session.closedAt && (
+                  <time dateTime={session.closedAt} className="tabular-nums">
+                    {new Date(session.closedAt).toLocaleString(i18n?.language)}
+                  </time>
+                )}
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => setSelectedId(session.id)}>
+              {t("terminal.openAudit")}
+            </Button>
+          </div>
+        )}
+      />
+      {selected && (
+        <AuditDrawer
+          key={selected.id}
+          session={selected}
+          open
+          onOpenChange={(open) => {
+            if (!open) setSelectedId(null);
+          }}
+        />
+      )}
+    </section>
   );
 }

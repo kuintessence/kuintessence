@@ -205,7 +205,11 @@ function UsecaseCard({
           <div className="truncate text-sm font-semibold">{pkg.name}</div>
         </div>
         <div className={`flex shrink-0 items-center gap-1 ${cardActionLayerClass}`}>
-          <FavoriteButton active={favorite} onClick={onToggleFavorite} />
+          <FavoriteButton
+            name={`${pkg.name} ${formatVersion(pkg.version)}`}
+            active={favorite}
+            onClick={onToggleFavorite}
+          />
           <Badge variant="outline">{formatVersion(pkg.version)}</Badge>
         </div>
       </div>

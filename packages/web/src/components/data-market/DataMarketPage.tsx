@@ -7,6 +7,7 @@ import { useActiveOrganizationId } from "../../lib/active-organization";
 import { getAuthState } from "../../lib/auth";
 import {
   type DataAssetSummary,
+  type DataAssetVersion,
   dataMarketClient,
   type MyDataAccessRequest,
 } from "../../lib/data-market-client";
@@ -41,6 +42,7 @@ export function DataMarketPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const isCurrentView = useWorkspaceGuard();
   const [privateName, setPrivateName] = useState("");
+  const [lastUpload, setLastUpload] = useState<DataAssetVersion | null>(null);
   const [uploading, setUploading] = useState(false);
   const uploadInFlight = useRef(false);
   const uploadAttempt = useRef<{ binding: string; key: string; assetId?: string } | null>(null);
@@ -135,14 +137,25 @@ export function DataMarketPage() {
         if (!isCurrentView()) return;
         attempt.assetId = asset.id;
       }
-      await dataMarketClient.uploadAssetFile(attempt.assetId, privateVersion.trim(), privateFile);
+      const uploaded = await dataMarketClient.uploadAssetFile(
+        attempt.assetId,
+        privateVersion.trim(),
+        privateFile,
+      );
       if (!isCurrentView()) return;
       uploadAttempt.current = null;
+      setScope("private");
+      searchCatalog("");
+      setSelectedId(attempt.assetId);
+      setLastUpload(uploaded);
+      catalogStatus.current?.focus();
       setPrivateName("");
+      setPrivateVersion("v1");
       setPrivateFile(null);
       if (fileInput.current) fileInput.current.value = "";
       setPrivateElements("");
       void cache.invalidateQueries({ queryKey: ["data-market", "catalog"] });
+      void cache.invalidateQueries({ queryKey: ["usecase-dataset-options", organizationId] });
       toast.success(t("dataMarket.privateUploaded", { name: input.name }));
     } catch (error) {
       if (!isCurrentView()) return;
@@ -186,6 +199,7 @@ export function DataMarketPage() {
     <DataAssetDetail
       key={`${revision}:${organizationId}:${selected.id}`}
       asset={selected}
+      uploadedVersion={lastUpload?.assetId === selected.id ? lastUpload : null}
       activeUse={myAccessRequests.data?.activeUseAssetIds.includes(selected.id) ?? false}
       activeUntil={myAccessRequests.data?.activeUseExpiresAt?.[selected.id]}
       accessStateReady={
@@ -517,6 +531,7 @@ export function DataMarketPage() {
 
 function DataAssetDetail({
   asset,
+  uploadedVersion,
   activeUse,
   activeUntil,
   accessStateReady,
@@ -526,6 +541,7 @@ function DataAssetDetail({
   onRequest,
 }: {
   asset: DataAssetSummary;
+  uploadedVersion: DataAssetVersion | null;
   activeUse: boolean;
   activeUntil?: string | null;
   accessStateReady: boolean;
@@ -589,14 +605,22 @@ function DataAssetDetail({
             {asset.description}
           </p>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Badge variant="outline">
-            {t("dataMarket.lifecycle", {
-              lifecycle: t(`dataMarket.lifecycleLabels.${asset.lifecycle}`, {
-                defaultValue: asset.lifecycle,
-              }),
-            })}
-          </Badge>
+        <div className="flex flex-wrap gap-2 empty:hidden">
+          {asset.visibility === "private" && asset.lifecycle === "draft" ? (
+            uploadedVersion?.status === "ready" && (
+              <Badge variant="outline">
+                {t("dataMarket.versionReady", { version: uploadedVersion.version })}
+              </Badge>
+            )
+          ) : (
+            <Badge variant="outline">
+              {t("dataMarket.lifecycle", {
+                lifecycle: t(`dataMarket.lifecycleLabels.${asset.lifecycle}`, {
+                  defaultValue: asset.lifecycle,
+                }),
+              })}
+            </Badge>
+          )}
           {!privateOwnerAccess && !activeUse && !requestPending && (
             <Badge variant="outline">
               {t("dataMarket.accessMode", {

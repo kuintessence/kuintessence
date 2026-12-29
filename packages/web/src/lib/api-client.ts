@@ -2,6 +2,7 @@ import {
   ApiError,
   type ApiErrorEnvelope,
   type MirrorCacheRecord,
+  NetDrivePathSchema,
   type SoftwareAccessRequest,
   type SoftwareAssetCapability,
   type SoftwareAssetImpact,
@@ -310,31 +311,20 @@ interface NetDriveCommitted {
   createdAt: string;
 }
 
-const NETDRIVE_PATH_SAFE = /[^A-Za-z0-9._/-]+/g;
-
-function netDriveSafePath(path: string): string {
-  return path
-    .split("/")
-    .filter(Boolean)
-    .map((segment) => {
-      const safe = segment.replace(NETDRIVE_PATH_SAFE, "_");
-      return safe === "." || safe === ".." ? "_" : safe || "_";
-    })
-    .join("/");
-}
-
 export async function uploadFileToNetDrive(
   file: File,
   pathPrefix: string,
 ): Promise<NetDriveCommitted> {
+  const prefix = pathPrefix.replace(/\/$/, "");
+  const path = prefix ? `${prefix}/${file.name}` : file.name;
+  if (file.name.includes("/") || !NetDrivePathSchema.safeParse(path).success) {
+    throw new ApiError(400, "NETDRIVE_INVALID_PATH", "Invalid NetDrive file path");
+  }
   const buf = await file.arrayBuffer();
   const digest = await crypto.subtle.digest("SHA-256", buf);
   const sha256 = Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
-  const safeName = netDriveSafePath(file.name);
-  const safePrefix = netDriveSafePath(pathPrefix);
-  const path = [safePrefix, safeName].filter(Boolean).join("/");
   const contentType = file.type || "application/octet-stream";
 
   const minted = await api.post<{ success: true; data: NetDriveMinted }>("/netdrive/upload-url", {

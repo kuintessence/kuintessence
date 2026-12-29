@@ -70,6 +70,10 @@ export function WorkflowReviewStep({
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const parsedGraph = useMemo(() => yamlToGraph(yaml), [yaml]);
+  const inputFileCount = model.files.reduce(
+    (total, requirement) => total + (bindings[requirement.key] ?? requirement.bound).length,
+    0,
+  );
   const missingFiles = model.files.filter(
     (requirement) =>
       !requirement.optional &&
@@ -174,7 +178,7 @@ export function WorkflowReviewStep({
               label={t("workflows.creation.review.parameters")}
               value={model.values.length}
             />
-            <Summary label={t("workflows.creation.review.files")} value={model.files.length} />
+            <Summary label={t("workflows.creation.review.files")} value={inputFileCount} />
           </dl>
           {placementSummary.length > 0 ? (
             <section className="space-y-2 text-sm" data-testid="workflow-review-placement">
@@ -543,7 +547,7 @@ function SlotSection({
                         >
                           <SourceIcon className="h-3.5 w-3.5 shrink-0" />
                           <span className="text-xs font-medium [overflow-wrap:anywhere]">
-                            {file.name}
+                            {file.path}
                           </span>
                           <span className="col-start-2 text-[11px] text-muted-foreground">
                             {file.source === "local"

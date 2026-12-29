@@ -153,30 +153,25 @@ export function validTextInput(value: string, contract?: TypedUsecaseInput): boo
   return true;
 }
 
-export function usecaseReady(
-  pkg: UsecasePackage | null,
+export function firstInvalidUsecaseInput(
+  pkg: UsecasePackage,
   inputs: UsecaseInputs,
   dataInputs: JobDataInputs,
   dataInputValidity: Record<string, boolean>,
-): boolean {
-  if (!pkg || hasUnboundInputs(pkg)) return false;
-  const materialInputsReady = visibleInputSlots(pkg).every((slot) => {
+): string | undefined {
+  for (const slot of visibleInputSlots(pkg)) {
     const value = inputs[slot.descriptor];
     const contract = pkg.spec.inputs?.find((input) => input.descriptor === slot.descriptor);
     if (slot.kind === "Text") {
-      return validTextInput(typeof value === "string" ? value : "", contract);
+      if (!validTextInput(typeof value === "string" ? value : "", contract)) return slot.descriptor;
+    } else if (isBatchFileSlot(pkg, slot.descriptor)) {
+      if (!Array.isArray(value) || !value.length) return slot.descriptor;
+    } else if (!value || typeof value !== "object" || Array.isArray(value)) {
+      return slot.descriptor;
     }
-    if (isBatchFileSlot(pkg, slot.descriptor)) {
-      return Array.isArray(value) && value.length > 0;
-    }
-    return value !== null && typeof value === "object" && !Array.isArray(value);
-  });
-  return (
-    materialInputsReady &&
-    datasetInputs(pkg).every((input) => {
-      const selected = dataInputs[input.descriptor] !== undefined;
-      if (!selected) return !input.required;
-      return dataInputValidity[input.descriptor] === true;
-    })
-  );
+  }
+  return datasetInputs(pkg).find((input) => {
+    const selected = dataInputs[input.descriptor] !== undefined;
+    return selected ? dataInputValidity[input.descriptor] !== true : input.required;
+  })?.descriptor;
 }

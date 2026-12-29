@@ -16,6 +16,7 @@ import {
   PackagePlus,
   RefreshCw,
   ShieldAlert,
+  Star,
   Trash2,
   Undo2,
   Workflow,
@@ -89,7 +90,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { LicenseEntitlementPanel } from "./EcosystemGovernancePanels";
 import { RecipeRepositoriesPanel } from "./RecipeRepositoriesPanel";
 import { SandboxScriptCatalog } from "./SandboxScriptCatalog";
-import { AssetStatusBadges, WORKFLOW_TEMPLATE_PAGE_SIZE } from "./SoftwareCatalogControls";
+import {
+  AssetStatusBadges,
+  favoriteKey,
+  WORKFLOW_TEMPLATE_PAGE_SIZE,
+} from "./SoftwareCatalogControls";
 import { SpackMaterialsPanel } from "./SpackMaterialsPanel";
 import { SpackSoftwarePanel } from "./SpackSoftwarePanel";
 import { sourceLabel } from "./software-fields";
@@ -106,11 +111,17 @@ const SOFTWARE_FAVORITES_KEY = "kuintessence.software.favorites";
 
 type SoftwareTab = SoftwareSection;
 
-function readFavoriteKeys(): Set<string> {
-  if (typeof window === "undefined") return new Set();
-  const raw = window.localStorage.getItem(SOFTWARE_FAVORITES_KEY);
-  if (!raw) return new Set();
+const favoritePrefixes = {
+  templates: favoriteKey("template", ""),
+  usecases: favoriteKey("usecase", ""),
+  spack: favoriteKey("spack", ""),
+  scripts: null,
+};
+
+function readFavoriteKeys(storageKey: string): Set<string> {
   try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return new Set();
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return new Set();
     return new Set(parsed.filter((item): item is string => typeof item === "string"));
@@ -119,28 +130,23 @@ function readFavoriteKeys(): Set<string> {
   }
 }
 
-function useSoftwareFavorites(): {
-  favorites: Set<string>;
-  toggleFavorite: (key: string) => void;
-} {
-  const [favorites, setFavorites] = useState<Set<string>>(() => readFavoriteKeys());
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    window.localStorage.setItem(SOFTWARE_FAVORITES_KEY, JSON.stringify([...favorites]));
-  }, [favorites]);
-  return {
-    favorites,
-    toggleFavorite: (key) =>
-      setFavorites((current) => {
-        const next = new Set(current);
-        if (next.has(key)) {
-          next.delete(key);
-        } else {
-          next.add(key);
-        }
-        return next;
-      }),
-  };
+function useSoftwareFavorites(organizationId: string | null) {
+  const scope = JSON.stringify([getAuthState().email, organizationId]);
+  const storageKey = `${SOFTWARE_FAVORITES_KEY}.v2:${scope}`;
+  const [saved, setSaved] = useState(() => ({ storageKey, keys: readFavoriteKeys(storageKey) }));
+  const favorites = saved.storageKey === storageKey ? saved.keys : readFavoriteKeys(storageKey);
+  function toggleFavorite(key: string) {
+    const keys = new Set(favorites);
+    if (keys.has(key)) keys.delete(key);
+    else keys.add(key);
+    setSaved({ storageKey, keys });
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify([...keys]));
+    } catch {
+      // Browsers can block persistent storage. Keep favorites usable in this view.
+    }
+  }
+  return { favorites, toggleFavorite };
 }
 
 function getActiveCreateLink(tab: SoftwareTab): {
@@ -217,6 +223,7 @@ export function SoftwarePage() {
   const activeTab = resolveSoftwareSection(softwarePathname, softwareHash) ?? "templates";
   const { filters, setFilters, position } = useListHistory("/software", {
     search: "",
+    favoritesFor: null as SoftwareTab | null,
     activeTag: null as string | null,
     templatePage: 1,
     usecaseSearch: "",
@@ -241,12 +248,40 @@ export function SoftwarePage() {
     setFilters((current) => ({ ...current, usecasePage: page }));
   const setSpackCatalogPage = (page: number) =>
     setFilters((current) => ({ ...current, spackCatalogPage: page }));
-  const { favorites, toggleFavorite } = useSoftwareFavorites();
   const activeOrganizationId = useActiveOrganizationId();
+  const { favorites, toggleFavorite: toggleSavedKey } = useSoftwareFavorites(activeOrganizationId);
+  const prefix = favoritePrefixes[activeTab];
+  const favoriteIds = prefix
+    ? [...favorites].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length))
+    : [];
+  const onlyFavorites = filters.favoritesFor === activeTab && favoriteIds.length > 0;
+  const templateIds = onlyFavorites && activeTab === "templates" ? favoriteIds : undefined;
+  const usecaseIds = onlyFavorites && activeTab === "usecases" ? favoriteIds : undefined;
+  const spackIds = onlyFavorites && activeTab === "spack" ? favoriteIds : undefined;
+  function setFavoritesOnly(enabled: boolean) {
+    setFilters((current) => ({
+      ...current,
+      favoritesFor: enabled ? activeTab : null,
+      templatePage: activeTab === "templates" ? 1 : current.templatePage,
+      usecasePage: activeTab === "usecases" ? 1 : current.usecasePage,
+      spackCatalogPage: activeTab === "spack" ? 1 : current.spackCatalogPage,
+    }));
+  }
+  function toggleFavorite(key: string) {
+    if (onlyFavorites && favoriteIds.length === 1 && favorites.has(key)) setFavoritesOnly(false);
+    toggleSavedKey(key);
+  }
   const templatesQ = useQuery({
-    queryKey: ["software-templates", templatePage, search, activeTag],
+    queryKey: [
+      "software-templates",
+      templatePage,
+      search,
+      activeTag,
+      ...(templateIds ? [templateIds] : []),
+    ],
     queryFn: () =>
       listWorkflowTemplatePage({
+        ids: templateIds,
         page: templatePage,
         pageSize: WORKFLOW_TEMPLATE_PAGE_SIZE,
         q: search,
@@ -256,9 +291,16 @@ export function SoftwarePage() {
     retry: false,
   });
   const usecasesQ = useQuery({
-    queryKey: ["software-usecases", activeOrganizationId, usecasePage, usecaseSearch],
+    queryKey: [
+      "software-usecases",
+      activeOrganizationId,
+      usecasePage,
+      usecaseSearch,
+      ...(usecaseIds ? [usecaseIds] : []),
+    ],
     queryFn: () =>
       listUsecasePackagePage({
+        ids: usecaseIds,
         orgId: activeOrganizationId ?? undefined,
         page: usecasePage,
         pageSize: WORKFLOW_TEMPLATE_PAGE_SIZE,
@@ -268,13 +310,20 @@ export function SoftwarePage() {
     retry: false,
   });
   const spackCatalogQ = useQuery({
-    queryKey: ["software-spack-catalog", spackCatalogSearch, spackCatalogSource, spackCatalogPage],
+    queryKey: [
+      "software-spack-catalog",
+      spackCatalogSearch,
+      spackCatalogSource,
+      spackCatalogPage,
+      ...(spackIds ? [spackIds] : []),
+    ],
     queryFn: () =>
       listSpackCatalog(
         spackCatalogSearch,
         SPACK_CATALOG_PAGE_SIZE,
         spackCatalogSource,
         spackCatalogPage,
+        ...(spackIds ? [spackIds] : []),
       ),
     staleTime: 5 * 60_000,
     retry: false,
@@ -403,8 +452,8 @@ export function SoftwarePage() {
       request.subject.userId === request.requesterUserId,
   );
   const canSubmitAssets = canManageOrganization && !reviewQueueLoadError;
-  const hasTemplateFilter = search.trim() !== "" || activeTag !== null;
-  const hasUsecaseFilter = usecaseSearch.trim() !== "";
+  const hasTemplateFilter = search.trim() !== "" || activeTag !== null || !!templateIds;
+  const hasUsecaseFilter = usecaseSearch.trim() !== "" || !!usecaseIds;
   const isFetching = templatesQ.isFetching || usecasesQ.isFetching || spackCatalogQ.isFetching;
   const directoryLoading = <LoadingState>{t("common.loading")}</LoadingState>;
   const activeCreateLink = getActiveCreateLink(activeTab);
@@ -772,6 +821,21 @@ export function SoftwarePage() {
       >
         <SoftwareStickyControls
           activeTab={activeTab}
+          favoriteFilter={
+            favoriteIds.length > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant={onlyFavorites ? "default" : "outline"}
+                aria-pressed={onlyFavorites}
+                data-testid="software-favorites-only"
+                onClick={() => setFavoritesOnly(!onlyFavorites)}
+              >
+                <Star className={onlyFavorites ? "fill-current" : undefined} />
+                {t("software.favoritesOnly")}
+              </Button>
+            ) : null
+          }
           activeTag={activeTag}
           search={search}
           setActiveTag={updateTemplateTag}
@@ -794,9 +858,16 @@ export function SoftwarePage() {
               hasFilter={hasTemplateFilter}
               hasNext={templatePageResult?.hasNext ?? false}
               page={templatePageResult?.page ?? templatePage}
-              setActiveTag={updateTemplateTag}
+              clearFilters={() =>
+                setFilters((current) => ({
+                  ...current,
+                  search: "",
+                  activeTag: null,
+                  favoritesFor: null,
+                  templatePage: 1,
+                }))
+              }
               setPage={setTemplatePage}
-              setSearch={updateTemplateSearch}
               toggleFavorite={toggleFavorite}
               updateTemplate={(id, payload, onSuccess) =>
                 updateTemplate.mutate({ id, payload }, { onSuccess })
@@ -894,6 +965,7 @@ export function SoftwarePage() {
 
 function SoftwareStickyControls({
   activeTab,
+  favoriteFilter,
   activeTag,
   search,
   setActiveTag,
@@ -907,6 +979,7 @@ function SoftwareStickyControls({
   usecaseSearch,
 }: {
   activeTab: SoftwareTab;
+  favoriteFilter: ReactNode;
   activeTag: string | null;
   search: string;
   setActiveTag: (tag: string | null) => void;
@@ -953,6 +1026,7 @@ function SoftwareStickyControls({
       </TabsList>
       {activeTab === "templates" ? (
         <CatalogToolbar
+          favoriteFilter={favoriteFilter}
           activeTag={activeTag}
           search={search}
           searchPlaceholder={t("software.searchPlaceholder")}
@@ -965,6 +1039,7 @@ function SoftwareStickyControls({
       ) : null}
       {activeTab === "usecases" ? (
         <CatalogToolbar
+          favoriteFilter={favoriteFilter}
           activeTag={null}
           search={usecaseSearch}
           searchPlaceholder={t("software.usecaseSearchPlaceholder")}
@@ -976,6 +1051,7 @@ function SoftwareStickyControls({
       ) : null}
       {activeTab === "spack" ? (
         <CatalogToolbar
+          favoriteFilter={favoriteFilter}
           activeTag={null}
           search={spackCatalogSearch}
           searchPlaceholder={t("software.manage.catalogSearch")}
@@ -1422,6 +1498,7 @@ function TagButton({
 
 function CatalogToolbar({
   activeTag,
+  favoriteFilter,
   children,
   search,
   searchPlaceholder,
@@ -1433,6 +1510,7 @@ function CatalogToolbar({
 }: {
   activeTag: string | null;
   children?: ReactNode;
+  favoriteFilter: ReactNode;
   search: string;
   searchPlaceholder: string;
   searchTestId: string;
@@ -1453,11 +1531,16 @@ function CatalogToolbar({
           "data-testid": searchTestId,
         }}
         actions={
-          search ? (
-            <Button type="button" variant="ghost" size="sm" onClick={() => setSearch("")}>
-              <X />
-              {t("software.clearSearch")}
-            </Button>
+          search || favoriteFilter ? (
+            <>
+              {favoriteFilter}
+              {search ? (
+                <Button type="button" variant="ghost" size="sm" onClick={() => setSearch("")}>
+                  <X />
+                  {t("software.clearSearch")}
+                </Button>
+              ) : null}
+            </>
           ) : null
         }
       />

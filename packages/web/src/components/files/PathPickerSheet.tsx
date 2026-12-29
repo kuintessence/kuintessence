@@ -20,11 +20,12 @@ import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { ApiError, api } from "../../lib/api-client";
 import { relativeFromNow } from "../../lib/format";
-import { listAllNetDriveFiles } from "../../lib/netdrive-client";
+import { listAllNetDriveFiles, netDriveFilesKey } from "../../lib/netdrive-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
 import type { AgentRow } from "../agents/AgentCard";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 import { ResourceSelectField } from "../ui/resource-select-field";
 import {
   Sheet,
@@ -197,9 +198,9 @@ export function PathPickerSheet({
   }, []);
 
   const handleBrowserSelection = useCallback(
-    (next: PathPickerSelection) => {
+    (next: PathPickerSelection | null) => {
       updateSelection(next);
-      if (next.mode !== "directory") return;
+      if (next?.mode !== "directory") return;
       onSelect(next);
       onOpenChange(false);
     },
@@ -248,7 +249,7 @@ export function PathPickerSheet({
   }, [agentId, selectedAgent]);
 
   const cloudQ = useQuery({
-    queryKey: ["files-cloud", activeOrganizationId],
+    queryKey: netDriveFilesKey(activeOrganizationId),
     queryFn: listAllNetDriveFiles,
     enabled: open && locations.includes("cloud"),
     refetchInterval: open ? 30_000 : false,
@@ -274,10 +275,6 @@ export function PathPickerSheet({
   });
 
   const cloudObjects = useMemo(() => cloudQ.data?.data.files ?? [], [cloudQ.data]);
-  const cloudRows = useMemo(
-    () => buildCloudBrowserRows(cloudObjects, cloudPrefix),
-    [cloudObjects, cloudPrefix],
-  );
   const clusterEntries = clusterQ.data?.entries ?? [];
   const clusterPath = selectedAgent ? requestedClusterPath || clusterQ.data?.path || "" : "";
   const responseClusterRoots = useMemo(
@@ -432,10 +429,11 @@ export function PathPickerSheet({
                 <CloudBrowser
                   mode={mode}
                   prefix={cloudPrefix}
-                  rows={cloudRows}
+                  key={cloudPrefix}
+                  entries={cloudObjects}
                   loading={cloudQ.isLoading}
                   error={cloudQ.error}
-                  selectedPath={selection?.location === "cloud" ? selection.path : null}
+                  selection={selection?.location === "cloud" ? selection : null}
                   onPrefixChange={(next) => {
                     setCloudPrefix(next);
                     updateSelection(null);
@@ -487,10 +485,11 @@ export function PathPickerSheet({
             <CloudBrowser
               mode={mode}
               prefix={cloudPrefix}
-              rows={cloudRows}
+              key={cloudPrefix}
+              entries={cloudObjects}
               loading={cloudQ.isLoading}
               error={cloudQ.error}
-              selectedPath={selection?.location === "cloud" ? selection.path : null}
+              selection={selection?.location === "cloud" ? selection : null}
               onPrefixChange={(next) => {
                 setCloudPrefix(next);
                 updateSelection(null);
@@ -586,26 +585,31 @@ export function PathPickerSheet({
 interface CloudBrowserProps {
   mode: PathPickerMode;
   prefix: string;
-  rows: ReturnType<typeof buildCloudBrowserRows>;
+  entries: NetDriveListItem[];
   loading: boolean;
   error: unknown;
-  selectedPath: string | null;
+  selection: PathPickerSelection | null;
   onPrefixChange: (next: string) => void;
-  onSelect: (selection: PathPickerSelection) => void;
+  onSelect: (selection: PathPickerSelection | null) => void;
 }
 
 function CloudBrowser({
   mode,
   prefix,
-  rows,
+  entries,
   loading,
   error,
-  selectedPath,
+  selection,
   onPrefixChange,
   onSelect,
 }: CloudBrowserProps) {
   const { t, i18n } = useTranslation();
   const language = i18n?.resolvedLanguage ?? i18n?.language;
+  const [query, setQuery] = useState("");
+  const rows = useMemo(
+    () => buildCloudBrowserRows(entries, prefix, query),
+    [entries, prefix, query],
+  );
   return (
     <div className="flex min-h-[420px] flex-col overflow-hidden border-border">
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
@@ -629,10 +633,24 @@ function CloudBrowser({
             {prefix || "/"}
           </span>
         </div>
+        <Input
+          type="search"
+          value={query}
+          className="h-8 min-w-0 w-full text-xs sm:w-60"
+          onChange={(event) => {
+            setQuery(event.target.value);
+            if (selection) onSelect(null);
+          }}
+          aria-label={t("files.searchCloud")}
+          placeholder={t("files.searchCloud")}
+          data-testid="path-picker-cloud-search"
+        />
       </div>
       <BrowserBody loading={loading} error={error} empty={t("files.pathPicker.cloudEmpty")}>
         {rows.length === 0 ? (
-          <EmptyBrowserState message={t("files.pathPicker.cloudEmpty")} />
+          <EmptyBrowserState
+            message={query ? t("files.emptySearch") : t("files.pathPicker.cloudEmpty")}
+          />
         ) : (
           <Table className="w-full table-fixed text-sm">
             <TableHeader className=" text-left text-xs uppercase tracking-wide text-muted-foreground">
@@ -657,7 +675,7 @@ function CloudBrowser({
             <TableBody>
               {rows.map((row) => {
                 if (row.kind === "dir") {
-                  const selected = selectedPath === row.fullPath;
+                  const selected = selection?.path === row.fullPath;
                   return (
                     <TableRow
                       key={`cloud-dir:${row.fullPath}`}
@@ -698,7 +716,7 @@ function CloudBrowser({
                                 location: "cloud",
                                 mode,
                                 path: row.fullPath,
-                                name: row.name,
+                                name: row.name.slice(row.name.lastIndexOf("/") + 1),
                               });
                             }}
                           >
@@ -709,7 +727,7 @@ function CloudBrowser({
                     </TableRow>
                   );
                 }
-                const selected = selectedPath === row.obj.path;
+                const selected = selection?.id === row.obj.id;
                 const usable = cloudObjectCanUse(row.obj);
                 const FileIcon = selected ? Check : File;
                 return (
@@ -723,7 +741,7 @@ function CloudBrowser({
                         mode,
                         path: row.obj.path,
                         id: row.obj.id,
-                        name: row.displayName,
+                        name: row.obj.path.slice(row.obj.path.lastIndexOf("/") + 1),
                         size: row.obj.size,
                       });
                     }}

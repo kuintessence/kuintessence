@@ -1,3 +1,4 @@
+import type { NetDriveListItem } from "@kuintessence/shared/browser";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -9,7 +10,8 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { api, downloadAuthedFile } from "../../lib/api-client";
+import { useActiveOrganizationId } from "../../lib/active-organization";
+import { ApiError, api, downloadAuthedFile } from "../../lib/api-client";
 import { listAllNetDriveFiles } from "../../lib/netdrive-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
@@ -28,6 +30,30 @@ interface NetDriveDownloadUrlResp {
     downloadUrl: string;
     expiresAt: string;
   };
+}
+
+type PublishedFile = { fileMetadataId: string };
+
+interface OutputPublication {
+  jobId: string;
+  state: "pending" | "published";
+  publishedFiles: number;
+  totalFiles: number;
+  files: Record<string, PublishedFile | PublishedFile[]>;
+}
+
+async function loadPublication(jobId: string) {
+  try {
+    const publication = await api.get<OutputPublication>(
+      `/jobs/${encodeURIComponent(jobId)}/output-publication`,
+    );
+    if (publication.jobId !== jobId) throw new Error("Unexpected job in output publication");
+    return publication;
+  } catch (error) {
+    // Older jobs and jobs without a publication record may only have job-scoped cloud files.
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
 }
 
 function fileNameFromUsecaseInputs(
@@ -61,12 +87,23 @@ function fileNameFromUsecaseInputs(
 
 export function JobFilesTab({ job, loading }: JobFilesTabProps) {
   const { t } = useTranslation();
+  const activeOrganizationId = useActiveOrganizationId();
   const needsCloudFiles =
     !!job &&
     !job.federationRunId &&
     ((job.inputStaging?.length ?? 0) > 0 || (job.fileOutputDescriptors?.length ?? 0) > 0);
+  const hasPublication =
+    needsCloudFiles &&
+    job?.status.toLowerCase() === "completed" &&
+    Boolean(job.fileOutputDescriptors?.length);
+  const publicationQ = useQuery({
+    queryKey: ["job-output-publication", activeOrganizationId, job?.id],
+    queryFn: () => (job ? loadPublication(job.id) : null),
+    enabled: hasPublication,
+    retry: false,
+  });
   const cloudQ = useQuery({
-    queryKey: ["job-files-netdrive", job?.id, job?.status],
+    queryKey: ["job-files-netdrive", activeOrganizationId, job?.id, job?.status],
     queryFn: listAllNetDriveFiles,
     enabled: needsCloudFiles,
     staleTime: 30_000,
@@ -87,15 +124,23 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
       )
     : null;
   const cloudActionsDisabled = cloudQ.isLoading || Boolean(cloudError);
-  const outputRows = outputs.map((output) => ({
-    output,
-    files: job.fileOutputDescriptors?.includes(output.descriptor)
-      ? uniqueFilesByPath(findOutputCloudFiles(cloudFiles, job, output.path))
-      : null,
-  }));
+  const publication = hasPublication && publicationQ.isSuccess ? publicationQ.data : null;
+  const cloudFileById = new Map(cloudFiles.map((file) => [file.id, file]));
+  const outputRows = outputs.map((output) => {
+    if (!job.fileOutputDescriptors?.includes(output.descriptor)) return { output, files: null };
+    if (cloudActionsDisabled || publicationQ.isLoading || publicationQ.isError)
+      return { output, files: [] };
+    if (!publication) return { output, files: findLegacyOutputFiles(cloudFiles, job, output.path) };
+
+    // The publication receipt binds each output to its actual NetDrive IDs, including renamed files.
+    const value = publication.files[output.descriptor];
+    const refs = Array.isArray(value) ? value : value ? [value] : [];
+    const files = refs.flatMap((ref) => cloudFileById.get(ref.fileMetadataId) ?? []);
+    return { output, files, unavailable: files.length < refs.length };
+  });
   const hasMissingFiles = cloudQ.isSuccess && outputRows.some(({ files }) => files?.length === 0);
   const status = job.status.toLowerCase();
-  const cloudFileById = new Map(cloudFiles.map((file) => [file.id, file]));
+  const refreshing = cloudQ.isFetching || publicationQ.isFetching;
   const handleCloudDownload = async (fileId: string, filename: string) => {
     try {
       const minted = await api.get<NetDriveDownloadUrlResp>(
@@ -180,13 +225,16 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
           <RefreshButton
             type="button"
             variant="outline"
-            disabled={cloudQ.isFetching}
-            onClick={() => void cloudQ.refetch()}
+            disabled={refreshing}
+            onClick={() => {
+              void cloudQ.refetch();
+              if (hasPublication) void publicationQ.refetch();
+            }}
             data-testid="job-files-refresh"
             label={
-              cloudQ.isFetching
+              refreshing
                 ? t("common.loading")
-                : cloudError
+                : cloudError || publicationQ.isError
                   ? t("common.retry")
                   : t("common.refresh")
             }
@@ -249,6 +297,11 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
                       <div className="font-mono text-xs [overflow-wrap:anywhere]" title={source}>
                         {source}
                       </div>
+                      {!cloudActionsDisabled && !cloudFile?.canUse && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {t("jobs.files.unavailable")}
+                        </p>
+                      )}
                     </div>
                     <div className="min-w-0 @lg:px-3">
                       <div className="text-xs text-muted-foreground @lg:hidden">
@@ -269,9 +322,10 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
                           aria-label={t("jobs.files.downloadInput", { name: source })}
                           title={t("jobs.files.downloadInput", { name: source })}
                           data-testid={`job-file-input-download-${file.fileMetadataId}`}
-                          disabled={cloudActionsDisabled}
+                          disabled={cloudActionsDisabled || !cloudFile?.canUse}
                           onClick={() =>
                             !cloudActionsDisabled &&
+                            cloudFile?.canUse &&
                             handleCloudDownload(file.fileMetadataId, filenameFromPath(source))
                           }
                         >
@@ -308,6 +362,14 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
           <FileOutput className="h-4 w-4 text-muted-foreground" />
           {t("jobs.files.outputs", { defaultValue: "Expected outputs" })}
         </div>
+        {publication?.state === "pending" && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t("jobs.files.publishing", {
+              done: publication.publishedFiles,
+              total: publication.totalFiles,
+            })}
+          </p>
+        )}
         {hasMissingFiles && status === "failed" && (
           <p className="text-sm text-muted-foreground">
             {t("jobs.files.notPublishedFailed", {
@@ -321,7 +383,7 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
           </div>
         ) : (
           <div className="grid min-w-0 grid-cols-1 divide-y divide-border">
-            {outputRows.map(({ output, files: actualFiles }) => {
+            {outputRows.map(({ output, files: actualFiles, unavailable }) => {
               if (!actualFiles) {
                 const value = job.collectedOutputs?.[output.descriptor];
                 return (
@@ -348,7 +410,10 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
                   </div>
                 );
               }
-              const outputPrefix = outputCloudPrefix(job, output.path);
+              const firstFile = actualFiles[0];
+              const outputPrefix = firstFile
+                ? parentPath(firstFile.path)
+                : outputCloudPrefix(job, output.path);
               const canDownloadCluster = !!job.agentId && !!job.workingDir && !isGlob(output.path);
               return (
                 <div key={`${output.descriptor}:${output.path}`} className="py-3">
@@ -389,6 +454,7 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
                               aria-label={t("jobs.files.downloadOutput", {
                                 name: file.path,
                               })}
+                              disabled={!file.canUse}
                               title={t("jobs.files.downloadOutput", { name: file.path })}
                               data-testid={`job-file-output-download-cloud-${output.descriptor}-${file.id}`}
                               onClick={() =>
@@ -398,18 +464,40 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
                               <Download />
                               <span className="min-w-0 [overflow-wrap:anywhere]">
                                 {filenameFromPath(file.path)}
+                                {!file.canUse && (
+                                  <span className="ml-2">
+                                    {t("jobs.commandWorkdir.unavailable")}
+                                  </span>
+                                )}
                               </span>
                             </Button>
                           ))}
                         </div>
+                      ) : publication && !cloudActionsDisabled ? (
+                        <span className="text-xs text-muted-foreground">
+                          {!unavailable &&
+                            t(
+                              publication.state === "pending"
+                                ? "jobs.files.awaitingTransfer"
+                                : "jobs.files.emptyBatch",
+                            )}
+                        </span>
                       ) : (
                         <OutputPublicationDiagnostic
                           descriptor={output.descriptor}
                           status={status}
                           outputPrefix={outputPrefix}
-                          netdriveLoading={cloudQ.isLoading}
-                          netdriveError={cloudError}
+                          netdriveLoading={cloudQ.isLoading || publicationQ.isLoading}
+                          netdriveError={
+                            cloudError ||
+                            (publicationQ.isError ? t("jobs.files.netdriveLoadFailed") : null)
+                          }
                         />
+                      )}
+                      {unavailable && (
+                        <p className="text-xs text-muted-foreground">
+                          {t("jobs.files.publishedUnavailable")}
+                        </p>
                       )}
                     </div>
                     <div className="flex gap-1 @lg:justify-end">
@@ -433,9 +521,12 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
                         aria-label={t("jobs.files.openCloudDirectory", { path: outputPrefix })}
                         title={t("jobs.files.openCloudDirectory", { path: outputPrefix })}
                         data-testid={`job-file-output-open-${output.descriptor}`}
-                        disabled={cloudActionsDisabled}
+                        disabled={cloudActionsDisabled || !firstFile}
                         onClick={() =>
-                          !cloudActionsDisabled && openCloudDirectory({ prefix: outputPrefix })
+                          openCloudDirectory({
+                            prefix: outputPrefix,
+                            fileId: actualFiles.length === 1 ? firstFile?.id : undefined,
+                          })
                         }
                       >
                         <FolderOpen />
@@ -544,33 +635,10 @@ function outputCloudPrefix(job: JobDetail, outputPath: string): string {
   return parentPath(`outputs/${runDir}/${outputPath.replace(/\*/g, "")}`);
 }
 
-function findOutputCloudFiles(
-  files: Array<{ id: string; path: string; size: number; mtime: string }>,
-  job: JobDetail,
-  outputPath: string,
-): Array<{ id: string; path: string; size: number; mtime: string }> {
-  const runDir = job.workingDir ? filenameFromPath(job.workingDir) : job.id;
-  const scopedPatterns = [
-    `${job.id}/${outputPath}`,
-    `outputs/${job.id}/${outputPath}`,
-    `outputs/${runDir}/${outputPath}`,
-  ].map((pattern) => globPattern(pattern.replace(/^\/+/, "")));
-  const scoped = files.filter((file) => scopedPatterns.some((pattern) => pattern.test(file.path)));
-  if (scoped.length > 0) return scoped;
-  if (isGlob(outputPath)) return [];
-  const fallbackPath = outputPath.replace(/^\/+/, "");
-  return files.filter((file) => file.path === fallbackPath);
-}
-
-function uniqueFilesByPath(
-  files: Array<{ id: string; path: string; size: number; mtime: string }>,
-): Array<{ id: string; path: string; size: number; mtime: string }> {
-  const seen = new Set<string>();
-  return files.filter((file) => {
-    if (seen.has(file.path)) return false;
-    seen.add(file.path);
-    return true;
-  });
+function findLegacyOutputFiles(files: NetDriveListItem[], job: JobDetail, outputPath: string) {
+  const path = outputPath.replace(/^\/+/, "");
+  const patterns = [globPattern(`${job.id}/${path}`), globPattern(`outputs/${job.id}/${path}`)];
+  return files.filter((file) => patterns.some((pattern) => pattern.test(file.path)));
 }
 
 function globPattern(pattern: string): RegExp {
@@ -578,7 +646,7 @@ function globPattern(pattern: string): RegExp {
     .split("*")
     .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
     .join("[^/]*");
-  return new RegExp(`(^|/)${escaped}$`);
+  return new RegExp(`^${escaped}$`);
 }
 
 function isGlob(path: string): boolean {
