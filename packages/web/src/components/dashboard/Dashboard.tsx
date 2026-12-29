@@ -66,6 +66,8 @@ export function Dashboard() {
   const local = isLocalMode();
   const role = getAuthState().role;
   const auditAccess = usePlatformCapability("audit.view");
+  const workflowAccess = usePlatformCapability("workflow.submit");
+  const accountAccess = usePlatformCapability("workspace.personal.access");
   const canViewAuditLog =
     !local && (auditAccess.allowed || (role ? hasRole(role as RoleName, Role.OPERATOR) : false));
 
@@ -147,8 +149,9 @@ export function Dashboard() {
       </PageShell>
     );
   }
-  const bootstrap = noHistory && jobs !== undefined && runs !== undefined;
-  const resourcesKnown = local || agentsQ.data !== undefined;
+  const showJobExample = jobsQ.isSuccess && totalJobs === 0;
+  const showWorkflowExample =
+    workflowsQ.isSuccess && totalRuns === 0 && (local || workflowAccess.allowed);
   const showThroughput =
     !partialJobs && (jobsQ.isPending || Boolean(jobsQ.error) || hourlyTotal > 0);
 
@@ -169,10 +172,14 @@ export function Dashboard() {
         </div>
       ) : null}
 
-      {bootstrap && resourcesKnown ? (
+      {showJobExample || showWorkflowExample ? (
         <QuickStart
           onSubmitted={refresh}
-          checkResources={!local && onlineAgentCount(agents) === 0}
+          showJob={showJobExample}
+          showWorkflow={showWorkflowExample}
+          checkResources={!local && (!agentsQ.isSuccess || onlineAgentCount(agents) === 0)}
+          canViewAccounts={accountAccess.allowed}
+          collapsed={!noHistory}
         />
       ) : null}
 

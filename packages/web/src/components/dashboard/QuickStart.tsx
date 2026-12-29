@@ -1,5 +1,5 @@
 import type { PlacementTrace } from "@kuintessence/shared/browser";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { GitBranch, ListTodo, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,9 +32,20 @@ const DEMO_JOB_BODY = {
 export interface QuickStartProps {
   onSubmitted?: () => void;
   checkResources?: boolean;
+  showJob?: boolean;
+  showWorkflow?: boolean;
+  canViewAccounts?: boolean;
+  collapsed?: boolean;
 }
 
-export function QuickStart({ onSubmitted, checkResources = false }: QuickStartProps) {
+export function QuickStart({
+  onSubmitted,
+  checkResources = false,
+  showJob = true,
+  showWorkflow = true,
+  canViewAccounts = false,
+  collapsed = false,
+}: QuickStartProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const isCurrentView = useWorkspaceGuard();
@@ -107,42 +118,25 @@ export function QuickStart({ onSubmitted, checkResources = false }: QuickStartPr
     }
   }
 
-  return (
-    <Card data-testid="quick-start">
-      <CardHeader className="py-0">
-        <CardTitle>{t("quickStart.title")}</CardTitle>
-      </CardHeader>
-      <CardContent className="pb-0">
-        <p
-          className="mb-3 max-w-prose text-sm text-muted-foreground fluent:text-base"
-          role="status"
-        >
-          {t(
-            showAvailability ? `quickStart.availability.${availability}` : "quickStart.description",
-          )}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {!needsCheck && (
-            <Button
-              ref={jobButton}
-              onClick={submitJob}
-              disabled={busy !== null}
-              data-testid="quick-start-submit-job"
-            >
-              {busy === "job" ? <Loader2 className="animate-spin" /> : <ListTodo />}
-              {t("quickStart.submitDemoJob")}
-            </Button>
-          )}
+  const examples = (
+    <div className="flex flex-wrap items-start gap-x-12 gap-y-5">
+      {showWorkflow && (
+        <div className="grid justify-items-start gap-2">
           <Button
             onClick={submitWorkflow}
-            variant={needsCheck ? "default" : "outline"}
+            variant={needsCheck || !showJob ? "default" : "outline"}
             disabled={busy !== null}
             data-testid="quick-start-submit-workflow"
           >
             {busy === "workflow" ? <Loader2 className="animate-spin" /> : <GitBranch />}
             {t("quickStart.runHelloWorld")}
           </Button>
-          {needsCheck && (
+          <p className="text-sm text-muted-foreground">{t("quickStart.workflowHint")}</p>
+        </div>
+      )}
+      {showJob && (
+        <div className="grid justify-items-start gap-2">
+          {needsCheck ? (
             <Button
               variant="outline"
               ref={checkButton}
@@ -154,9 +148,60 @@ export function QuickStart({ onSubmitted, checkResources = false }: QuickStartPr
               {availability === "checking" ? <Loader2 className="animate-spin" /> : <ListTodo />}
               {t("quickStart.checkResources")}
             </Button>
+          ) : (
+            <Button
+              ref={jobButton}
+              onClick={submitJob}
+              disabled={busy !== null}
+              data-testid="quick-start-submit-job"
+            >
+              {busy === "job" ? <Loader2 className="animate-spin" /> : <ListTodo />}
+              {t("quickStart.submitDemoJob")}
+            </Button>
+          )}
+          <p role="status" className="max-w-prose text-sm text-muted-foreground">
+            {showAvailability
+              ? t(`quickStart.availability.${availability}`)
+              : t("quickStart.description")}
+          </p>
+          {availability === "none" && (
+            <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+              <Link to="/agents" className="text-brand underline underline-offset-4">
+                {t("quickStart.checkAgents")}
+              </Link>
+              {canViewAccounts && (
+                <Link
+                  to="/settings"
+                  hash="personal/execution-accounts"
+                  className="text-brand underline underline-offset-4"
+                >
+                  {t("quickStart.checkAccounts")}
+                </Link>
+              )}
+            </div>
           )}
         </div>
-      </CardContent>
+      )}
+    </div>
+  );
+
+  if (collapsed) {
+    return (
+      <details>
+        <summary className="cursor-pointer text-sm font-medium text-brand">
+          {t(showJob ? "quickStart.tryJob" : "quickStart.tryWorkflow")}
+        </summary>
+        <div className="pt-3">{examples}</div>
+      </details>
+    );
+  }
+
+  return (
+    <Card data-testid="quick-start">
+      <CardHeader className="py-0">
+        <CardTitle>{t("quickStart.title")}</CardTitle>
+      </CardHeader>
+      <CardContent className="pb-0">{examples}</CardContent>
     </Card>
   );
 }

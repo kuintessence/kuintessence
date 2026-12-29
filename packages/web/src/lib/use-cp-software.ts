@@ -250,6 +250,12 @@ export function useCpReviewPreinstalledMapping() {
   const activeOrganizationId = useActiveOrganizationId();
   return useMutation<CpSoftwareOverview, Error, PreinstalledMappingReviewRequest>({
     mutationFn: (p) => reviewPreinstalledMapping(p),
+    onError: (error) => {
+      if (error instanceof CpApiError && error.status === 409) {
+        qc.invalidateQueries({ queryKey: [...OVERVIEW_KEY, activeOrganizationId ?? "all"] });
+        qc.invalidateQueries({ queryKey: ["cp-operations-attention", activeOrganizationId] });
+      }
+    },
     onSuccess: (overview) => {
       qc.setQueriesData({ queryKey: [...OVERVIEW_KEY, activeOrganizationId ?? "all"] }, overview);
       qc.invalidateQueries({ queryKey: KEY });

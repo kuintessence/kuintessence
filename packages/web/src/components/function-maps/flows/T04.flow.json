@@ -9,31 +9,31 @@
     {
       "id": "t04.n1",
       "label": "原财务记录",
-      "description": "精确类型、编号与摘要",
+      "description": "选定合同和争议账目",
       "href": "/federation#commercial"
     },
     {
       "id": "t04.n2",
       "label": "发起争议",
-      "description": "草拟、核对与送达",
+      "description": "核对金额和争议理由",
       "href": "/federation#commercial"
     },
     {
       "id": "t04.n3",
       "label": "授权披露",
-      "description": "政策与单次读取分别批准",
+      "description": "政策和披露分别审批",
       "href": "/federation#commercial"
     },
     {
       "id": "t04.n4",
       "label": "仲裁裁决",
-      "description": "仲裁机构根据获准披露的证据签发裁决。",
+      "description": "依据获准证据作出裁决",
       "href": "/federation#cases"
     },
     {
       "id": "t04.n5",
       "label": "本站执行",
-      "description": "按和解协议或裁决核对执行金额，本站批准后再入账。",
+      "description": "核对金额，批准后入账",
       "href": "/federation#commercial"
     }
   ],

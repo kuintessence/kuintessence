@@ -100,6 +100,7 @@ export interface SoftwareGovernancePort {
 
 export interface PreinstalledMappingReviewInput {
   agentId: string;
+  expectedStatus?: "pending";
   mappingId: string;
   decision: "approve" | "reject";
   reviewedBy: string;

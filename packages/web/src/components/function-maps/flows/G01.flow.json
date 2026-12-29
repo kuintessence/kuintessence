@@ -9,43 +9,43 @@
     {
       "id": "g01.n1",
       "label": "输入与文件",
-      "description": "准备任务材料",
+      "description": "备好脚本和输入数据",
       "href": "/files"
     },
     {
       "id": "g01.n2",
       "label": "资源选择",
-      "description": "选择本地或已授权的合作集群和队列。",
+      "description": "选择可用集群和队列",
       "href": "/jobs/new"
     },
     {
       "id": "g01.n3",
       "label": "提交确认",
-      "description": "核对队列和资源用量，需要时先做调度预检。",
+      "description": "核对用量，按需预检",
       "href": "/jobs/new"
     },
     {
       "id": "g01.n6",
       "label": "本地调度",
-      "description": "本地目标提交后按作业记录核查排队、执行和输出。",
+      "description": "查看本地排队进度",
       "href": "/jobs"
     },
     {
       "id": "g01.n7",
       "label": "合作委派",
-      "description": "合作目标另经协议、资源配置、人员能力、预算及远端执行检查。",
+      "description": "确认合作方是否接收",
       "href": "/federation#tasks"
     },
     {
       "id": "g01.n4",
       "label": "执行状态",
-      "description": "本地或远端观察",
+      "description": "查看运行日志和退出码",
       "href": "/jobs"
     },
     {
       "id": "g01.n5",
       "label": "结果文件",
-      "description": "核查可用输出",
+      "description": "按输出路径查找文件",
       "href": "/files"
     }
   ],

@@ -9,37 +9,37 @@
     {
       "id": "t02.n1",
       "label": "双方协议",
-      "description": "约定合作模式与范围",
+      "description": "约定合作模式和范围",
       "href": "/federation#agreements"
     },
     {
       "id": "t02.n2",
       "label": "双边直连",
-      "description": "不依赖联盟链执行",
+      "description": "核对协议和本地授权",
       "href": "/federation#agreements"
     },
     {
       "id": "t02.n3",
       "label": "异步存证",
-      "description": "批准边界内先执行后存证",
+      "description": "限额内先执行后存证",
       "href": "/federation#commercial"
     },
     {
       "id": "t02.n4",
       "label": "链上协调",
-      "description": "认领原请求、锁定额度，取得有效许可后执行。",
+      "description": "锁定额度，取得许可",
       "href": "/federation#market"
     },
     {
       "id": "t02.n5",
       "label": "任务执行",
-      "description": "执行状态独立跟踪",
+      "description": "查看调度和运行状态",
       "href": "/federation#tasks"
     },
     {
       "id": "t02.n6",
       "label": "账务与链回执",
-      "description": "分别核查入账与存证",
+      "description": "核对入账，按需查回执",
       "href": "/federation#commercial"
     }
   ],

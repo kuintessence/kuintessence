@@ -136,7 +136,6 @@ export function OperationsAttentionCards() {
       label: t("sandbox.accounts.reviewTitle"),
       count: snapshot?.pendingAccountMappings ?? null,
       href: "/operations?review=accounts#accounts",
-      external: true,
     },
   ];
   function sandboxAlert(readiness: "critical" | "degraded") {
@@ -187,12 +186,11 @@ export function OperationsAttentionCards() {
 
   return (
     <section
-      className="grid items-start gap-3 xl:grid-cols-2"
+      className="kq-ops-alerts grid items-start gap-3 xl:grid-cols-2"
       aria-label={t("settings.operations.attention.label")}
     >
       {canManagePlatform || getAuthState().role === "operator" ? (
         <AttentionOverviewCard
-          compact
           title={t("settings.operations.attention.approvals.title")}
           icon={ClipboardCheck}
           items={
@@ -206,7 +204,6 @@ export function OperationsAttentionCards() {
         />
       ) : null}
       <AttentionOverviewCard
-        compact
         title={t("settings.operations.attention.alerts.title")}
         icon={BellRing}
         items={alerts}

@@ -9,31 +9,31 @@
     {
       "id": "t06.n1",
       "label": "合作配置",
-      "description": "协议、远端队列与资源配置",
+      "description": "核对协议和队列映射",
       "href": "/settings#security/federation-clusters"
     },
     {
       "id": "t06.n2",
       "label": "提交作业",
-      "description": "提交作业时选择获准使用的合作集群和队列。",
+      "description": "选择获准的合作队列",
       "href": "/jobs/new"
     },
     {
       "id": "t06.n3",
       "label": "联邦委派",
-      "description": "后端复查许可与额度",
+      "description": "复核执行许可和预算",
       "href": "/federation#tasks"
     },
     {
       "id": "t06.n4",
       "label": "远端调度",
-      "description": "远端资源实际接收执行",
+      "description": "核查接收和调度状态",
       "href": "/federation#tasks"
     },
     {
       "id": "t06.n5",
       "label": "结果与停止",
-      "description": "原结果交付和停止回执",
+      "description": "查结果或远端停止回执",
       "href": "/jobs"
     }
   ],

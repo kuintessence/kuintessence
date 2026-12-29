@@ -297,7 +297,7 @@ describe("NewWorkflowPage", () => {
     expect((screen.getByTestId("yaml-input") as HTMLTextAreaElement).value).toContain(
       `name: 工作流${String(new Date().getFullYear()).slice(-2)}`,
     );
-    expect(screen.getByTestId("workflow-title-next").hasAttribute("disabled")).toBe(true);
+    expect(screen.getByTestId("workflow-title-next")).toHaveProperty("disabled", false);
     expect(screen.getByTestId("workflow-readiness").textContent).toContain(
       "workflows.creation.readiness.addNode",
     );
@@ -499,12 +499,29 @@ describe("NewWorkflowPage", () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  test("an empty scratch workflow cannot advance or submit", () => {
+  test("an empty draft can be configured but cannot bypass the editor to preview", async () => {
     renderPage();
     startFromScratch();
-    expect(screen.getByTestId("workflow-title-next").hasAttribute("disabled")).toBe(true);
-    fireEvent.click(screen.getByTestId("workflow-step-review"));
-    expect(screen.getByTestId("submit-workflow").hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByTestId("workflow-step-inputs"));
+    expect(screen.getByTestId("workflow-inputs-step")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("workflow-title-next"));
+    expect(screen.getByTestId("workflow-step-edit").textContent).toContain("1");
+    expect(screen.getByTestId("workflow-step-inputs").textContent).toContain("2");
+    const budget = screen.getByTestId("workflow-resource-budget-cap");
+    fireEvent.change(nativeControl(budget), { target: { value: "12" } });
+    fireEvent.click(screen.getByTestId("workflow-title-next"));
+    expect(screen.getByTestId("workflow-step-edit").getAttribute("aria-current")).toBe("step");
+    expect(toast.error).toHaveBeenCalledWith("workflows.creation.readiness.reviewNeedsNode");
+    openReview();
+    expect(screen.queryByTestId("submit-workflow")).toBeNull();
+    fireEvent.click(screen.getByTestId("workflow-title-next"));
+    expect(screen.getByTestId("workflow-resource-budget-cap")).toHaveProperty("value", "12");
+    fireEvent.click(await screen.findByTestId("workflow-readiness"));
+    fireEvent.change(nativeControl(screen.getByTestId("yaml-input")), {
+      target: { value: WORKFLOW_DOC },
+    });
+    openReview();
+    expect(screen.getByTestId("submit-workflow")).toBeTruthy();
     expect(post).not.toHaveBeenCalled();
   });
 

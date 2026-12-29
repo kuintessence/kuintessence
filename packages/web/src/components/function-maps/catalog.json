@@ -1298,7 +1298,7 @@
     "details": {
       "g01.n1": {
         "labelEn": "Inputs and files",
-        "descriptionEn": "Prepare task materials",
+        "descriptionEn": "Prepare script & data",
         "section": {
           "zh": "",
           "en": ""
@@ -1321,7 +1321,11 @@
       },
       "g01.n2": {
         "labelEn": "Resources",
-        "descriptionEn": "Choose a local or authorized partner cluster and queue.",
+        "descriptionEn": "Pick cluster & queue",
+        "purpose": {
+          "zh": "选择本地或已授权的合作集群和队列。",
+          "en": "Choose a local or authorized partner cluster and queue."
+        },
         "section": {
           "zh": "提交作业",
           "en": "Submit job"
@@ -1344,7 +1348,11 @@
       },
       "g01.n3": {
         "labelEn": "Review",
-        "descriptionEn": "Review the queue and requested resources. Run a scheduling preview if needed.",
+        "descriptionEn": "Preview if needed",
+        "purpose": {
+          "zh": "核对队列和资源用量，按需预检。",
+          "en": "Check the queue and resources. Run a preview if needed."
+        },
         "section": {
           "zh": "提交作业",
           "en": "Submit job"
@@ -1352,8 +1360,8 @@
         "lane": "user",
         "symbol": "task",
         "prerequisites": {
-          "zh": "队列仍可选、参数与输入有效；后端独立检查账号、配额和软件条件。失败时在原表单修正；结果不确定时先查记录，不据图自动重投。",
-          "en": "Queue remains selectable and inputs are valid. The server checks identity, quota and software. Correct failures in the existing form; if submission is uncertain, inspect records before resubmitting."
+          "zh": "确认队列可用，参数和输入有效。提交时会检查账号、配额和软件权限。校验失败后在原表单修正。结果不明时先查作业记录，避免重复提交。",
+          "en": "Check queue availability, parameters and inputs. Submission checks the account, quota and software permissions. Fix validation errors in the form. If the outcome is unclear, check the job list before submitting again."
         },
         "input": {
           "zh": "队列、命令和资源用量",
@@ -1367,7 +1375,11 @@
       },
       "g01.n6": {
         "labelEn": "Local dispatch",
-        "descriptionEn": "For a local target, inspect the job record for queueing, execution and outputs.",
+        "descriptionEn": "Track queue status",
+        "purpose": {
+          "zh": "本地目标提交后按作业记录核查排队、执行和输出。",
+          "en": "For a local target, inspect the job record for queueing, execution and outputs."
+        },
         "section": {
           "zh": "作业列表",
           "en": "Job list"
@@ -1375,8 +1387,8 @@
         "lane": "system",
         "symbol": "task",
         "prerequisites": {
-          "zh": "已确认的本地目标、参数、账号及配额检查通过；受理记录不代表计算完成。",
-          "en": "Confirmed local target, parameters, execution identity and quota checks must pass. Acceptance is not completion."
+          "zh": "提交前核对本地队列、参数、账号和配额。收到作业编号后，查看运行状态确认是否完成。",
+          "en": "Check the local queue, parameters, account and quota before submitting. After you receive a job ID, check the job status for completion."
         },
         "input": {
           "zh": "提交参数与本地队列",
@@ -1390,7 +1402,11 @@
       },
       "g01.n7": {
         "labelEn": "Delegation",
-        "descriptionEn": "Partner targets additionally validate agreement, resource profile, personnel grants, budget and remote execution.",
+        "descriptionEn": "Check acceptance",
+        "purpose": {
+          "zh": "用委派编号跟踪合作集群的接收和执行状态。",
+          "en": "Use the delegation ID to track acceptance and execution on the partner cluster."
+        },
         "section": {
           "zh": "",
           "en": ""
@@ -1399,8 +1415,8 @@
         "symbol": "task",
         "capability": "delegation.read",
         "prerequisites": {
-          "zh": "核对合作集群、协议、资源配置、人员授权和费用上限。提交时由服务端复查。",
-          "en": "Partner target, original agreement, profile, explicit grants and cost bounds must be valid and rechecked by the server."
+          "zh": "核对合作集群、协议、资源配置、人员授权和费用上限。提交时会复查这些条件和远端执行权限。",
+          "en": "Check the partner cluster, agreement, resource profile, user permissions and spending limit. Submission verifies these conditions and permission to run remotely."
         },
         "input": {
           "zh": "提交参数与合作集群",
@@ -1414,7 +1430,7 @@
       },
       "g01.n4": {
         "labelEn": "Status",
-        "descriptionEn": "Local or remote observations",
+        "descriptionEn": "View logs & exit code",
         "section": {
           "zh": "作业列表",
           "en": "Job list"
@@ -1437,7 +1453,7 @@
       },
       "g01.n5": {
         "labelEn": "Output files",
-        "descriptionEn": "Verify available results",
+        "descriptionEn": "Follow output paths",
         "section": {
           "zh": "",
           "en": ""
@@ -1527,7 +1543,7 @@
     "details": {
       "g02.n1": {
         "labelEn": "Choose template",
-        "descriptionEn": "Reuse a computation structure",
+        "descriptionEn": "Reuse or start fresh",
         "section": {
           "labelKey": "software.tabs.templates"
         },
@@ -1549,7 +1565,7 @@
       },
       "g02.n2": {
         "labelEn": "Configure steps",
-        "descriptionEn": "Steps and input/output mappings",
+        "descriptionEn": "Link steps & inputs",
         "section": {
           "zh": "工作流编辑器",
           "en": "Workflow editor"
@@ -1557,8 +1573,8 @@
         "lane": "user",
         "symbol": "task",
         "prerequisites": {
-          "zh": "模板可复用或手动编排；槽位、输入输出映射与参数必须通过现有编辑器校验。",
-          "en": "Reuse a template or compose manually; the editor validates slots, mappings and parameters."
+          "zh": "使用模板或手动添加步骤后，检查每个步骤的槽位、输入输出映射和参数，修正编辑器标出的错误。",
+          "en": "After adding steps manually or from a template, check the slots, input and output mappings, and parameters. Fix any errors flagged by the editor."
         },
         "input": {
           "zh": "模板或已有步骤",
@@ -1572,7 +1588,11 @@
       },
       "g02.n3": {
         "labelEn": "Resources",
-        "descriptionEn": "Queue, software and execution identity",
+        "descriptionEn": "Check run settings",
+        "purpose": {
+          "zh": "目标队列、软件与账号",
+          "en": "Queue, software and execution identity"
+        },
         "section": {
           "zh": "工作流编辑器 · 资源",
           "en": "Workflow editor · Resources"
@@ -1595,7 +1615,7 @@
       },
       "g02.n4": {
         "labelEn": "Follow runs",
-        "descriptionEn": "Steps, logs and outputs",
+        "descriptionEn": "Check logs per step",
         "section": {
           "zh": "运行记录",
           "en": "Runs"
@@ -1603,8 +1623,8 @@
         "lane": "user",
         "symbol": "wait",
         "prerequisites": {
-          "zh": "先选择一个运行实例；节点状态、日志和输出由已有运行页面提供。失败、取消或循环节点以该实例为准，本图不模拟执行。",
-          "en": "Select a run instance for actual node state, logs and outputs. Failure, cancellation and loops belong to that instance; this template does not simulate execution."
+          "zh": "选择要查看的运行实例。排查失败、取消或循环执行的步骤时，核对该次运行中的步骤状态、日志和输出。",
+          "en": "Select the run to investigate. For failed, canceled or repeated steps, check each step’s status, logs and outputs in that run."
         },
         "input": {
           "zh": "运行实例",
@@ -1911,7 +1931,7 @@
     "details": {
       "g04.n1": {
         "labelEn": "Discover",
-        "descriptionEn": "Browse datasets and versions",
+        "descriptionEn": "Search by name",
         "section": {
           "zh": "数据目录",
           "en": "Catalog"
@@ -1934,7 +1954,11 @@
       },
       "g04.n2": {
         "labelEn": "Request access",
-        "descriptionEn": "Choose a version, explain its use and check the review on the original request.",
+        "descriptionEn": "Specify version & use",
+        "purpose": {
+          "zh": "选择数据版本并填写使用目的。在原申请中查看审核意见。",
+          "en": "Choose a version, explain its use and check the review on the original request."
+        },
         "section": {
           "zh": "数据详情",
           "en": "Version details"
@@ -1957,7 +1981,7 @@
       },
       "g04.n3": {
         "labelEn": "Provider review",
-        "descriptionEn": "Decide within resource scope",
+        "descriptionEn": "Review scope & use",
         "section": {
           "labelKey": "cp.data.permissions"
         },
@@ -1993,12 +2017,20 @@
           "prerequisites": {
             "zh": "选择申请过的数据版本。审批通过后还要确认使用权已生效。",
             "en": "Select the requested version and verify that access has taken effect."
+          },
+          "summary": {
+            "zh": "查看审批意见和使用权",
+            "en": "Check access status"
           }
         }
       },
       "g04.n4": {
         "labelEn": "Use in job",
-        "descriptionEn": "Select an available version under Data inputs in the job form.",
+        "descriptionEn": "Pick a usable version",
+        "purpose": {
+          "zh": "提交作业时，在“数据输入”中选择可用的数据版本。",
+          "en": "Select an available version under Data inputs in the job form."
+        },
         "section": {
           "zh": "提交作业 · 数据输入",
           "en": "Submit job · Data inputs"
@@ -2641,7 +2673,7 @@
     "details": {
       "g08.n1": {
         "labelEn": "Software catalog",
-        "descriptionEn": "Choose software and version",
+        "descriptionEn": "Pick app & version",
         "section": {
           "labelKey": "software.tabs.spack"
         },
@@ -2663,7 +2695,7 @@
       },
       "g08.n2": {
         "labelEn": "Install policy",
-        "descriptionEn": "Operations permitted by the provider",
+        "descriptionEn": "Check install options",
         "section": {
           "labelKey": "cp.software.views.clusters"
         },
@@ -2685,7 +2717,11 @@
       },
       "g08.n3": {
         "labelEn": "Runtime inputs",
-        "descriptionEn": "Install inputs and runtime contract",
+        "descriptionEn": "Verify runtime links",
+        "purpose": {
+          "zh": "安装输入和运行约定",
+          "en": "Install inputs and runtime contract"
+        },
         "section": {
           "labelKey": "cp.software.views.runtime"
         },
@@ -2707,7 +2743,11 @@
       },
       "g08.n4": {
         "labelEn": "Cluster status",
-        "descriptionEn": "Check actual installation and availability",
+        "descriptionEn": "Check availability",
+        "purpose": {
+          "zh": "查看目标集群的安装进度，确认软件可用。",
+          "en": "Track installation progress and check software availability on the target cluster."
+        },
         "section": {
           "zh": "集群列表",
           "en": "Cluster list"
@@ -2715,8 +2755,8 @@
         "lane": "system",
         "symbol": "wait",
         "prerequisites": {
-          "zh": "实际操作可能排队、运行、失败或完成；只在已有软件记录内核查，失败按原操作与策略处理，图示不触发安装。",
-          "en": "Actual operations may be queued, running, failed or completed. Inspect the existing record and handle failures under its policy; the diagram never installs software."
+          "zh": "在软件安装记录中查看排队、运行或完成状态。安装失败时，打开原记录核对失败原因和集群安装策略。",
+          "en": "Check the installation record for queue status, progress or completion. If installation fails, review the original record and the cluster installation policy."
         },
         "input": {
           "zh": "安装记录或预装映射",
@@ -2785,7 +2825,11 @@
     "details": {
       "g09.n1": {
         "labelEn": "Choose source",
-        "descriptionEn": "Choose cluster files, upload a file or use your drive.",
+        "descriptionEn": "Choose input files",
+        "purpose": {
+          "zh": "选择集群文件、上传文件或网盘中的文件。",
+          "en": "Choose cluster files, upload a file or use your drive."
+        },
         "section": {
           "labelKey": "cp.data.import"
         },
@@ -2807,7 +2851,11 @@
       },
       "g09.n2": {
         "labelEn": "Dataset asset",
-        "descriptionEn": "Create or select a dataset before importing its first or next version.",
+        "descriptionEn": "Pick or add a dataset",
+        "purpose": {
+          "zh": "先创建或选择数据资产，再为它导入版本。",
+          "en": "Create or select a dataset before importing its first or next version."
+        },
         "section": {
           "labelKey": "cp.data.assets"
         },
@@ -2829,15 +2877,19 @@
       },
       "g09.n3": {
         "labelEn": "Dataset version",
-        "descriptionEn": "Immutable content identity",
+        "descriptionEn": "Check import status",
+        "purpose": {
+          "zh": "创建不可变版本并核对内容标识。",
+          "en": "Create an immutable version and verify its content ID."
+        },
         "section": {
           "labelKey": "cp.data.replica"
         },
         "lane": "user",
         "symbol": "task",
         "prerequisites": {
-          "zh": "创建不可变版本并核查内容标识；版本与资产归属分开，不能把目录描述当作数据已复制。",
-          "en": "Create an immutable version and verify its content identity. Ownership and versions are separate; catalog registration does not prove data transfer."
+          "zh": "确认版本所属的资产和源文件。登记资产后，还要查看导入状态，确认文件已复制。",
+          "en": "Check the parent asset and source files. After registering the asset, check the import status to confirm that the files were copied."
         },
         "input": {
           "zh": "资产、版本号和源文件",
@@ -2851,7 +2903,7 @@
       },
       "g09.n4": {
         "labelEn": "Publish and review",
-        "descriptionEn": "Visibility and access requests",
+        "descriptionEn": "Review requests",
         "section": {
           "labelKey": "cp.data.permissions"
         },
@@ -2873,7 +2925,7 @@
       },
       "g09.n5": {
         "labelEn": "Data catalog",
-        "descriptionEn": "Discover and request data",
+        "descriptionEn": "Check visibility",
         "section": {
           "zh": "",
           "en": ""
@@ -3896,7 +3948,7 @@
     "details": {
       "g14.n1": {
         "labelEn": "Credentials",
-        "descriptionEn": "Controlled connection materials",
+        "descriptionEn": "Verify login details",
         "section": {
           "zh": "",
           "en": ""
@@ -3904,8 +3956,8 @@
         "lane": "user",
         "symbol": "task",
         "prerequisites": {
-          "zh": "有凭据管理权限并核实目标；图示不读取或展示凭据内容。",
-          "en": "Requires credential management permission and a verified target. The map never reads or displays secrets."
+          "zh": "先确认有凭据管理权限，再核对凭据对应的连接目标。",
+          "en": "Check that you can manage credentials and verify the connection target for the selected credential."
         },
         "input": {
           "zh": "连接目标和凭据",
@@ -3919,7 +3971,7 @@
       },
       "g14.n2": {
         "labelEn": "Open terminal",
-        "descriptionEn": "Connect to an authorized resource",
+        "descriptionEn": "Connect if authorized",
         "section": {
           "zh": "",
           "en": ""
@@ -3927,8 +3979,8 @@
         "lane": "user",
         "symbol": "task",
         "prerequisites": {
-          "zh": "目标授权、连接材料与现有终端校验通过；连接失败回到原入口核查，不推断具体故障原因。",
-          "en": "Target authorization, connection materials and terminal checks must pass. Inspect failures in the existing entrance without inferring a cause."
+          "zh": "确认有权连接目标并选好对应凭据。连接失败时，按终端提示核对目标、权限和凭据。",
+          "en": "Confirm you have access to the target and select its credentials. If the connection fails, use the terminal error to check the target, access and credentials."
         },
         "input": {
           "zh": "获准资源与连接身份",
@@ -3942,7 +3994,7 @@
       },
       "g14.n3": {
         "labelEn": "Active sessions",
-        "descriptionEn": "Inspect and manage connections",
+        "descriptionEn": "Check session status",
         "section": {
           "zh": "",
           "en": ""
@@ -3965,7 +4017,7 @@
       },
       "g14.n4": {
         "labelEn": "Playback",
-        "descriptionEn": "Read accessible recordings",
+        "descriptionEn": "Play session records",
         "section": {
           "zh": "",
           "en": ""
@@ -3973,8 +4025,8 @@
         "lane": "user",
         "symbol": "end",
         "prerequisites": {
-          "zh": "仅有实际录制且获准读取时可回放；连接建立不证明录制存在。",
-          "en": "Playback requires an actual recording and read permission; an established connection does not prove a recording exists."
+          "zh": "先查找对应会话的录制记录。只有已录制且有权查看的会话才能回放。",
+          "en": "Find the recording for the session. Playback requires a recording and permission to view it."
         },
         "input": {
           "zh": "会话与录制时间",
@@ -4501,7 +4553,7 @@
     "details": {
       "g17.n1": {
         "labelEn": "Asset submission",
-        "descriptionEn": "Submit software or an access request",
+        "descriptionEn": "Submit or reuse",
         "section": {
           "labelKey": "software.tabs.spack"
         },
@@ -4523,7 +4575,7 @@
       },
       "g17.n2": {
         "labelEn": "Platform review",
-        "descriptionEn": "Verify provenance and publication scope",
+        "descriptionEn": "Verify source & scope",
         "section": {
           "zh": "审核队列",
           "en": "Review queue"
@@ -4546,11 +4598,15 @@
         "applicantSection": {
           "zh": "授权与发布管理 · 发布者工作台",
           "en": "Publisher workspace"
+        },
+        "applicantSummary": {
+          "zh": "查看软件审核状态",
+          "en": "Track review status"
         }
       },
       "g17.n3": {
         "labelEn": "Publish versions",
-        "descriptionEn": "Official derivatives and visible versions",
+        "descriptionEn": "Set release visibility",
         "section": {
           "zh": "发布管理",
           "en": "Publishing"
@@ -4558,8 +4614,8 @@
         "lane": "user",
         "symbol": "task",
         "prerequisites": {
-          "zh": "官方派生、发布和主体可见性受现有能力约束；不能由发布推断使用或安装许可。",
-          "en": "Official derivation, publication and subject visibility require existing capabilities; publication does not imply use or installation grants."
+          "zh": "基于官方版本派生、发布版本或设置可见范围前，确认有相应权限。发布后仍需单独授权使用和安装。",
+          "en": "Check your permissions before deriving a version from an official release, publishing or changing visibility. Use and installation require separate grants."
         },
         "input": {
           "zh": "已批准的资产",
@@ -4573,11 +4629,15 @@
         "applicantSection": {
           "zh": "授权与发布管理 · 发布者工作台",
           "en": "Publisher workspace"
+        },
+        "applicantSummary": {
+          "zh": "核对软件发布状态",
+          "en": "Check release status"
         }
       },
       "g17.n4": {
         "labelEn": "Lifecycle",
-        "descriptionEn": "Deprecate, revoke or restore",
+        "descriptionEn": "Retire or restore",
         "section": {
           "zh": "生命周期",
           "en": "Lifecycle"
@@ -4585,8 +4645,8 @@
         "lane": "user",
         "symbol": "end",
         "prerequisites": {
-          "zh": "生命周期是独立维护动作，停用、撤回和恢复沿用现有确认及服务端约束，不要求每项都执行。",
-          "en": "Lifecycle operations are independent maintenance actions; deprecation, revocation and restoration retain existing confirmations and server checks."
+          "zh": "根据版本状态选择停用、撤回或恢复。只需确认本次操作，提交时会校验状态和权限。",
+          "en": "Choose whether to deactivate, withdraw or restore the version. Confirm only the selected action. Submission checks the version status and permissions."
         },
         "input": {
           "zh": "版本及操作原因",
@@ -4600,11 +4660,15 @@
         "applicantSection": {
           "zh": "授权与发布管理 · 发布者工作台",
           "en": "Publisher workspace"
+        },
+        "applicantSummary": {
+          "zh": "查看资产当前状态",
+          "en": "Check asset status"
         }
       },
       "g17.n5": {
         "labelEn": "Downstream grants",
-        "descriptionEn": "Use and installation permissions",
+        "descriptionEn": "Verify access rights",
         "section": {
           "zh": "授权与发布管理",
           "en": "Access and publishing"
@@ -4683,7 +4747,7 @@
     "details": {
       "g18.n1": {
         "labelEn": "License evidence",
-        "descriptionEn": "References, digests and justification",
+        "descriptionEn": "Cite license evidence",
         "section": {
           "labelKey": "software.license.claimsTitle"
         },
@@ -4705,7 +4769,7 @@
       },
       "g18.n2": {
         "labelEn": "Review",
-        "descriptionEn": "Check purpose and subject scope",
+        "descriptionEn": "Verify scope & use",
         "section": {
           "zh": "声明审批",
           "en": "Review claims"
@@ -4728,11 +4792,19 @@
         "applicantSection": {
           "zh": "License 授权声明",
           "en": "License entitlement claims"
+        },
+        "applicantSummary": {
+          "zh": "查看许可声明审批结果",
+          "en": "Check the decision"
         }
       },
       "g18.n3": {
         "labelEn": "Consumer grant",
-        "descriptionEn": "Choose “Consumer use entitlement” in the license claim.",
+        "descriptionEn": "Check run rights",
+        "purpose": {
+          "zh": "在授权范围中选择“使用方运行授权”。",
+          "en": "Choose “Consumer use entitlement” in the license claim."
+        },
         "section": {
           "zh": "License 授权声明 · 授权范围",
           "en": "License entitlement claims · Entitlement scope"
@@ -4755,7 +4827,11 @@
       },
       "g18.n4": {
         "labelEn": "Provider grant",
-        "descriptionEn": "Choose “Compute Center source/install entitlement” in the license claim.",
+        "descriptionEn": "Check install rights",
+        "purpose": {
+          "zh": "在授权范围中选择“算力中心源码/安装授权”。",
+          "en": "Choose “Compute Center source/install entitlement” in the license claim."
+        },
         "section": {
           "zh": "License 授权声明 · 授权范围",
           "en": "License entitlement claims · Entitlement scope"
@@ -4778,7 +4854,7 @@
       },
       "g18.n5": {
         "labelEn": "Bind runtime",
-        "descriptionEn": "Environment, materials and target cluster",
+        "descriptionEn": "Verify cluster setup",
         "section": {
           "labelKey": "cp.software.views.runtime"
         },
@@ -5341,7 +5417,11 @@
     "details": {
       "g21.n1": {
         "labelEn": "Prepare materials",
-        "descriptionEn": "Agreement, snapshot and environment lock",
+        "descriptionEn": "Verify input digests",
+        "purpose": {
+          "zh": "协议、快照与环境锁",
+          "en": "Agreement, snapshot and environment lock"
+        },
         "section": {
           "labelKey": "federation.assets.materials"
         },
@@ -5364,7 +5444,7 @@
       },
       "g21.n2": {
         "labelEn": "Submit delegation",
-        "descriptionEn": "Resources and cost ceiling",
+        "descriptionEn": "Check budget limits",
         "section": {
           "labelKey": "federation.tasks.new"
         },
@@ -5387,7 +5467,7 @@
       },
       "g21.n3": {
         "labelEn": "Track execution",
-        "descriptionEn": "Separate receipt from computation",
+        "descriptionEn": "Track remote runs",
         "section": {
           "zh": "任务详情",
           "en": "Task details"
@@ -5411,7 +5491,7 @@
       },
       "g21.n4": {
         "labelEn": "Save to drive",
-        "descriptionEn": "Copy, verify and make usable",
+        "descriptionEn": "Verify copied files",
         "section": {
           "zh": "任务详情 · 结果",
           "en": "Task results"
@@ -5435,7 +5515,7 @@
       },
       "g21.n5": {
         "labelEn": "Confirm delivery",
-        "descriptionEn": "Confirm the original result receipt",
+        "descriptionEn": "Confirm after import",
         "section": {
           "zh": "任务详情 · 回执",
           "en": "Delivery receipt"
@@ -5444,8 +5524,8 @@
         "lane": "system",
         "symbol": "end",
         "prerequisites": {
-          "zh": "导入成功和原回执身份核对后确认；回执发送失败重试原回执，不重新计算。",
-          "en": "Confirm successful import and original receipt identity. Retry failed receipt delivery without rerunning computation."
+          "zh": "确认导入成功后，核对原回执编号再发送确认。发送失败时只重试原回执，避免重复计算。",
+          "en": "After import succeeds, verify the original receipt ID and confirm delivery. If sending fails, retry the same receipt to avoid rerunning the computation."
         },
         "input": {
           "zh": "原结果回执",
@@ -5519,7 +5599,7 @@
     "details": {
       "g22.n1": {
         "labelEn": "Public demand",
-        "descriptionEn": "Publish and browse the directory",
+        "descriptionEn": "Find open requests",
         "section": {
           "labelKey": "federation.market.directory"
         },
@@ -5542,7 +5622,7 @@
       },
       "g22.n2": {
         "labelEn": "Private request",
-        "descriptionEn": "Find the original reservation in its contract",
+        "descriptionEn": "Find the reservation",
         "section": {
           "zh": "合同详情 · 私有需求",
           "en": "Contract · Requests"
@@ -5566,7 +5646,7 @@
       },
       "g22.n3": {
         "labelEn": "Review claim",
-        "descriptionEn": "Bind the contract and original request",
+        "descriptionEn": "Match contract & ID",
         "section": {
           "labelKey": "federation.market.directory"
         },
@@ -5574,8 +5654,8 @@
         "lane": "user",
         "symbol": "condition",
         "prerequisites": {
-          "zh": "原预约已送达且合同、双方和原编号一致；认领不授予预算、执行权或新增一份任务。",
-          "en": "The original reservation must be delivered and match contract, parties and ID. Claiming grants neither budget nor execution permission and creates no duplicate task."
+          "zh": "确认原预约已送达，核对合同、双方机构和预约编号。认领沿用原任务，预算和执行权限仍需单独批准。",
+          "en": "Confirm delivery of the original reservation and match the contract, parties and reservation ID. Claiming keeps the original task. Budget and execution rights require separate approval."
         },
         "input": {
           "zh": "需求编号和对应原预约",
@@ -5589,7 +5669,11 @@
       },
       "g22.n4": {
         "labelEn": "Ledger record",
-        "descriptionEn": "Acceptance, submission and reconciliation",
+        "descriptionEn": "Verify confirmation",
+        "purpose": {
+          "zh": "用原交易编号跟踪提交和对账进度。",
+          "en": "Track submission and reconciliation using the original transaction ID."
+        },
         "section": {
           "labelKey": "federation.market.operations"
         },
@@ -5597,8 +5681,8 @@
         "lane": "user",
         "symbol": "wait",
         "prerequisites": {
-          "zh": "分别核查受理、背书、提交、有效确认与需复核状态；不确定时恢复原交易，不能直接认为业务完成。",
-          "en": "Check acceptance, endorsement, submission, valid confirmation and review separately. Recover the original transaction when uncertain; do not infer business completion."
+          "zh": "依次核对受理、背书和提交状态。确认交易有效后再继续。状态不明或需复核时，按原交易编号恢复并核对结果。",
+          "en": "Check acceptance, endorsement and submission. Wait for confirmation that the transaction is valid. If its status is unclear or needs review, recover the original transaction by ID and verify the result."
         },
         "input": {
           "zh": "原交易编号",
@@ -5612,7 +5696,7 @@
       },
       "g22.n5": {
         "labelEn": "Actual task",
-        "descriptionEn": "Execution permit and real scheduling",
+        "descriptionEn": "Check permit & queue",
         "section": {
           "zh": "",
           "en": ""
@@ -5696,7 +5780,11 @@
     "details": {
       "g23.n1": {
         "labelEn": "Terms",
-        "descriptionEn": "Resources, time window and cost limits",
+        "descriptionEn": "Review limits & fees",
+        "purpose": {
+          "zh": "资源、时限与费用上限",
+          "en": "Resources, time window and cost limits"
+        },
         "section": {
           "labelKey": "federation.agreements.importTerms"
         },
@@ -5719,7 +5807,7 @@
       },
       "g23.n2": {
         "labelEn": "Local approval",
-        "descriptionEn": "Sign with an explicit capability",
+        "descriptionEn": "Sign independently",
         "section": {
           "zh": "协议详情",
           "en": "Agreement details"
@@ -5743,7 +5831,7 @@
       },
       "g23.n3": {
         "labelEn": "Peer signature",
-        "descriptionEn": "Verify identical terms and identities",
+        "descriptionEn": "Verify signed terms",
         "section": {
           "zh": "协议详情",
           "en": "Agreement details"
@@ -5767,7 +5855,7 @@
       },
       "g23.n4": {
         "labelEn": "Valid scope",
-        "descriptionEn": "Scope, time and consent checks",
+        "descriptionEn": "Verify consent period",
         "section": {
           "zh": "协议详情",
           "en": "Agreement details"
@@ -5791,7 +5879,7 @@
       },
       "g23.n5": {
         "labelEn": "Task recovery",
-        "descriptionEn": "Execute and follow the original request",
+        "descriptionEn": "Track by request ID",
         "section": {
           "zh": "",
           "en": ""
@@ -6400,7 +6488,7 @@
     "details": {
       "g26.n1": {
         "labelEn": "Task files",
-        "descriptionEn": "Original input or result scope",
+        "descriptionEn": "Pick inputs or results",
         "section": {
           "zh": "任务详情",
           "en": "Task details"
@@ -6424,7 +6512,7 @@
       },
       "g26.n2": {
         "labelEn": "Encrypted file",
-        "descriptionEn": "Manifest, signature and digests",
+        "descriptionEn": "Verify signed files",
         "section": {
           "labelKey": "federation.delivery.outgoing"
         },
@@ -6447,7 +6535,7 @@
       },
       "g26.n3": {
         "labelEn": "Media handover",
-        "descriptionEn": "Track transport independently",
+        "descriptionEn": "Link batch & package",
         "section": {
           "labelKey": "federation.logistics.shipments"
         },
@@ -6470,7 +6558,7 @@
       },
       "g26.n4": {
         "labelEn": "Receive files",
-        "descriptionEn": "Approve key release and data import",
+        "descriptionEn": "Decrypt and verify",
         "section": {
           "labelKey": "federation.delivery.incoming"
         },
@@ -6493,7 +6581,7 @@
       },
       "g26.n5": {
         "labelEn": "Import receipt",
-        "descriptionEn": "Validate and exchange the original receipt",
+        "descriptionEn": "Check import status",
         "section": {
           "labelKey": "federation.delivery.incoming"
         },
@@ -6572,7 +6660,7 @@
     "details": {
       "g27.n1": {
         "labelEn": "Register case",
-        "descriptionEn": "Bind an existing case and contract",
+        "descriptionEn": "Link case & contract",
         "section": {
           "labelKey": "federation.evidence.register"
         },
@@ -6595,7 +6683,7 @@
       },
       "g27.n2": {
         "labelEn": "Read evidence",
-        "descriptionEn": "Read currently permitted fields",
+        "descriptionEn": "View allowed fields",
         "section": {
           "zh": "案件详情",
           "en": "Case details"
@@ -6604,8 +6692,8 @@
         "lane": "user",
         "symbol": "task",
         "prerequisites": {
-          "zh": "仲裁机构 R 只读取当前获准字段；撤销披露授权后不可继续使用之前获准的界面读取结果。",
-          "en": "Arbitrator R reads only currently authorized fields. Revoked disclosure does not permit continued access to previously readable results."
+          "zh": "仲裁机构 R 只能读取当前获准披露的字段。授权撤销后，停止读取和使用此前查看的内容。",
+          "en": "Arbitrator R can read only the fields currently approved for disclosure. Once access is revoked, stop reading the evidence and using previously viewed content."
         },
         "input": {
           "zh": "案件和授权范围",
@@ -6619,7 +6707,7 @@
       },
       "g27.n3": {
         "labelEn": "Issue decision",
-        "descriptionEn": "Reasons, outcome and exact amounts",
+        "descriptionEn": "Check case & amount",
         "section": {
           "zh": "案件详情 · 裁决",
           "en": "Case decision"
@@ -6643,7 +6731,11 @@
       },
       "g27.n4": {
         "labelEn": "Send and attest",
-        "descriptionEn": "Track both parties and ledger separately",
+        "descriptionEn": "Track both receipts",
+        "purpose": {
+          "zh": "分别核对双方的送达回执和链上存证。",
+          "en": "Check delivery receipts for both parties and the ledger proof separately."
+        },
         "section": {
           "zh": "案件详情 · 送达",
           "en": "Case delivery"
@@ -6652,8 +6744,8 @@
         "lane": "partner",
         "symbol": "wait",
         "prerequisites": {
-          "zh": "原裁决分别送达双方并独立存证，传输或链失败只恢复原记录；送达不自动执行。",
-          "en": "Deliver the original decision to both parties and attest independently. Recover original records after delivery or ledger failures; delivery does not execute the decision."
+          "zh": "将同一份裁决送达双方并单独存证。送达或存证失败时，只重试对应的原记录。裁决送达后还需双方分别批准执行。",
+          "en": "Send the same decision to both parties and record proof separately. If delivery or recording fails, retry only the affected original record. Each party must approve enforcement after delivery."
         },
         "input": {
           "zh": "已签发的裁决",
@@ -6667,7 +6759,11 @@
       },
       "g27.n5": {
         "labelEn": "Local execution",
-        "descriptionEn": "Independent approval and posting by each party",
+        "descriptionEn": "Post after approval",
+        "purpose": {
+          "zh": "各机构独立批准入账",
+          "en": "Independent approval and posting by each party"
+        },
         "section": {
           "zh": "合同详情 · 争议",
           "en": "Contract · Disputes"
@@ -6746,7 +6842,7 @@
     "details": {
       "g28.n1": {
         "labelEn": "Register media",
-        "descriptionEn": "Carrier identity and ownership",
+        "descriptionEn": "Verify ID & owner",
         "section": {
           "labelKey": "federation.logistics.devices"
         },
@@ -6769,7 +6865,11 @@
       },
       "g28.n2": {
         "labelEn": "Shipment",
-        "descriptionEn": "Organizations and associated packages",
+        "descriptionEn": "Link media & package",
+        "purpose": {
+          "zh": "收发机构与关联包",
+          "en": "Organizations and associated packages"
+        },
         "section": {
           "labelKey": "federation.logistics.shipments"
         },
@@ -6792,7 +6892,7 @@
       },
       "g28.n3": {
         "labelEn": "Handover events",
-        "descriptionEn": "Append actual custody events",
+        "descriptionEn": "Record each handoff",
         "section": {
           "labelKey": "federation.logistics.shipments"
         },
@@ -6800,8 +6900,8 @@
         "lane": "user",
         "symbol": "task",
         "prerequisites": {
-          "zh": "只追加实际交接事件并关联原载体、批次和交付包；不因图的顺序生成运输事实。",
-          "en": "Append actual custody events bound to the original carrier, shipment and package. Diagram order never creates transport facts."
+          "zh": "交接完成后，核对原载体、批次和交付包，再追加本次交接记录。",
+          "en": "After the handover, verify the original medium, shipment and package before appending the handover record."
         },
         "input": {
           "zh": "批次编号和交接信息",
@@ -6815,7 +6915,7 @@
       },
       "g28.n4": {
         "labelEn": "Delivery check",
-        "descriptionEn": "Inspect the package and its import",
+        "descriptionEn": "Check import status",
         "section": {
           "labelKey": "federation.delivery.incoming"
         },
@@ -7131,7 +7231,7 @@
     "details": {
       "g30.n1": {
         "labelEn": "Register Agent",
-        "descriptionEn": "Enroll through the provider",
+        "descriptionEn": "Enroll at target site",
         "section": {
           "zh": "",
           "en": ""
@@ -7154,7 +7254,7 @@
       },
       "g30.n2": {
         "labelEn": "Certificates",
-        "descriptionEn": "Check identity and validity",
+        "descriptionEn": "Check ID & expiry",
         "section": {
           "zh": "",
           "en": ""
@@ -7177,7 +7277,11 @@
       },
       "g30.n3": {
         "labelEn": "Revoke certificate",
-        "descriptionEn": "Look up the Agent ID and check the certificate before revoking it.",
+        "descriptionEn": "Check impact first",
+        "purpose": {
+          "zh": "输入 Agent ID 核查证书，仅对有效证书执行撤销。",
+          "en": "Look up the Agent ID and check the certificate before revoking it."
+        },
         "section": {
           "zh": "",
           "en": ""
@@ -7200,7 +7304,7 @@
       },
       "g30.n4": {
         "labelEn": "Connection check",
-        "descriptionEn": "Inspect actual Agent state",
+        "descriptionEn": "Check last heartbeat",
         "section": {
           "zh": "",
           "en": ""
@@ -7408,7 +7512,7 @@
     "details": {
       "t02.n1": {
         "labelEn": "Agreement",
-        "descriptionEn": "Cooperation mode and scope",
+        "descriptionEn": "Set mode & scope",
         "section": {
           "labelKey": "federation.agreements.importTerms"
         },
@@ -7431,7 +7535,11 @@
       },
       "t02.n2": {
         "labelEn": "Direct",
-        "descriptionEn": "No ledger execution dependency",
+        "descriptionEn": "Verify local grants",
+        "purpose": {
+          "zh": "不依赖联盟链执行",
+          "en": "No ledger execution dependency"
+        },
         "section": {
           "zh": "协议详情",
           "en": "Agreement details"
@@ -7455,7 +7563,7 @@
       },
       "t02.n3": {
         "labelEn": "Async proof",
-        "descriptionEn": "Execute within approved bounds then attest",
+        "descriptionEn": "Run first, attest later",
         "section": {
           "zh": "合同详情",
           "en": "Contract details"
@@ -7479,7 +7587,11 @@
       },
       "t02.n4": {
         "labelEn": "Coordinated",
-        "descriptionEn": "Claim the original request, lock the budget and obtain an execution permit.",
+        "descriptionEn": "Secure a permit",
+        "purpose": {
+          "zh": "认领原请求、锁定额度，取得有效许可后执行。",
+          "en": "Claim the original request, lock the budget and obtain an execution permit."
+        },
         "section": {
           "labelKey": "federation.market.directory"
         },
@@ -7502,7 +7614,7 @@
       },
       "t02.n5": {
         "labelEn": "Execution",
-        "descriptionEn": "Observe execution separately",
+        "descriptionEn": "Track queue & run",
         "section": {
           "zh": "",
           "en": ""
@@ -7526,7 +7638,11 @@
       },
       "t02.n6": {
         "labelEn": "Check receipts",
-        "descriptionEn": "Inspect posting and evidence separately",
+        "descriptionEn": "Verify posting",
+        "purpose": {
+          "zh": "分别核查入账与存证",
+          "en": "Inspect posting and evidence separately"
+        },
         "section": {
           "zh": "合同详情",
           "en": "Contract details"
@@ -7875,7 +7991,11 @@
     "details": {
       "t04.n1": {
         "labelEn": "Source record",
-        "descriptionEn": "Exact type, ID and digest",
+        "descriptionEn": "Select disputed entry",
+        "purpose": {
+          "zh": "精确类型、编号与摘要",
+          "en": "Exact type, ID and digest"
+        },
         "section": {
           "zh": "账单",
           "en": "Bills"
@@ -7899,7 +8019,7 @@
       },
       "t04.n2": {
         "labelEn": "Open dispute",
-        "descriptionEn": "Draft, review and deliver",
+        "descriptionEn": "Verify disputed sum",
         "section": {
           "zh": "账单 · 发起争议",
           "en": "Bills · Open dispute"
@@ -7923,7 +8043,11 @@
       },
       "t04.n3": {
         "labelEn": "Grant access",
-        "descriptionEn": "Policy and individual read grants",
+        "descriptionEn": "Review each grant",
+        "purpose": {
+          "zh": "政策与单次读取分别批准",
+          "en": "Policy and individual read grants"
+        },
         "section": {
           "zh": "仲裁与披露 · 披露政策",
           "en": "Arbitration & disclosure · Disclosure policies"
@@ -7947,7 +8071,11 @@
       },
       "t04.n4": {
         "labelEn": "Arbitration",
-        "descriptionEn": "The arbitrator decides using authorized evidence.",
+        "descriptionEn": "Use allowed evidence",
+        "purpose": {
+          "zh": "仲裁机构根据获准披露的证据签发裁决。",
+          "en": "The arbitrator decides using authorized evidence."
+        },
         "section": {
           "zh": "",
           "en": ""
@@ -7971,7 +8099,11 @@
       },
       "t04.n5": {
         "labelEn": "Local execution",
-        "descriptionEn": "Check the settlement or award amount. Post it after local approval.",
+        "descriptionEn": "Post after approval",
+        "purpose": {
+          "zh": "按和解协议或裁决核对执行金额，本站批准后再入账。",
+          "en": "Check the settlement or award amount. Post it after local approval."
+        },
         "section": {
           "zh": "争议",
           "en": "Disputes"
@@ -8288,7 +8420,11 @@
     "details": {
       "t06.n1": {
         "labelEn": "Partner setup",
-        "descriptionEn": "Agreement, remote queue and profile",
+        "descriptionEn": "Verify queue mapping",
+        "purpose": {
+          "zh": "协议、远端队列与资源配置",
+          "en": "Agreement, remote queue and profile"
+        },
         "section": {
           "zh": "",
           "en": ""
@@ -8311,7 +8447,11 @@
       },
       "t06.n2": {
         "labelEn": "Submit job",
-        "descriptionEn": "Choose an authorized partner cluster and queue on the submission page.",
+        "descriptionEn": "Pick a partner queue",
+        "purpose": {
+          "zh": "提交作业时选择获准使用的合作集群和队列。",
+          "en": "Choose an authorized partner cluster and queue on the submission page."
+        },
         "section": {
           "zh": "提交作业",
           "en": "Submit job"
@@ -8334,7 +8474,11 @@
       },
       "t06.n3": {
         "labelEn": "Delegation",
-        "descriptionEn": "Server rechecks permission and budget",
+        "descriptionEn": "Check permit & funds",
+        "purpose": {
+          "zh": "核对委派所需的授权和预算。",
+          "en": "Check the permissions and budget for the delegation."
+        },
         "section": {
           "zh": "任务列表",
           "en": "Tasks"
@@ -8343,8 +8487,8 @@
         "lane": "system",
         "symbol": "condition",
         "prerequisites": {
-          "zh": "后端复查原协议、人员能力、预算及执行许可；失败回原请求核查，不新建替代委派。",
-          "en": "The server rechecks agreement, personnel, budget and permit. Inspect the original request on failure without creating a replacement delegation."
+          "zh": "提交时会复查原协议、人员授权、预算和执行许可。校验失败时打开原请求核对原因，避免重复委派。",
+          "en": "Submission checks the original agreement, user permissions, budget and execution permit. If a check fails, review the original request to avoid duplicate delegations."
         },
         "input": {
           "zh": "作业参数和原协议",
@@ -8358,7 +8502,7 @@
       },
       "t06.n4": {
         "labelEn": "Remote queue",
-        "descriptionEn": "Remote acceptance and actual execution",
+        "descriptionEn": "Track remote status",
         "section": {
           "zh": "任务详情",
           "en": "Task details"
@@ -8382,7 +8526,11 @@
       },
       "t06.n5": {
         "labelEn": "Results and stop",
-        "descriptionEn": "Original result delivery and stop receipt",
+        "descriptionEn": "Verify final receipts",
+        "purpose": {
+          "zh": "原结果交付和停止回执",
+          "en": "Original result delivery and stop receipt"
+        },
         "section": {
           "zh": "作业详情",
           "en": "Job details"

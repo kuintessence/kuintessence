@@ -171,7 +171,9 @@ describe("reviewPreinstalledMapping", () => {
     const { url, init } = getCall(spy);
     expect(url).toBe("/platform/api/cp/software/preinstalled-mappings/mapping%2F1/review");
     expect(init?.method).toBe("POST");
-    expect(init?.body).toBe(JSON.stringify({ agentId: "agent/1", decision: "approve" }));
+    expect(init?.body).toBe(
+      JSON.stringify({ agentId: "agent/1", decision: "approve", expectedStatus: "pending" }),
+    );
   });
 });
 

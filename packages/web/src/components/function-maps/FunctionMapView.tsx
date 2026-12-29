@@ -29,7 +29,7 @@ import { useMapPreferences } from "./preferences";
 import "./function-maps.css";
 
 const detailGrid =
-  "grid items-baseline gap-x-4 gap-y-3 break-words text-sm leading-6 sm:grid-cols-[7rem_minmax(0,1fr)] [&>dt]:text-muted-foreground";
+  "grid items-baseline gap-x-4 gap-y-1 sm:gap-y-3 max-sm:[&>dd+dt]:mt-2 break-words text-sm leading-6 sm:grid-cols-[7rem_minmax(0,1fr)] [&>dt]:text-muted-foreground";
 const WIDTH = 208;
 const EDGE_LABEL = { width: 106, height: 64, labelpos: "c" } as const;
 const MARGIN = 12;
@@ -146,22 +146,18 @@ export function FunctionMapView({
   const openingDestination = useRef(false);
   const [flowKey, setFlowKey] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  const mobile = useMediaQuery("(max-width: 767px)");
+  const hidden = mobile && model.type !== "process";
   useEffect(() => {
-    if (!initialNodeId || !window.matchMedia("(min-width: 768px)").matches) return;
+    if (hidden) {
+      setSelected(null);
+      return;
+    }
+    if (!initialNodeId) return;
     // Let the parent dialog enter the portal before opening its nested detail.
     const frame = requestAnimationFrame(() => setSelected(initialNodeId));
     return () => cancelAnimationFrame(frame);
-  }, [initialNodeId]);
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 768px)");
-    const closeOnSmallScreen = () => {
-      if (!media.matches) {
-        setSelected(null);
-      }
-    };
-    media.addEventListener("change", closeOnSmallScreen);
-    return () => media.removeEventListener("change", closeOnSmallScreen);
-  }, []);
+  }, [initialNodeId, hidden]);
   const height = model.type === "runtime" ? 112 : 96;
   const tablet = useMediaQuery("(max-width: 1151px)");
   const compact = inDialog && model.type === "dependency" && language.startsWith("zh");
@@ -196,7 +192,7 @@ export function FunctionMapView({
       .join(" / ");
   }
   return (
-    <section className="function-map" data-map-id={model.id}>
+    <section className="function-map" data-map-id={model.id} data-map-type={model.type}>
       {!embedded ? <h2 className="mb-2 text-sm font-semibold">{text(model.title)}</h2> : null}
       {runtime && (text(runtime.notice) || runtime.refresh) ? (
         <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -228,6 +224,12 @@ export function FunctionMapView({
             } as CSSProperties
           }
           aria-label={t("functionMaps.canvas")}
+          onFocusCapture={(event) => {
+            // Helpful Flow moves keyboard focus within its viewport. The dialog scrolls separately.
+            if (inDialog && event.target.matches('[data-helpful-flow="node"]')) {
+              event.target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+            }
+          }}
           onClickCapture={(event) => {
             if (event.target instanceof Element) trigger.current = event.target.closest("button");
           }}
@@ -394,11 +396,11 @@ export function FunctionMapView({
               event.preventDefault();
               if (!openingDestination.current) {
                 // A deep link opens the detail without a click on its node.
-                const source =
-                  trigger.current ??
-                  canvas.current
-                    ?.querySelector(`[data-map-node="${CSS.escape(node.id)}"]`)
-                    ?.closest("button");
+                const source = trigger.current?.isConnected
+                  ? trigger.current
+                  : canvas.current
+                      ?.querySelector(`[data-map-node="${CSS.escape(node.id)}"]`)
+                      ?.closest("button");
                 source?.focus();
               }
               openingDestination.current = false;

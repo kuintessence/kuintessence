@@ -9,31 +9,31 @@
     {
       "id": "g23.n1",
       "label": "协议条款",
-      "description": "资源、时限与费用上限",
+      "description": "核对资源、时限和费用",
       "href": "/federation#agreements"
     },
     {
       "id": "g23.n2",
       "label": "本站批准",
-      "description": "按人员能力签署",
+      "description": "核对条款后独立签署",
       "href": "/federation#agreements"
     },
     {
       "id": "g23.n3",
       "label": "对方签名",
-      "description": "核对同文条款与双方",
+      "description": "核对签名和条款摘要",
       "href": "/federation#agreements"
     },
     {
       "id": "g23.n4",
       "label": "有效合作",
-      "description": "范围、时间与同意均有效",
+      "description": "复核双方同意和期限",
       "href": "/federation#agreements"
     },
     {
       "id": "g23.n5",
       "label": "任务与恢复",
-      "description": "按原请求执行和追踪",
+      "description": "按原请求号查进度",
       "href": "/federation#tasks"
     }
   ],

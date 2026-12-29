@@ -9,25 +9,25 @@
     {
       "id": "g04.n1",
       "label": "发现数据",
-      "description": "查看目录与版本",
+      "description": "按名称查找数据版本",
       "href": "/data-market"
     },
     {
       "id": "g04.n2",
       "label": "申请访问",
-      "description": "选择数据版本并填写使用目的。在原申请中查看审核意见。",
+      "description": "选定版本，填写用途",
       "href": "/data-market"
     },
     {
       "id": "g04.n3",
       "label": "提供方审批",
-      "description": "按资源范围决定",
+      "description": "审核用途和许可范围",
       "href": "/cp/data#data-requests"
     },
     {
       "id": "g04.n4",
       "label": "作业使用",
-      "description": "提交作业时，在“数据输入”中选择可用的数据版本。",
+      "description": "选择有权使用的版本",
       "href": "/jobs/new"
     }
   ],

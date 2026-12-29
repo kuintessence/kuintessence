@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../ui/dialog";
-import { Textarea } from "../ui/input";
+import { Input, Textarea } from "../ui/input";
 import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
 import { SearchInput } from "../ui/search-input";
@@ -42,13 +42,27 @@ interface RequestReviewQueueProps {
   loading: boolean;
   failed: boolean;
   readOnly?: boolean;
+  allowExpiry?: boolean;
   noteVisibility?: string;
   noteMode?: "required" | "optional" | "hidden";
   refresh: () => void;
-  decide: (id: string, decision: "approved" | "rejected", note: string) => Promise<unknown>;
+  decide: (
+    id: string,
+    decision: "approved" | "rejected",
+    note: string,
+    expiresAt?: string,
+  ) => Promise<unknown>;
 }
 
 const PAGE_SIZE = 8;
+
+function futureExpiry(localValue: string): Date | null {
+  const date = new Date(localValue);
+  if (!(date.getTime() > Date.now())) return null;
+  // Reject local times skipped by daylight saving instead of silently moving the deadline.
+  const localTime = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localTime.toISOString().slice(0, 16) === localValue ? date : null;
+}
 
 export function RequestReviewQueue({
   title,
@@ -58,6 +72,7 @@ export function RequestReviewQueue({
   loading,
   failed,
   readOnly,
+  allowExpiry = false,
   noteMode = "required",
   noteVisibility,
   refresh,
@@ -71,6 +86,10 @@ export function RequestReviewQueue({
   const [selected, setSelected] = useState<ReviewRequest | null>(null);
   const [note, setNote] = useState("");
   const noteId = useId();
+  const expiryId = useId();
+  const [expiry, setExpiry] = useState<string | null>(null);
+  const expiryDate = expiry ? futureExpiry(expiry) : null;
+  const invalidExpiry = allowExpiry && expiry !== null && !expiryDate;
   const heading = useRef<HTMLHeadingElement>(null);
   const filter = search.trim().toLowerCase();
   const filtering = filter.length > 0 && requests.length > 0;
@@ -94,7 +113,13 @@ export function RequestReviewQueue({
       }
       if (decision === "approved" && active.approvalBlocked)
         throw new Error(active.approvalBlocked);
-      await decide(active.id, decision, note.trim());
+      let expiresAt: string | undefined;
+      if (decision === "approved" && allowExpiry && expiry !== null) {
+        const deadline = futureExpiry(expiry);
+        if (!deadline) throw new Error(t("settings.review.invalidExpiry"));
+        expiresAt = deadline.toISOString();
+      }
+      await decide(active.id, decision, note.trim(), expiresAt);
       return active.title;
     },
     onSuccess: (requestTitle, decision) => {
@@ -210,6 +235,7 @@ export function RequestReviewQueue({
                 onClick={() => {
                   review.reset();
                   setNote("");
+                  setExpiry(null);
                   setSelected(request);
                 }}
               >
@@ -236,7 +262,7 @@ export function RequestReviewQueue({
         >
           <DialogContent
             dismissible={!review.isPending}
-            dirty={!!note}
+            dirty={!!note || expiry !== null}
             outsideDismissPolicy="when-pristine"
             onCloseAutoFocus={(event) => {
               if (review.isSuccess || !active) {
@@ -292,6 +318,75 @@ export function RequestReviewQueue({
                   {t("settings.review.desktop")}
                 </p>
               )}
+              {allowExpiry &&
+                active &&
+                !readOnly &&
+                !active.approvalBlocked &&
+                !active.reviewBlocked &&
+                !failed && (
+                  <fieldset className="min-w-0 space-y-2" disabled={review.isPending}>
+                    <legend className="font-medium">{t("settings.review.accessPeriod")}</legend>
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                      <label className="flex min-h-9 items-center gap-2">
+                        <input
+                          type="radio"
+                          name={expiryId}
+                          checked={expiry === null}
+                          onChange={() => setExpiry(null)}
+                        />
+                        {t("settings.review.permanent")}
+                      </label>
+                      <label className="flex min-h-9 items-center gap-2">
+                        <input
+                          type="radio"
+                          name={expiryId}
+                          checked={expiry !== null}
+                          onChange={() => setExpiry("")}
+                        />
+                        {t("settings.review.setExpiry")}
+                      </label>
+                    </div>
+                    {expiry !== null && (
+                      <div className="kq-form-field">
+                        <label htmlFor={expiryId} className="font-medium">
+                          {t("settings.review.expiresAt", {
+                            zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                          })}
+                        </label>
+                        <Input
+                          id={expiryId}
+                          type="datetime-local"
+                          required
+                          aria-invalid={invalidExpiry && !!expiry}
+                          aria-describedby={`${expiryId}-summary`}
+                          value={expiry}
+                          onChange={(event) => setExpiry(event.currentTarget.value)}
+                        />
+                      </div>
+                    )}
+                    <p
+                      id={`${expiryId}-summary`}
+                      role="status"
+                      className={
+                        invalidExpiry && expiry ? "text-status-failed" : "text-muted-foreground"
+                      }
+                    >
+                      {invalidExpiry
+                        ? t("settings.review.invalidExpiry")
+                        : t("settings.review.approvalSummary", {
+                            requester: active.requester,
+                            title: active.title,
+                            period: expiryDate
+                              ? t("settings.review.until", {
+                                  date: expiryDate.toLocaleString(i18n?.language, {
+                                    timeZoneName: "short",
+                                  }),
+                                })
+                              : t("settings.review.permanent"),
+                          })}
+                    </p>
+                  </fieldset>
+                )}
               {noteMode !== "hidden" && (!readOnly || note) && (
                 <div className="kq-form-field border-t border-border pt-4">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -351,7 +446,7 @@ export function RequestReviewQueue({
                     {t("settings.review.reject")}
                   </Button>
                   <Button
-                    disabled={disabled || !!active?.approvalBlocked}
+                    disabled={disabled || !!active?.approvalBlocked || invalidExpiry}
                     onClick={() => review.mutate("approved")}
                   >
                     {t("settings.review.approve")}

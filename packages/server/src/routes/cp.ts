@@ -210,6 +210,7 @@ const SoftwareOperationMaintenanceSchema = z
 
 const PreinstalledMappingReviewSchema = z.object({
   agentId: z.string().min(1),
+  expectedStatus: z.literal("pending").optional(),
   decision: z.enum(["approve", "reject"]),
 });
 
@@ -1018,6 +1019,7 @@ export function buildCpRouter(deps: CpRoutesDeps) {
     const overview = await deps.consoleService.reviewPreinstalledMapping(scope, {
       agentId: body.agentId,
       mappingId: c.req.param("mappingId"),
+      expectedStatus: body.expectedStatus,
       decision: body.decision,
       reviewedBy: requireCanonicalCpActor(c),
     });

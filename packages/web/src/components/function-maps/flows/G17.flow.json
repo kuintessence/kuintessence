@@ -9,31 +9,31 @@
     {
       "id": "g17.n1",
       "label": "资产申请",
-      "description": "提交软件或复用请求",
+      "description": "申请新软件或复用版本",
       "href": "/software#spack"
     },
     {
       "id": "g17.n2",
       "label": "平台审核",
-      "description": "核对来源与发布范围",
+      "description": "核对来源和发布范围",
       "href": "/software#spack"
     },
     {
       "id": "g17.n3",
       "label": "发布与派生",
-      "description": "官方派生和可见版本",
+      "description": "确定版本和可见范围",
       "href": "/software#spack"
     },
     {
       "id": "g17.n4",
       "label": "生命周期",
-      "description": "停用、撤回与恢复",
+      "description": "按需停用、撤回或恢复",
       "href": "/software#spack"
     },
     {
       "id": "g17.n5",
       "label": "下游授权",
-      "description": "补齐使用与安装许可",
+      "description": "核对使用与安装权限",
       "href": "/software#spack"
     }
   ],

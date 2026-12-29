@@ -9,31 +9,31 @@
     {
       "id": "g18.n1",
       "label": "授权证据",
-      "description": "提交引用、摘要与依据",
+      "description": "提交许可来源和摘要",
       "href": "/software#spack"
     },
     {
       "id": "g18.n2",
       "label": "平台审批",
-      "description": "核对用途与主体范围",
+      "description": "按主体和用途核验证据",
       "href": "/software#spack"
     },
     {
       "id": "g18.n3",
       "label": "使用方许可",
-      "description": "在授权范围中选择“使用方运行授权”。",
+      "description": "核对软件运行授权",
       "href": "/software#spack"
     },
     {
       "id": "g18.n4",
       "label": "提供方许可",
-      "description": "在授权范围中选择“算力中心源码/安装授权”。",
+      "description": "核对源码和安装授权",
       "href": "/software#spack"
     },
     {
       "id": "g18.n5",
       "label": "运行绑定",
-      "description": "环境、材料与目标集群",
+      "description": "核对环境和集群记录",
       "href": "/cp/software#runtime"
     }
   ],

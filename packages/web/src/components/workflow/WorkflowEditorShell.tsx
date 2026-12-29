@@ -20,9 +20,11 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  type Ref,
   type RefObject,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -85,7 +87,12 @@ function initialFlowAnimationMode(): WorkflowFlowAnimationMode {
     : "hover";
 }
 
+export interface WorkflowEditorShellHandle {
+  focusPalette: () => void;
+}
+
 export interface WorkflowEditorShellProps {
+  ref?: Ref<WorkflowEditorShellHandle>;
   actions?: ReactNode;
   getExportYaml?: () => string | null;
   onImport?: (yaml: string, name: string) => void;
@@ -133,6 +140,7 @@ function initialState(
 }
 
 export function WorkflowEditorShell({
+  ref,
   actions,
   value,
   onChange,
@@ -158,11 +166,25 @@ export function WorkflowEditorShell({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [paletteCollapsed, setPaletteCollapsed] = useState(compact);
+  const [paletteFocusRequested, setPaletteFocusRequested] = useState(false);
   const [propsCollapsed, setPropsCollapsed] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (compact) setPaletteCollapsed(true);
   }, [compact]);
+  useImperativeHandle(ref, () => ({ focusPalette: () => setPaletteFocusRequested(true) }), []);
+  useLayoutEffect(() => {
+    if (!paletteFocusRequested) return;
+    if (paletteCollapsed) {
+      setPaletteCollapsed(false);
+      return;
+    }
+    const firstItem =
+      canvasRef.current?.parentElement?.querySelector<HTMLElement>("[data-node-kind]");
+    firstItem?.focus({ preventScroll: true });
+    firstItem?.scrollIntoView({ block: "center" });
+    setPaletteFocusRequested(false);
+  }, [paletteCollapsed, paletteFocusRequested]);
   const [connectionAssist, setConnectionAssist] = useState(false);
   const [flowAnimationMode, setFlowAnimationMode] = useState(initialFlowAnimationMode);
   const [externalConnection, setExternalConnection] = useState<{

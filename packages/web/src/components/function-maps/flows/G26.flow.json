@@ -9,31 +9,31 @@
     {
       "id": "g26.n1",
       "label": "任务文件",
-      "description": "原输入或结果范围",
+      "description": "选定输入或结果文件",
       "href": "/federation#tasks"
     },
     {
       "id": "g26.n2",
       "label": "加密介质包",
-      "description": "核对清单、签名与摘要",
+      "description": "核对清单、签名和摘要",
       "href": "/federation#delivery"
     },
     {
       "id": "g26.n3",
       "label": "介质交接",
-      "description": "独立记录运输过程",
+      "description": "记录批次与关联包",
       "href": "/federation#logistics"
     },
     {
       "id": "g26.n4",
       "label": "接收与导入",
-      "description": "批准密钥和数据导入",
+      "description": "获准后解密并校验",
       "href": "/federation#delivery"
     },
     {
       "id": "g26.n5",
       "label": "导入回执",
-      "description": "校验完成与对方确认",
+      "description": "核对导入和确认状态",
       "href": "/federation#delivery"
     }
   ],

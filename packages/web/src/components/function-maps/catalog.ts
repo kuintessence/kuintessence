@@ -20,9 +20,10 @@ import T04 from "./flows/T04.flow.json";
 import T06 from "./flows/T06.flow.json";
 import type { FunctionMap, MapEdge, MapNode } from "./model";
 
-type StepDetails = Omit<MapNode, "id" | "kind" | "name" | "purpose" | "route"> & {
+type StepDetails = Omit<MapNode, "id" | "kind" | "name" | "purpose" | "summary" | "route"> & {
   labelEn: string;
   descriptionEn: string;
+  purpose?: MapNode["purpose"];
 };
 
 interface ProcessEntry extends Omit<FunctionMap, "title" | "nodes" | "edges"> {
@@ -62,17 +63,19 @@ function processMap(entry: ProcessEntry): FunctionMap {
     flowOptions,
     nodes: nodes.map((step) => {
       const detail = details[step.id];
-      if (!detail || !step.href || !step.description) {
+      if (!detail?.descriptionEn || !step.href || !step.description) {
         throw new Error(`Missing step details or destination for ${step.id}`);
       }
-      const { labelEn, descriptionEn, ...fields } = detail;
+      const { labelEn, descriptionEn, purpose, ...fields } = detail;
+      const summary = { zh: step.description, en: descriptionEn };
       return {
         ...fields,
         id: step.id,
         kind: "action",
         route: step.href,
         name: { zh: step.label, en: labelEn },
-        purpose: { zh: step.description, en: descriptionEn },
+        summary,
+        purpose: purpose ?? summary,
       };
     }),
     edges: edges.map(({ source, target, label, dashed }) => {

@@ -572,6 +572,7 @@ export async function reviewPreinstalledMapping(
     {
       agentId: payload.agentId,
       decision: payload.decision,
+      expectedStatus: "pending",
     },
   );
 }

@@ -9,25 +9,25 @@
     {
       "id": "g02.n1",
       "label": "选择模板",
-      "description": "复用已有计算结构",
+      "description": "复用模板或从空白开始",
       "href": "/software#workflow-templates"
     },
     {
       "id": "g02.n2",
       "label": "编排与参数",
-      "description": "节点与输入输出映射",
+      "description": "连接步骤，映射输入",
       "href": "/workflows/new"
     },
     {
       "id": "g02.n3",
       "label": "资源与许可",
-      "description": "目标队列、软件与账号",
+      "description": "核对队列、软件和账号",
       "href": "/workflows/new"
     },
     {
       "id": "g02.n4",
       "label": "运行跟踪",
-      "description": "节点、日志与输出",
+      "description": "逐步查看日志和输出",
       "href": "/workflows"
     }
   ],

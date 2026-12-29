@@ -378,12 +378,14 @@ export function WorkflowResourcesStep({
               {t("workflows.creation.resources.noSchedulableNode")}
             </p>
           ) : null}
-          <WorkflowReviewGraph
-            mode={selectedNode ? "fill" : "compact"}
-            yaml={yaml}
-            selectedNodeId={selectedNodeId}
-            onNodeSelect={setSelectedNodeId}
-          />
+          {parsed.ok && parsed.workflow.spec.nodeDrafts.length > 0 ? (
+            <WorkflowReviewGraph
+              mode={selectedNode ? "fill" : "compact"}
+              yaml={yaml}
+              selectedNodeId={selectedNodeId}
+              onNodeSelect={setSelectedNodeId}
+            />
+          ) : null}
           {selectedNode ? (
             <section className="min-w-0 space-y-4 rounded-lg border border-border bg-muted/20 p-4 lg:min-h-0 lg:overflow-y-auto">
               <label className="kq-form-field">

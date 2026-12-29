@@ -432,8 +432,17 @@
         "installedShowLess": "Collapse to first {{count}}",
         "mappings": "Preinstalled mappings",
         "noMappings": "No preinstalled mappings.",
-        "mappingApprove": "Approve",
-        "mappingReject": "Reject",
+        "mappingAsset": "Software asset ID {{id}}",
+        "confidence": {
+          "declared": "Declared",
+          "metadata-match": "Metadata match",
+          "hash-match": "File hash match",
+          "platform-locked": "Locked by platform"
+        },
+        "mappingApprove": "Approve and lock",
+        "mappingReject": "Reject mapping",
+        "confirmRemoveMapping": "Remove the mapping between {{spec}} and asset {{asset}}? The software will stay installed.",
+        "mappingChanged": "This mapping was already reviewed or removed. Check the updated review list.",
         "mappingApproved": "Preinstalled mapping approved.",
         "mappingRejected": "Preinstalled mapping rejected.",
         "mappingReviewFailed": "Failed to review preinstalled mapping",
@@ -853,11 +862,13 @@
         "status": "Status",
         "actions": "Actions"
       },
-      "empty": "No agents registered in scope.",
-      "noSick": "No clusters match the unhealthy filter",
-      "noOffline": "No offline clusters",
+      "empty": "No agents are registered in the current scope",
+      "register": "Register an agent",
+      "registerOnDesktop": "Use a computer to register an agent.",
+      "noSick": "No unhealthy agents",
+      "noOffline": "No offline agents",
       "checked": "Last updated {{time}}",
-      "viewAll": "View all {{total}} clusters",
+      "viewAll": "View all {{total}} agents",
       "roots": {
         "button": "Roots",
         "title": "Cluster file roots",
@@ -903,7 +914,7 @@
           "revoked": "Revoked"
         }
       },
-      "noHealthy": "No healthy clusters"
+      "noHealthy": "No healthy agents"
     },
     "agentRegistration": {
       "title": "Agent registration",
@@ -926,7 +937,7 @@
         "ttlHint": "60 to 2,592,000 seconds (30 days)",
         "resourceCluster": "Resource cluster",
         "selectCluster": "Select a cluster",
-        "manageClusters": "Manage clusters",
+        "manageClusters": "Set up zone and cluster",
         "bindCluster": "Bind to selected cluster",
         "enroll": "Connect Agent",
         "pending": "Awaiting enrollment"

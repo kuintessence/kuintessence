@@ -2031,7 +2031,7 @@ describe("CP software operation routes", () => {
     const res = await app.request("/api/cp/software/preinstalled-mappings/map-a/review", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agentId: "agent-a", decision: "approve" }),
+      body: JSON.stringify({ agentId: "agent-a", decision: "approve", expectedStatus: "pending" }),
     });
 
     expect(res.status).toBe(200);
@@ -2052,6 +2052,7 @@ describe("CP software operation routes", () => {
         input: {
           agentId: "agent-a",
           mappingId: "map-a",
+          expectedStatus: "pending",
           decision: "approve",
           reviewedBy: "reviewer-user-1",
         },

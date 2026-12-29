@@ -33,7 +33,8 @@ export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingRe
   return (
     <RequestReviewQueue
       key={organizationId ?? "all"}
-      title={t("sandbox.accounts.reviewTitle")}
+      title={t("sandbox.accounts.pendingReviews")}
+      allowExpiry
       searchPlaceholder={t("sandbox.accounts.reviewSearch")}
       showIdentifiersInList
       loading={queueQuery.isPending}
@@ -67,10 +68,10 @@ export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingRe
             account.enabled === false ? t("sandbox.accounts.disabledAccount") : undefined,
         };
       })}
-      decide={async (id, decision) => {
+      decide={async (id, decision, _note, expiresAt) => {
         const row = rows.find(({ mapping }) => mapping.id === id);
         if (!row?.canReview) throw new Error(t("settings.review.unavailable"));
-        await reviewSandboxAccountMapping(row.mapping, decision);
+        await reviewSandboxAccountMapping(row.mapping, decision, expiresAt);
       }}
       refresh={refresh}
     />

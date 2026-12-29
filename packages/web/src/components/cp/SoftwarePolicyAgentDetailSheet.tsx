@@ -474,10 +474,23 @@ export function AgentDetailSheet({
     toast.success(t("cp.software.operations.retryFilled"));
   };
 
-  const reviewPreinstalledMapping = (mappingId: string, decision: "approve" | "reject") => {
-    if (!agent) return;
+  const reviewPreinstalledMapping = (
+    mapping: CpSoftwareAgentView["preinstalledMappings"][number],
+    decision: "approve" | "reject",
+  ) => {
+    if (!agent || mapping.auditedAt) return;
+    if (
+      decision === "reject" &&
+      !window.confirm(
+        t("cp.software.agent.confirmRemoveMapping", {
+          spec: mapping.localSpec,
+          asset: mapping.assetId,
+        }),
+      )
+    )
+      return;
     reviewMapping.mutate(
-      { agentId: agent.agentId, mappingId, decision },
+      { agentId: agent.agentId, mappingId: mapping.id, decision },
       {
         onSuccess: () => {
           toast.success(
@@ -488,8 +501,13 @@ export function AgentDetailSheet({
             ),
           );
         },
-        onError: (err) =>
-          toast.error(toUserFacingError(err, t("cp.software.agent.mappingReviewFailed"))),
+        onError: (err) => {
+          const message =
+            "status" in err && err.status === 409
+              ? t("cp.software.agent.mappingChanged")
+              : toUserFacingError(err, t("cp.software.agent.mappingReviewFailed"));
+          toast.error(message);
+        },
       },
     );
   };
@@ -811,10 +829,14 @@ export function AgentDetailSheet({
                         data-testid={`cp-software-preinstalled-mapping-${mapping.id}`}
                       >
                         <div className="font-mono">{mapping.localSpec}</div>
-                        <div className="text-muted-foreground">{mapping.assetId}</div>
+                        <div className="text-muted-foreground">
+                          {t("cp.software.agent.mappingAsset", { id: mapping.assetId })}
+                        </div>
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <Badge variant={mapping.auditedAt ? "succeeded" : "outline"}>
-                            {mapping.confidence}
+                            {t(`cp.software.agent.confidence.${mapping.confidence}`, {
+                              defaultValue: mapping.confidence,
+                            })}
                           </Badge>
                           {mapping.auditedAt ? (
                             <span className="text-muted-foreground">
@@ -829,7 +851,7 @@ export function AgentDetailSheet({
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                onClick={() => reviewPreinstalledMapping(mapping.id, "approve")}
+                                onClick={() => reviewPreinstalledMapping(mapping, "approve")}
                                 disabled={reviewMapping.isPending}
                                 data-testid={`cp-software-preinstalled-approve-${mapping.id}`}
                               >
@@ -840,7 +862,7 @@ export function AgentDetailSheet({
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => reviewPreinstalledMapping(mapping.id, "reject")}
+                                onClick={() => reviewPreinstalledMapping(mapping, "reject")}
                                 disabled={reviewMapping.isPending}
                                 data-testid={`cp-software-preinstalled-reject-${mapping.id}`}
                               >

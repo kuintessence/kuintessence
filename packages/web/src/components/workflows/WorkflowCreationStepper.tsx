@@ -8,11 +8,13 @@ const STEPS: WorkflowCreationStep[] = ["edit", "inputs", "resources", "review"];
 
 export function WorkflowCreationStepper({
   blocked = false,
+  completed,
   current,
   embedded = false,
   onChange,
 }: {
   blocked?: boolean;
+  completed: Partial<Record<WorkflowCreationStep, boolean>>;
   current: WorkflowCreationStep;
   embedded?: boolean;
   onChange: (step: WorkflowCreationStep) => void;
@@ -31,7 +33,7 @@ export function WorkflowCreationStepper({
     >
       {STEPS.map((step, index) => {
         const active = step === current;
-        const complete = index < currentIndex;
+        const complete = index < currentIndex && completed[step];
         return (
           <button
             key={step}

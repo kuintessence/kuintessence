@@ -9,25 +9,25 @@
     {
       "id": "g30.n1",
       "label": "Agent 登记",
-      "description": "按提供方完成接入",
+      "description": "在目标算力中心登记",
       "href": "/cp/agent-registration"
     },
     {
       "id": "g30.n2",
       "label": "证书清单",
-      "description": "查看有效性和身份",
+      "description": "核对指纹和有效期",
       "href": "/settings#security/agent-certs"
     },
     {
       "id": "g30.n3",
       "label": "撤销证书",
-      "description": "输入 Agent ID 核查证书，仅对有效证书执行撤销。",
+      "description": "确认指纹与撤销影响",
       "href": "/settings#security/agent-certs"
     },
     {
       "id": "g30.n4",
       "label": "实际连接",
-      "description": "核查 Agent 当前状态",
+      "description": "查最近心跳和在线状态",
       "href": "/cp/agents"
     }
   ],

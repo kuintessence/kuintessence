@@ -9,25 +9,25 @@
     {
       "id": "g14.n1",
       "label": "凭据管理",
-      "description": "受控保存连接材料",
+      "description": "核对连接目标和凭据",
       "href": "/settings#security/ssh-vault"
     },
     {
       "id": "g14.n2",
       "label": "发起终端",
-      "description": "按授权连接资源",
+      "description": "连接获准访问的资源",
       "href": "/terminal"
     },
     {
       "id": "g14.n3",
       "label": "活动会话",
-      "description": "观察与管理连接",
+      "description": "查看当前会话状态",
       "href": "/settings#security/ssh-sessions"
     },
     {
       "id": "g14.n4",
       "label": "录制回放",
-      "description": "读取可访问记录",
+      "description": "回放获准查看的记录",
       "href": "/settings#security/ssh-recordings"
     }
   ],
