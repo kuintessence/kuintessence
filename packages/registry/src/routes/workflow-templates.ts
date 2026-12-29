@@ -57,6 +57,7 @@ export function createWorkflowTemplateRoutes(
     const page = parsePositiveInteger(c.req.query("page"), "page");
     const pageSize = parsePositiveInteger(c.req.query("pageSize"), "pageSize");
     const result = await service.listPage({
+      ids: c.req.queries("id")?.map((id) => parseUuidParam(id, "workflow template id")),
       page,
       pageSize,
       q: c.req.query("q"),

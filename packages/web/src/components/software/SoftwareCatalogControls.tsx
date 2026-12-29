@@ -34,6 +34,8 @@ export function ServerPagination({
   page,
   setPage,
   footer = false,
+  kind = "template",
+  totalPages,
   shown,
   total,
 }: {
@@ -41,6 +43,8 @@ export function ServerPagination({
   page: number;
   setPage: (value: number) => void;
   footer?: boolean;
+  kind?: "template" | "spack";
+  totalPages?: number;
   shown: number;
   total: number;
 }) {
@@ -58,7 +62,8 @@ export function ServerPagination({
         previous={{
           disabled: page <= 1,
           onClick: () => setPage(Math.max(1, page - 1)),
-          "data-testid": "software-template-previous-page",
+          "data-testid":
+            kind === "spack" ? "software-spack-catalog-prev" : "software-template-previous-page",
           children: (
             <>
               <ChevronLeft />
@@ -69,7 +74,8 @@ export function ServerPagination({
         next={{
           disabled: !hasNext,
           onClick: () => setPage(page + 1),
-          "data-testid": "software-template-next-page",
+          "data-testid":
+            kind === "spack" ? "software-spack-catalog-next" : "software-template-next-page",
           children: (
             <>
               {t("software.manage.nextPage")}
@@ -81,7 +87,7 @@ export function ServerPagination({
         <span className="font-mono text-[11px]">
           {t("software.manage.catalogPageStatus", {
             page,
-            total: Math.max(1, Math.ceil(total / WORKFLOW_TEMPLATE_PAGE_SIZE)),
+            total: totalPages ?? Math.max(1, Math.ceil(total / WORKFLOW_TEMPLATE_PAGE_SIZE)),
           })}
         </span>
       </PaginationControls>
@@ -89,7 +95,15 @@ export function ServerPagination({
   );
 }
 
-export function FavoriteButton({ active, onClick }: { active: boolean; onClick: () => void }) {
+export function FavoriteButton({
+  active,
+  name,
+  onClick,
+}: {
+  active: boolean;
+  name: string;
+  onClick: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <Button
@@ -99,10 +113,9 @@ export function FavoriteButton({ active, onClick }: { active: boolean; onClick: 
       size="sm"
       onClick={onClick}
       aria-pressed={active}
-      aria-label={active ? t("software.unfavorite") : t("software.favorite")}
+      aria-label={`${active ? t("software.unfavorite") : t("software.favorite")} ${name}`}
     >
       <Star className={cn(active && "fill-current")} />
-      <span className="sr-only">{active ? t("software.unfavorite") : t("software.favorite")}</span>
     </Button>
   );
 }

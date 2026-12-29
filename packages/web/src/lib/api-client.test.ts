@@ -264,14 +264,14 @@ describe("downloadAuthedFile", () => {
 });
 
 describe("uploadFileToNetDrive", () => {
-  test("normalizes non-POSIX directory names before minting an upload URL", async () => {
+  test("preserves the same Unicode path through upload and commit", async () => {
     const committed = {
       id: "3f2504e0-4f89-41d3-9a0c-0305e82c3399",
-      path: "workflows/drafts/draft-1/_/input.gro",
+      path: "workflows/drafts/draft-1/苹果硬件资料/实验甲 (1).gro",
       size: 3,
       sha256: "a".repeat(64),
       contentType: "text/plain",
-      storageKey: "owner/workflows/drafts/draft-1/_/input.gro",
+      storageKey: "owner/workflows/drafts/draft-1/苹果硬件资料/实验甲 (1).gro",
       mtime: "2026-07-15T00:00:00.000Z",
       createdAt: "2026-07-15T00:00:00.000Z",
     };
@@ -298,12 +298,14 @@ describe("uploadFileToNetDrive", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     await uploadFileToNetDrive(
-      new File(["gro"], "input.gro", { type: "text/plain" }),
+      new File(["gro"], "实验甲 (1).gro", { type: "text/plain" }),
       "workflows/drafts/draft-1/苹果硬件资料",
     );
 
     const mintBody = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body)) as { path: string };
-    expect(mintBody.path).toBe("workflows/drafts/draft-1/_/input.gro");
+    const commitBody = JSON.parse(String(fetchSpy.mock.calls[2]?.[1]?.body)) as { path: string };
+    expect(mintBody.path).toBe(committed.path);
+    expect(commitBody.path).toBe(committed.path);
   });
 });
 

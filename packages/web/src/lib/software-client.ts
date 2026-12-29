@@ -430,11 +430,12 @@ const CATALOG_FULL_LOAD_MAX_PAGES = 10;
 const CATALOG_FULL_LOAD_PAGE_SIZE = 100;
 
 export async function listWorkflowTemplatePage(
-  input: { page?: number; pageSize?: number; q?: string; tag?: string } = {},
+  input: { ids?: string[]; page?: number; pageSize?: number; q?: string; tag?: string } = {},
 ): Promise<WorkflowTemplatePage> {
   const params = new URLSearchParams();
   params.set("page", String(input.page ?? 1));
   params.set("pageSize", String(input.pageSize ?? 24));
+  for (const id of input.ids ?? []) params.append("id", id);
   if (input.q?.trim()) params.set("q", input.q.trim());
   if (input.tag?.trim()) params.set("tag", input.tag.trim());
   const body = await requestJson<{
@@ -625,12 +626,14 @@ export async function listSpackCatalog(
   pageSize = 24,
   source: SpackCatalogSourceFilter = "all",
   page = 1,
+  ids?: string[],
 ): Promise<SpackCatalog> {
   const params = new URLSearchParams();
   if (query.trim()) params.set("q", query.trim());
   params.set("page", String(page));
   params.set("pageSize", String(pageSize));
   params.set("source", source);
+  for (const id of ids ?? []) params.append("id", id);
   const suffix = params.toString();
   return requestJson<SpackCatalog>(`/spack/catalog${suffix ? `?${suffix}` : ""}`);
 }
@@ -748,12 +751,20 @@ export async function listUsecasePackages(
 }
 
 export async function listUsecasePackagePage(
-  input: { orgId?: string; page?: number; pageSize?: number; q?: string; tag?: string } = {},
+  input: {
+    ids?: string[];
+    orgId?: string;
+    page?: number;
+    pageSize?: number;
+    q?: string;
+    tag?: string;
+  } = {},
 ): Promise<UsecasePackagePage> {
   const params = new URLSearchParams();
   params.set("page", String(input.page ?? 1));
   params.set("pageSize", String(input.pageSize ?? 24));
   if (input.orgId) params.set("orgId", input.orgId);
+  for (const id of input.ids ?? []) params.append("id", id);
   if (input.q?.trim()) params.set("q", input.q.trim());
   if (input.tag?.trim()) params.set("tag", input.tag.trim());
   const body = await requestJson<Partial<UsecasePackagePage>>(
@@ -775,8 +786,9 @@ export async function listUsecasePackagePage(
   };
 }
 
-export async function getUsecasePackage(id: string): Promise<UsecasePackage> {
-  return requestJson<UsecasePackage>(`/usecase-packages/${encodeURIComponent(id)}`);
+export async function getUsecasePackage(id: string, orgId?: string): Promise<UsecasePackage> {
+  const suffix = orgId ? `?orgId=${encodeURIComponent(orgId)}` : "";
+  return requestJson<UsecasePackage>(`/usecase-packages/${encodeURIComponent(id)}${suffix}`);
 }
 
 export async function createUsecasePackage(

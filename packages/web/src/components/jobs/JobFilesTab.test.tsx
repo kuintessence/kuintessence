@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, downloadAuthedFile } from "../../lib/api-client";
+import { ApiError, api, downloadAuthedFile } from "../../lib/api-client";
 import { JobFilesTab } from "./JobFilesTab";
 import type { JobDetail } from "./types";
 
@@ -116,6 +116,7 @@ describe("JobFilesTab actions", () => {
   test("downloads NetDrive inputs and matched output files, and supports cluster output download", async () => {
     const get = vi.mocked(api.get);
     get.mockImplementation(async (path: string) => {
+      if (path.endsWith("/output-publication")) throw new ApiError(404, "NOT_FOUND", "No receipt");
       if (path === "/netdrive/files") {
         return {
           success: true,
@@ -208,21 +209,25 @@ describe("JobFilesTab actions", () => {
 
   test("does not show generic glob matches from other workflow runs", async () => {
     const get = vi.mocked(api.get);
-    get.mockResolvedValue({
-      success: true,
-      data: {
-        files: [
-          {
-            id: "file-output-chunk-foreign",
-            canUse: true,
-            canDelete: true,
-            path: "workflow-runs/other-run/jobs/other-job/chunks/chunks_a.txt",
-            size: 11,
-            mtime: "2026-07-02T08:01:00.000Z",
-          },
-        ],
-        total: 1,
-      },
+    get.mockImplementation(async (path) => {
+      if (path.endsWith("/output-publication")) throw new ApiError(404, "NOT_FOUND", "No receipt");
+      return {
+        success: true,
+        data: {
+          files: [
+            { id: "unrelated", path: "summary.txt", canUse: true, canDelete: true },
+            {
+              id: "file-output-chunk-foreign",
+              canUse: true,
+              canDelete: true,
+              path: "workflow-runs/other-run/jobs/other-job/chunks/chunks_a.txt",
+              size: 11,
+              mtime: "2026-07-02T08:01:00.000Z",
+            },
+          ],
+          total: 2,
+        },
+      };
     });
 
     render(withQueryClient(<JobFilesTab job={job} loading={false} />));
@@ -231,6 +236,7 @@ describe("JobFilesTab actions", () => {
     expect(
       screen.queryByTestId("job-file-output-download-cloud-chunks-file-output-chunk-foreign"),
     ).toBeNull();
+    expect(screen.queryByTestId("job-file-output-download-cloud-summary-unrelated")).toBeNull();
     const chunksDiagnostic = await screen.findByTestId("job-file-output-diagnostic-chunks");
     expect(chunksDiagnostic.textContent).toContain("Not published");
     expect(chunksDiagnostic.textContent).toContain("no matching NetDrive artifact");
@@ -327,7 +333,10 @@ test("finds outputs beyond the first page using the complete NetDrive listing", 
       total: 2,
     },
   };
-  vi.mocked(api.get).mockImplementation(async (path) => (path.includes("offset=1") ? next : first));
+  vi.mocked(api.get).mockImplementation(async (path) => {
+    if (path.endsWith("/output-publication")) throw new ApiError(404, "NOT_FOUND", "No receipt");
+    return path.includes("offset=1") ? next : first;
+  });
   render(withQueryClient(<JobFilesTab job={job} loading={false} />));
   expect(
     await screen.findByTestId("job-file-output-download-cloud-summary-late-output"),
@@ -345,7 +354,11 @@ test("hides stale output links after a failed refresh, then retries", async () =
       total: 1,
     },
   };
-  vi.mocked(api.get).mockResolvedValue(body);
+  const listFiles = async (path: string) => {
+    if (path.endsWith("/output-publication")) throw new ApiError(404, "NOT_FOUND", "No receipt");
+    return body;
+  };
+  vi.mocked(api.get).mockImplementation(listFiles);
   render(withQueryClient(<JobFilesTab job={job} loading={false} />));
   await screen.findByTestId("job-file-output-download-cloud-summary-output");
   vi.mocked(api.get).mockRejectedValue(new Error("permission changed"));
@@ -353,7 +366,7 @@ test("hides stale output links after a failed refresh, then retries", async () =
   await screen.findByTestId("job-files-netdrive-error");
   expect(screen.queryByTestId("job-file-output-download-cloud-summary-output")).toBeNull();
   expect(screen.queryByText("Not published")).toBeNull();
-  vi.mocked(api.get).mockResolvedValue(body);
+  vi.mocked(api.get).mockImplementation(listFiles);
   fireEvent.click(screen.getByTestId("job-files-refresh"));
   expect(await screen.findByTestId("job-file-output-download-cloud-summary-output")).toBeTruthy();
 });
@@ -368,17 +381,44 @@ test("refreshes artifact publication when job status reaches completed", async (
     wrapper,
   });
   await screen.findAllByText("Not published");
-  vi.mocked(api.get).mockResolvedValue({
-    success: true,
-    data: {
-      files: [
-        { id: "output", path: `outputs/${job.id}/summary.txt`, canUse: true, canDelete: true },
-      ],
-      total: 1,
-    },
+  vi.mocked(api.get).mockImplementation(async (path) => {
+    if (path.endsWith("/output-publication"))
+      return {
+        jobId: job.id,
+        state: "published",
+        publishedFiles: 2,
+        totalFiles: 2,
+        files: { summary: { fileMetadataId: "output" }, chunks: [{ fileMetadataId: "private" }] },
+      };
+    return {
+      success: true,
+      data: {
+        files: [
+          {
+            id: "output",
+            path: `workflow-runs/sync/jobs/${job.id}/summary-summary.txt`,
+            canUse: true,
+            canDelete: true,
+          },
+          {
+            id: "private",
+            path: `workflow-runs/sync/jobs/${job.id}/chunks/chunks_a.txt`,
+            canUse: false,
+            canDelete: false,
+          },
+          { id: "unrelated", path: `outputs/${job.id}/summary.txt`, canUse: true, canDelete: true },
+        ],
+        total: 3,
+      },
+    };
   });
   rerender(<JobFilesTab job={{ ...job, status: "completed" }} loading={false} />);
   expect(await screen.findByTestId("job-file-output-download-cloud-summary-output")).toBeTruthy();
+  expect(screen.queryByTestId("job-file-output-download-cloud-summary-unrelated")).toBeNull();
+  expect(screen.getByTestId("job-file-output-download-cloud-chunks-private")).toHaveProperty(
+    "disabled",
+    true,
+  );
 });
 
 test.each([

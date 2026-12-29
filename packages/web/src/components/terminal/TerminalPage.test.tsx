@@ -186,6 +186,22 @@ describe("TerminalPage", () => {
     expect(screen.getByTestId("terminal-open-shell")).toHaveProperty("disabled", true);
   });
 
+  test("opens a closed session's audit on demand without reopening a command pane", async () => {
+    const closed = makeSession({ state: "closed", closedAt: new Date().toISOString() });
+    vi.mocked(api.get).mockImplementation(async (path) => {
+      if (path === "/terminal/sessions") return { sessions: [closed] };
+      if (path === "/terminal/sessions/session-1/audit") return { frames: [] };
+      throw new Error("unexpected terminal request");
+    });
+    render(withQueryClient(<TerminalPage />));
+    const history = within(await screen.findByTestId("terminal-history"));
+    expect(screen.queryByTestId("terminal-panel-session-1")).toBeNull();
+    expect(api.get).not.toHaveBeenCalledWith("/terminal/sessions/session-1/audit");
+    fireEvent.click(await history.findByRole("button", { name: "terminal.openAudit" }));
+    await screen.findByTestId("terminal-audit-drawer");
+    expect(api.get).toHaveBeenCalledWith("/terminal/sessions/session-1/audit");
+  });
+
   test("opens a command session without collecting unused credentials", async () => {
     mockEmptyPage();
     vi.mocked(api.post).mockResolvedValue(makeSession());

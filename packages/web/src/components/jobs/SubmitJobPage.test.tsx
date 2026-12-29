@@ -271,6 +271,8 @@ beforeEach(() => {
               path: "datasets/input/a.txt",
               size: 5,
               mtime: "2026-07-03T00:00:00.000Z",
+              canUse: true,
+              canDelete: true,
             },
           ],
           total: 1,
@@ -372,6 +374,7 @@ describe("SubmitJobPage command workdir", () => {
     });
 
     await waitFor(() => {
+      expect(softwareClient.listUsecasePackages).toHaveBeenCalledWith({ orgId: "org-b" });
       expect(screen.getByTestId("submit-mode-usecase").getAttribute("data-state")).toBe("active");
       expect((screen.getByTestId("submit-job-name") as HTMLInputElement).value).not.toBe(
         "organization-a-only",
@@ -493,6 +496,9 @@ describe("SubmitJobPage command workdir", () => {
       within(preview).getByTestId("submit-command-workdir-tree-file-inputs-a-txt"),
     ).toBeTruthy();
     expect(within(preview).queryByText("inputs/a.txt")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByTestId("submit-job-confirm")).toHaveProperty("disabled", false),
+    );
     fireEvent.click(screen.getByTestId("submit-job-confirm"));
 
     await waitFor(() =>

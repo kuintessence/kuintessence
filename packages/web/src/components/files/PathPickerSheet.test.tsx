@@ -29,9 +29,10 @@ vi.mock("../../lib/api-client", () => ({
   },
 }));
 
-vi.mock("../../lib/netdrive-client", async () => {
+vi.mock("../../lib/netdrive-client", async (importOriginal) => {
   const { api } = await import("../../lib/api-client");
   return {
+    ...(await importOriginal<typeof import("../../lib/netdrive-client")>()),
     listAllNetDriveFiles: () => api.get("/netdrive/files"),
   };
 });

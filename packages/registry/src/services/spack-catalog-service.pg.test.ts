@@ -56,6 +56,13 @@ test("lists published imported Spack assets with their identity, policy and pinn
   expect(first.totalCount).toBe(2);
   expect(first.totalPages).toBe(2);
   expect(second.hasNext).toBe(false);
+  const favorites = await service.list({
+    ids: states.map((_, index) => `catalog:official:${prefix}-${index}`),
+    pageSize: 1,
+    page: 2,
+  });
+  expect(favorites.totalCount).toBe(2);
+  expect(favorites.packages[0]?.name).toBe(second.packages[0]?.name);
   const packages = [...first.packages, ...second.packages];
   expect(packages.map((pkg) => pkg.asset?.id).sort()).toEqual(ids.slice(0, 2).sort());
   for (const pkg of packages) {

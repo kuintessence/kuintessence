@@ -228,6 +228,7 @@ export function WorkflowDagView({ runId }: WorkflowDagViewProps) {
       );
       queryClient.invalidateQueries({ queryKey: ["workflow-detail", cancelId] });
       queryClient.invalidateQueries({ queryKey: ["workflows-list"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard", "workflows"] });
       toast.success(t("workflows.run.cancelRequested"));
     },
     onError: (err) => {

@@ -15,11 +15,12 @@ import {
   type WorkflowTemplateCreate,
   workflowDsl,
 } from "@kuintessence/shared";
-import { and, count, desc, eq, ilike, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, isNull, sql } from "drizzle-orm";
 import { parse } from "yaml";
 import { platformPublicGrants, type SoftwareAssetService } from "./software-asset-service";
 
 export interface WorkflowTemplateListQuery {
+  ids?: string[];
   page?: number;
   pageSize?: number;
   q?: string;
@@ -133,6 +134,7 @@ export class WorkflowTemplateService {
     const tag = input.tag?.trim() ?? "";
     const filter = and(
       workflowCatalogVisibility(),
+      input.ids ? inArray(workflowTemplates.id, input.ids) : undefined,
       query.length > 0
         ? sql`(
             ${ilike(workflowTemplates.name, `%${escapeLike(query)}%`)} OR

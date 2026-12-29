@@ -20,14 +20,20 @@ export type CloudBrowserRow = CloudFolderRow | CloudFileRow;
 export function buildCloudBrowserRows(
   entries: NetDriveListItem[],
   prefix: string,
+  query = "",
 ): CloudBrowserRow[] {
+  const search = query.trim().toLowerCase();
   const folders = new Map<string, CloudFolderRow>();
   const files: CloudFileRow[] = [];
   for (const entry of entries) {
     if (!entry.path.startsWith(prefix)) continue;
     const rest = entry.path.slice(prefix.length);
     if (!rest) continue;
-    const slash = rest.indexOf("/");
+    // Stop at the first matching folder, or show the matching file with its
+    // relative path. Each object contributes once to the result count and size.
+    const match = search ? rest.toLowerCase().indexOf(search) : 0;
+    if (match < 0) continue;
+    const slash = rest.indexOf("/", match + search.length);
     if (slash < 0) {
       files.push({ kind: "file", obj: entry, displayName: rest });
       continue;

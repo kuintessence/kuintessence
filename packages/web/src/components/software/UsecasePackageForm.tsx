@@ -106,11 +106,6 @@ export function UsecasePackageForm({
           </div>
         </div>
       ) : null}
-      {requiresActiveOrganization ? (
-        <div className="text-xs text-status-failed">
-          {t("software.manage.activeOrganizationRequired")}
-        </div>
-      ) : null}
       <div className="kq-field-grid md:grid-cols-[minmax(0,1fr)_10rem]">
         <FormField
           id={`${id}-name`}

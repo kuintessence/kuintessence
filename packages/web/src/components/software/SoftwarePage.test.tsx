@@ -79,6 +79,13 @@ const softwareClient = vi.hoisted(() => ({
 }));
 
 vi.mock("../../lib/software-client", () => softwareClient);
+vi.mock("../../lib/use-organization-name", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/use-organization-name")>()),
+  useOrganizationContext: () => ({
+    data: { organizations: [{ orgId: "demo-org", role: "admin", name: "Demo" }] },
+    isLoading: false,
+  }),
+}));
 
 vi.mock("../../lib/recipe-repositories-client", () => ({
   listRecipeRepositories: vi.fn(async () => []),
@@ -1227,7 +1234,7 @@ describe("SoftwarePage", () => {
     expect(screen.getByTestId("software-create-spack-package-link")).toBeDefined();
   });
 
-  test("creates custom catalog packages from the dedicated page", async () => {
+  test("requires the owning organization before creating a vendor package", async () => {
     softwareClient.createSpackCatalogPackage.mockResolvedValueOnce({});
 
     render(<SoftwareSpackCatalogCreatePage />, { wrapper: wrapper() });
@@ -1250,11 +1257,21 @@ describe("SoftwarePage", () => {
     fireEvent.change(nativeControl(screen.getByRole("textbox", { name: "Catalog tags" })), {
       target: { value: "cfd,lab" },
     });
-    fireEvent.submit(screen.getByTestId("software-spack-catalog-create-form"));
+    const form = screen.getByTestId("software-spack-catalog-create-form");
+    fireEvent.submit(form);
+    expect(softwareClient.createSpackCatalogPackage).not.toHaveBeenCalled();
+    const organization = screen.getByTestId("cp-organization-selector").querySelector("select");
+    if (!organization) throw new Error("Missing publication organization");
+    fireEvent.change(organization, { target: { value: "demo-org" } });
+    await waitFor(() =>
+      expect(form.querySelector("button[type=submit]")).toHaveProperty("disabled", false),
+    );
+    fireEvent.submit(form);
 
     await waitFor(() => {
       expect(softwareClient.createSpackCatalogPackage).toHaveBeenCalled();
     });
+    expect(softwareClient.createSpackCatalogPackage.mock.calls[0]?.[1]).toBe("demo-org");
     expect(softwareClient.createSpackCatalogPackage.mock.calls[0]?.[0]).toEqual({
       name: "lab-openfoam",
       source: "vendor",

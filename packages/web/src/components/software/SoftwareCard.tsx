@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Box, CalendarClock, CircleAlert, Edit3, Eye, GitBranch, Star } from "lucide-react";
+import { Box, CalendarClock, CircleAlert, Edit3, Eye, GitBranch } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { formatVersion } from "../../lib/format";
@@ -13,6 +13,7 @@ import {
   cardSurfaceLinkClass,
   clickableCardClass,
 } from "./card-navigation";
+import { FavoriteButton } from "./SoftwareCatalogControls";
 
 export interface SoftwareCardProps {
   favorite?: boolean;
@@ -71,19 +72,11 @@ export function SoftwareCard({
         </div>
         <div className={`flex shrink-0 items-center gap-1 ${cardActionLayerClass}`}>
           {onToggleFavorite ? (
-            <Button
-              type="button"
-              variant={favorite ? "default" : "outline"}
-              size="sm"
+            <FavoriteButton
+              name={`${template.name} ${formatVersion(template.version)}`}
+              active={!!favorite}
               onClick={onToggleFavorite}
-              aria-pressed={favorite}
-              aria-label={favorite ? t("software.unfavorite") : t("software.favorite")}
-            >
-              <Star className={favorite ? "fill-current" : ""} />
-              <span className="sr-only">
-                {favorite ? t("software.unfavorite") : t("software.favorite")}
-              </span>
-            </Button>
+            />
           ) : null}
           <Badge variant="outline" className="font-mono">
             {formatVersion(template.version)}

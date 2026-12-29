@@ -10,16 +10,24 @@ import { z } from "zod";
  * authority.
  */
 
-const NETDRIVE_PATH = z
+export const NetDrivePathSchema = z
   .string()
   .min(1)
   .max(2048)
-  .regex(/^[A-Za-z0-9._/-]+$/, "Must be a POSIX-safe path")
+  .regex(/^[\p{L}\p{M}\p{N}._/ ()-]+$/u, "Unsupported character in file path")
+  // The indexed owner/path pair must still fit in one PostgreSQL B-tree entry.
+  .refine((path) => new TextEncoder().encode(path).length <= 2048, "Path exceeds 2048 UTF-8 bytes")
   .refine((s) => !s.startsWith("/"), "Must not start with /")
   .refine((s) => !s.endsWith("/"), "Must not end with / (folder marker is not a file)")
   .refine(
-    (s) => !s.split("/").some((seg) => seg === "" || seg === ".." || seg === "."),
-    "Must not contain empty, . or .. segments",
+    (path) =>
+      path
+        .split("/")
+        .every(
+          (segment) =>
+            segment !== "" && segment !== "." && segment !== ".." && segment.trim() === segment,
+        ),
+    "Path components must be trimmed, non-empty and not . or ..",
   );
 
 const SHA256_HEX = z
@@ -36,7 +44,7 @@ const SHA256_HEX = z
  * commit cannot be forged for a different path/size.
  */
 export const NetDriveUploadUrlRequestSchema = z.object({
-  path: NETDRIVE_PATH,
+  path: NetDrivePathSchema,
   size: z.number().int().nonnegative(),
   /** Defaults to `application/octet-stream` when omitted. */
   contentType: z.string().min(1).max(255).optional(),
@@ -55,7 +63,7 @@ export const NetDriveUploadUrlResponseSchema = z.object({
 });
 
 export const NetDriveCommitRequestSchema = z.object({
-  path: NETDRIVE_PATH,
+  path: NetDrivePathSchema,
   size: z.number().int().nonnegative(),
   /** Defaults to `application/octet-stream` when omitted. */
   contentType: z.string().min(1).max(255).optional(),
@@ -112,7 +120,7 @@ const NetDriveUploadPartRefSchema = z.object({
 
 /** Body for `POST /api/netdrive/uploads/multipart`. */
 export const NetDriveMultipartInitRequestSchema = z.object({
-  path: NETDRIVE_PATH,
+  path: NetDrivePathSchema,
   size: z.number().int().nonnegative(),
   contentType: z.string().min(1).max(255).optional(),
 });
@@ -151,7 +159,7 @@ export const NetDriveListPartsResponseSchema = z.object({
 
 /** Body for `POST /api/netdrive/uploads/multipart/complete`. */
 export const NetDriveMultipartCompleteRequestSchema = z.object({
-  path: NETDRIVE_PATH,
+  path: NetDrivePathSchema,
   size: z.number().int().nonnegative(),
   sha256: SHA256_HEX,
   contentType: z.string().min(1).max(255).optional(),

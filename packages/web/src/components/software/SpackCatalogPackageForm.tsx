@@ -7,6 +7,7 @@ import {
   type SpackPackageMetadata,
 } from "../../lib/software-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
+import { ProviderOrganizationSelector } from "../cp/ProviderOrganizationSelector";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { FormField } from "../ui/form-field";
@@ -17,19 +18,25 @@ import { optionalText, parseTagInput, sourceLabel } from "./software-fields";
 
 export function SpackCatalogPackageForm({
   isPending = false,
-  requiresActiveOrganizationForVendor = false,
+  vendorOnly = false,
+  organizationId,
+  onOrganizationChange,
   onSubmit,
 }: {
   isPending?: boolean;
-  requiresActiveOrganizationForVendor?: boolean;
+  vendorOnly?: boolean;
+  organizationId: string | null;
+  onOrganizationChange: (organizationId: string | null) => void;
   onSubmit: (payload: SpackCatalogPackageCreate) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
   const [name, setName] = useState("");
   const [attempted, setAttempted] = useState(false);
-  const [source, setSource] = useState<SpackCatalogPackageCreate["source"]>("official");
-  const missingOrganization = source === "vendor" && requiresActiveOrganizationForVendor;
+  const [source, setSource] = useState<SpackCatalogPackageCreate["source"]>(
+    vendorOnly ? "vendor" : "official",
+  );
+  const missingOrganization = source === "vendor" && !organizationId;
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState("");
   const [packageFile, setPackageFile] = useState("");
@@ -109,23 +116,28 @@ export function SpackCatalogPackageForm({
             />
           )}
         </FormField>
-        <FormField
-          id={`${id}-source`}
-          label={t("software.manage.catalogPackageSource")}
-          error={missingOrganization && t("software.manage.activeOrganizationRequired")}
-        >
+        <FormField id={`${id}-source`} label={t("software.manage.catalogPackageSource")}>
           {(field) => (
             <NativeSelect
               {...field}
               value={source}
+              disabled={vendorOnly || isPending}
               onChange={(e) => setSource(e.target.value as SpackCatalogPackageCreate["source"])}
             >
-              <option value="official">{sourceLabel(t, "official")}</option>
+              {!vendorOnly && <option value="official">{sourceLabel(t, "official")}</option>}
               <option value="vendor">{sourceLabel(t, "vendor")}</option>
             </NativeSelect>
           )}
         </FormField>
       </div>
+      {source === "vendor" && (
+        <div className="max-w-md">
+          <ProviderOrganizationSelector
+            publication={{ organizationId, onChange: onOrganizationChange }}
+            disabled={isPending}
+          />
+        </div>
+      )}
       <FormField id={`${id}-description`} label={t("software.manage.catalogPackageDescription")}>
         {(field) => (
           <Input

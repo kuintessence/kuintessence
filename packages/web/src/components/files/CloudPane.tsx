@@ -30,6 +30,7 @@ export interface CloudPaneProps {
   title: string;
   emptyMessage: string;
   disabledMessage?: string;
+  missingSelection?: boolean;
   prefix: string;
   entries: CloudPaneEntry[];
   selected: string | null;
@@ -48,6 +49,7 @@ export function CloudPane({
   title,
   emptyMessage,
   disabledMessage,
+  missingSelection,
   prefix,
   entries,
   selected,
@@ -70,15 +72,12 @@ export function CloudPane({
   const [contextTrigger, setContextTrigger] = useState<HTMLElement | null>(null);
   const [newEntryIds, setNewEntryIds] = useState<ReadonlySet<string>>(new Set());
   const knownEntryIdsRef = useRef<ReadonlySet<string> | null>(null);
-  const rows = useMemo(() => buildCloudBrowserRows(entries, prefix), [entries, prefix]);
+  const rows = useMemo(
+    () => buildCloudBrowserRows(entries, prefix, query),
+    [entries, prefix, query],
+  );
   const visibleRows = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
-    const filtered = normalizedQuery
-      ? rows.filter((row) =>
-          (row.kind === "dir" ? row.name : row.displayName).toLowerCase().includes(normalizedQuery),
-        )
-      : rows;
-    return [...filtered].sort((left, right) => {
+    return [...rows].sort((left, right) => {
       if (left.kind !== right.kind) return left.kind === "dir" ? -1 : 1;
       if (sortKey === "size") {
         const leftSize = left.kind === "dir" ? left.totalSize : left.obj.size;
@@ -94,12 +93,18 @@ export function CloudPane({
       const rightName = right.kind === "dir" ? right.name : right.displayName;
       return leftName.localeCompare(rightName);
     });
-  }, [rows, query, sortKey]);
+  }, [rows, sortKey]);
   const total = rows.reduce((acc, r) => acc + (r.kind === "file" ? r.obj.size : r.totalSize), 0);
   const fileCount = rows.filter((r) => r.kind === "file").length;
   const folderCount = rows.length - fileCount;
-  const selectedRow = rows.find((r) => r.kind === "file" && r.obj.id === selected);
+  const selectedEntry = entries.find((entry) => entry.id === selected);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const selectedButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (selected && selectedButton.current) {
+      selectedButton.current.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [selected]);
   const canGoUp = !!onPrefixChange && prefix.length > 0;
   const uploadPrefix = prefix.replace(/\/$/, "") || "users/me";
 
@@ -115,6 +120,12 @@ export function CloudPane({
     setContextTrigger(anchor);
     setContextTarget({ ...target, x: rect.right, y: rect.bottom });
   };
+  function uploadFiles(files: FileList) {
+    if (!onUpload || uploading || files.length === 0) return;
+    setQuery("");
+    onUpload(files);
+  }
+
   const onContextAction = (action: FileContextAction) => {
     if (!contextTarget) return;
     if (action === "delete") {
@@ -152,7 +163,7 @@ export function CloudPane({
         if (!onUpload) return;
         event.preventDefault();
         setIsDragging(false);
-        if (!uploading && event.dataTransfer.files.length > 0) onUpload(event.dataTransfer.files);
+        uploadFiles(event.dataTransfer.files);
       }}
     >
       <div className="border-b border-border px-3 py-2">
@@ -183,16 +194,14 @@ export function CloudPane({
                   disabled={uploading}
                   data-testid="files-cloud-upload-input"
                   onChange={(e) => {
-                    if (!uploading && e.target.files && e.target.files.length > 0) {
-                      onUpload(e.target.files);
-                      e.target.value = "";
-                    }
+                    if (e.target.files) uploadFiles(e.target.files);
+                    e.target.value = "";
                   }}
                 />
                 <Button
                   variant="ghost"
-                  size="icon"
-                  className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
+                  size="sm"
+                  className="min-h-11 text-brand sm:min-h-9"
                   aria-label={t("files.uploadLocal")}
                   title={t("files.uploadLocal")}
                   data-testid="files-cloud-upload"
@@ -200,6 +209,7 @@ export function CloudPane({
                   onClick={() => fileInputRef.current?.click()}
                 >
                   {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
+                  {t("files.uploadAction")}
                 </Button>
               </>
             ) : null}
@@ -220,15 +230,24 @@ export function CloudPane({
           <span className="min-w-0 break-all font-mono text-xs text-brand" title={prefix}>
             {prefix || "/"}
           </span>
-          {onUpload ? (
+          {onUpload && !prefix ? (
             <span
-              className="min-w-0 break-all font-mono text-[10px] text-muted-foreground"
+              className="min-w-0 break-all font-mono text-xs text-muted-foreground"
               data-testid="files-cloud-upload-target"
             >
               {t("files.uploadTarget", { prefix: uploadPrefix })}
             </span>
           ) : null}
         </div>
+        {missingSelection ? (
+          <div
+            role="status"
+            className="mt-2 text-sm text-status-failed"
+            data-testid="files-cloud-missing"
+          >
+            {t("files.cloudSelectionMissing")}
+          </div>
+        ) : null}
         {uploadStatus ? (
           <div
             role="status"
@@ -241,10 +260,14 @@ export function CloudPane({
       </div>
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         <Input
+          type="search"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("files.searchPlaceholder")}
-          aria-label={t("files.searchPlaceholder")}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            if (selected) onSelect(null);
+          }}
+          placeholder={t("files.searchCloud")}
+          aria-label={t("files.searchCloud")}
           className="h-8 text-xs"
           data-testid="files-cloud-search"
         />
@@ -395,7 +418,9 @@ export function CloudPane({
                         )}
                         <button
                           type="button"
-                          className="kq-name-fade flex-1 text-left text-sm aria-pressed:font-semibold aria-pressed:underline aria-pressed:underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand"
+                          className="min-w-0 flex-1 whitespace-normal break-all text-left text-sm aria-pressed:font-semibold aria-pressed:underline aria-pressed:underline-offset-4 focus-visible:outline-2 focus-visible:outline-brand"
+                          ref={isSelected ? selectedButton : undefined}
+                          data-page-focus={isSelected || undefined}
                           title={r.displayName}
                           aria-pressed={isSelected}
                           onClick={(event) => {
@@ -403,7 +428,16 @@ export function CloudPane({
                             onSelect(isSelected ? null : r.obj.id);
                           }}
                         >
-                          {r.displayName}
+                          {r.displayName.includes("/") ? (
+                            <span className="block whitespace-normal break-all leading-5">
+                              {r.displayName.slice(r.displayName.lastIndexOf("/") + 1)}
+                              <span className="block text-xs text-muted-foreground">
+                                {parentCloudPrefix(r.displayName)}
+                              </span>
+                            </span>
+                          ) : (
+                            r.displayName
+                          )}
                         </button>
                       </div>
                     </TableCell>
@@ -484,7 +518,7 @@ export function CloudPane({
         {selected ? (
           <span className="min-w-0 truncate tabular-nums" data-testid="files-cloud-selected">
             {t("files.selectedValue", {
-              value: selectedRow?.kind === "file" ? selectedRow.displayName : selected,
+              value: selectedEntry?.path.slice(prefix.length) ?? selected,
             })}
           </span>
         ) : (

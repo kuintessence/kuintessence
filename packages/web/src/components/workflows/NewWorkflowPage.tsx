@@ -34,6 +34,7 @@ import {
   extractWorkflowInputModel,
   resolveWorkflowDatasetBinding,
   resolveWorkflowInputModel,
+  uniqueWorkflowFiles,
   type WorkflowDatasetCandidate,
   type WorkflowFileCandidate,
   workflowValueIssues,
@@ -329,6 +330,8 @@ export function NewWorkflowPage() {
         if (cancelled) return;
         setDraftUpdatedAt(draft.updatedAt);
         setYaml(draft.yaml);
+        const savedInputs = extractWorkflowInputModel(draft.yaml);
+        setCandidates(uniqueWorkflowFiles(savedInputs.files.flatMap((input) => input.bound)));
         setModified(false);
         setWorkflowName(draft.name);
         setPlacementDraft({
@@ -690,6 +693,8 @@ export function NewWorkflowPage() {
         subgraphPlacementConstraints: placementDraft.subgraphConstraints,
         nodePlacementConstraints: placementDraft.nodeConstraints,
       });
+      void queryClient.invalidateQueries({ queryKey: ["workflows-list"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard", "workflows"] });
       if (!isCurrentView()) return;
       toast.success(
         t("workflows.started", {
@@ -790,6 +795,16 @@ export function NewWorkflowPage() {
       inputModel.files.length > 0 &&
       !inputsConfirmed
     ) {
+      const firstMissing = missingRequiredFiles[0];
+      if (firstMissing) {
+        setFocusTarget(`workflow-file-${firstMissing.key}`);
+        toast.error(
+          t("workflows.creation.inputs.leaveConfirmMissing", {
+            count: missingRequiredFiles.length,
+          }),
+        );
+        return;
+      }
       setPendingStep(step);
       setAssociationPromptOpen(true);
       return;
@@ -1135,11 +1150,7 @@ export function NewWorkflowPage() {
           <DialogHeader>
             <DialogTitle>{t("workflows.creation.inputs.leaveConfirmTitle")}</DialogTitle>
             <DialogDescription>
-              {missingRequiredFiles.length > 0
-                ? t("workflows.creation.inputs.leaveConfirmMissing", {
-                    count: missingRequiredFiles.length,
-                  })
-                : t("workflows.creation.inputs.leaveConfirmDescription")}
+              {t("workflows.creation.inputs.leaveConfirmDescription")}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -1169,6 +1180,9 @@ export function NewWorkflowPage() {
           <DialogHeader>
             <DialogTitle>{t("workflows.creation.review.submitConfirmTitle")}</DialogTitle>
             <DialogDescription>
+              <span className="block font-medium text-foreground [overflow-wrap:anywhere]">
+                {workflowName.trim()}
+              </span>
               {t("workflows.creation.review.submitConfirmDescription", {
                 edges: parsedEdgeCount,
                 nodes: parsedNodeCount,

@@ -196,8 +196,12 @@ export function ClusterPane({
       </div>
       <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         <Input
+          type="search"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            if (selected) onSelect(null);
+          }}
           placeholder={t("files.searchPlaceholder")}
           aria-label={t("files.searchPlaceholder")}
           className="h-8 text-xs"

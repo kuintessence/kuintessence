@@ -5,6 +5,7 @@ export interface WorkflowFileCandidate {
   id: string;
   name: string;
   path: string;
+  relativePath?: string;
   size: number;
   sha256?: string;
   source: "cloud" | "local";
@@ -299,7 +300,8 @@ function collectNodeInputs(
             bound: (slot.contents ?? []).map((file) => ({
               id: file.fileMetadataId,
               name: file.fileMetadataName,
-              path: file.fileMetadataName,
+              path: file.relativePath ?? file.fileMetadataName,
+              relativePath: file.relativePath,
               size: file.size,
               sha256: file.hash,
               source: "cloud",
@@ -535,8 +537,17 @@ function applyRawNodeConfiguration(
           ...rest,
           contents: assigned.map((file) => {
             if (!file.sha256) throw new Error(`File '${file.name}' has not been uploaded`);
+            // Preserve explicit staging paths. A plain, unnamed single-file target still uses
+            // the basename, even when the user found it in a local folder.
+            const pickedFolder = file.rootPath !== undefined && file.path !== file.name;
+            const relativePath =
+              file.relativePath ??
+              (pickedFolder && (slot.isBatch || slot.expectedFileName)
+                ? file.path.slice((file.rootPath ?? "").lastIndexOf("/") + 1)
+                : undefined);
             return {
               fileMetadataId: file.id,
+              ...(relativePath ? { relativePath } : {}),
               fileMetadataName: file.name,
               hash: file.sha256,
               size: file.size,
@@ -592,20 +603,30 @@ function applyRawNodeConfiguration(
   return workflowDsl.WorkflowNodeSchema.parse(configured);
 }
 
+export function uniqueWorkflowFiles(candidates: WorkflowFileCandidate[]): WorkflowFileCandidate[] {
+  return Array.from(new Map(candidates.map((candidate) => [candidate.id, candidate])).values());
+}
+
 function normalized(value: string): string {
   return value.toLowerCase().replaceAll(/[^a-z0-9一-鿿]/g, "");
 }
 
 function matchScore(requirement: WorkflowFileRequirement, file: WorkflowFileCandidate): number {
-  const expected = normalized(requirement.expectedFileName ?? requirement.descriptor);
+  // A similarly named backup or another file in this node's directory is not the requested file.
+  const expectedName = requirement.expectedFileName?.split("/").at(-1);
+  if (expectedName && file.name !== expectedName) return 0;
+  const expected = normalized(expectedName || requirement.descriptor);
   const filename = normalized(file.name);
-  const path = normalized(file.path);
-  const node = normalized(requirement.nodeName || requirement.nodeId);
+  const directories = file.path.split("/").slice(0, -1).map(normalized);
+  const node = normalized(requirement.nodeName);
+  const nodeId = normalized(requirement.nodeId);
   let score = 0;
-  if (filename === expected) score += 100;
-  else if (filename.includes(expected) || expected.includes(filename)) score += 55;
-  if (node && path.includes(node)) score += 35;
-  if (path.includes(normalized(requirement.nodeId))) score += 20;
+  if (filename && expected) {
+    if (filename === expected) score += 100;
+    else if (filename.includes(expected) || expected.includes(filename)) score += 55;
+  }
+  if (node && directories.includes(node)) score += 35;
+  if (nodeId && directories.includes(nodeId)) score += 20;
   return score;
 }
 
@@ -616,22 +637,24 @@ export function smartMatchWorkflowFiles(
 ): Record<string, WorkflowFileCandidate[]> {
   const next = { ...current };
   const used = new Set(Object.values(current).flatMap((files) => files.map((file) => file.id)));
-  for (const requirement of requirements) {
-    if ((next[requirement.key]?.length ?? 0) > 0) continue;
-    const ranked = candidates
-      .filter((file) => !used.has(file.id))
+  const open = requirements.filter((item) => !next[item.key]?.length);
+  const available = candidates.filter((file) => !used.has(file.id));
+  for (const requirement of open) {
+    const ranked = available
       .map((file) => ({ file, score: matchScore(requirement, file) }))
       .filter((entry) => entry.score > 0)
       .sort((left, right) => right.score - left.score);
-    const selected = requirement.batch
-      ? ranked.filter((entry) => entry.score === ranked[0]?.score).map((entry) => entry.file)
-      : ranked[0]
-        ? [ranked[0].file]
-        : [];
-    if (selected.length > 0) {
-      next[requirement.key] = selected;
-      for (const file of selected) used.add(file.id);
-    }
+    const best = ranked[0];
+    // A tie between samples or between slots must not be decided by list order.
+    if (!best || (!requirement.batch && ranked[1]?.score === best.score)) continue;
+    const selected = ranked
+      .filter(
+        ({ file, score }) =>
+          score === best.score &&
+          !open.some((other) => other.key !== requirement.key && matchScore(other, file) >= score),
+      )
+      .map(({ file }) => file);
+    if (selected.length > 0) next[requirement.key] = selected;
   }
   return next;
 }

@@ -22,6 +22,7 @@ export type UsecasePackageScope =
   | { namespace: "user"; ownerSubject: string };
 
 export interface UsecasePackageListQuery {
+  ids?: string[];
   page?: number;
   pageSize?: number;
   principal: RbacPrincipal | null;
@@ -130,6 +131,7 @@ export class UsecasePackageService {
     const tag = input.tag?.trim() ?? "";
     const filter = and(
       usecaseCatalogVisibility(),
+      input.ids ? inArray(usecasePackages.id, input.ids) : undefined,
       usecaseReadScope(input.principal, input.orgId),
       query.length > 0
         ? or(

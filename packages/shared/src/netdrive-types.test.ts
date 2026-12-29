@@ -8,17 +8,24 @@ import {
 describe("NetDrive multipart schemas", () => {
   test("init request accepts a valid body", () => {
     const parsed = NetDriveMultipartInitRequestSchema.parse({
-      path: "outputs/run1/big.dat",
+      path: "outputs/实验 1/结果 (1).dat",
       size: 5_000_000_000,
       contentType: "application/octet-stream",
     });
     expect(parsed.size).toBe(5_000_000_000);
   });
 
-  test("init request rejects a traversal path", () => {
-    expect(() =>
-      NetDriveMultipartInitRequestSchema.parse({ path: "../etc/passwd", size: 1 }),
-    ).toThrow();
+  test("init request rejects unsafe components and overlong UTF-8 paths", () => {
+    for (const path of [
+      "../etc/passwd",
+      "实验/./1",
+      "实验//1",
+      "实验/ 1",
+      "实验\n1",
+      "甲".repeat(683),
+    ]) {
+      expect(() => NetDriveMultipartInitRequestSchema.parse({ path, size: 1 })).toThrow();
+    }
   });
 
   test("part-urls request requires at least one positive part number", () => {

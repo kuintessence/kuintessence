@@ -196,7 +196,7 @@
     "useInJob": "Select a version under Data inputs when submitting a job.",
     "requestOwnerEntitlement": "Request owner entitlement",
     "ownerEntitlementReason": "Reason or license basis",
-    "privateOwnerAccess": "Ready to use as a job input.",
+    "privateOwnerAccess": "Choose a ready version in a job that accepts this data type.",
     "requestCreated": "Access request submitted",
     "requestSubmitting": "Submitting…",
     "accessStateLoading": "Loading permissions…",
@@ -234,7 +234,8 @@
     "uploading": "Uploading…",
     "uploadRetry": "Created {{name}}, but the file upload failed. Retry to upload to the same asset.",
     "createFailed": "Could not create the asset. Try again.",
-    "requestFailed": "Could not submit your request. Try again."
+    "requestFailed": "Could not submit your request. Try again.",
+    "versionReady": "Version {{version}} is ready"
   },
   "topbar": {
     "accountMenu": "Account menu for {{username}}",
@@ -464,7 +465,10 @@
       "choose": "Choose a software use case.",
       "missingCommand": "Enter a command.",
       "checkResources": "Check the resource request.",
-      "noUsecases": "No software use cases are available."
+      "noUsecases": "No software use cases are available.",
+      "checkField": "Check {{field}}.",
+      "checkFiles": "Check the input files.",
+      "fixField": "Go to field"
     },
     "receipt": {
       "latest": "Latest submission · {{name}}",
@@ -612,7 +616,12 @@
       "notPublishedCompleted": "No file found under {{prefix}}. Check the collection logs or download from the cluster.",
       "textResult": "Text result",
       "emptyTextResult": "Collected an empty result.",
-      "textResultUnavailable": "This text result has not been collected."
+      "textResultUnavailable": "This text result has not been collected.",
+      "unavailable": "File unavailable or download access denied.",
+      "publishing": "Saving to cloud storage ({{done}} of {{total}}). Refresh to check progress.",
+      "awaitingTransfer": "Awaiting transfer",
+      "emptyBatch": "This output produced no files.",
+      "publishedUnavailable": "Some published files are missing or inaccessible."
     },
     "usecase": {
       "noInputs": "No parameters or files required.",
@@ -670,7 +679,7 @@
     "commandWorkdir": {
       "section": "Working directory",
       "title": "Job working directory",
-      "description": "Choose NetDrive files or upload local files, then map them into the job run directory.",
+      "description": "Choose cloud files or upload local files. Use the working directory paths shown here in your command.",
       "cloud": "NetDrive",
       "workdir": "Job working directory",
       "searchCloud": "Search cloud files",
@@ -696,13 +705,21 @@
       "summary_other": "{{count}} files ({{size}})",
       "folderSummary_one": "{{count}} folder",
       "folderSummary_other": "{{count}} folders",
-      "stagePathRequired": "Stage path is required.",
-      "stagePathNoParent": "Stage path must not contain '..'.",
-      "stagePathNoControl": "Stage path must not contain control characters.",
-      "stagePathUnique": "Stage paths must be unique.",
+      "stagePathRequired": "Enter a file name in the working directory, e.g. inputs/mesh.txt.",
+      "stagePathNoParent": "The file path cannot contain a parent directory (..).",
+      "stagePathNoControl": "The file path cannot contain control characters.",
+      "stagePathUnique": "A file already uses this path. Change the directory or file name.",
       "cloudLoadFailed": "Could not load NetDrive files. Please try again.",
       "folderNameInvalid": "Folder paths cannot contain control characters or segments named '.' or '..'.",
-      "cloudStateUnverified": "Wait for NetDrive files to load before applying staged files."
+      "cloudStateUnverified": "Wait for NetDrive files to load before applying staged files.",
+      "pathTooLong": "The file path cannot exceed 1024 characters.",
+      "pathFor": "Working directory path for {{name}}",
+      "renameFolder": "Rename folder {{name}}",
+      "folderExists": "This folder already exists. Choose another name.",
+      "unavailable": "No access",
+      "added": "Added",
+      "cloudEmpty": "No cloud files yet. Upload a local file to get started.",
+      "inputUnavailable": "{{name}} is missing or inaccessible. Remove it and choose a file again."
     },
     "noMatches": "No matching jobs",
     "loading": "Loading jobs…",
@@ -747,7 +764,7 @@
     "newWorkflowDesc": "Compose compute steps, provide the required inputs, and review the workflow before submission.",
     "drafts": {
       "deleteNamed": "Delete draft “{{name}}”",
-      "title": "Unfinished workflows",
+      "title": "Workflow drafts",
       "description": "Open a saved draft to continue editing and configuration.",
       "loadFailed": "Workflow drafts are temporarily unavailable. Refresh and try again.",
       "deleteTitle": "Delete workflow draft",
@@ -982,7 +999,7 @@
         "chooseLocalFiles": "Choose local files",
         "uploadFromLocal": "Upload",
         "chooseFromCloud": "Cloud",
-        "matchHint": "Matches use subfolder and file names. Files upload after you confirm the links.",
+        "matchHint": "Click a file to choose an input, or drag it onto one. Confirm to upload the linked files.",
         "noCandidates": "Choose files or directories from cloud or local storage",
         "noFiles": "This workflow has no input files to configure.",
         "cloudLoaded_one": "Loaded {{count}} cloud file",
@@ -1019,7 +1036,12 @@
         "leaveConfirmDescription": "Linked local files upload after confirmation.",
         "leaveConfirmHint": "Return to this step to change file links.",
         "noInputs": "This workflow has no external inputs to configure.",
-        "unresolvedInputs": "Resolve the referenced workflows before configuring inputs."
+        "unresolvedInputs": "Resolve the referenced workflows before configuring inputs.",
+        "chooseTarget": "Choose an input",
+        "chooseOneFile": "Choose a file from the list to link to this input.",
+        "assigned": "Linked",
+        "replaces": "Replaces {{name}}",
+        "noUsableCloudFiles": "No usable files in this selection. Check the files and your access."
       },
       "resources": {
         "budgetWarnings": {
@@ -1538,7 +1560,11 @@
       "updateFailed": "Update failed",
       "publishVersion": "Publish version",
       "usecaseUnchanged": "Use case unchanged",
-      "usecaseVersionCreated": "Published use case {{version}}"
+      "usecaseVersionCreated": "Published use case {{version}}",
+      "publishTo": "Publish to",
+      "selectPublishingOrganization": "Choose an organization",
+      "noPublishingOrganization": "No organization is available for publishing. Ask your organization administrator to check your membership.",
+      "platformScope": "Platform catalog"
     },
     "detail": {
       "workflowTemplate": "Workflow template detail",
@@ -2356,7 +2382,7 @@
     "mode": "Command console",
     "auditBadge": "Audited",
     "activeCount": "{{count}} active sessions",
-    "liveSsh": "Open live SSH",
+    "liveSsh": "Interactive SSH",
     "refresh": "Refresh",
     "openShell": "Open session",
     "loadingSessions": "Loading sessions…",
@@ -2364,7 +2390,7 @@
     "sessionCloseError": "Could not close {{account}}@{{site}}. {{message}}",
     "sessionsLoadFailed": "Failed to load command sessions",
     "noSessions": "No active sessions.",
-    "emptyHint": "Select an online agent to run commands or inspect the audit log.",
+    "emptyHint": "Open a session to run individual commands. For interactive work, choose SSH from the cluster list.",
     "closeSession": "Close {{siteId}} session",
     "openShellSessions": "Open command sessions",
     "copySessionId": "Copy session ID",
@@ -2374,12 +2400,12 @@
     "close": "Close",
     "closeFailed": "Close failed",
     "newSessionTitle": "Open command session",
-    "newSessionDescription": "Select an online agent and an approved cluster account.",
+    "newSessionDescription": "Select an online agent and an approved execution account. Commands run separately.",
     "agentLabel": "Site / Agent",
     "loadingAgents": "Loading Agents…",
     "agentsLoadFailed": "Failed to load Agents",
-    "noOnlineAgent": "No online Agent",
-    "noOnlineAgentHint": "No online Agent. Start one with:",
+    "noOnlineAgent": "No online agent is available",
+    "noOnlineAgentHint": "Check the cluster connection and your access. Refresh this list when the agent is online.",
     "remoteUser": "Remote user",
     "remoteUserRequired": "Remote user is required",
     "remoteUserHint": "Audit records use this POSIX username.",
@@ -2389,8 +2415,8 @@
     "loadingAccountMappings": "Loading account mappings…",
     "accountMappingsLoadFailed": "Failed to load account mappings",
     "noApprovedAccountMapping": "No approved account mapping is available for this Agent.",
-    "manageAccountMappings": "Request a mapping in personal settings",
-    "sshHandoff": "Use the Agent live SSH entry when you need a real PTY, window resize, or credential vault.",
+    "manageAccountMappings": "View or request execution accounts",
+    "sshHandoff": "Use SSH on the selected cluster for interactive work or to keep your working directory.",
     "openFailed": "Failed to open session",
     "commandFailed": "The command could not be completed. Check the command and your access, then try again.",
     "auditTitle": "Session audit",
@@ -2417,7 +2443,13 @@
     "auditFrameContent": "Show full contents",
     "auditAll": "All",
     "copyIdFailed": "Clipboard unavailable. Select the full ID in the audit session details.",
-    "auditSummary": "{{count}} frames, {{size}} total"
+    "auditSummary": "{{count}} frames, {{size}} total",
+    "closedSessions": "Closed command sessions",
+    "checkAgents": "Check clusters",
+    "refreshAgents": "Refresh agents",
+    "agentUnavailable": "The previous agent is offline. Choose another.",
+    "accountUnavailable": "The previous account is unavailable. Choose another.",
+    "unauthorized": "Your account does not have terminal access. Contact your organization administrator to request access."
   },
   "ssh": {
     "terminal": {
@@ -2675,7 +2707,11 @@
       "startedAt": "started {{time}}",
       "queued": "queued",
       "totalActive": "{{total}} total, {{active}} active"
-    }
+    },
+    "searchCloud": "Search this folder and subfolders",
+    "confirmReplace": "A file already exists at {{path}}. Uploading will replace your file there and invalidate links to the old file. Continue?",
+    "cloudSelectionMissing": "The file is no longer available to you. Select another file.",
+    "uploadAction": "Upload"
   },
   "scheduler": {
     "placement": {

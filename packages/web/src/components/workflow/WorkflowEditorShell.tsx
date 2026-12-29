@@ -33,6 +33,8 @@ import {
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { stringify } from "yaml";
+import { useActiveOrganizationId } from "../../lib/active-organization";
+import { getAuthState } from "../../lib/auth";
 import {
   getSandboxScript,
   listSandboxRuntimeProfiles,
@@ -218,9 +220,10 @@ export function WorkflowEditorShell({
   const lastEmittedRef = useRef<string>(value);
   const yamlFileInputRef = useRef<HTMLInputElement>(null);
   const connectionRequestKeyRef = useRef(0);
+  const activeOrganizationId = useActiveOrganizationId();
   const usecasesQ = useQuery({
-    queryKey: ["software-usecases"],
-    queryFn: () => listUsecasePackages(),
+    queryKey: ["software-usecases", activeOrganizationId, getAuthState().email],
+    queryFn: () => listUsecasePackages({ orgId: activeOrganizationId ?? undefined }),
     enabled:
       pendingNode?.kind === "SoftwareUsecaseComputing" ||
       graph.nodes.some(

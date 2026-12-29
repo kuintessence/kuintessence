@@ -1,7 +1,7 @@
 import type { TerminalSession } from "@kuintessence/shared/browser";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Loader2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api-client";
 import { listSandboxAccountMappings } from "../../lib/sandbox-client";
@@ -42,7 +42,11 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
   const onlineAgents = (agentsLoadError ? [] : (agentsQ.data?.agents ?? [])).filter(
     (a) => a.status.toLowerCase() === "online",
   );
-  const selectedAgent = onlineAgents.find((a) => a.agentId === agentId) ?? onlineAgents[0];
+  // A refresh may remove a selection. Never substitute a different target for an explicit choice.
+  const selectedAgent = agentId
+    ? onlineAgents.find((agent) => agent.agentId === agentId)
+    : onlineAgents[0];
+  const noOnlineAgent = agentsQ.isSuccess && onlineAgents.length === 0;
   const mappingsQ = useQuery({
     queryKey: ["sandbox-account-mappings"],
     queryFn: listSandboxAccountMappings,
@@ -61,14 +65,35 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
       Boolean(account.username)
     );
   });
-  const selectedMapping =
-    approvedMappings.find(({ mapping }) => mapping.id === mappingId) ??
-    approvedMappings.find(({ mapping }) => mapping.isDefault) ??
-    approvedMappings[0];
+  const selectedMapping = mappingId
+    ? approvedMappings.find(({ mapping }) => mapping.id === mappingId)
+    : (approvedMappings.find(({ mapping }) => mapping.isDefault) ?? approvedMappings[0]);
+
+  // Pin the defaults shown to the user, even if a refresh reorders the lists.
+  const visibleAgentId = selectedAgent?.agentId;
+  const visibleMappingId = selectedMapping?.mapping.id;
+  useEffect(() => {
+    if (!open) return;
+    if (!agentId && visibleAgentId) setAgentId(visibleAgentId);
+    if (!mappingId && visibleMappingId) setMappingId(visibleMappingId);
+  }, [open, agentId, mappingId, visibleAgentId, visibleMappingId]);
+
+  function close() {
+    setAgentId("");
+    setMappingId("");
+    setError(null);
+    onOpenChange(false);
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (busy || !selectedAgent || mappingsQ.isError || !selectedMapping?.account.username) return;
+    const expiresAt = selectedMapping.mapping.expiresAt;
+    if (expiresAt && Date.parse(expiresAt) <= Date.now()) {
+      setError(t("terminal.accountUnavailable"));
+      void mappingsQ.refetch();
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -79,7 +104,7 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
         authMethod: "key",
       });
       onCreated(session);
-      onOpenChange(false);
+      close();
     } catch (err) {
       setError(toUserFacingError(err, t("terminal.openFailed")));
     } finally {
@@ -91,16 +116,15 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
     <Sheet
       open={open}
       onOpenChange={(next) => {
-        if (!busy) {
-          setError(null);
-          onOpenChange(next);
-        }
+        if (!busy && !next) close();
       }}
     >
       <SheetContent dismissible={!busy} data-testid="terminal-new-session">
         <SheetHeader>
           <SheetTitle>{t("terminal.newSessionTitle")}</SheetTitle>
-          <SheetDescription>{t("terminal.newSessionDescription")}</SheetDescription>
+          <SheetDescription className={noOnlineAgent ? "sr-only" : undefined}>
+            {t("terminal.newSessionDescription")}
+          </SheetDescription>
         </SheetHeader>
         <SheetBody>
           <form
@@ -112,9 +136,9 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
             <div className="kq-form-field">
               {onlineAgents.length ? (
                 <label htmlFor="terminal-agent">{t("terminal.agentLabel")}</label>
-              ) : (
+              ) : !noOnlineAgent ? (
                 <span className="kq-field-label">{t("terminal.agentLabel")}</span>
-              )}
+              ) : null}
               {agentsQ.isLoading ? (
                 <div className="text-sm text-muted-foreground">{t("terminal.loadingAgents")}</div>
               ) : agentsLoadError ? (
@@ -133,7 +157,21 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
                   </Button>
                 </div>
               ) : onlineAgents.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t("terminal.noOnlineAgent")}</p>
+                <div className="space-y-2">
+                  <p role="status" className="font-medium">
+                    {t("terminal.noOnlineAgent")}
+                  </p>
+                  <p className="text-sm text-muted-foreground">{t("terminal.noOnlineAgentHint")}</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={agentsQ.isFetching}
+                    onClick={() => void agentsQ.refetch()}
+                  >
+                    {t("terminal.refreshAgents")}
+                  </Button>
+                </div>
               ) : (
                 <ResourceSelectField
                   resourceType="agents"
@@ -151,6 +189,11 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
                     setMappingId("");
                   }}
                 >
+                  {!selectedAgent && (
+                    <option value="" disabled>
+                      {t("terminal.agentUnavailable")}
+                    </option>
+                  )}
                   {onlineAgents.map((a) => (
                     <option key={a.agentId} value={a.agentId}>
                       {a.siteName} ({a.schedulerType} {a.schedulerVersion})
@@ -190,7 +233,9 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
                   <div className="text-sm text-muted-foreground">
                     <p>{t("terminal.noApprovedAccountMapping")}</p>
                     <Button asChild variant="link" size="sm" className="h-auto px-0 py-1">
-                      <a href="/settings">{t("terminal.manageAccountMappings")}</a>
+                      <a href="/settings#personal/execution-accounts">
+                        {t("terminal.manageAccountMappings")}
+                      </a>
                     </Button>
                   </div>
                 ) : (
@@ -205,11 +250,17 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
                     value={selectedMapping?.mapping.id ?? ""}
                     onChange={(event) => {
                       setError(null);
+                      setAgentId(selectedAgent.agentId);
                       setMappingId(event.target.value);
                     }}
                     className="flex w-full"
                     data-testid="terminal-user-select"
                   >
+                    {!selectedMapping && (
+                      <option value="" disabled>
+                        {t("terminal.accountUnavailable")}
+                      </option>
+                    )}
                     {approvedMappings.map(({ account, mapping }) => (
                       <option key={mapping.id} value={mapping.id}>
                         {account.displayName}, {account.username}
@@ -226,18 +277,20 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
               </div>
             ) : null}
 
-            <div
-              className="border-t border-border pt-3 text-xs text-muted-foreground"
-              data-testid="terminal-ssh-handoff"
-            >
-              <p>{t("terminal.sshHandoff")}</p>
-              <Button asChild variant="link" size="sm" className="h-auto px-0 py-1">
-                <a href="/agents">
-                  {t("terminal.liveSsh")}
-                  <ArrowRight />
-                </a>
-              </Button>
-            </div>
+            {selectedAgent && (
+              <div
+                className="border-t border-border pt-3 text-sm text-muted-foreground"
+                data-testid="terminal-ssh-handoff"
+              >
+                <p>{t("terminal.sshHandoff")}</p>
+                <Button asChild variant="link" size="sm" className="h-auto px-0 py-1">
+                  <a href={`/agents/${encodeURIComponent(selectedAgent.agentId)}/ssh`}>
+                    {t("terminal.liveSsh")}
+                    <ArrowRight />
+                  </a>
+                </Button>
+              </div>
+            )}
           </form>
         </SheetBody>
         {error ? (
@@ -250,32 +303,33 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
           </p>
         ) : null}
         <SheetFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              setError(null);
-              onOpenChange(false);
-            }}
-            disabled={busy}
-          >
+          <Button type="button" variant="outline" onClick={close} disabled={busy}>
             {t("common.cancel")}
           </Button>
-          <Button
-            type="submit"
-            form="terminal-new-session-form"
-            disabled={
-              busy ||
-              Boolean(agentsLoadError) ||
-              Boolean(mappingsQ.error) ||
-              onlineAgents.length === 0 ||
-              !selectedMapping
-            }
-            data-testid="terminal-open-submit"
-          >
-            {busy ? <Loader2 className="animate-spin" /> : null}
-            {t(busy ? "terminal.creating" : "terminal.openShell")}
-          </Button>
+          {noOnlineAgent ? (
+            <Button asChild>
+              <a href="/agents">
+                {t("terminal.checkAgents")}
+                <ArrowRight />
+              </a>
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              form="terminal-new-session-form"
+              disabled={
+                busy ||
+                Boolean(agentsLoadError) ||
+                Boolean(mappingsQ.error) ||
+                onlineAgents.length === 0 ||
+                !selectedMapping
+              }
+              data-testid="terminal-open-submit"
+            >
+              {busy ? <Loader2 className="animate-spin" /> : null}
+              {t(busy ? "terminal.creating" : "terminal.openShell")}
+            </Button>
+          )}
         </SheetFooter>
       </SheetContent>
     </Sheet>

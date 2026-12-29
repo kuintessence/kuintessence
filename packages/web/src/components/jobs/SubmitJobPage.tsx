@@ -44,7 +44,7 @@ import {
   saveJobSubmitDraft,
   type UsecaseDraft,
 } from "../../lib/job-submit-draft";
-import { listAllNetDriveFiles } from "../../lib/netdrive-client";
+import { listAllNetDriveFiles, netDriveFilesKey } from "../../lib/netdrive-client";
 import {
   buildSchedulingStrategy,
   type PlacementSelection,
@@ -84,6 +84,7 @@ import {
 import { asDatasetInput, DatasetInputPicker } from "./DatasetInputPicker";
 import {
   datasetInputs,
+  firstInvalidUsecaseInput,
   hasUnboundInputs,
   initialUsecaseInputs,
   isBatchFileSlot,
@@ -92,7 +93,6 @@ import {
   type UsecaseInputs,
   usecaseFieldId,
   usecaseInputCount,
-  usecaseReady,
   validTextInput,
   visibleInputSlots,
 } from "./job-usecase-inputs";
@@ -281,7 +281,7 @@ function SubmitJobForm({
 
   const usecasesQ = useQuery({
     queryKey: ["software-usecases", activeOrganizationId, getAuthState().email],
-    queryFn: () => listUsecasePackages(),
+    queryFn: () => listUsecasePackages({ orgId: activeOrganizationId ?? undefined }),
     retry: false,
   });
   const queuesQ = useQuery({
@@ -380,38 +380,36 @@ function SubmitJobForm({
   const unavailableUsecase = Boolean(
     selectedUsecaseId && !selectedUsecase && usecasesQ.isSuccess && !usecasesQ.isFetching,
   );
-  const referencedFiles = useMemo(
-    () =>
-      Object.entries(usecaseInputs).flatMap(([descriptor, value]) => {
-        if (typeof value === "string") return [];
-        return (Array.isArray(value) ? value : [value]).map((file) => ({
-          descriptor,
-          id: file.fileMetadataId,
-        }));
-      }),
-    [usecaseInputs],
-  );
+  const referencedFiles = useMemo(() => {
+    if (mode === "command") {
+      return commandWorkdirEntries.map((entry) => ({
+        descriptor: entry.stagePath,
+        id: entry.fileMetadataId,
+      }));
+    }
+    return Object.entries(usecaseInputs).flatMap(([descriptor, value]) => {
+      if (typeof value === "string") return [];
+      return (Array.isArray(value) ? value : [value]).map((file) => ({
+        descriptor,
+        id: file.fileMetadataId,
+      }));
+    });
+  }, [commandWorkdirEntries, mode, usecaseInputs]);
   const fileAccess = useQuery({
-    queryKey: [
-      "job-input-access",
-      storageKey,
-      activeOrganizationId,
-      selectedUsecaseId,
-      selectedVersion,
-      referencedFiles,
-    ],
+    queryKey: netDriveFilesKey(activeOrganizationId),
     queryFn: listAllNetDriveFiles,
-    enabled: mode === "usecase" && referencedFiles.length > 0 && Boolean(selectedUsecase),
+    enabled: referencedFiles.length > 0 && (mode === "command" || Boolean(selectedUsecase)),
     retry: false,
     refetchOnMount: "always",
   });
-  const invalidFileSlots = new Set(
-    referencedFiles
-      .filter(
-        ({ id }) => !fileAccess.data?.data.files.some((file) => file.id === id && file.canUse),
-      )
-      .map(({ descriptor }) => descriptor),
-  );
+  const invalidFileSlots = useMemo(() => {
+    const usableIds = new Set(
+      fileAccess.data?.data.files.filter((file) => file.canUse).map((file) => file.id),
+    );
+    return new Set(
+      referencedFiles.filter(({ id }) => !usableIds.has(id)).map(({ descriptor }) => descriptor),
+    );
+  }, [fileAccess.data, referencedFiles]);
   const filesVerified =
     !referencedFiles.length ||
     (!fileAccess.isFetching && fileAccess.isSuccess && invalidFileSlots.size === 0);
@@ -419,7 +417,18 @@ function SubmitJobForm({
     () => new Set(usecases.map((pkg) => `${pkg.name}-run`)),
     [usecases],
   );
-  const canSubmitCommand = mode === "command" && !!name.trim() && !!command.trim();
+  const unboundInputs = selectedUsecase && hasUnboundInputs(selectedUsecase);
+  const invalidUsecaseInput = selectedUsecase
+    ? firstInvalidUsecaseInput(
+        selectedUsecase,
+        usecaseInputs,
+        usecaseDataInputs,
+        usecaseDataInputValidity,
+      )
+    : undefined;
+  const usecaseInputsValid =
+    !!selectedUsecase && !unboundInputs && invalidUsecaseInput === undefined;
+  const canSubmitCommand = mode === "command" && filesVerified && !!name.trim() && !!command.trim();
   const canSubmitUsecase =
     mode === "usecase" &&
     inputsReady &&
@@ -427,7 +436,7 @@ function SubmitJobForm({
     usecasesQ.isSuccess &&
     !usecasesQ.isFetching &&
     !!name.trim() &&
-    usecaseReady(selectedUsecase, usecaseInputs, usecaseDataInputs, usecaseDataInputValidity);
+    usecaseInputsValid;
   const canPreview =
     validResources &&
     (mode === "command" ? canSubmitCommand : canSubmitUsecase) &&
@@ -595,11 +604,7 @@ function SubmitJobForm({
   }, [name, command, commandWorkdirEntries, resources, schedulingStrategy, nativeJobId]);
 
   const usecasePayload = useCallback(() => {
-    if (
-      !selectedUsecase ||
-      !name.trim() ||
-      !usecaseReady(selectedUsecase, usecaseInputs, usecaseDataInputs, usecaseDataInputValidity)
-    ) {
+    if (!selectedUsecase || !name.trim() || !usecaseInputsValid) {
       return null;
     }
     const dataInputs: JobDataInputs = {};
@@ -628,6 +633,7 @@ function SubmitJobForm({
     usecaseDataInputs,
     usecaseDataInputValidity,
     usecaseInputs,
+    usecaseInputsValid,
   ]);
 
   const getJobSpec = useCallback(async (): Promise<JobSubmit | null> => {
@@ -685,7 +691,7 @@ function SubmitJobForm({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (submissionPending.current || !validResources) return;
+    if (submissionPending.current || !validResources || !filesVerified) return;
     if (!name.trim()) {
       toast.error(t("jobs.nameRequired"));
       return;
@@ -809,18 +815,101 @@ function SubmitJobForm({
   }
 
   const noUsecases = usecasesQ.isSuccess && selectableUsecases.length === 0 && !selectedUsecase;
+  const fileAccessNotice = !filesVerified ? (
+    <div
+      role="status"
+      className="mt-2 flex flex-wrap items-center gap-2 text-sm [overflow-wrap:anywhere] fluent:col-span-full"
+    >
+      {fileAccess.isFetching
+        ? t("jobs.checkingFiles")
+        : fileAccess.isError
+          ? t("jobs.commandWorkdir.cloudLoadFailed")
+          : t("jobs.invalidFiles", {
+              fields: [...invalidFileSlots].join(", "),
+            })}
+      {!fileAccess.isFetching && (
+        <Button type="button" variant="outline" size="sm" onClick={() => void fileAccess.refetch()}>
+          {t("common.retry")}
+        </Button>
+      )}
+    </div>
+  ) : null;
+
   function previewPrompt() {
+    if (mode === "usecase" && usecasesQ.isError) {
+      return { message: t("software.unreachable"), target: "submit-job-usecase-retry" };
+    }
+    if (mode === "usecase" && usecasesQ.isFetching) return { message: t("common.loading") };
     if (mode === "usecase" && !selectedUsecase) {
-      return t(noUsecases ? "jobs.compose.noUsecases" : "jobs.compose.choose");
+      return {
+        message: t(noUsecases ? "jobs.compose.noUsecases" : "jobs.compose.choose"),
+        target: "submit-job-usecase-open",
+      };
     }
-    if (!name.trim() && mode === "command" && !command.trim()) {
-      return t("jobs.compose.missingNameAndCommand");
+    if (!name.trim()) {
+      return {
+        message: t(
+          mode === "command" && !command.trim()
+            ? "jobs.compose.missingNameAndCommand"
+            : "jobs.compose.missingName",
+        ),
+        target: "submit-job-name-input",
+      };
     }
-    if (!name.trim()) return t("jobs.compose.missingName");
-    if (mode === "command" && !command.trim()) return t("jobs.compose.missingCommand");
-    if (!validResources) return t("jobs.compose.checkResources");
-    if (explicitPlacementBlocked) return t("jobs.queueSelectionInvalid");
-    return t("jobs.usecase.inputRequired");
+    if (mode === "command" && !command.trim()) {
+      return { message: t("jobs.compose.missingCommand"), target: "submit-job-command-input" };
+    }
+    if (!filesVerified) {
+      if (fileAccess.isFetching) return { message: t("jobs.checkingFiles") };
+      const [firstInvalid] = invalidFileSlots;
+      return {
+        message: t("jobs.compose.checkFiles"),
+        target:
+          mode === "command"
+            ? "submit-command-workdir-open"
+            : firstInvalid && usecaseFieldId(firstInvalid),
+      };
+    }
+    if (mode === "usecase" && inputsReady) {
+      if (unboundInputs)
+        return { message: t("jobs.compose.choose"), target: "submit-job-usecase-open" };
+      if (invalidUsecaseInput !== undefined) {
+        return {
+          message: t("jobs.compose.checkField", { field: invalidUsecaseInput }),
+          target: usecaseFieldId(invalidUsecaseInput),
+        };
+      }
+    }
+    if (!validResources) {
+      const fields = [
+        { valid: validCpus, id: "submit-job-cpus-input", label: t("jobs.cpusLabel") },
+        { valid: validMemory, id: "submit-job-memory-input", label: t("jobs.memoryLabel") },
+        { valid: validGpus, id: "job-gpus", label: t("jobs.compose.gpus") },
+        { valid: !nodeCountError, id: "job-nodes", label: t("jobs.compose.nodes") },
+        { valid: validWallTime, id: "job-wall-time", label: t("jobs.compose.wallTime") },
+      ];
+      const invalid = fields.find((field) => !field.valid);
+      if (invalid)
+        return {
+          message: t("jobs.compose.checkField", { field: invalid.label }),
+          target: invalid.id,
+        };
+    }
+    if (explicitPlacementBlocked)
+      return { message: t("jobs.queueSelectionInvalid"), target: "submit-job-queue-options" };
+    return { message: t("jobs.usecase.inputRequired") };
+  }
+
+  const prompt = canPreview ? null : previewPrompt();
+
+  function focusPromptTarget() {
+    if (!prompt?.target) return;
+    const field = document.getElementById(prompt.target);
+    if (!field) return;
+    const advanced = field.closest("details");
+    if (advanced) advanced.open = true;
+    field.focus({ preventScroll: true });
+    field.scrollIntoView({ block: "center" });
   }
 
   const modeLabel = mode === "command" ? t("jobs.commandMode") : t("jobs.usecase.mode");
@@ -1074,6 +1163,7 @@ function SubmitJobForm({
                           type="button"
                           variant="outline"
                           className="w-full sm:w-auto fluent:sm:col-start-2 fluent:sm:row-start-1"
+                          id="submit-job-usecase-retry"
                           disabled={usecasesQ.isFetching}
                           onClick={() => void usecasesQ.refetch()}
                         >
@@ -1092,6 +1182,7 @@ function SubmitJobForm({
                               setUsecasePickerOpen(true);
                             }
                           }}
+                          id="submit-job-usecase-open"
                           ref={usecaseButton}
                           data-testid="submit-usecase-picker-open"
                         >
@@ -1116,28 +1207,7 @@ function SubmitJobForm({
                   ) : null}
                   {selectedUsecase && inputsReady ? (
                     <div className="mt-4 grid gap-3 border-t border-border pt-4 fluent:sm:grid-cols-2">
-                      {referencedFiles.length > 0 && !filesVerified ? (
-                        <div
-                          role="status"
-                          className="flex flex-wrap items-center gap-2 text-sm fluent:col-span-full"
-                        >
-                          {fileAccess.isFetching
-                            ? t("jobs.checkingFiles")
-                            : t("jobs.invalidFiles", {
-                                fields: [...invalidFileSlots].join(", "),
-                              })}
-                          {!fileAccess.isFetching ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => void fileAccess.refetch()}
-                            >
-                              {t("common.retry")}
-                            </Button>
-                          ) : null}
-                        </div>
-                      ) : null}
+                      {fileAccessNotice}
                       {visibleInputSlots(selectedUsecase).map((slot) => {
                         const value = usecaseInputs[slot.descriptor];
                         const batch = isBatchFileSlot(selectedUsecase, slot.descriptor);
@@ -1322,7 +1392,7 @@ function SubmitJobForm({
                           {t("jobs.usecase.noInputs")}
                         </p>
                       ) : null}
-                      {hasUnboundInputs(selectedUsecase) ? (
+                      {unboundInputs ? (
                         <p className="text-sm text-status-failed" role="alert">
                           {t("jobs.usecase.unboundInputs")}
                         </p>
@@ -1440,6 +1510,7 @@ function SubmitJobForm({
                       event.currentTarget.focus({ preventScroll: true });
                       setCommandWorkdirOpen(true);
                     }}
+                    id="submit-command-workdir-open"
                     data-testid="submit-command-workdir-open"
                   >
                     <FilePlus2 />
@@ -1448,6 +1519,7 @@ function SubmitJobForm({
                     })}
                   </Button>
                 </div>
+                {fileAccessNotice}
                 {commandWorkdirEntries.length > 0 || commandWorkdirFolders.length > 0 ? (
                   <CommandWorkdirPreviewTree
                     entries={commandWorkdirEntries}
@@ -1508,7 +1580,12 @@ function SubmitJobForm({
                 )}
               </FormField>
             </div>
-            <fieldset className="min-w-0 space-y-2" data-testid="submit-job-queue">
+            <fieldset
+              className="min-w-0 space-y-2"
+              data-testid="submit-job-queue"
+              id="submit-job-queue-options"
+              tabIndex={-1}
+            >
               <legend className="text-xs font-medium uppercase text-muted-foreground">
                 {t("jobs.queueLabel", { defaultValue: "Queue placement" })}
               </legend>
@@ -1918,10 +1995,22 @@ function SubmitJobForm({
               <ListChecks aria-hidden className="size-5 text-brand" />
               {t("jobs.compose.preview")}
             </h2>
-            {!canPreview && (
-              <p className="text-sm text-muted-foreground" role="status">
-                {previewPrompt()}
-              </p>
+            {prompt && (
+              <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-muted-foreground">
+                <span role="status" className="min-w-0 [overflow-wrap:anywhere]">
+                  {prompt.message}
+                </span>
+                {prompt.target && (
+                  <button
+                    type="button"
+                    data-testid="submit-job-fix"
+                    onClick={focusPromptTarget}
+                    className="py-1 font-medium text-brand hover:underline"
+                  >
+                    {t("jobs.compose.fixField")}
+                  </button>
+                )}
+              </div>
             )}
             <PlacementPreviewPanel
               key={JSON.stringify([

@@ -11,8 +11,10 @@ import {
   Position,
   ReactFlow,
 } from "@xyflow/react";
+import { useActiveOrganizationId } from "../../lib/active-organization";
 import { formatVersion } from "../../lib/format";
 import { softwareSummary } from "../software/spack-spec";
+import { catalogPackageKey } from "./spack-catalog";
 import "@xyflow/react/dist/style.css";
 import {
   Boxes,
@@ -605,18 +607,24 @@ export function SoftwareUsecaseDetailPage({ usecaseId }: { usecaseId: string }) 
       ? `${t("workflows.creation.inputs.singleFile")} · ${file.name}`
       : `${t("workflows.creation.inputs.fileBatch")} · ${file.pattern}`;
   }
+  const activeOrganizationId = useActiveOrganizationId();
   const usecaseQ = useQuery({
-    queryKey: ["software-usecase", usecaseId],
-    queryFn: () => getUsecasePackage(usecaseId),
+    queryKey: ["software-usecase", usecaseId, activeOrganizationId],
+    queryFn: () => getUsecasePackage(usecaseId, activeOrganizationId ?? undefined),
     retry: false,
   });
-  const pkg = usecaseQ.data ?? null;
+  const pkg = usecaseQ.isSuccess ? usecaseQ.data : null;
   const spack = pkg?.spec.software.kind === "Spack" ? pkg.spec.software : null;
   const catalogVariantTarget = parseCatalogVariantRef(spack);
   const spackSearchName = spack ? spackDependencyPackageName(spack.name) : null;
   const spackTargetQ = useQuery({
     queryKey: ["software-usecase-spack-target", spackSearchName],
-    queryFn: () => listSpackCatalog(spackSearchName ?? "", 5, "all", 1),
+    queryFn: () => {
+      const name = spackSearchName ?? "";
+      const sources: SpackCatalogSource[] = ["upstream", "official", "vendor"];
+      const keys = sources.map((source) => catalogPackageKey({ source, name }));
+      return listSpackCatalog(name, 5, "all", 1, keys);
+    },
     enabled: !!spackSearchName && !catalogVariantTarget,
     staleTime: 5 * 60_000,
     retry: false,
@@ -769,7 +777,10 @@ export function SoftwareSpackDetailPage({ name, source }: { name: string; source
   const catalogSource = parseCatalogSource(source);
   const catalogQ = useQuery({
     queryKey: ["software-spack-catalog-detail", catalogSource, name],
-    queryFn: () => listSpackCatalog(name, 100, catalogSource, 1),
+    queryFn: () =>
+      listSpackCatalog(name, 1, catalogSource, 1, [
+        catalogPackageKey({ source: catalogSource, name }),
+      ]),
     retry: false,
   });
   const pkg =

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
   ChevronRight,
@@ -24,7 +24,9 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api, uploadFileToNetDrive } from "../../lib/api-client";
+import { type NetDriveListEnvelope, netDriveFilesKey } from "../../lib/netdrive-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import type {
   WorkflowDatasetCandidate,
@@ -36,32 +38,28 @@ import {
   resolveWorkflowDatasetBinding,
   sameWorkflowDatasetInput,
   smartMatchWorkflowFiles,
+  uniqueWorkflowFiles,
   type WorkflowFileCandidate,
   type WorkflowInputModel,
 } from "../../lib/workflow-input-config";
-import { PathPickerSheet } from "../files/PathPickerSheet";
+import { type PathPickerSelection, PathPickerSheet } from "../files/PathPickerSheet";
 import { fmtBytes } from "../files/path-picker-utils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { CardContent, CardHeader, CardTitle } from "../ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
 import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { ResourceSelectField } from "../ui/resource-select-field";
 import { SearchInput } from "../ui/search-input";
 import { WorkflowPanel } from "./WorkflowCreationLayout";
-
-interface NetDriveListResp {
-  success: true;
-  data: {
-    files: Array<{
-      id: string;
-      path: string;
-      size: number;
-      sha256: string;
-    }>;
-  };
-}
 
 interface UploadProgress {
   completed: number;
@@ -149,8 +147,9 @@ async function readDroppedFiles(event: ReactDragEvent<HTMLElement>): Promise<Sta
   return Array.from(event.dataTransfer.files).map((file) => ({ file, path: file.name }));
 }
 
-function uniqueCandidates(candidates: WorkflowFileCandidate[]): WorkflowFileCandidate[] {
-  return Array.from(new Map(candidates.map((candidate) => [candidate.id, candidate])).values());
+function displayCloudPath(path: string): string {
+  // Local uploads are isolated per draft and candidate. Show the user's folder hierarchy.
+  return path.replace(/^workflows\/drafts\/[0-9a-f-]{36}\/(?:[0-9a-f-]{36}\/)?/, "");
 }
 
 function candidateDirectory(candidate: WorkflowFileCandidate): string {
@@ -305,6 +304,9 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
     ref,
   ) {
     const { t } = useTranslation();
+    const queryClient = useQueryClient();
+    const activeOrganizationId = useActiveOrganizationId();
+    const [selectedFile, setSelectedFile] = useState<WorkflowFileCandidate | null>(null);
     const [cloudPickerOpen, setCloudPickerOpen] = useState(false);
     const [cloudRequirementKey, setCloudRequirementKey] = useState<string | null>(null);
     const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
@@ -343,52 +345,65 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
       }
       return [...groups.values()];
     }, [model.datasets]);
-    function addCandidates(
-      nextCandidates: WorkflowFileCandidate[],
-      preferredRequirementKey?: string,
-    ) {
-      const merged = uniqueCandidates([...candidates, ...nextCandidates]);
-      const nextBindings = smartMatchWorkflowFiles(model.files, merged, bindings);
-      const preferredRequirement = model.files.find(
-        (requirement) => requirement.key === preferredRequirementKey,
-      );
-      if (preferredRequirement && nextCandidates.length > 0) {
-        const preferredMatch = smartMatchWorkflowFiles([preferredRequirement], nextCandidates, {})[
-          preferredRequirement.key
-        ];
-        nextBindings[preferredRequirement.key] = preferredRequirement.batch
-          ? preferredMatch?.length
-            ? preferredMatch
-            : nextCandidates
-          : [preferredMatch?.[0] ?? nextCandidates[0]].filter(
-              (candidate): candidate is WorkflowFileCandidate => candidate !== undefined,
-            );
+    function bindFiles(requirement: WorkflowFileRequirement, files: WorkflowFileCandidate[]) {
+      const previous = bindings[requirement.key] ?? requirement.bound;
+      let selected = files;
+      if (requirement.batch) {
+        selected = uniqueWorkflowFiles([...previous, ...files]);
+      } else if (files.length > 1) {
+        selected = smartMatchWorkflowFiles([requirement], files, {})[requirement.key] ?? [];
+        if (!selected.length) {
+          toast.info(t("workflows.creation.inputs.chooseOneFile"));
+          return;
+        }
       }
-      onCandidatesChange(merged);
-      onBindingsChange(nextBindings);
+      onBindingsChange({ ...bindings, [requirement.key]: selected });
       onConfirmedChange(false);
     }
 
-    async function loadCloudDirectory(prefix: string, preferredRequirementKey?: string) {
-      try {
-        const query = new URLSearchParams({ prefix });
-        const response = await api.get<NetDriveListResp>(`/netdrive/files?${query.toString()}`);
-        const loaded = response.data.files.map((file) => ({
+    function addCandidates(files: WorkflowFileCandidate[], preferredRequirementKey?: string) {
+      const merged = uniqueWorkflowFiles([...candidates, ...files]);
+      onCandidatesChange(merged);
+      const target = model.files.find((item) => item.key === preferredRequirementKey);
+      if (target) {
+        bindFiles(target, files);
+      } else {
+        onBindingsChange(smartMatchWorkflowFiles(model.files, files, bindings));
+      }
+    }
+
+    function selectCloudFiles(selection: PathPickerSelection) {
+      // Use the complete, permission-checked listing the picker showed, including the content hash.
+      const listing = queryClient.getQueryData<NetDriveListEnvelope>(
+        netDriveFilesKey(activeOrganizationId),
+      );
+      const directory = selection.mode === "directory";
+      const prefix =
+        selection.path && !selection.path.endsWith("/") ? `${selection.path}/` : selection.path;
+      const selected = (listing?.data.files ?? [])
+        .filter(
+          (file) =>
+            file.canUse &&
+            file.sha256 &&
+            (directory
+              ? file.path.startsWith(prefix)
+              : file.id === selection.id && file.path === selection.path),
+        )
+        .map((file) => ({
           id: file.id,
           name: file.path.split("/").at(-1) ?? file.path,
-          path: file.path,
+          path: displayCloudPath(file.path),
           size: file.size,
           sha256: file.sha256,
           source: "cloud" as const,
-          rootPath: prefix,
+          rootPath: directory ? displayCloudPath(prefix).replace(/\/$/, "") : undefined,
         }));
-        addCandidates(loaded, preferredRequirementKey);
-        toast.success(
-          t("workflows.creation.inputs.cloudLoaded", { count: response.data.files.length }),
-        );
-      } catch (error) {
-        toast.error(toUserFacingError(error, t("common.error")));
+      if (!selected.length) {
+        toast.error(t("workflows.creation.inputs.noUsableCloudFiles"));
+        return;
       }
+      addCandidates(selected, cloudRequirementKey ?? undefined);
+      toast.success(t("workflows.creation.inputs.cloudLoaded", { count: selected.length }));
     }
 
     function stageLocalEntries(entries: StagedLocalFile[], preferredRequirementKey?: string) {
@@ -399,7 +414,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
         path,
         size: file.size,
         source: "local" as const,
-        rootPath: path.split("/")[0] ?? "",
+        rootPath: path.includes("/") ? path.split("/")[0] : "",
         localFile: file,
       }));
       addCandidates(staged, preferredRequirementKey);
@@ -430,20 +445,6 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
       onConfirmedChange(false);
     }
 
-    function assign(requirementKey: string, candidateId: string) {
-      const candidate = candidates.find((item) => item.id === candidateId);
-      const requirement = model.files.find((item) => item.key === requirementKey);
-      if (!candidate || !requirement) return;
-      const current = bindings[requirementKey] ?? [];
-      onBindingsChange({
-        ...bindings,
-        [requirementKey]: requirement.batch
-          ? uniqueCandidates([...current, candidate])
-          : [candidate],
-      });
-      onConfirmedChange(false);
-    }
-
     function openCloudPicker(requirementKey: string | null) {
       setCloudRequirementKey(requirementKey);
       setCloudPickerOpen(true);
@@ -455,11 +456,12 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
           !requirement.optional &&
           (bindings[requirement.key]?.length ?? requirement.bound.length) === 0,
       );
-      if (missingRequired.length > 0) {
+      if (missingRequired[0]) {
+        document.getElementById(`workflow-file-${missingRequired[0].key}`)?.focus();
         toast.error(t("workflows.creation.inputs.missingRequiredFiles"));
         return null;
       }
-      const pending = uniqueCandidates(
+      const pending = uniqueWorkflowFiles(
         Object.values(bindings)
           .flat()
           .filter((candidate) => candidate.source === "local" && candidate.localFile),
@@ -475,8 +477,8 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
         currentName: pending[0]?.name ?? "",
         total: pending.length,
       });
+      const replacements = new Map<string, WorkflowFileCandidate>();
       try {
-        const replacements = new Map<string, WorkflowFileCandidate>();
         for (const [index, candidate] of pending.entries()) {
           const file = candidate.localFile;
           if (!file) continue;
@@ -486,12 +488,21 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
             total: pending.length,
           });
           const directory = candidateDirectory(candidate);
-          const prefix = ["workflows", "drafts", draftId, directory].filter(Boolean).join("/");
+          // NetDrive replaces files at the same path. Distinct local samples can share a name.
+          const prefix = [
+            "workflows",
+            "drafts",
+            draftId,
+            candidate.id.slice("local:".length),
+            directory,
+          ]
+            .filter(Boolean)
+            .join("/");
           const uploaded = await uploadFileToNetDrive(file, prefix);
           replacements.set(candidate.id, {
             id: uploaded.id,
             name: candidate.name,
-            path: uploaded.path,
+            path: candidate.path,
             size: uploaded.size,
             sha256: uploaded.sha256,
             source: "local",
@@ -503,26 +514,28 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
             total: pending.length,
           });
         }
-        const nextCandidates = candidates.map(
-          (candidate) => replacements.get(candidate.id) ?? candidate,
-        );
-        const nextBindings = Object.fromEntries(
-          Object.entries(bindings).map(([key, files]) => [
-            key,
-            files.map((file) => replacements.get(file.id) ?? file),
-          ]),
-        );
-        onCandidatesChange(nextCandidates);
-        onBindingsChange(nextBindings);
-        onConfirmedChange(true);
-        toast.success(t("workflows.creation.inputs.uploaded", { count: pending.length }));
-        return nextBindings;
       } catch (error) {
-        toast.error(toUserFacingError(error, t("common.error")));
-        return null;
+        const failed = pending.find((candidate) => !replacements.has(candidate.id));
+        toast.error(toUserFacingError(error, t("common.error")), { description: failed?.path });
       } finally {
         setUploadProgress(null);
       }
+
+      // Retain committed uploads if a later file failed so the next attempt only sends pending files.
+      if (replacements.size === 0) return null;
+      const nextBindings = Object.fromEntries(
+        Object.entries(bindings).map(([key, files]) => [
+          key,
+          files.map((file) => replacements.get(file.id) ?? file),
+        ]),
+      );
+      onCandidatesChange(candidates.map((file) => replacements.get(file.id) ?? file));
+      onBindingsChange(nextBindings);
+      void queryClient.invalidateQueries({ queryKey: netDriveFilesKey(activeOrganizationId) });
+      if (replacements.size !== pending.length) return null;
+      onConfirmedChange(true);
+      toast.success(t("workflows.creation.inputs.uploaded", { count: pending.length }));
+      return nextBindings;
     }
 
     useImperativeHandle(ref, () => ({ confirmAssociations }));
@@ -731,6 +744,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                       <input
                         data-testid="workflow-choose-local-file"
                         type="file"
+                        multiple
                         className="sr-only"
                         onChange={(event) => {
                           stageLocalFiles(event.target.files);
@@ -790,6 +804,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                             assignedIds={assignedIds}
                             depth={1}
                             nodes={tree.nodes}
+                            onChoose={setSelectedFile}
                             onRemove={removeCandidate}
                           />
                         </div>
@@ -818,25 +833,30 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                         </div>
                         <Badge variant="outline">{group.files.length}</Badge>
                       </header>
-                      <div className="grid gap-3 p-3 xl:grid-cols-2 fluent:[&>:only-child]:col-span-full">
+                      <div className="grid min-w-0 grid-cols-1 gap-3 p-3">
                         {group.files.map((requirement) => {
                           const assigned = bindings[requirement.key] ?? requirement.bound;
                           return (
                             <fieldset
                               key={requirement.key}
+                              id={`workflow-file-${requirement.key}`}
+                              tabIndex={-1}
                               aria-label={`${requirement.nodeName} / ${requirement.descriptor}`}
-                              className="rounded-lg border border-dashed border-border bg-background p-3 transition-colors focus-within:border-brand"
+                              className="min-w-0 scroll-mt-40 rounded-md border border-border bg-background p-3 transition-colors focus-within:border-brand focus-visible:ring-2 focus-visible:ring-brand"
                               onDragOver={(event) => event.preventDefault()}
                               onDrop={(event) => {
                                 event.preventDefault();
                                 if (event.dataTransfer.files.length > 0) {
-                                  stageLocalFiles(event.dataTransfer.files, requirement.key);
+                                  void readDroppedFiles(event).then((entries) =>
+                                    stageLocalEntries(entries, requirement.key),
+                                  );
                                   return;
                                 }
-                                assign(
-                                  requirement.key,
-                                  event.dataTransfer.getData("application/x-kq-workflow-file"),
+                                const id = event.dataTransfer.getData(
+                                  "application/x-kq-workflow-file",
                                 );
+                                const file = candidates.find((item) => item.id === id);
+                                if (file) bindFiles(requirement, [file]);
                               }}
                               data-testid={`workflow-file-requirement-${requirement.key}`}
                             >
@@ -850,6 +870,11 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                                       </span>
                                     )}
                                   </p>
+                                  {requirement.description && (
+                                    <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                                      {requirement.description}
+                                    </p>
+                                  )}
                                   {requirement.expectedFileName ? (
                                     <p className="mt-1 font-mono text-[11px] text-muted-foreground">
                                       {t("workflows.creation.inputs.expectedFile", {
@@ -864,8 +889,8 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                                     : t("workflows.creation.inputs.singleFile")}
                                 </Badge>
                               </div>
-                              <div className="mt-3 space-y-2">
-                                <div className="flex min-h-10 min-w-0 flex-col items-stretch justify-center gap-2 rounded-md border border-dashed border-input px-2 py-2">
+                              <div className="mt-2 flex flex-wrap items-start gap-2">
+                                <div className="flex min-h-10 min-w-0 flex-1 basis-44 flex-col items-stretch justify-center gap-1.5 rounded-md border border-dashed border-input bg-card px-2 py-1.5">
                                   {assigned.length === 0 ? (
                                     <span className="block min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                                       {t("workflows.creation.inputs.dropHere")}
@@ -877,10 +902,10 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                                         className="flex min-w-0 w-full items-center gap-1 rounded-md bg-brand-soft px-2 py-1 text-xs text-brand"
                                       >
                                         <span
-                                          className="min-w-0 flex-1 truncate"
+                                          className="min-w-0 flex-1 [overflow-wrap:anywhere]"
                                           data-testid={`workflow-file-binding-name-${candidate.id}`}
                                         >
-                                          {candidate.name}
+                                          {candidate.path}
                                         </span>
                                         <button
                                           type="button"
@@ -903,12 +928,12 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                                     ))
                                   )}
                                 </div>
-                                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    className="h-10 w-full"
+                                    className="h-10"
                                     asChild
                                   >
                                     <label>
@@ -930,7 +955,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    className="h-10 w-full"
+                                    className="h-10"
                                     asChild
                                   >
                                     <label>
@@ -955,7 +980,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    className="h-10 w-full"
+                                    className="h-10"
                                     onClick={() => openCloudPicker(requirement.key)}
                                   >
                                     <Cloud />
@@ -975,6 +1000,62 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
           </WorkflowPanel>
         )}
 
+        <Dialog
+          open={selectedFile !== null}
+          onOpenChange={(open) => {
+            if (!open) setSelectedFile(null);
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t("workflows.creation.inputs.chooseTarget")}</DialogTitle>
+              <DialogDescription className="[overflow-wrap:anywhere]">
+                {selectedFile?.path}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody className="space-y-2">
+              {selectedFile &&
+                model.files.map((requirement) => {
+                  const assigned = bindings[requirement.key] ?? requirement.bound;
+                  const selected = assigned.some((file) => file.id === selectedFile.id);
+                  const replacing = !requirement.batch && assigned[0] && !selected;
+                  return (
+                    <Button
+                      key={requirement.key}
+                      variant="outline"
+                      type="button"
+                      className="h-auto w-full justify-between whitespace-normal px-3 py-2 text-left"
+                      disabled={selected}
+                      onClick={() => {
+                        bindFiles(requirement, [selectedFile]);
+                        setSelectedFile(null);
+                      }}
+                    >
+                      <span className="min-w-0 [overflow-wrap:anywhere]">
+                        {requirement.nodeName} / {requirement.descriptor}
+                        {replacing && (
+                          <span className="block text-sm font-normal text-muted-foreground">
+                            {t("workflows.creation.inputs.replaces", { name: assigned[0]?.path })}
+                          </span>
+                        )}
+                      </span>
+                      {selected ? (
+                        <CheckCircle2 aria-label={t("workflows.creation.inputs.assigned")} />
+                      ) : (
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {t(
+                            requirement.batch
+                              ? "workflows.creation.inputs.fileBatch"
+                              : "workflows.creation.inputs.singleFile",
+                          )}
+                        </span>
+                      )}
+                    </Button>
+                  );
+                })}
+            </DialogBody>
+          </DialogContent>
+        </Dialog>
         <PathPickerSheet
           open={cloudPickerOpen}
           onOpenChange={setCloudPickerOpen}
@@ -990,34 +1071,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
               ? "workflows.creation.inputs.cloudFilePickerDescription"
               : "workflows.creation.inputs.cloudPickerDescription",
           )}
-          onSelect={(selection) => {
-            const requirementKey = cloudRequirementKey ?? undefined;
-            if (requirementKey && selection.mode === "file" && selection.id) {
-              addCandidates(
-                [
-                  {
-                    id: selection.id,
-                    name: selection.name ?? selection.path.split("/").at(-1) ?? selection.path,
-                    path: selection.path,
-                    rootPath: candidateDirectory({
-                      id: selection.id,
-                      name: selection.name ?? selection.path,
-                      path: selection.path,
-                      size: selection.size ?? 0,
-                      source: "cloud",
-                    }),
-                    size: selection.size ?? 0,
-                    source: "cloud",
-                  },
-                ],
-                requirementKey,
-              );
-            } else {
-              void loadCloudDirectory(selection.path, requirementKey);
-            }
-            setCloudPickerOpen(false);
-            setCloudRequirementKey(null);
-          }}
+          onSelect={selectCloudFiles}
         />
 
         {uploadProgress ? <UploadOverlay progress={uploadProgress} /> : null}
@@ -1285,11 +1339,13 @@ function CandidateTreeBranches({
   assignedIds,
   depth,
   nodes,
+  onChoose,
   onRemove,
 }: {
   assignedIds: Set<string>;
   depth: number;
   nodes: CandidateTreeNode[];
+  onChoose: (candidate: WorkflowFileCandidate) => void;
   onRemove: (candidateId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -1300,6 +1356,7 @@ function CandidateTreeBranches({
           assigned={assignedIds.has(candidate.id)}
           candidate={candidate}
           key={candidate.id}
+          onChoose={onChoose}
           onRemove={onRemove}
         />
       ));
@@ -1325,6 +1382,7 @@ function CandidateTreeBranches({
           assignedIds={assignedIds}
           depth={depth + 1}
           nodes={node.children}
+          onChoose={onChoose}
           onRemove={onRemove}
         />
         {node.files.map((candidate) => (
@@ -1333,6 +1391,7 @@ function CandidateTreeBranches({
             candidate={candidate}
             depth={depth + 1}
             key={candidate.id}
+            onChoose={onChoose}
             onRemove={onRemove}
           />
         ))}
@@ -1345,11 +1404,13 @@ function CandidateFileRow({
   assigned,
   candidate,
   depth = 1,
+  onChoose,
   onRemove,
 }: {
   assigned: boolean;
   candidate: WorkflowFileCandidate;
   depth?: number;
+  onChoose: (candidate: WorkflowFileCandidate) => void;
   onRemove: (candidateId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -1360,6 +1421,8 @@ function CandidateFileRow({
     >
       <button
         type="button"
+        aria-haspopup="dialog"
+        onClick={() => onChoose(candidate)}
         draggable
         onDragStart={(event) =>
           event.dataTransfer.setData("application/x-kq-workflow-file", candidate.id)
@@ -1371,6 +1434,12 @@ function CandidateFileRow({
         <FileIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{candidate.name}</span>
         <Badge variant={assigned ? "brand" : "outline"}>
+          {assigned ? (
+            <CheckCircle2
+              className="size-3 shrink-0"
+              aria-label={t("workflows.creation.inputs.assigned")}
+            />
+          ) : null}
           {candidate.source === "local"
             ? t("workflows.creation.inputs.localSource")
             : t("workflows.creation.inputs.cloudSource")}

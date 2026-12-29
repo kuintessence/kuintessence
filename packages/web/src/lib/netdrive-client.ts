@@ -18,6 +18,10 @@ const NetDriveCapabilitiesSchema = NetDriveListItemSchema.pick({
   canDelete: true,
 });
 
+export function netDriveFilesKey(activeOrganizationId: string | null) {
+  return ["files-cloud", activeOrganizationId] as const;
+}
+
 export async function listAllNetDriveFiles(): Promise<NetDriveListEnvelope> {
   for (let attempt = 0; attempt < NETDRIVE_LIST_STABILITY_ATTEMPTS; attempt += 1) {
     const current = await loadNetDriveFilePass();
