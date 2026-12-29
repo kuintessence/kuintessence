@@ -44,6 +44,31 @@ beforeEach(() => setLang("zh"));
 
 afterEach(() => vi.restoreAllMocks());
 
+test("scopes results and creation to the chosen organization", async () => {
+  localStorage.setItem("kq_active_organization_id", "org-1");
+  try {
+    const { get, put } = setup();
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith(expect.stringContaining("organizationId=org-1")),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "添加成员" }));
+    await screen.findByRole("option", { hidden: true, name: "Bob (bob@example.test)" });
+    expect(screen.queryByLabelText("组织", { exact: true })).toBeNull();
+    fireEvent.change(nativeControl(screen.getByLabelText("用户", { exact: true })), {
+      target: { value: "user-2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith(
+        "/admin/authz/memberships",
+        expect.objectContaining({ orgId: "org-1", userId: "user-2" }),
+      ),
+    );
+  } finally {
+    localStorage.removeItem("kq_active_organization_id");
+  }
+});
+
 test.each(["zh", "en"] as const)(
   "%s edits the selected member by name and preserves the target identity",
   async (lang) => {

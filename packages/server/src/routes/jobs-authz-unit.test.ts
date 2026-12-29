@@ -351,7 +351,9 @@ describe("job route SpiceDB subject binding", () => {
 
     expect(res.status).toBe(201);
     expect(calls).toEqual(["submit:canonical-user-id"]);
-    expect(submitOptions).toEqual([{ orgId: "canonical-org-id", trustedMaterialization: false }]);
+    expect(submitOptions).toEqual([
+      { orgId: "canonical-org-id", trustedMaterialization: false, auditSubmission: true },
+    ]);
     expect(checks).toEqual([
       {
         actorUserId: "canonical-user-id",

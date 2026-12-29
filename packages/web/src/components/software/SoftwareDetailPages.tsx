@@ -13,8 +13,10 @@ import {
 } from "@xyflow/react";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { formatVersion } from "../../lib/format";
+import { carryListReturn } from "../../lib/use-list-history";
 import { softwareSummary } from "../software/spack-spec";
 import { catalogPackageKey } from "./spack-catalog";
+import { datasetSlots } from "./spack-spec";
 import "@xyflow/react/dist/style.css";
 import {
   Boxes,
@@ -87,7 +89,7 @@ function DetailShell({ action, children, description, icon, section, title }: De
         actions={
           <>
             <Button asChild variant="outline" size="sm">
-              <Link {...softwareCatalogDestination(section)}>
+              <Link state={carryListReturn} {...softwareCatalogDestination(section)}>
                 <ChevronLeft />
                 {t("software.manage.backToSoftware")}
               </Link>
@@ -563,6 +565,7 @@ function UsecasePackageHero({
           <div className="mt-3">
             <Button asChild variant="outline" size="sm">
               <Link
+                state={carryListReturn}
                 to="/software/spack/$source/$name"
                 params={{ source: spackTarget.source, name: spackTarget.name }}
               >
@@ -582,7 +585,7 @@ function UsecasePackageHero({
         <DetailMetricTile
           icon={<Braces />}
           label={t("software.detail.inputSlots")}
-          value={pkg.spec.usecase.inputSlots.length}
+          value={pkg.spec.usecase.inputSlots.length + datasetSlots(pkg).length}
         />
         <DetailMetricTile
           icon={<PackageCheck />}
@@ -669,17 +672,23 @@ export function SoftwareUsecaseDetailPage({ usecaseId }: { usecaseId: string }) 
               <div className="grid gap-3 lg:grid-cols-2">
                 <SlotList
                   title={t("software.detail.inputSlots")}
-                  rows={pkg.spec.usecase.inputSlots.map((slot) => ({
-                    name: slot.descriptor,
-                    value: [
-                      slot.kind === "Text"
-                        ? t("jobs.usecase.textInputs")
-                        : t("jobs.usecase.fileInputs"),
-                      ...slot.refMaterials
-                        .map((ref) => ref.descriptor)
-                        .filter((name) => name !== slot.descriptor),
-                    ].join(" · "),
-                  }))}
+                  rows={[
+                    ...datasetSlots(pkg).map((slot) => ({
+                      name: slot.descriptor,
+                      value: t("jobs.usecase.datasetInputs"),
+                    })),
+                    ...pkg.spec.usecase.inputSlots.map((slot) => ({
+                      name: slot.descriptor,
+                      value: [
+                        slot.kind === "Text"
+                          ? t("jobs.usecase.textInputs")
+                          : t("jobs.usecase.fileInputs"),
+                        ...slot.refMaterials
+                          .map((ref) => ref.descriptor)
+                          .filter((name) => name !== slot.descriptor),
+                      ].join(" · "),
+                    })),
+                  ]}
                 />
                 <SlotList
                   title={t("software.detail.arguments")}

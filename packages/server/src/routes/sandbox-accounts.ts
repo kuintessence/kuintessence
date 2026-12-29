@@ -8,13 +8,15 @@ import {
   users,
 } from "@kuintessence/db";
 import { AppError, ErrorCode, hasRole, type RoleName } from "@kuintessence/shared";
-import { and, eq, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { requirePlatformPermission } from "../authz/platform-guard";
 import type { AuthzService } from "../authz/service";
-import type { BoundPrincipal } from "../middleware/principal-binder";
+import { type BoundPrincipal, schedulingOrganizationId } from "../middleware/principal-binder";
 import { writeAudit } from "../services/audit-log-writer";
+import { enqueueNotification } from "../services/notifications";
+import type { QueueRegistryService } from "../services/queue-registry";
 
 const UnixAccountSchema = z.strictObject({
   providerOrgId: z.string().uuid(),
@@ -106,12 +108,23 @@ async function loadAccount(db: PgDb, accountId: string) {
   return account;
 }
 
+function currentMapping(mapping: typeof userClusterAccountMappings.$inferSelect, now: Date) {
+  return mapping.status === "approved" && mapping.expiresAt && mapping.expiresAt <= now
+    ? { ...mapping, status: "expired" as const }
+    : mapping;
+}
+
 export interface SandboxAccountRoutesDeps {
   db: PgDb;
   authz?: AuthzService;
+  queueRegistry?: Pick<QueueRegistryService, "listVisible">;
 }
 
-export function createSandboxAccountRoutes({ db, authz }: SandboxAccountRoutesDeps): Hono {
+export function createSandboxAccountRoutes({
+  db,
+  authz,
+  queueRegistry,
+}: SandboxAccountRoutesDeps): Hono {
   const r = new Hono();
   r.use("*", async (c, next) => {
     if (isPlatform(principal(c))) {
@@ -142,27 +155,20 @@ export function createSandboxAccountRoutes({ db, authz }: SandboxAccountRoutesDe
       success: true,
       data: rows.map((row) => ({
         ...row,
-        mapping: {
-          ...row.mapping,
-          status:
-            row.mapping.status === "approved" &&
-            row.mapping.expiresAt &&
-            row.mapping.expiresAt <= now
-              ? "expired"
-              : row.mapping.status,
-        },
+        mapping: currentMapping(row.mapping, now),
       })),
     });
   });
 
   r.get("/sandbox/account-candidates", async (c) => {
-    principal(c);
+    const viewer = principal(c);
     const rows = await db
       .select({
         id: clusterExecutionAccounts.id,
         providerOrgId: clusterExecutionAccounts.providerOrgId,
         agentId: clusterExecutionAccounts.agentId,
         displayName: clusterExecutionAccounts.displayName,
+        allowedQueues: clusterExecutionAccounts.allowedQueues,
         backendType: clusterExecutionAccounts.backendType,
         schedulerType: agents.schedulerType,
         siteName: agents.siteName,
@@ -175,7 +181,29 @@ export function createSandboxAccountRoutes({ db, authz }: SandboxAccountRoutesDe
           eq(clusterExecutionAccounts.sharedService, false),
         ),
       );
-    return c.json({ success: true, data: rows });
+    // Only disclose account queues that are already visible to the same principal.
+    const visible =
+      queueRegistry && rows.some((account) => account.allowedQueues.length)
+        ? await queueRegistry.listVisible({
+            orgId: schedulingOrganizationId(viewer),
+            userId: viewer.userId,
+            email: viewer.email,
+            role: viewer.role as RoleName,
+            sub: viewer.sub,
+          })
+        : [];
+    const data = rows.map(({ allowedQueues, ...account }) => ({
+      ...account,
+      visibleQueues: allowedQueues.filter((name) =>
+        visible.some(
+          (queue) =>
+            queue.agentId === account.agentId &&
+            queue.providerOrgId === account.providerOrgId &&
+            (queue.queueName ?? queue.resolvedQueueName) === name,
+        ),
+      ),
+    }));
+    return c.json({ success: true, data });
   });
 
   r.post("/sandbox/account-mappings", async (c) => {
@@ -392,7 +420,7 @@ export function createSandboxAccountRoutes({ db, authz }: SandboxAccountRoutesDe
         mapping: userClusterAccountMappings,
         account: clusterExecutionAccounts,
         applicant: { id: users.id, displayName: users.displayName, email: users.email },
-        delegated: accountAssignmentDelegations.delegated,
+        siteName: agents.siteName,
       })
       .from(userClusterAccountMappings)
       .innerJoin(
@@ -401,20 +429,30 @@ export function createSandboxAccountRoutes({ db, authz }: SandboxAccountRoutesDe
       )
       .leftJoin(users, eq(userClusterAccountMappings.userId, users.id))
       .leftJoin(
-        accountAssignmentDelegations,
-        eq(clusterExecutionAccounts.providerOrgId, accountAssignmentDelegations.providerOrgId),
+        agents,
+        and(
+          eq(clusterExecutionAccounts.agentId, agents.agentId),
+          eq(clusterExecutionAccounts.providerOrgId, agents.providerOrgId),
+        ),
       )
       .where(
         and(
-          eq(userClusterAccountMappings.status, "pending"),
+          c.req.query("includeReviewed") === "true"
+            ? undefined
+            : eq(userClusterAccountMappings.status, "pending"),
           providerIds === null
             ? undefined
             : inArray(clusterExecutionAccounts.providerOrgId, providerIds),
         ),
-      );
-    const data = rows.map(({ delegated: _delegated, ...row }) => ({
+      )
+      .orderBy(desc(userClusterAccountMappings.requestedAt), userClusterAccountMappings.id);
+    const now = new Date();
+    const data = rows.map((row) => ({
       ...row,
-      canReview: isProviderAdmin(value, row.account.providerOrgId) || isPlatform(value),
+      mapping: currentMapping(row.mapping, now),
+      canReview:
+        row.mapping.status === "pending" &&
+        (isProviderAdmin(value, row.account.providerOrgId) || isPlatform(value)),
     }));
     return c.json({ success: true, data });
   });
@@ -478,6 +516,18 @@ export function createSandboxAccountRoutes({ db, authz }: SandboxAccountRoutesDe
           after: { status: reviewed.status, expiresAt: reviewed.expiresAt },
         },
       });
+      // A renewal reuses the mapping row. Notify once per request and decision.
+      await enqueueNotification(
+        tx,
+        {
+          userId: reviewed.userId,
+          orgId: account.providerOrgId,
+          eventKey: `execution-account:${reviewed.id}:${reviewed.requestedAt.getTime()}:${reviewed.status}`,
+          kind: `execution-account.${reviewed.status}`,
+          message: account.displayName,
+        },
+        { inboxOnly: true },
+      );
       return reviewed;
     });
     return c.json({ success: true, data: updated });

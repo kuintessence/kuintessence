@@ -123,6 +123,7 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 export { requestJson as requestSoftwareJson, writeHeaders as softwareWriteHeaders };
 
 export interface WorkflowTemplate {
+  suggestedVersion?: string;
   id: string;
   name: string;
   version: string;
@@ -278,6 +279,7 @@ export type UsecasePackageSpec = UsecasePackageSpecBase &
   );
 
 export interface UsecasePackage {
+  suggestedVersion?: string;
   id: string;
   publishedSoftwareRevisionId?: string;
   name: string;
@@ -508,8 +510,7 @@ export async function listLicenseEntitlementClaims(): Promise<LicenseEntitlement
 }
 
 export async function submitLicenseEntitlementClaim(payload: {
-  licenseSubject: string;
-  assetId?: string;
+  assetId: string;
   entitlement: "provider-source-install" | "consumer-use";
   claimantKind: "org" | "user";
   claimantId: string;

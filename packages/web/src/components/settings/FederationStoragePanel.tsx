@@ -8,7 +8,7 @@ import {
 } from "@kuintessence/shared/federation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useContext, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { api } from "../../lib/api-client";
@@ -16,6 +16,8 @@ import { federationReadFailed } from "../../lib/federation-query-state";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import {
+  FederationContext,
+  FederationEmpty,
   FederationRefreshNotice,
   FederationSectionTitle,
   useFederationAuthRevision,
@@ -40,6 +42,12 @@ const queryKey = ["federation", "input-reconciliation"] as const;
 
 export function FederationStoragePanel() {
   const authRevision = useFederationAuthRevision();
+  const principal = useContext(FederationContext);
+  const { t } = useTranslation();
+  if (principal === null) return <p role="status">{t("federation.loading")}</p>;
+  if (principal?.federationServices?.storage === false) {
+    return <FederationEmpty>{t("federation.serviceUnavailable")}</FederationEmpty>;
+  }
   return <StoragePanel key={authRevision ?? "anonymous"} />;
 }
 function StoragePanel() {

@@ -20,6 +20,11 @@ export const auditSubjectGroups = [
     paths: ["after.displayName", "before.displayName"],
   },
   {
+    actions: ["netdrive.file.move"],
+    paths: ["before.path", "after.path"],
+    separator: " → ",
+  },
+  {
     actions: [
       "netdrive.upload-url.mint",
       "netdrive.multipart.init",
@@ -41,10 +46,15 @@ export const auditSubjectGroups = [
 ];
 
 export const auditActionCodes = [
+  "platform.user.create",
+  "platform.user.update",
+  "platform.user.status",
+  "platform.user.delete",
   ...auditSubjectGroups.flatMap((group) => group.actions),
   "storage.quota.request.create",
   "storage.quota.request.approved",
   "storage.quota.request.rejected",
+  "storage.quota.request.cancelled",
   "preferences.cluster_cost_rates.update",
 ];
 

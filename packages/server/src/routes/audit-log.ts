@@ -1,8 +1,9 @@
-import { auditLog, type PgDb } from "@kuintessence/db";
+import { auditLog, type PgDb, users } from "@kuintessence/db";
 import { type AuditSearchFields, auditSubjectGroups } from "@kuintessence/shared";
 import { and, count, desc, eq, gte, ilike, inArray, lt, lte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { requireAuditReadPermission } from "../authz/audit-read-guard";
+import { requirePlatformPermission } from "../authz/platform-guard";
 import type { AuthzService } from "../authz/service";
 import { makeAliasRecorder } from "../desensitize/alias-recorder";
 import { loadDesensitizeConfig } from "../desensitize/config-loader";
@@ -45,16 +46,16 @@ function searchableFields(config: DesensitizeConfig): AuditSearchFields {
 
 function matchDisplayedSubject(value: string) {
   return or(
-    ...auditSubjectGroups.map(({ actions, paths }) => {
+    ...auditSubjectGroups.map(({ actions, paths, separator }) => {
       const names = paths.map((path) => {
         const keys = sql`string_to_array(${path}, '.')`;
         return sql`case when jsonb_typeof(${auditLog.diff} #> ${keys}) = 'string'
         then nullif(${auditLog.diff} #>> ${keys}, '') end`;
       });
-      return and(
-        inArray(auditLog.action, actions),
-        ilike(sql`coalesce(${sql.join(names, sql`, `)})`, auditSearchPattern(value)),
-      );
+      const displayed = separator
+        ? sql`concat_ws(${separator}::text, ${sql.join(names, sql`, `)})`
+        : sql`coalesce(${sql.join(names, sql`, `)})`;
+      return and(inArray(auditLog.action, actions), ilike(displayed, auditSearchPattern(value)));
     }),
   );
 }
@@ -71,8 +72,28 @@ export function createAuditLogRoutes(db: PgDb, opts: AuditLogRouteOptions = {}) 
     const q = AuditLogQuerySchema.parse(c.req.query());
     const config = await loadDesensitizeConfig(db);
     const searchable = searchableFields(config);
-    const match = (field: "action" | "actor" | "target", value: string) =>
-      searchable[field] ? ilike(auditLog[field], auditSearchPattern(value)) : sql`false`;
+    // An audit reader does not automatically have directory access. Do not
+    // join or search current identities when desensitization is enabled.
+    const showDirectory =
+      !config.globalEnabled &&
+      searchable.actor &&
+      !!principal?.userId &&
+      ["operator", "platform_admin", "super_admin"].includes(principal.role) &&
+      (await requirePlatformPermission(c, opts.authz, "operate", "platform-users").then(
+        () => true,
+        () => false,
+      ));
+    const match = (field: "action" | "actor" | "target", value: string) => {
+      if (!searchable[field]) return sql`false`;
+      const pattern = auditSearchPattern(value);
+      const direct = ilike(auditLog[field], pattern);
+      if (!showDirectory || field !== "actor") return direct;
+      const matches = db
+        .select({ id: sql<string>`${users.id}::text` })
+        .from(users)
+        .where(ilike(users.email, pattern));
+      return or(direct, inArray(auditLog.actor, matches));
+    };
     const filter = and(
       q.search
         ? or(
@@ -115,7 +136,22 @@ export function createAuditLogRoutes(db: PgDb, opts: AuditLogRouteOptions = {}) 
           .limit(q.limit)
           .offset(q.offset);
         const [totals] = await tx.select({ total: count() }).from(auditLog).where(filter);
-        return { list, total: totals?.total ?? 0 };
+        const total = totals?.total ?? 0;
+        if (!showDirectory || !list.length) return { list, total };
+        const accounts = await tx
+          .select({ id: users.id, email: users.email })
+          .from(users)
+          .where(
+            inArray(
+              sql<string>`${users.id}::text`,
+              list.map((entry) => entry.actor),
+            ),
+          );
+        const emails = new Map(accounts.map((user) => [user.id, user.email]));
+        return {
+          list: list.map((entry) => ({ ...entry, actorEmail: emails.get(entry.actor) })),
+          total,
+        };
       },
       { isolationLevel: "repeatable read", accessMode: "read only" },
     );

@@ -2294,10 +2294,6 @@ protectedApi.route("/", createActiveOrganizationRoutes(db));
 protectedApi.route("/", createPlatformUserRoutes(db, authzService));
 protectedApi.route(
   "/",
-  createMeCapabilityRoutes({ softwarePublisherRoles: config.REGISTRY_PUBLISHER_ROLES }),
-);
-protectedApi.route(
-  "/",
   createAdminAuthzRoutes(db, {
     authz: authzService,
     rawTupleAdminEnabled: config.AUTHZ_RAW_TUPLE_ADMIN_ENABLED,
@@ -2844,7 +2840,7 @@ protectedApi.route(
       }),
   }),
 );
-protectedApi.route("/", createSandboxAccountRoutes({ db, authz: authzService }));
+protectedApi.route("/", createSandboxAccountRoutes({ db, authz: authzService, queueRegistry }));
 protectedApi.route("/", createSandboxPolicyRoutes({ db, service: sandboxPolicyService }));
 // CP Console REST surface (mounted under /api/cp). Tenant
 // scope is enforced by the `cpRbac` middleware inside the router.
@@ -3000,6 +2996,21 @@ if (federationInputTransfers)
     "/",
     createAdminFederationStorageRoutes(federationInputTransfers, authzService),
   );
+protectedApi.route(
+  "/",
+  createMeCapabilityRoutes({
+    softwarePublisherRoles: config.REGISTRY_PUBLISHER_ROLES,
+    federationServices: {
+      tasks: !!federationOutbound,
+      market: !!federationMarket,
+      agreements: !!federationSigningKey,
+      commercial: !!federationCommercial,
+      cases: !!federationSigningKey,
+      media: !!federationMediaInventory,
+      storage: !!federationInputTransfers,
+    },
+  }),
+);
 app.route("/api", protectedApi);
 // NOTE: any future PUBLIC routes must be registered BEFORE app.route("/api", protectedApi)
 // to avoid being shadowed by the auth middleware on protectedApi.

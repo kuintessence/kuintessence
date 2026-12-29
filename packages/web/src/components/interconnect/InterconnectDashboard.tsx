@@ -262,7 +262,7 @@ function DashboardContent({
   const [viewLoaded, setViewLoaded] = useState(false);
   const [filter, updateFilter] = useState<ResourceFilter>({ kind: resource ?? "centers" });
   const [search, setSearch] = useState("");
-  const [filterOrganization, setFilterOrganization] = useState("");
+  const [chosenOrganization, setFilterOrganization] = useState<string | null>(null);
   const [networkType, setNetworkType] = useState("");
   const [page, setPage] = useState(1);
   const setFilter = (value: ResourceFilter, pageNumber = 1) => {
@@ -355,9 +355,32 @@ function DashboardContent({
       .join(" ")
       .toLocaleLowerCase(i18n.language)
       .includes(search.trim().toLocaleLowerCase(i18n.language));
+  // Platform membership may be in a research organization that is not a
+  // provider. Only inherit a sidebar selection that this snapshot can display.
+  const filterOrganization =
+    chosenOrganization ??
+    (mode === "operator" &&
+    resource &&
+    !organizationId &&
+    orgId &&
+    data.organizations.some((org) => org.id === orgId)
+      ? orgId
+      : "");
   const availableCenters = data.centers.filter(
     (center) => viewingRelated || !filterOrganization || center.orgId === filterOrganization,
   );
+  // A search can hide a resource, but only an explicit organization or
+  // zone selection should narrow ownership choices for a new resource.
+  const creationCenters = filter.centerId
+    ? availableCenters.filter((center) => center.id === filter.centerId)
+    : availableCenters;
+  const creationScope = {
+    ...data,
+    organizations: data.organizations.filter(
+      (org) => !filterOrganization || org.id === filterOrganization,
+    ),
+    centers: creationCenters,
+  };
   const availableCenterIds = new Set(availableCenters.map((center) => center.id));
   const clusters = filterClusters(data.clusters, filter).filter(
     (cluster) =>
@@ -661,9 +684,11 @@ function DashboardContent({
   );
   const scope = organizationId
     ? (data.organizations[0]?.name ?? organizationId)
-    : data.organizations.length === 1
-      ? data.organizations[0]?.name
-      : t("interconnect.platformScope");
+    : filterOrganization && !viewingRelated
+      ? organizationName(filterOrganization)
+      : data.organizations.length === 1
+        ? data.organizations[0]?.name
+        : t("interconnect.platformScope");
   return (
     <div className="space-y-5" data-testid="interconnect-dashboard">
       <PageHeader
@@ -694,7 +719,7 @@ function DashboardContent({
                 className="text-brand underline underline-offset-4"
                 href={`${mode === "operator" ? "/interconnect" : "/cp/interconnect"}${resourceHash ? `#${resourceHash}` : ""}`}
               >
-                {t("interconnect.allOrganizations")}
+                {t(orgId ? "interconnect.backToActive" : "interconnect.allOrganizations")}
               </a>
             )}
             {readOnly && query.data.canManage && <span>{t("cp.common.desktopManage")}</span>}
@@ -722,7 +747,13 @@ function DashboardContent({
                   <Button
                     key={kind}
                     variant="outline"
-                    disabled={kind !== "centers" && data.centers.length < 1}
+                    disabled={
+                      kind === "centers"
+                        ? !creationScope.organizations.length
+                        : kind === "clusters"
+                          ? !creationCenters.length
+                          : !availableCenters.length
+                    }
                     onClick={() => setEditor({ kind })}
                   >
                     {label}
@@ -882,7 +913,7 @@ function DashboardContent({
               setFilter({ kind: filter.kind });
               if (!viewingRelated) {
                 setSearch("");
-                setFilterOrganization("");
+                setFilterOrganization(null);
                 setNetworkType("");
               }
             }}
@@ -917,6 +948,11 @@ function DashboardContent({
                 total: data.clusters.filter((c) => c.centerId === selectedCenter.id).length,
               })}
             </span>
+            {data.canManage && filter.kind === "centers" && creationCenters.length === 1 && (
+              <Button size="sm" variant="outline" onClick={() => setEditor({ kind: "clusters" })}>
+                {t("interconnect.addCluster")}
+              </Button>
+            )}
             {data.canManage && (
               <Button
                 size="sm"
@@ -1010,7 +1046,7 @@ function DashboardContent({
             headers={[
               t("interconnect.clusters"),
               t("interconnect.centers"),
-              t("interconnect.statusLabel"),
+              t("interconnect.clusterStatus"),
               t("interconnect.cpu"),
               t("interconnect.computeTypes"),
               t("interconnect.storageCapacity"),
@@ -1041,7 +1077,7 @@ function DashboardContent({
                 <TableCell data-label={t("interconnect.centers")} className="min-w-28 text-balance">
                   {centerName(c.centerId)}
                 </TableCell>
-                <TableCell data-label={t("interconnect.statusLabel")}>
+                <TableCell data-label={t("interconnect.clusterStatus")}>
                   {status(c.metadata.status)}
                 </TableCell>
                 <TableCell data-label={t("interconnect.cpu")}>
@@ -1292,6 +1328,7 @@ function DashboardContent({
                     {" · "}
                     {status(selectedCluster.metadata.status)}
                   </p>
+                  <p className="text-muted-foreground">{t("interconnect.clusterStatusHint")}</p>
                   <dl className="grid grid-cols-2 gap-3">
                     <dt>{t("interconnect.cpu")}</dt>
                     <dd>{selectedCluster.metadata.cpuCores ?? t("interconnect.missing")}</dd>
@@ -1482,7 +1519,7 @@ function DashboardContent({
       {editor && data.canManage && (
         <MetadataEditor
           target={editor}
-          snapshot={data}
+          snapshot={editor.id || editor.kind === "links" ? data : creationScope}
           onClose={() => setEditor(null)}
           onSave={async (body) => {
             if (editor.id) await api.put(`${endpoint}/${editor.kind}/${editor.id}`, body);

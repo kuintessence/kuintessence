@@ -75,6 +75,7 @@ export interface SandboxAccountCandidate {
   backendType: "unix" | "kubernetes";
   schedulerType: string;
   siteName: string;
+  visibleQueues?: string[];
 }
 
 export interface SandboxExecutionAccount {
@@ -105,6 +106,8 @@ export interface SandboxAccountMappingView {
     status: "pending" | "approved" | "rejected" | "revoked" | "expired";
     isDefault: boolean;
     requestedAt: string;
+    reviewedAt?: string | null;
+    reviewedBy?: string | null;
     expiresAt: string | null;
   };
   account: SandboxExecutionAccount;
@@ -264,13 +267,16 @@ export async function setDefaultSandboxAccountMapping(mappingId: string): Promis
 }
 
 export interface SandboxMappingReview extends SandboxAccountMappingView {
+  siteName?: string | null;
   applicant: { id: string; displayName: string | null; email: string } | null;
   canReview: boolean;
 }
 
-export async function listSandboxMappingReviewQueue(): Promise<SandboxMappingReview[]> {
+export async function listSandboxMappingReviewQueue(
+  scope: "pending" | "all" = "pending",
+): Promise<SandboxMappingReview[]> {
   const body = await api.get<{ success: true; data: SandboxMappingReview[] }>(
-    "/sandbox/account-mapping-review-queue",
+    `/sandbox/account-mapping-review-queue${scope === "all" ? "?includeReviewed=true" : ""}`,
   );
   return body.data;
 }

@@ -114,6 +114,17 @@ class MemoryRepository implements DataMarketRepository {
     );
     return { assets, total: assets.length };
   }
+  async readyVersionSummaries(assetIds: string[]) {
+    return Object.fromEntries(
+      assetIds.map((id) => {
+        const versions = this.versions.filter((v) => v.assetId === id && v.status === "ready");
+        return [
+          id,
+          { total: versions.length, latest: versions.slice(0, 10).map((v) => v.version) },
+        ];
+      }),
+    );
+  }
   async listVersions(assetId: string) {
     const versions = this.versions.filter((version) => version.assetId === assetId);
     return { versions, total: versions.length };
@@ -488,6 +499,27 @@ function actor(
 }
 
 describe("DataMarketService", () => {
+  test("the applicant sees effective public and organization access without a grant receipt", async () => {
+    const repository = new MemoryRepository();
+    const asset = repository.assets[0];
+    if (!asset) throw new Error("Missing asset");
+    const service = new DataMarketService({ repository, uploadPort });
+    const read = () =>
+      service.getMyAccessState(actor({ orgIds: ["provider-org"] }), [
+        asset.id,
+        asset.id,
+        "missing",
+      ]);
+    expect((await read()).directUseAssetIds).toEqual([asset.id]);
+    asset.visibility = "organization";
+    asset.accessMode = "request";
+    expect((await read()).activeUseAssetIds).toEqual([asset.id]);
+    expect((await read()).readyVersions).toEqual({ [asset.id]: { total: 1, latest: ["v1"] } });
+    repository.foreignAssets.add(asset.id);
+    expect((await read()).activeUseAssetIds).toEqual([]);
+    expect((await read()).readyVersions).toEqual({});
+  });
+
   test("foreign provenance prevents implicit owner, organization and administrator use", async () => {
     const repository = new MemoryRepository();
     const asset = repository.assets[0];

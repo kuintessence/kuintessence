@@ -42,6 +42,34 @@ describe("AuthzAdminPanel state helpers", () => {
 });
 
 describe("AuthzAdminPanel", () => {
+  test("an empty dead-letter queue does not report that all synchronization is complete", async () => {
+    const fetchMock = vi.fn().mockImplementation(() => ok({ data: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(createElement(AuthzAdminPanel, { alert: "dead" }));
+    expect(await screen.findByText("当前没有授权同步死信")).toBeTruthy();
+    expect(fetchMock.mock.calls[0]?.[0]).toContain("status=dead");
+    expect(screen.queryByText("没有等待处理的授权同步记录")).toBeNull();
+    expect(screen.getByRole("link", { name: "查看授权同步队列" }).getAttribute("href")).toBe(
+      "/settings#security/authz/sync",
+    );
+  });
+
+  test("opens the delivery queue for the dead-letter shortcut", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockImplementationOnce(() => ok({ data: health() }))
+        .mockImplementationOnce(() => ok({ data: readiness() }))
+        .mockImplementation(() => ok({ data: [] })),
+    );
+    render(createElement(AuthzAdminPanel, { focusSync: true }));
+    const title = await screen.findByRole("heading", { name: "最近授权同步" });
+    await waitFor(() => expect(title.closest("details")?.open).toBe(true));
+    expect(document.activeElement).toBe(title);
+    expect(title.dataset.pageFocus).toBe("nearest");
+  });
+
   test("surfaces refresh errors without showing stale authz state", async () => {
     vi.stubGlobal(
       "fetch",
@@ -120,8 +148,10 @@ describe("AuthzAdminPanel", () => {
     expect(screen.getByTestId("authz-refresh-error").textContent).not.toContain("FORBIDDEN");
     expect(screen.queryByText("agent:agent-1")).toBeNull();
     expect(screen.queryByText("agent:agent-1#provider")).toBeNull();
-    expect(screen.getByText("暂无授权差异")).toBeTruthy();
-    expect(screen.getByText("暂无 outbox")).toBeTruthy();
+    expect(screen.queryByText("暂无授权差异")).toBeNull();
+    expect(screen.queryByText("没有等待处理的授权同步记录")).toBeNull();
+    expect(screen.queryByText("重建 SpiceDB 关系")).toBeNull();
+    expect(screen.getByRole("button", { name: "刷新" })).toHaveProperty("disabled", false);
   });
 });
 
@@ -191,7 +221,8 @@ test("mobile authorization keeps refresh available and blocks advanced mutations
   );
   vi.stubGlobal("fetch", fetchMock);
   render(createElement(AuthzAdminPanel, { showBreakGlass: true }));
-  await screen.findByText("agent:a#provider");
+  const resource = await screen.findByText("agent:a#provider");
+  expect(resource.closest("td")?.dataset.label).toBe("资源／关系");
   for (const name of ["重建 SpiceDB 关系", "写入授权关系", "清理", "立即投递", "重试"]) {
     expect(screen.getByText(name).closest("button")).toHaveProperty("disabled", true);
   }

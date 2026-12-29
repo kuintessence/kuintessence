@@ -322,6 +322,46 @@ describe("Usecase package routes", () => {
     expect(wrongScope.status).toBe(403);
   });
 
+  test("matches literal commands and bound software before pagination, without exposing private rows", async () => {
+    const commandFile = "usecaseroute_probe_30%";
+    const softwareName = "usecaseroute_pkg_lab";
+    const create = async (suffix: string, headers: typeof W, orgId?: string) => {
+      const response = await app.request(
+        "/api/usecase-packages" + (orgId ? `?orgId=${orgId}` : ""),
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            name: "usecaseroute-test-lookup-" + suffix,
+            version: "1",
+            spec: {
+              ...spec,
+              usecase: { ...spec.usecase, commandFile },
+              software: { ...spec.software, name: softwareName },
+            },
+          }),
+        },
+      );
+      expect(response.status).toBe(201);
+    };
+    await create("first", W);
+    await create("second", W);
+    await create("private", ORG_MEMBER, ORG_ID);
+    for (const term of [commandFile.toUpperCase(), softwareName]) {
+      const response = await app.request(
+        "/api/usecase-packages?pageSize=1&page=2&q=" + encodeURIComponent(term),
+      );
+      expect(await response.json()).toMatchObject({
+        total: 2,
+        page: 2,
+        totalPages: 2,
+        packages: [{ name: expect.stringMatching(/lookup-(first|second)$/) }],
+      });
+    }
+    const miss = await app.request("/api/usecase-packages?q=usecaserouteXprobe");
+    expect(await miss.json()).toMatchObject({ total: 0 });
+  });
+
   test("rejects malformed usecase pagination", async () => {
     for (const query of ["page=2junk", "pageSize=1e3"]) {
       const res = await app.request(`/api/usecase-packages?${query}`);

@@ -219,6 +219,7 @@ export function Dashboard() {
         />
         <StatCard
           title={t("dashboard.agentsOnline")}
+          href={canViewAgents && !local ? "/agents" : undefined}
           icon={Server}
           value={canViewAgents && agentsQ.isSuccess ? onlineAgentCount(agents) : "—"}
           hint={
@@ -226,7 +227,7 @@ export function Dashboard() {
               ? loading
               : !canViewAgents || !agentsQ.isSuccess
                 ? unavailable
-                : t("common.registered", { count: agentsQ.data.agents.length })
+                : t("dashboard.monitoredAgents", { count: agentsQ.data.agents.length })
           }
           testId="stat-agents-online"
         />

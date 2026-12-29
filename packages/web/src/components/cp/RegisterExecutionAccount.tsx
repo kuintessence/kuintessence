@@ -13,10 +13,12 @@ import { ResourceSelectField } from "../ui/resource-select-field";
 
 export function RegisterExecutionAccount({
   providerOrgId,
+  registrationHref = "/cp/agent-registration",
   onClose,
   onSaved,
 }: {
   providerOrgId: string;
+  registrationHref?: string;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -125,7 +127,12 @@ export function RegisterExecutionAccount({
           ) : query.isPending ? (
             <p role="status">{t("cp.common.loading")}</p>
           ) : agents.length === 0 ? (
-            <p>{t("cp.accounts.registration.noAgents")}</p>
+            <p>
+              {t("cp.accounts.registration.noAgents")}{" "}
+              <a href={registrationHref} className="text-brand underline">
+                {t("cp.nav.agentRegistration")}
+              </a>
+            </p>
           ) : null}
           <fieldset disabled={busy || query.isPending || !!query.error} className="space-y-4">
             <div className="grid gap-1.5 text-sm">

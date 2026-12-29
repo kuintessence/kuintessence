@@ -38,15 +38,16 @@ const queueRow: FakeQueueRow = {
 function fakeQueueDb(rows: FakeQueueRow[] = [queueRow]): PgDb {
   return {
     select: () => ({
-      from: () => {
-        const result = Promise.resolve(rows) as Promise<typeof rows> & {
-          where: () => { limit: () => Promise<typeof rows> };
-        };
-        result.where = () => ({
-          limit: async () => rows.slice(0, 1),
-        });
-        return result;
-      },
+      from: () =>
+        Object.assign(Promise.resolve(rows), {
+          where: () => ({ limit: async () => rows.slice(0, 1) }),
+          leftJoin: () => ({
+            where: async () =>
+              rows
+                .filter((queue) => queue.enabled)
+                .map((queue) => ({ queue, clusterName: "Aster" })),
+          }),
+        }),
     }),
   } as unknown as PgDb;
 }
@@ -251,6 +252,7 @@ describe("QueueRegistryService SpiceDB authorization", () => {
     });
 
     expect(queues.map((queue) => queue.queueId)).toEqual(["queue-1"]);
+    expect(queues[0]?.clusterName).toBe("Aster");
     expect(queues[0]?.submitEligibility).toEqual({
       state: "blocked",
       reason: "submit_permission_missing",

@@ -31,6 +31,26 @@ describe("toUserFacingError", () => {
     ).toBe(expected);
   });
 
+  test("distinguishes immutable releases from a stale edit", () => {
+    const text = toUserFacingError(
+      new ApiError(409, "VALIDATION_ERROR", "private name", {
+        reason: "PUBLISHED_VERSION_CONFLICT",
+      }),
+    );
+    expect(text).toContain("新版本号");
+    expect(text).not.toContain("刷新");
+    expect(text).not.toContain("private name");
+  });
+
+  test("distinguishes software prerequisites from account permissions", () => {
+    const text = toUserFacingError(
+      new ApiError(403, "FORBIDDEN", "internal detail", { reason: "LICENSE_POLICY_UNAVAILABLE" }),
+    );
+    expect(text).toContain("许可策略");
+    expect(text).not.toContain("切换组织");
+    expect(text).not.toContain("internal detail");
+  });
+
   test("maps permission failures without exposing API code or message", () => {
     const text = toUserFacingError(
       new ApiError(403, "FORBIDDEN", "Authorization denied", { reason: "RBAC" }),

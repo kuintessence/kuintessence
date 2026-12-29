@@ -25,6 +25,10 @@ interface RequestedResources {
 }
 
 export interface JobDetail extends JobRow, RequestedResources {
+  submittedBy?: string | null;
+  queueId?: string | null;
+  schedulerQueueName?: string | null;
+  schedulerLimits?: { nodeCount?: number } | null;
   federationRunId?: string | null;
   federationOutputs?: Record<
     string,

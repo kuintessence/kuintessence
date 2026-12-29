@@ -292,10 +292,14 @@ export function createAdminAuthzRoutes(db: PgDb, options: AdminAuthzRouteOptions
 
   r.get(
     "/admin/authz/memberships",
-    kqValidator("query", MembershipListQuerySchema, "Invalid member query"),
+    kqValidator(
+      "query",
+      MembershipListQuerySchema.extend({ organizationId: z.uuid().optional() }),
+      "Invalid member query",
+    ),
     async (c) => {
       const query = c.req.valid("query");
-      const pattern = `%${query.search}%`;
+      const pattern = `%${query.search.replace(/[\\%_]/g, "\\$&")}%`;
       const rows = await db
         .select({
           id: userOrgMemberships.id,
@@ -312,13 +316,16 @@ export function createAdminAuthzRoutes(db: PgDb, options: AdminAuthzRouteOptions
         .leftJoin(users, eq(users.id, userOrgMemberships.userId))
         .leftJoin(orgs, eq(orgs.id, userOrgMemberships.orgId))
         .where(
-          query.search
-            ? or(
-                ilike(users.email, pattern),
-                ilike(users.displayName, pattern),
-                ilike(orgs.name, pattern),
-              )
-            : undefined,
+          and(
+            query.organizationId ? eq(userOrgMemberships.orgId, query.organizationId) : undefined,
+            query.search
+              ? or(
+                  ilike(users.email, pattern),
+                  ilike(users.displayName, pattern),
+                  ilike(orgs.name, pattern),
+                )
+              : undefined,
+          ),
         )
         .orderBy(desc(userOrgMemberships.updatedAt), userOrgMemberships.id)
         .limit(query.limit + 1)

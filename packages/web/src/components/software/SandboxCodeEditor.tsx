@@ -49,7 +49,8 @@ export function SandboxCodeEditor({
       padding: { top: 12, bottom: 12 },
     });
     editorRef.current = editor;
-    const subscription = editor.onDidChangeModelContent(() => {
+    const subscription = editor.onDidChangeModelContent((event) => {
+      if (event.isFlush) return;
       onChangeRef.current(editor.getValue());
     });
     return () => {

@@ -114,6 +114,8 @@ export function UsersTable() {
           {t("cp.users.searchLabel")}
           <Input
             id="cp-users-search"
+            disabled={!activeOrganizationId}
+            aria-describedby={activeOrganizationId ? undefined : "cp-users-scope-hint"}
             placeholder={t("cp.users.searchPlaceholder")}
             type="search"
             value={searchInput}
@@ -148,6 +150,7 @@ export function UsersTable() {
       {activeOrganizationId === null ? (
         <div
           className=" p-4 text-sm text-muted-foreground"
+          id="cp-users-scope-hint"
           data-testid="cp-users-organization-required"
         >
           {t("cp.users.organizationRequired")}

@@ -1,6 +1,7 @@
+import { ApiError, apiErrorReason, chemicalElementSymbol } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, RefreshCw, Upload } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -24,11 +25,41 @@ import { NativeSelect } from "../ui/native-select";
 import { PageShell } from "../ui/page";
 import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
+import { ResourceSelectField } from "../ui/resource-select-field";
 import { statusFilterClasses, ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 
 const PAGE_SIZE = 25;
 
-export function DataMarketPage() {
+// The visible catalog page can be filtered, public, or several pages away
+// from a matching private item. A name is a hint, never the upload target.
+async function privateNameMatches(
+  name: string,
+  kind: DataAssetSummary["kind"],
+  current: () => boolean,
+) {
+  const matches: DataAssetSummary[] = [];
+  let offset = 0;
+  do {
+    const result = await dataMarketClient.catalog({
+      scope: "private",
+      query: name.slice(0, 200),
+      limit: 100,
+      offset,
+    });
+    if (!current()) return [];
+    matches.push(
+      ...result.assets.filter(
+        (asset) =>
+          asset.visibility === "private" && asset.kind === kind && asset.name.trim() === name,
+      ),
+    );
+    offset += result.assets.length;
+    if (!result.assets.length || offset >= result.total) break;
+  } while (current());
+  return matches;
+}
+
+export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string } = {}) {
   const { t, i18n } = useTranslation();
   const cache = useQueryClient();
   const fluent = useFluentAppearance();
@@ -36,11 +67,55 @@ export function DataMarketPage() {
   const revision = getAuthState().revision;
   const searchInput = useRef<HTMLInputElement>(null);
   const catalogStatus = useRef<HTMLDivElement>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialSearch.slice(0, 200));
   const [page, setPage] = useState(0);
-  const [scope, setScope] = useState<"catalog" | "private">("catalog");
+  const [flowHint, setFlowHint] = useState<string | null>(null);
+  useEffect(() => {
+    const input = searchInput.current;
+    if (!input) return;
+    function revealCatalog(event: Event) {
+      const step = (event as CustomEvent<string>).detail;
+      if (!["g04.n1", "g04.n2", "g04.n3"].includes(step)) return;
+      setScope("catalog");
+      setPage(0);
+      setSelectedId(null);
+      setQuery("");
+      setFlowHint(
+        step === "g04.n2"
+          ? "dataMarket.flowRequest"
+          : step === "g04.n3"
+            ? "dataMarket.flowStatus"
+            : null,
+      );
+    }
+    input.addEventListener("kq:flow-target", revealCatalog);
+    return () => input.removeEventListener("kq:flow-target", revealCatalog);
+  }, []);
+  const [scope, setScope] = useState<"catalog" | "private">(() =>
+    window.location.hash === "#private" ? "private" : "catalog",
+  );
+  useEffect(() => {
+    if (scope === "catalog" && window.location.hash === "#private") {
+      window.history.replaceState(
+        window.history.state,
+        "",
+        window.location.pathname + window.location.search,
+      );
+    }
+  }, [scope]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const isCurrentView = useWorkspaceGuard();
+  const [versionTarget, setVersionTarget] = useState<DataAssetSummary | null>(null);
+  const [sameName, setSameName] = useState<DataAssetSummary[]>([]);
+  const conflictHeading = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const heading = conflictHeading.current;
+    if (sameName.length === 0 || !heading) return;
+    // Leave room for the matching asset and both choices below the warning.
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView?.({ block: "center", inline: "nearest" });
+  }, [sameName]);
+  const versionInput = useRef<HTMLInputElement>(null);
   const [privateName, setPrivateName] = useState("");
   const [lastUpload, setLastUpload] = useState<DataAssetVersion | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -59,7 +134,12 @@ export function DataMarketPage() {
   );
   const [privateElements, setPrivateElements] = useState("");
   const elements = privateElements.split(/[，,\s]+/).filter(Boolean);
-  const missingElements = privateKind === "licensed-material" && elements.length === 0;
+  const invalidElements =
+    !versionTarget &&
+    privateKind === "licensed-material" &&
+    elements.some((value) => !chemicalElementSymbol(value));
+  const missingElements =
+    !versionTarget && privateKind === "licensed-material" && elements.length === 0;
   const [requestingAssetId, setRequestingAssetId] = useState<string | null>(null);
   const search = query.trim();
   const catalog = useQuery({
@@ -74,10 +154,9 @@ export function DataMarketPage() {
     retry: false,
   });
   const assets = catalog.data?.assets ?? [];
-  const catalogAssetIds = useMemo(
-    () => (catalog.data?.assets ?? []).map((asset) => asset.id),
-    [catalog.data?.assets],
-  );
+  const selected = assets.find((asset) => asset.id === selectedId);
+  const inspected = selected ?? (search && catalog.data?.total === 1 ? assets[0] : undefined);
+  const catalogAssetIds = selected ? [selected.id] : [];
   const myAccessRequests = useQuery({
     enabled: catalogAssetIds.length > 0,
     queryKey: ["data-market", "access-requests", "mine", revision, organizationId, catalogAssetIds],
@@ -95,7 +174,15 @@ export function DataMarketPage() {
     setPage(0);
   }
 
+  function switchScope(next: "private" | "catalog") {
+    setFlowHint(null);
+    setScope(next);
+    setLastUpload(null);
+    resetPage();
+  }
+
   function searchCatalog(value: string) {
+    setLastUpload(null);
     setQuery(value);
     resetPage();
   }
@@ -110,12 +197,32 @@ export function DataMarketPage() {
     }
   }
 
-  async function createPrivate(): Promise<void> {
-    if (uploadInFlight.current || !privateName.trim() || !privateFile || !privateVersion.trim())
+  function changeTarget(target: DataAssetSummary | null, keepFile = false) {
+    if (uploadInFlight.current) return;
+    setVersionTarget(target);
+    setSameName([]);
+    if (!keepFile) {
+      setPrivateVersion(target ? "" : "v1");
+      setPrivateFile(null);
+      if (fileInput.current) fileInput.current.value = "";
+    } else if (target?.privateVersions?.includes(privateVersion.trim())) {
+      setPrivateVersion("");
+    }
+    setUploadError(null);
+    requestAnimationFrame(() => versionInput.current?.focus());
+  }
+
+  async function createPrivate(createSeparate = false): Promise<void> {
+    if (
+      uploadInFlight.current ||
+      (!versionTarget && !privateName.trim()) ||
+      !privateFile ||
+      !privateVersion.trim()
+    )
       return;
-    if (missingElements) return;
+    if (missingElements || invalidElements) return;
     const input = {
-      name: privateName.trim(),
+      name: versionTarget?.name ?? privateName.trim(),
       kind: privateKind,
       ...(privateKind === "licensed-material"
         ? { accessMode: "entitlement" as const, sensitivity: "restricted" as const, elements }
@@ -123,9 +230,9 @@ export function DataMarketPage() {
     };
     // Metadata and file transfer are separate writes. Keep the original asset
     // when the upload needs another file, version or connection.
-    const binding = JSON.stringify([revision, organizationId, input]);
+    const binding = JSON.stringify([revision, organizationId, versionTarget?.id, input]);
     if (uploadAttempt.current?.binding !== binding) {
-      uploadAttempt.current = { binding, key: crypto.randomUUID() };
+      uploadAttempt.current = { binding, key: crypto.randomUUID(), assetId: versionTarget?.id };
     }
     const attempt = uploadAttempt.current;
     uploadInFlight.current = true;
@@ -133,6 +240,14 @@ export function DataMarketPage() {
     setUploadError(null);
     try {
       if (!attempt.assetId) {
+        if (!createSeparate) {
+          const matches = await privateNameMatches(input.name, input.kind, isCurrentView);
+          if (!isCurrentView()) return;
+          if (matches.length) {
+            setSameName(matches);
+            return;
+          }
+        }
         const asset = await dataMarketClient.createPrivateAsset(input, attempt.key);
         if (!isCurrentView()) return;
         attempt.assetId = asset.id;
@@ -144,11 +259,13 @@ export function DataMarketPage() {
       );
       if (!isCurrentView()) return;
       uploadAttempt.current = null;
+      setSameName([]);
       setScope("private");
       searchCatalog("");
       setSelectedId(attempt.assetId);
       setLastUpload(uploaded);
       catalogStatus.current?.focus();
+      setVersionTarget(null);
       setPrivateName("");
       setPrivateVersion("v1");
       setPrivateFile(null);
@@ -159,6 +276,11 @@ export function DataMarketPage() {
       toast.success(t("dataMarket.privateUploaded", { name: input.name }));
     } catch (error) {
       if (!isCurrentView()) return;
+      if (error instanceof ApiError && apiErrorReason(error) === "DATA_VERSION_EXISTS") {
+        setUploadError(t("dataMarket.versionConflict"));
+        requestAnimationFrame(() => versionInput.current?.focus());
+        return;
+      }
       setUploadError(
         attempt.assetId
           ? t("dataMarket.uploadRetry", { name: input.name })
@@ -194,18 +316,49 @@ export function DataMarketPage() {
     }
   }
 
-  const selected = assets.find((asset) => asset.id === selectedId);
   const detail = selected ? (
     <DataAssetDetail
       key={`${revision}:${organizationId}:${selected.id}`}
       asset={selected}
+      onOpenPrivate={
+        scope === "catalog" &&
+        selected.visibility === "private" &&
+        selected.ownerKind === "user" &&
+        !selected.ownerOrgId &&
+        !selected.providerOrgId
+          ? () => {
+              setFlowHint(null);
+              setLastUpload(null);
+              setScope("private");
+              setPage(0);
+              setQuery(selected.id);
+              setSelectedId(selected.id);
+              catalogStatus.current?.focus();
+            }
+          : undefined
+      }
+      onAddVersion={
+        scope === "private" &&
+        selected.kind === "scientific-dataset" &&
+        selected.visibility === "private" &&
+        !uploading &&
+        !privateFile &&
+        !privateName.trim() &&
+        !privateElements.trim() &&
+        !versionTarget
+          ? () => changeTarget(selected)
+          : undefined
+      }
       uploadedVersion={lastUpload?.assetId === selected.id ? lastUpload : null}
       activeUse={myAccessRequests.data?.activeUseAssetIds.includes(selected.id) ?? false}
+      readyVersions={myAccessRequests.data?.readyVersions?.[selected.id]}
+      directUse={myAccessRequests.data?.directUseAssetIds?.includes(selected.id) ?? false}
       activeUntil={myAccessRequests.data?.activeUseExpiresAt?.[selected.id]}
       accessStateReady={
         !catalog.isError && myAccessRequests.isSuccess && !myAccessRequests.isFetching
       }
       accessStateError={catalog.isError || myAccessRequests.isError}
+      retryAccess={() => void (catalog.isError ? catalog.refetch() : myAccessRequests.refetch())}
       requesting={requestingAssetId !== null}
       request={
         myAccessRequests.data?.requests.find((candidate) => candidate.assetId === selected.id) ??
@@ -241,8 +394,7 @@ export function DataMarketPage() {
               value={scope}
               onValueChange={(value) => {
                 if (value === "catalog" || value === "private") {
-                  setScope(value);
-                  resetPage();
+                  switchScope(value);
                 }
               }}
             >
@@ -261,9 +413,17 @@ export function DataMarketPage() {
               maxLength={200}
               value={query}
               onChange={(event) => searchCatalog(event.target.value)}
-              placeholder={t("dataMarket.search")}
+              placeholder={t(
+                scope === "private" ? "dataMarket.searchPrivate" : "dataMarket.search",
+              )}
               aria-label={t("dataMarket.search")}
+              aria-describedby={flowHint && !selected ? "data-market-flow-hint" : undefined}
             />
+            {flowHint && !selected && (
+              <p role="status" id="data-market-flow-hint" className="text-sm text-muted-foreground">
+                {t(flowHint)}
+              </p>
+            )}
           </CardHeader>
           <CardContent className="space-y-2">
             <div
@@ -333,6 +493,24 @@ export function DataMarketPage() {
                         )}
                       </span>
                     </span>
+                    {!asset.privateVersions && (
+                      <span
+                        className="mt-1 block font-mono text-xs text-muted-foreground"
+                        title={asset.id}
+                      >
+                        {asset.id.slice(-8)}
+                      </span>
+                    )}
+                    {asset.privateVersions && (
+                      <span className="mt-1 block text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                        {asset.privateVersions.length
+                          ? asset.privateVersions.slice(0, expanded ? undefined : 3).join(" · ")
+                          : t("dataMarket.noVersion")}
+                        {!expanded && asset.privateVersions.length > 3 ? " …" : ""} ·{" "}
+                        {new Date(asset.updatedAt).toLocaleString(i18n?.language)} ·{" "}
+                        {asset.id.slice(-8)}
+                      </span>
+                    )}
                     {!expanded && asset.description?.trim() && (
                       <span className="kq-prose mt-1 line-clamp-2 text-sm text-muted-foreground">
                         {asset.description}
@@ -366,6 +544,18 @@ export function DataMarketPage() {
                         ? t("dataMarket.emptyPrivate")
                         : t("dataMarket.empty")}
                 </p>
+                {page === 0 && search && scope === "catalog" && (
+                  <Button
+                    variant="link"
+                    size="sm"
+                    onClick={() => {
+                      switchScope("private");
+                      searchInput.current?.focus();
+                    }}
+                  >
+                    {t("dataMarket.findPrivateFile")}
+                  </Button>
+                )}
                 {page > 0 ? (
                   <Button variant="outline" size="sm" onClick={() => showPage(0)}>
                     {t("dataMarket.firstPage")}
@@ -407,14 +597,21 @@ export function DataMarketPage() {
         <div className="kq-list-surface min-w-0 space-y-5">
           <section>
             <CardHeader className="fluent:pt-1.5">
-              <CardTitle className="kq-section-title">{t("dataMarket.createPrivate")}</CardTitle>
+              <CardTitle className="kq-section-title">
+                {versionTarget
+                  ? t("dataMarket.newVersionFor", { name: versionTarget.name })
+                  : t("dataMarket.createPrivate")}
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <fieldset
                 className="kq-field-grid grid-cols-1"
                 disabled={uploading}
                 aria-busy={uploading}
-                onChange={() => setUploadError(null)}
+                onChange={() => {
+                  setUploadError(null);
+                  setSameName([]);
+                }}
               >
                 <p className="text-sm text-muted-foreground">
                   {t(
@@ -423,49 +620,78 @@ export function DataMarketPage() {
                       : "dataMarket.privateRestriction",
                   )}
                 </p>
-                <FormField id="private-data-name" label={t("dataMarket.name")}>
-                  {(field) => (
-                    <Input
-                      {...field}
-                      required
-                      maxLength={255}
-                      value={privateName}
-                      onChange={(event) => setPrivateName(event.target.value)}
-                    />
-                  )}
-                </FormField>
+                {versionTarget ? (
+                  <div className="space-y-1 text-sm [overflow-wrap:anywhere]">
+                    <p title={versionTarget.id}>
+                      {versionTarget.name} · {versionTarget.id.slice(-8)}
+                    </p>
+                    {versionTarget.privateVersions?.length ? (
+                      <p className="text-muted-foreground">
+                        {versionTarget.privateVersions.join(" · ")}
+                      </p>
+                    ) : null}
+                    <Button variant="outline" type="button" onClick={() => changeTarget(null)}>
+                      {t("common.cancel")}
+                    </Button>
+                  </div>
+                ) : (
+                  <FormField id="private-data-name" label={t("dataMarket.name")}>
+                    {(field) => (
+                      <Input
+                        {...field}
+                        required
+                        maxLength={255}
+                        value={privateName}
+                        onChange={(event) => setPrivateName(event.target.value)}
+                      />
+                    )}
+                  </FormField>
+                )}
                 <FormField id="private-data-version" label={t("dataMarket.version")}>
                   {(field) => (
                     <Input
                       {...field}
                       required
+                      ref={versionInput}
                       maxLength={100}
                       value={privateVersion}
                       onChange={(event) => setPrivateVersion(event.target.value)}
-                      placeholder="v1"
+                      placeholder={versionTarget ? t("dataMarket.enterNewVersion") : "v1"}
                     />
                   )}
                 </FormField>
-                <FormField label={t("dataMarket.privateKind")}>
-                  {(field) => (
-                    <NativeSelect
-                      {...field}
-                      value={privateKind}
-                      onChange={(event) =>
-                        setPrivateKind(
-                          event.target.value as "scientific-dataset" | "licensed-material",
-                        )
-                      }
-                    >
-                      <option value="scientific-dataset">{t("dataMarket.kindScientific")}</option>
-                      <option value="licensed-material">{t("dataMarket.kindLicensed")}</option>
-                    </NativeSelect>
-                  )}
-                </FormField>
-                {privateKind === "licensed-material" && (
+                {!versionTarget && (
+                  <FormField label={t("dataMarket.privateKind")}>
+                    {(field) => (
+                      <NativeSelect
+                        {...field}
+                        value={privateKind}
+                        onChange={(event) => {
+                          if (privateFile) {
+                            setPrivateFile(null);
+                            if (fileInput.current) fileInput.current.value = "";
+                            toast.info(t("dataMarket.reselectFile"));
+                          }
+                          setUploadError(null);
+                          setPrivateKind(
+                            event.target.value as "scientific-dataset" | "licensed-material",
+                          );
+                        }}
+                      >
+                        <option value="scientific-dataset">{t("dataMarket.kindScientific")}</option>
+                        <option value="licensed-material">{t("dataMarket.kindLicensed")}</option>
+                      </NativeSelect>
+                    )}
+                  </FormField>
+                )}
+                {!versionTarget && privateKind === "licensed-material" && (
                   <FormField
                     label={t("dataMarket.elements")}
-                    error={privateElements && missingElements && t("dataMarket.elementsRequired")}
+                    error={
+                      invalidElements
+                        ? t("dataMarket.invalidElements")
+                        : privateElements && missingElements && t("dataMarket.elementsRequired")
+                    }
                   >
                     {(field) => (
                       <Input
@@ -500,15 +726,83 @@ export function DataMarketPage() {
                     {privateFile?.name ?? t("jobs.usecase.noFile")}
                   </span>
                 </div>
-                <Button
-                  disabled={
-                    !privateVersion.trim() || !privateFile || !privateName.trim() || missingElements
-                  }
-                  onClick={() => void createPrivate()}
-                >
-                  <Upload />
-                  {t(uploading ? "dataMarket.uploading" : "dataMarket.privateUpload")}
-                </Button>
+                {versionTarget && inspected && inspected.id !== versionTarget.id ? (
+                  <div className="space-y-2 text-sm [overflow-wrap:anywhere]" role="status">
+                    <p>
+                      {t("dataMarket.differentTarget", {
+                        viewed: `${inspected.name} · ${inspected.id.slice(-8)}`,
+                        target: `${versionTarget.name} · ${versionTarget.id.slice(-8)}`,
+                      })}
+                    </p>
+                    {scope === "private" &&
+                      inspected.kind === "scientific-dataset" &&
+                      inspected.visibility === "private" && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => changeTarget(inspected, true)}
+                        >
+                          {t("dataMarket.useViewedTarget", { id: inspected.id.slice(-8) })}
+                        </Button>
+                      )}
+                  </div>
+                ) : versionTarget && !inspected && (search || page > 0) ? (
+                  <p role="status" className="text-sm [overflow-wrap:anywhere]">
+                    {t("dataMarket.filteredTarget", {
+                      target: `${versionTarget.name} · ${versionTarget.id.slice(-8)}`,
+                    })}
+                  </p>
+                ) : null}
+                {sameName.length ? (
+                  <div className="space-y-2 text-sm [overflow-wrap:anywhere]">
+                    <p ref={conflictHeading} tabIndex={-1} role="alert">
+                      {t("dataMarket.samePrivateName", { name: privateName.trim() })}
+                    </p>
+                    {sameName.map((asset) => (
+                      <div key={asset.id} className="space-y-1 py-1">
+                        <p>
+                          {asset.name} · {asset.id.slice(-8)} ·{" "}
+                          {new Date(asset.updatedAt).toLocaleString(i18n?.language)}
+                        </p>
+                        <p>{asset.privateVersions?.join(" · ") || t("dataMarket.noVersion")}</p>
+                        {asset.kind === "scientific-dataset" && (
+                          <Button type="button" size="sm" onClick={() => changeTarget(asset, true)}>
+                            {t("dataMarket.addVersion")}
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                    <Button
+                      variant="outline"
+                      type="button"
+                      onClick={() => void createPrivate(true)}
+                    >
+                      {t("dataMarket.createSeparate")}
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    disabled={
+                      !privateVersion.trim() ||
+                      !privateFile ||
+                      (!versionTarget && !privateName.trim()) ||
+                      invalidElements ||
+                      missingElements
+                    }
+                    onClick={() => void createPrivate()}
+                  >
+                    <Upload />
+                    {t(
+                      uploading
+                        ? "dataMarket.uploading"
+                        : versionTarget
+                          ? "dataMarket.addVersion"
+                          : "dataMarket.privateUpload",
+                    )}
+                    {versionTarget && !uploading ? ` · ${versionTarget.id.slice(-8)}` : ""}
+                  </Button>
+                )}
               </fieldset>
               {uploadError && (
                 <p
@@ -531,21 +825,31 @@ export function DataMarketPage() {
 
 function DataAssetDetail({
   asset,
+  onOpenPrivate,
+  onAddVersion,
   uploadedVersion,
   activeUse,
+  readyVersions,
+  directUse,
   activeUntil,
   accessStateReady,
   accessStateError,
+  retryAccess,
   requesting,
   request,
   onRequest,
 }: {
   asset: DataAssetSummary;
+  onOpenPrivate?: () => void;
+  onAddVersion?: () => void;
   uploadedVersion: DataAssetVersion | null;
   activeUse: boolean;
+  readyVersions?: { total: number; latest: string[] };
+  directUse: boolean;
   activeUntil?: string | null;
   accessStateReady: boolean;
   accessStateError: boolean;
+  retryAccess: () => void;
   requesting: boolean;
   request: MyDataAccessRequest | null;
   onRequest: (reason: string) => Promise<void>;
@@ -600,19 +904,31 @@ function DataAssetDetail({
         </CardHeader>
       )}
       <CardContent className="space-y-3 text-sm">
+        {onOpenPrivate && (
+          <Button size="sm" variant="outline" type="button" onClick={onOpenPrivate}>
+            {t("dataMarket.openPrivateVersions")}
+          </Button>
+        )}
+        {privateOwnerAccess && !!asset.privateVersions?.length && (
+          <PrivateVersionFiles
+            key={uploadedVersion?.id ?? asset.id}
+            asset={asset}
+            uploadedVersion={uploadedVersion}
+          />
+        )}
+        {(!privateOwnerAccess || !asset.privateVersions?.length) &&
+          uploadedVersion?.status === "ready" && (
+            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]" role="status">
+              {t("dataMarket.versionReady", { version: uploadedVersion.version })}
+            </p>
+          )}
         {asset.description?.trim() && (
           <p className="kq-prose whitespace-pre-line [overflow-wrap:anywhere]">
             {asset.description}
           </p>
         )}
         <div className="flex flex-wrap gap-2 empty:hidden">
-          {asset.visibility === "private" && asset.lifecycle === "draft" ? (
-            uploadedVersion?.status === "ready" && (
-              <Badge variant="outline">
-                {t("dataMarket.versionReady", { version: uploadedVersion.version })}
-              </Badge>
-            )
-          ) : (
+          {!(asset.visibility === "private" && asset.lifecycle === "draft") && (
             <Badge variant="outline">
               {t("dataMarket.lifecycle", {
                 lifecycle: t(`dataMarket.lifecycleLabels.${asset.lifecycle}`, {
@@ -655,15 +971,40 @@ function DataAssetDetail({
             {activeUse ? (
               <>
                 <p>
-                  {expiresAt && Number.isFinite(Date.parse(expiresAt))
-                    ? t("dataMarket.expiresAt", {
-                        time: new Date(expiresAt).toLocaleString(i18n?.language),
-                      })
-                    : expiresAt === null
-                      ? t("dataMarket.noExpiry")
-                      : t("dataMarket.unknownExpiry")}
+                  {directUse
+                    ? t("dataMarket.directUse")
+                    : expiresAt && Number.isFinite(Date.parse(expiresAt))
+                      ? t("dataMarket.expiresAt", {
+                          time: new Date(expiresAt).toLocaleString(i18n?.language),
+                        })
+                      : expiresAt === null
+                        ? t("dataMarket.noExpiry")
+                        : t("dataMarket.unknownExpiry")}
                 </p>
-                <p>{t("dataMarket.useInJob")}</p>
+                {readyVersions?.total === 0 ? (
+                  <p>{t("dataMarket.waitForVersion")}</p>
+                ) : (
+                  <>
+                    {readyVersions && (
+                      <div>
+                        <p>
+                          {t("dataMarket.readyVersions", {
+                            total: readyVersions.total,
+                            shown: readyVersions.latest.length,
+                          })}
+                        </p>
+                        <ul className="flex list-disc flex-wrap gap-x-6 gap-y-1 pl-5">
+                          {readyVersions.latest.map((version) => (
+                            <li key={version} className="min-w-0 text-xs [overflow-wrap:anywhere]">
+                              {version}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    <p>{t("dataMarket.useInJob")}</p>
+                  </>
+                )}
               </>
             ) : (
               rejected && (
@@ -689,9 +1030,27 @@ function DataAssetDetail({
             {accessStateError
               ? t("dataMarket.accessStateUnavailable")
               : t("dataMarket.accessStateLoading")}
+            {accessStateError && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="ml-2"
+                onClick={retryAccess}
+              >
+                {t("common.retry")}
+              </Button>
+            )}
           </div>
         ) : activeUse || requestPending ? null : privateOwnerAccess ? (
-          <p data-testid="data-private-owner-access">{t("dataMarket.privateOwnerAccess")}</p>
+          <>
+            <p data-testid="data-private-owner-access">{t("dataMarket.privateOwnerAccess")}</p>
+            {onAddVersion && (
+              <Button size="sm" type="button" variant="outline" onClick={onAddVersion}>
+                {t("dataMarket.addVersion")}
+              </Button>
+            )}
+          </>
         ) : ownerEntitlement ? (
           <div className="space-y-2">
             <FormField label={t("dataMarket.ownerEntitlementReason")}>
@@ -742,5 +1101,87 @@ function DataAssetDetail({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function PrivateVersionFiles({
+  asset,
+  uploadedVersion,
+}: {
+  asset: DataAssetSummary;
+  uploadedVersion: DataAssetVersion | null;
+}) {
+  const { t, i18n } = useTranslation();
+  const matches = asset.matchingPrivateVersions ?? [];
+  const [selectedVersion, setSelectedVersion] = useState(
+    matches.length === 1 ? (matches[0] ?? "") : (uploadedVersion?.version ?? ""),
+  );
+  const version = asset.privateVersions?.includes(selectedVersion) ? selectedVersion : "";
+  const versionReady =
+    asset.privateReadyVersions?.includes(version) ??
+    (uploadedVersion?.version === version ? uploadedVersion.status === "ready" : undefined);
+  const organizationId = useActiveOrganizationId();
+  const files = useQuery({
+    queryKey: ["data-market", "files", getAuthState().revision, organizationId, asset.id, version],
+    queryFn: () => dataMarketClient.files(asset.id, version),
+    enabled: !!version,
+    retry: false,
+  });
+  return (
+    <div className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
+      <FormField label={t("dataMarket.inspectFiles")}>
+        {(field) => (
+          <ResourceSelectField
+            wrapLabel
+            searchable={false}
+            {...field}
+            value={version}
+            onChange={(event) => setSelectedVersion(event.target.value)}
+          >
+            <option value="">{t("dataMarket.pickFileVersion")}</option>
+            {asset.privateVersions?.map((label) => (
+              <option key={label} value={label}>
+                {label}
+                {matches.length > 1 && matches.includes(label)
+                  ? ` · ${t("dataMarket.versionMatch")}`
+                  : ""}
+              </option>
+            ))}
+          </ResourceSelectField>
+        )}
+      </FormField>
+      {version && versionReady !== undefined && (
+        <p className="text-xs text-muted-foreground" role="status">
+          {t(versionReady ? "dataMarket.versionReady" : "dataMarket.versionNotReady", { version })}
+        </p>
+      )}
+      {version &&
+        (files.isError ? (
+          <div role="alert">
+            {t("dataMarket.filesFailed")}
+            <Button type="button" variant="outline" size="sm" onClick={() => void files.refetch()}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : files.isPending ? (
+          <p role="status">{t("common.loading")}</p>
+        ) : files.data.length ? (
+          <ul className="divide-y">
+            {files.data.map((file) => (
+              <li key={file.id} className="py-1">
+                <p>
+                  {file.path} ·{" "}
+                  {t("dataMarket.fileBytes", {
+                    size: file.sizeBytes.toLocaleString(i18n?.language),
+                  })}
+                </p>
+                <p className="font-mono text-xs text-muted-foreground">{file.checksum}</p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>{t("dataMarket.filesEmpty")}</p>
+        ))}
+    </div>
   );
 }

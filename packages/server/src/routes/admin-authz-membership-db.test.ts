@@ -79,6 +79,14 @@ test("real member search and pagination return each matching member once", async
   const second = await app.request(
     `/api/admin/authz/memberships?search=${prefix}&limit=20&offset=20`,
   );
+  const other = await app.request(
+    `/api/admin/authz/memberships?search=${prefix}&organizationId=${crypto.randomUUID()}`,
+  );
+  expect(await other.json()).toMatchObject({ data: [], hasMore: false });
+  const scoped = await app.request(
+    `/api/admin/authz/memberships?organizationId=${organizationId}&limit=20&offset=20`,
+  );
+  expect(await scoped.json()).toMatchObject({ hasMore: false });
   expect(first.status).toBe(200);
   expect(second.status).toBe(200);
   const a = (await first.json()) as {

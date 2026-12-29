@@ -92,6 +92,78 @@ describe("PgDataMarketRepository", () => {
     await db.delete(orgs).where(eq(orgs.id, providerOrgId));
   });
 
+  test("keeps private version labels and version searches in the owner's directory", async () => {
+    const id = crypto.randomUUID();
+    const [owner] = await db
+      .insert(users)
+      .values({ email: `${id}@example.test`, displayName: "Private owner", role: "user" })
+      .returning();
+    if (!owner) throw new Error("Missing private test owner");
+    try {
+      await db.insert(dataAssets).values({
+        id,
+        ownerKind: "user",
+        ownerUserId: owner.id,
+        name: "Sample",
+        visibility: "private",
+      });
+      const backend = new FakeMinioBackend();
+      const upload = new DataMarketObjectUploadService(
+        new PgDataMarketObjectUploadRepository(db, backend.dataMarketImmutableBucket),
+        backend,
+      );
+      const session = await upload.createUploadSession({
+        assetId: id,
+        version: "run-83",
+        ownerUserId: owner.id,
+        locationKind: "user-private-object",
+        objectPath: "observations.csv",
+        sizeBytes: 4,
+        mediaType: "text/plain",
+      });
+      await backend.putStagingBlob(session.objectKey, Buffer.from("good"), "text/plain");
+      await upload.commitUploadSession({ sessionId: session.id, ownerUserId: owner.id });
+      const empty = crypto.randomUUID();
+      expect(await repository.readyVersionSummaries([id, empty])).toEqual({
+        [id]: { total: 1, latest: ["run-83"] },
+        [empty]: { total: 0, latest: [] },
+      });
+      const query = { query: "run-83", privateOwnerId: owner.id };
+      expect(await repository.listCatalogCandidates(query)).toMatchObject([
+        { id, privateVersions: ["run-83"], privateReadyVersions: ["run-83"] },
+      ]);
+      expect(
+        await repository.listCatalogCandidates({ ...query, privateOwnerId: crypto.randomUUID() }),
+      ).toEqual([]);
+      for (const key of [id.slice(-8).toUpperCase(), id, "observations.csv"]) {
+        expect(await repository.listCatalogCandidates({ ...query, query: key })).toMatchObject([
+          { id },
+        ]);
+        expect(
+          await repository.listCatalogCandidates({
+            query: key,
+            privateOwnerId: crypto.randomUUID(),
+          }),
+        ).toEqual([]);
+      }
+      expect(
+        await repository.listCatalogCandidates({ ...query, query: "observations.csv" }),
+      ).toMatchObject([{ id, matchingPrivateVersions: ["run-83"] }]);
+      expect(await repository.listCatalogCandidates({ ...query, query: id })).toMatchObject([
+        { id, matchingPrivateVersions: [] },
+      ]);
+      expect(await repository.listCatalogCandidates({ query: "observations.csv" })).toEqual([]);
+      expect(await repository.listCatalogCandidates({ query: "run-83" })).toEqual([]);
+      expect(
+        (await repository.listCatalogCandidates({ query: "Sample" })).find((row) => row.id === id)
+          ?.privateVersions,
+      ).toBeUndefined();
+    } finally {
+      await db.delete(dataAssets).where(eq(dataAssets.id, id));
+      await db.delete(users).where(eq(users.id, owner.id));
+    }
+  });
+
   test("imports only the exact committed upload and replays the same receipt under concurrency", async () => {
     const [owner] = await db
       .insert(users)
@@ -132,6 +204,12 @@ describe("PgDataMarketRepository", () => {
       expect(pair.map((r) => r.replayed).sort()).toEqual([false, true]);
       expect(pair[0].dataImport.id).toBe(pair[1].dataImport.id);
       expect(pair[0].dataImport.sourceKind).toBe("platform-object");
+      const repeated = await repository.importCommittedUpload({
+        ...input,
+        idempotencyKey: "another-click",
+      });
+      expect(repeated.replayed).toBe(true);
+      expect(repeated.dataImport.id).toBe(pair[0].dataImport.id);
       for (const change of [
         { requesterId: crypto.randomUUID() },
         { assetId: ASSET_IDS[1] },
@@ -216,6 +294,17 @@ describe("PgDataMarketRepository", () => {
       offset: 1,
     });
 
+    for (const key of [ASSET_IDS[1], ASSET_IDS[1].slice(-8).toUpperCase()]) {
+      const options = { query: key, limit: 10, offset: 0 };
+      expect(await repository.listProviderAssets([providerOrgId], options)).toMatchObject({
+        total: 1,
+        assets: [{ id: ASSET_IDS[1] }],
+      });
+      expect(await repository.listProviderAssets([crypto.randomUUID()], options)).toEqual({
+        total: 0,
+        assets: [],
+      });
+    }
     expect(firstPage.total).toBe(2);
     expect(firstPage.assets.map((asset) => asset.id)).toEqual([ASSET_IDS[2]]);
     expect(secondPage.total).toBe(2);

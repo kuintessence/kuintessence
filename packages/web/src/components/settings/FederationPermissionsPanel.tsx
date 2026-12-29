@@ -221,7 +221,7 @@ function OrganizationGrants({
         {mobileReadOnly ? (
           <p className="text-sm text-muted-foreground">{t("federation.permissions.desktopOnly")}</p>
         ) : null}
-        {adding && !mobileReadOnly && !federationReadFailed(grants) ? (
+        {adding && !federationReadFailed(grants) ? (
           <GrantForm
             organization={organization}
             busy={mutation.isPending}

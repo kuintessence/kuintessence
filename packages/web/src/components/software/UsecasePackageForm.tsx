@@ -11,17 +11,25 @@ import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
+import { NativeSelect } from "../ui/native-select";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 import { CatalogPackagePickerField, SpackCatalogPickerDialog } from "./SpackCatalogPicker";
 import { SpackSpecPickerField } from "./SpackSpecPicker";
 import { optionalText } from "./software-fields";
 import { catalogPackageKey } from "./spack-catalog";
-import { emptySpackSpec, makeUsecaseSpec } from "./spack-spec";
+import {
+  emptySpackSpec,
+  makeGovernedUsecaseSpec,
+  makeUsecaseSpec,
+  publishedSpackAsset,
+} from "./spack-spec";
 
 export function UsecasePackageForm({
   catalog,
   catalogError = null,
   catalogSearch,
   catalogSource,
+  published,
   isPending = false,
   requiresActiveOrganization = false,
   onSubmit,
@@ -33,6 +41,7 @@ export function UsecasePackageForm({
   catalogError?: Error | null;
   catalogSearch: string;
   catalogSource: SpackCatalogSourceFilter;
+  published: { readonly current: boolean };
   isPending?: boolean;
   requiresActiveOrganization?: boolean;
   onSubmit: (payload: UsecasePackageCreate) => void;
@@ -48,11 +57,16 @@ export function UsecasePackageForm({
   const [version, setVersion] = useState("0.1.0");
   const [description, setDescription] = useState("");
   const [commandFile, setCommandFile] = useState("");
+  const [dataset, setDataset] = useState(false);
+  const [domain, setDomain] = useState("");
+  const [datasetName, setDatasetName] = useState("dataset");
   const [inputDescriptor, setInputDescriptor] = useState("script");
   const [argumentFormat, setArgumentFormat] = useState("{}");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedPackage, setSelectedPackage] = useState<SpackCatalogPackage | null>(null);
   const [spec, setSpec] = useState(emptySpackSpec);
+  const asset = publishedSpackAsset(selectedPackage);
+  const needsAsset = dataset && !asset;
   const catalogUnavailable = Boolean(catalogError);
   useEffect(() => {
     if (!catalogUnavailable) return;
@@ -67,30 +81,72 @@ export function UsecasePackageForm({
       data-testid="software-usecase-form"
       onSubmit={(e) => {
         e.preventDefault();
-        if (catalogUnavailable || !selectedPackage || isPending || requiresActiveOrganization)
+        if (
+          catalogUnavailable ||
+          !selectedPackage ||
+          needsAsset ||
+          isPending ||
+          requiresActiveOrganization
+        )
           return;
         setAttempted(true);
-        const missingField = Object.entries({ name, version, commandFile }).find(
-          ([, value]) => !value.trim(),
-        );
+        const missingField = Object.entries({
+          name,
+          version,
+          ...(dataset ? { description } : {}),
+          commandFile,
+          ...(dataset ? { datasetName, domain } : {}),
+        }).find(([, value]) => !value.trim());
         if (missingField) {
           document.getElementById(`${id}-${missingField[0]}`)?.focus();
           return;
         }
+        const binding =
+          dataset || (asset && selectedPackage.licensePolicy?.identifiers.length)
+            ? makeGovernedUsecaseSpec(selectedPackage, spec, {
+                commandFile,
+                description: description.trim() || name.trim(),
+                domain: dataset ? domain : "HPC",
+                slot: dataset
+                  ? { type: "Dataset", descriptor: datasetName }
+                  : { type: "String", descriptor: inputDescriptor, argumentFormat },
+              })
+            : makeUsecaseSpec(
+                commandFile.trim(),
+                inputDescriptor.trim(),
+                argumentFormat,
+                selectedPackage,
+                spec,
+              );
+        if (!binding) return;
         onSubmit({
           name: name.trim(),
           version: version.trim(),
           description: optionalText(description),
-          spec: makeUsecaseSpec(
-            commandFile.trim(),
-            inputDescriptor.trim(),
-            argumentFormat,
-            selectedPackage,
-            spec,
-          ),
+          spec: binding,
         });
       }}
     >
+      <UnsavedChangesDialog
+        title={t("software.manage.unsavedPublication")}
+        saving={isPending}
+        changed={() =>
+          !published.current &&
+          (isPending ||
+            Boolean(
+              name ||
+                description ||
+                commandFile ||
+                selectedPackage ||
+                dataset ||
+                domain ||
+                datasetName !== "dataset" ||
+                inputDescriptor !== "script" ||
+                argumentFormat !== "{}" ||
+                version !== "0.1.0",
+            ))
+        }
+      />
       {catalogError ? (
         <div
           role="alert"
@@ -131,9 +187,18 @@ export function UsecasePackageForm({
           )}
         </FormField>
       </div>
-      <FormField id={`${id}-description`} label={t("software.manage.description")}>
+      <FormField
+        id={`${id}-description`}
+        error={dataset && attempted && !description.trim() && requiredMessage}
+        label={t("software.manage.description")}
+      >
         {(field) => (
-          <Input {...field} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <Input
+            {...field}
+            required={dataset}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
         )}
       </FormField>
       <FormField
@@ -157,6 +222,16 @@ export function UsecasePackageForm({
           if (!catalogUnavailable) setPickerOpen(true);
         }}
       />
+      {!catalogUnavailable && !selectedPackage && (
+        <p className="text-xs text-muted-foreground">{t("software.manage.packageRequired")}</p>
+      )}
+      {selectedPackage &&
+        (!asset || !selectedPackage.licensePolicy?.identifiers.length) &&
+        !needsAsset && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {t("software.manage.policyMissing")}
+          </p>
+        )}
       <SpackCatalogPickerDialog
         catalog={catalog}
         open={pickerOpen}
@@ -178,32 +253,97 @@ export function UsecasePackageForm({
         source={catalogSource}
       />
       <SpackSpecPickerField selected={selectedPackage} config={spec} onApply={setSpec} />
-      <div className="kq-field-grid md:grid-cols-2">
-        <FormField id={`${id}-inputDescriptor`} label={t("software.manage.inputDescriptor")}>
-          {(field) => (
-            <Input
-              {...field}
-              value={inputDescriptor}
-              onChange={(e) => setInputDescriptor(e.target.value)}
-            />
+      <FormField
+        id={`${id}-inputType`}
+        label={t("software.manage.inputType")}
+        description={dataset ? t("software.manage.datasetHint") : undefined}
+        error={needsAsset && t("software.manage.datasetPackageRequired")}
+      >
+        {(field) => (
+          <NativeSelect
+            {...field}
+            value={dataset ? "Dataset" : "Text"}
+            onChange={(e) => setDataset(e.target.value === "Dataset")}
+          >
+            <option value="Text">{t("jobs.usecase.textInputs")}</option>
+            <option value="Dataset">{t("jobs.usecase.datasetInputs")}</option>
+          </NativeSelect>
+        )}
+      </FormField>
+      {dataset ? (
+        <>
+          {asset && (
+            <p className="text-sm [overflow-wrap:anywhere]">
+              {t("software.manage.boundSoftware")} · {asset.name} @ {asset.version}
+            </p>
           )}
-        </FormField>
-        <FormField id={`${id}-argumentFormat`} label={t("software.manage.argumentFormat")}>
-          {(field) => (
-            <Input
-              {...field}
-              value={argumentFormat}
-              onChange={(e) => setArgumentFormat(e.target.value)}
-            />
-          )}
-        </FormField>
-      </div>
+          <div className="kq-field-grid md:grid-cols-2">
+            <FormField
+              id={`${id}-datasetName`}
+              label={t("software.manage.inputDescriptor")}
+              error={attempted && !datasetName.trim() && requiredMessage}
+            >
+              {(field) => (
+                <Input
+                  {...field}
+                  required
+                  value={datasetName}
+                  onChange={(e) => setDatasetName(e.target.value)}
+                />
+              )}
+            </FormField>
+            <FormField
+              id={`${id}-domain`}
+              label={t("software.manage.datasetDomain")}
+              error={attempted && !domain.trim() && requiredMessage}
+            >
+              {(field) => (
+                <Input
+                  {...field}
+                  required
+                  value={domain}
+                  onChange={(e) => setDomain(e.target.value)}
+                />
+              )}
+            </FormField>
+          </div>
+        </>
+      ) : (
+        <div className="kq-field-grid md:grid-cols-2">
+          <p id={`${id}-inputKind`} className="text-xs text-muted-foreground md:col-span-2">
+            {t("software.manage.textSlotHint")}
+          </p>
+          <FormField id={`${id}-inputDescriptor`} label={t("software.manage.inputDescriptor")}>
+            {(field) => (
+              <Input
+                {...field}
+                aria-describedby={`${id}-inputKind`}
+                value={inputDescriptor}
+                onChange={(e) => setInputDescriptor(e.target.value)}
+              />
+            )}
+          </FormField>
+          <FormField id={`${id}-argumentFormat`} label={t("software.manage.argumentFormat")}>
+            {(field) => (
+              <Input
+                {...field}
+                value={argumentFormat}
+                onChange={(e) => setArgumentFormat(e.target.value)}
+              />
+            )}
+          </FormField>
+        </div>
+      )}
       <div className="flex justify-end border-t border-border pt-4">
         <Button
           type="submit"
           className="w-full sm:w-auto"
           disabled={
-            catalogUnavailable || !selectedPackage || isPending || requiresActiveOrganization
+            catalogUnavailable ||
+            !selectedPackage ||
+            needsAsset ||
+            isPending ||
+            requiresActiveOrganization
           }
         >
           <PackagePlus />

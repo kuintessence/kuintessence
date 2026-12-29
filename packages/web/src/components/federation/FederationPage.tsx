@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useSyncExternalStore } from "react";
+import { useContext, useEffect, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ACTIVE_ORGANIZATION_STORAGE_KEY,
@@ -20,7 +20,12 @@ import { AgreementPanel } from "./AgreementPanel";
 import { CommercialPanel } from "./CommercialPanel";
 import { FederationAssetsPanel } from "./FederationAssetsPanel";
 import { FederationEvidencePanel } from "./FederationEvidencePanel";
-import { FederationEmpty, FederationPageTitle, FederationRefreshNotice } from "./FederationLayout";
+import {
+  FederationContext,
+  FederationEmpty,
+  FederationPageTitle,
+  FederationRefreshNotice,
+} from "./FederationLayout";
 import { FederationMarketPanel } from "./FederationMarketPanel";
 import { FederationTasksPanel } from "./FederationTasksPanel";
 import { MediaDeliveryPanel, type MediaWorkflowExport } from "./MediaDeliveryPanel";
@@ -75,6 +80,9 @@ function OrganizationAgreements({
     FEDERATION_SECTIONS.find((item) => item.id === section)?.labelKey ??
       "federation.agreements.agreements",
   );
+  const principal = useContext(FederationContext);
+  const service = section === "delivery" || section === "logistics" ? "media" : section;
+  const unavailable = service !== "assets" && principal?.federationServices?.[service] === false;
   const client = useQueryClient();
   const organizationId = useActiveOrganizationId();
   useEffect(() => {
@@ -89,6 +97,7 @@ function OrganizationAgreements({
     return () => window.removeEventListener("storage", onStorage);
   }, [client]);
   const context = useQuery({
+    enabled: !unavailable && principal !== null,
     queryKey: ["federation", "organization-context", revision],
     queryFn: getActiveOrganizationContext,
   });
@@ -99,7 +108,14 @@ function OrganizationAgreements({
       await client.invalidateQueries({ queryKey: ["federation"] });
     },
   });
-  if (context.isPending || (!context.isError && !context.data))
+  if (unavailable)
+    return (
+      <>
+        <PageHeader title={pageTitle} />
+        <FederationEmpty>{t("federation.serviceUnavailable")}</FederationEmpty>
+      </>
+    );
+  if (principal === null || context.isPending || (!context.isError && !context.data))
     return (
       <>
         <PageHeader title={pageTitle} />
@@ -118,7 +134,18 @@ function OrganizationAgreements({
         ></RefreshButton>
       </div>
     );
-  const activeOrganization = context.data.organizations.find((org) => org.orgId === organizationId);
+  // Platform-wide oversight does not authorize acting on behalf of another institution.
+  const memberIds =
+    principal &&
+    new Set(
+      principal.contexts.flatMap((item) =>
+        item.type === "organization" ? [item.organizationId] : [],
+      ),
+    );
+  const organizations = context.data.organizations.filter(
+    (org) => !memberIds || memberIds.has(org.orgId),
+  );
+  const activeOrganization = organizations.find((org) => org.orgId === organizationId);
   const mapIds = sectionMaps[section];
   return (
     <>
@@ -133,17 +160,17 @@ function OrganizationAgreements({
             <NativeSelect
               id="federation-organization"
               className="w-full sm:w-72"
-              disabled={change.isPending || context.isFetching}
-              value={organizationId ?? ""}
+              disabled={!organizations.length || change.isPending || context.isFetching}
+              value={activeOrganization?.orgId ?? ""}
               onChange={(event) => change.mutate(event.target.value)}
             >
               <option value="" disabled>
                 {t("federation.agreements.chooseOrganization")}
               </option>
-              {context.data.organizations.map((org) => (
+              {organizations.map((org) => (
                 <option key={org.orgId} value={org.orgId}>
                   {org.name}
-                  {context.data.organizations.some(
+                  {organizations.some(
                     (other) => other.orgId !== org.orgId && other.name === org.name,
                   )
                     ? `, ${org.orgId}`
@@ -215,7 +242,16 @@ function OrganizationAgreements({
           </div>
         </FederationPageTitle>
       ) : (
-        <FederationEmpty>{t("federation.agreements.chooseOrganization")}</FederationEmpty>
+        <FederationEmpty>
+          {context.data.organizations.find((org) => org.orgId === organizationId)?.name}{" "}
+          {t(
+            !organizations.length
+              ? "federation.noMembership"
+              : organizationId
+                ? "federation.switchMember"
+                : "federation.agreements.chooseOrganization",
+          )}
+        </FederationEmpty>
       )}
     </>
   );

@@ -10,6 +10,10 @@ import { SSOConfigForm } from "./SSOConfigForm";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }));
 const translate = vi.hoisted(() => (key: string) => key);
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useBlocker: () => ({ status: "idle" }),
+}));
 vi.mock("../../lib/api-client", () => ({ api }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: translate }) }));
 afterEach(() => {
@@ -17,6 +21,23 @@ afterEach(() => {
   vi.restoreAllMocks();
   sessionStorage.clear();
 });
+test("points to invalid image sources without discarding the rest of a branding edit", async () => {
+  api.get.mockResolvedValue(EMPTY_PLATFORM_BRANDING);
+  render(<PlatformBrandingForm />);
+  const name = await screen.findByTestId("platform-branding-en-name");
+  const logo = screen.getByTestId("platform-branding-logo-url");
+  fireEvent.change(name, { target: { value: "Study" } });
+  fireEvent.change(logo, { target: { value: "not an image" } });
+  fireEvent.blur(logo);
+  expect(screen.getByRole("alert").textContent).toContain("settings.branding.invalidImage");
+  fireEvent.click(screen.getByTestId("platform-branding-save"));
+  expect(document.activeElement).toBe(logo);
+  expect(api.put).not.toHaveBeenCalled();
+  fireEvent.change(logo, { target: { value: "/branding/logo.svg" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(name).toHaveProperty("value", "Study");
+});
+
 const cases = [
   {
     id: "platform-branding-form",
@@ -131,7 +152,7 @@ test("mobile storage configuration remains readable with write controls disabled
   );
   const save = await screen.findByRole("button", { name: "保存策略" });
   expect(save.closest("fieldset")).toHaveProperty("disabled", true);
-  expect(screen.getByLabelText("默认配额（GB）")).toHaveProperty("value", "40");
+  expect(screen.getByLabelText("默认配额（GiB）")).toHaveProperty("value", "40");
   expect(api.put).not.toHaveBeenCalled();
   view.unmount();
   client.clear();

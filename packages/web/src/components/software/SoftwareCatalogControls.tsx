@@ -9,10 +9,7 @@ import { PaginationControls } from "../ui/pagination-controls";
 
 export const WORKFLOW_TEMPLATE_PAGE_SIZE = 24;
 
-export function favoriteKey(kind: "template" | "usecase" | "spack", id: string): string {
-  return `${kind}:${id}`;
-}
-
+export { favoriteKey } from "../../lib/software-favorites";
 export function AssetStatusBadges({ asset }: { asset: SoftwareAssetSummary }) {
   const { t } = useTranslation();
   return (

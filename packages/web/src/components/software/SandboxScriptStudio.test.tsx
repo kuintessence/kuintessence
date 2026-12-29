@@ -26,6 +26,7 @@ vi.mock("../../lib/software-publishing-access", () => ({
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
   useNavigate: () => navigate,
+  useBlocker: () => ({ status: "idle" }),
 }));
 
 vi.mock("react-i18next", () => ({
@@ -202,6 +203,7 @@ describe("SandboxScriptStudio", () => {
       });
       expect(navigate).toHaveBeenCalledWith({
         to: "/software/scripts/$scriptId",
+        state: expect.any(Function),
         params: { scriptId },
       });
     });
@@ -237,7 +239,11 @@ describe("SandboxScriptStudio", () => {
 
     await waitFor(() => {
       expect(sandboxClient.deleteSandboxScript).toHaveBeenCalledWith(scriptId);
-      expect(navigate).toHaveBeenCalledWith({ to: "/software", hash: "scripts" });
+      expect(navigate).toHaveBeenCalledWith({
+        to: "/software",
+        hash: "scripts",
+        state: expect.any(Function),
+      });
     });
   });
 

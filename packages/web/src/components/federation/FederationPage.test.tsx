@@ -8,6 +8,7 @@ import {
 } from "../../lib/active-organization";
 import { setAuth } from "../../lib/auth";
 import i18n from "../../lib/i18n";
+import { FederationContext } from "./FederationLayout";
 import { FederationPage } from "./FederationPage";
 
 vi.mock("../../lib/active-organization", async (original) => ({
@@ -98,7 +99,7 @@ test("no organization retains the workspace heading without exposing institution
   await screen.findByLabelText("Current institution");
   expect(screen.getByRole("heading", { name: "Agreements" })).toBeTruthy();
   expect(screen.queryByRole("tablist")).toBeNull();
-  expect(screen.getByRole("status").textContent).toBe("Choose institution");
+  expect(screen.getByRole("status").textContent).toContain("no institution memberships");
 });
 
 test("distinct institution names omit identifiers from the selector", async () => {
@@ -186,3 +187,55 @@ test("workflow navigation opens scoped delivery and replaces drafts on the next 
 });
 
 vi.mock("../function-maps/FunctionMaps", () => ({ FunctionMaps: () => null }));
+
+test("platform visibility alone does not select a non-member institution", async () => {
+  const client = new QueryClient();
+  render(
+    <QueryClientProvider client={client}>
+      <FederationContext.Provider
+        value={{
+          contexts: [
+            {
+              type: "organization",
+              id: "organization:b",
+              membershipRole: "member",
+              organizationId: orgB,
+            },
+          ],
+        }}
+      >
+        <FederationPage />
+      </FederationContext.Provider>
+    </QueryClientProvider>,
+  );
+  await screen.findByText(/not a member of the current institution/);
+  expect(screen.queryByLabelText("Draft")).toBeNull();
+  expect(screen.getAllByRole("option")).toHaveLength(2);
+  fireEvent.change(screen.getByLabelText("Current institution"), { target: { value: orgB } });
+  await screen.findByLabelText("Draft");
+});
+
+test("an unmounted service explains the prerequisite without requesting it", async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <FederationContext.Provider
+        value={{
+          contexts: [],
+          federationServices: {
+            tasks: false,
+            market: false,
+            agreements: false,
+            commercial: false,
+            cases: false,
+            media: false,
+            storage: false,
+          },
+        }}
+      >
+        <FederationPage />
+      </FederationContext.Provider>
+    </QueryClientProvider>,
+  );
+  await screen.findByText(/not enabled here/);
+  expect(getActiveOrganizationContext).not.toHaveBeenCalled();
+});

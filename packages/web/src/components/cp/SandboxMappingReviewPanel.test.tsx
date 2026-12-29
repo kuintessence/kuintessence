@@ -23,7 +23,7 @@ function wrapper() {
   );
 }
 const row = {
-  mapping: { id: "mapping-a", userId: "internal-user-id" },
+  mapping: { id: "mapping-a", userId: "internal-user-id", status: "pending" },
   account: { displayName: "科研账号", agentId: "slurm", backendType: "unix" },
   applicant: { displayName: "张三", email: "zhang@example.test" },
   canReview: true,
@@ -50,6 +50,30 @@ test("identifies the applicant by name and email and removes a reviewed request"
     expect(mocks.review).toHaveBeenCalledWith(row.mapping, "approved", undefined),
   );
   expect(await screen.findByText("settings.review.empty")).toBeTruthy();
+});
+
+test("shows completed decisions and their deadline by account without exposing approval actions", async () => {
+  mocks.list.mockResolvedValue([
+    {
+      ...row,
+      siteName: "Research site",
+      mapping: { ...row.mapping, status: "approved", expiresAt: "2099-04-12T18:15:00Z" },
+      canReview: false,
+    },
+  ]);
+  render(<SandboxMappingReviewPanel />, { wrapper: wrapper() });
+  await screen.findByText("settings.review.empty");
+  expect(mocks.list).toHaveBeenCalledWith("all");
+  fireEvent.change(screen.getByLabelText("settings.review.statusFilter"), {
+    target: { value: "approved" },
+  });
+  expect(await screen.findByText(/Research site/)).toBeTruthy();
+  expect(screen.getByText(/sandbox.accounts.validUntil/)).toBeTruthy();
+  fireEvent.click(screen.getByText("settings.review.view"));
+  expect(screen.queryByText("settings.review.approve")).toBeNull();
+  expect(screen.queryByText("sandbox.accounts.delegationRequired")).toBeNull();
+  expect(mocks.review).not.toHaveBeenCalled();
+  window.history.replaceState(null, "", "/");
 });
 
 test("checks a custom deadline in local time and sends the selected instant", async () => {

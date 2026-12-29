@@ -4,7 +4,7 @@ import { FederationError } from "@kuintessence/shared/federation";
 import { Hono } from "hono";
 import type { AuthzCheck, AuthzService } from "../authz/service";
 import type { FederationClusterQueueService } from "../federation/cluster-queues";
-import type { BoundPrincipal } from "../middleware/principal-binder";
+import { type BoundPrincipal, schedulingOrganizationId } from "../middleware/principal-binder";
 import { kqValidator } from "../middleware/validator";
 import type { PlacementOrchestrator } from "../services/placement-orchestrator";
 
@@ -97,7 +97,7 @@ function requireBoundSchedulerPrincipal(principal: BoundPrincipal | undefined): 
     return {
       userId: principal.userId,
       role: (principal.role ?? "guest") as RoleName,
-      orgId: principal.orgId ?? null,
+      orgId: schedulingOrganizationId(principal),
       email: principal.email,
     };
   }

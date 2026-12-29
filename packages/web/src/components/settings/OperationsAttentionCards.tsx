@@ -20,7 +20,7 @@ interface PlatformAttentionSnapshot {
   pendingStorageRequests: number | null;
   pendingAccountMappings: number | null;
   sandboxAgents: SandboxAgentSecurityView[] | null;
-  authorizationDeadLetters: number | null;
+  authorizationQueue: AuthzReadinessResponse["data"]["outbox"] | null;
   authorizationDiffs: number | null;
   approvalsPartialFailure: boolean;
   alertsPartialFailure: boolean;
@@ -33,7 +33,7 @@ interface StorageQuotaRequestsResponse {
 interface AuthzReadinessResponse {
   success: true;
   data: {
-    outbox: { dead: number };
+    outbox: { dead: number; pending: number; processing: number };
     shadowDiffs: number;
   };
 }
@@ -65,7 +65,7 @@ async function getPlatformAttentionSnapshot(
       pendingStorageRequests: null,
       pendingAccountMappings: accountMappings?.length ?? null,
       sandboxAgents: sandboxAgents ?? null,
-      authorizationDeadLetters: null,
+      authorizationQueue: null,
       authorizationDiffs: null,
       approvalsPartialFailure: mappingsResult.status === "rejected",
       alertsPartialFailure: agentsResult.status === "rejected",
@@ -95,7 +95,7 @@ async function getPlatformAttentionSnapshot(
       storageRequests?.requests.filter((request) => request.status === "pending").length ?? null,
     pendingAccountMappings: accountMappings?.length ?? null,
     sandboxAgents: sandboxAgents ?? null,
-    authorizationDeadLetters: authz?.data.outbox.dead ?? null,
+    authorizationQueue: authz?.data.outbox ?? null,
     authorizationDiffs: authz?.data.shadowDiffs ?? null,
     approvalsPartialFailure: results.slice(0, 3).some((result) => result.status === "rejected"),
     alertsPartialFailure: results.slice(3).some((result) => result.status === "rejected"),
@@ -170,7 +170,7 @@ export function OperationsAttentionCards() {
           {
             key: "authzDeadLetters",
             label: t("settings.operations.attention.alerts.authzDeadLetters"),
-            count: snapshot?.authorizationDeadLetters ?? null,
+            count: snapshot?.authorizationQueue?.dead ?? null,
             href: "/operations?review=dead#security",
           },
           {
@@ -207,7 +207,33 @@ export function OperationsAttentionCards() {
         title={t("settings.operations.attention.alerts.title")}
         icon={BellRing}
         items={alerts}
-        emptyLabel={t("settings.operations.attention.alerts.empty")}
+        neutralEmpty={!snapshot?.sandboxAgents?.length}
+        note={
+          <span className="flex flex-wrap justify-between gap-2">
+            {canManagePlatform && snapshot?.authorizationQueue && (
+              <a
+                href="/settings#security/authz/sync"
+                className="text-brand underline underline-offset-4"
+              >
+                {t("adminAccess.pending")} {snapshot.authorizationQueue.pending ?? "—"} ·{" "}
+                {t("adminAccess.processing")} {snapshot.authorizationQueue.processing ?? "—"} ·{" "}
+                {t("adminAccess.failed")} {snapshot.authorizationQueue.dead ?? "—"}
+              </a>
+            )}
+            <a href="/interconnect" className="text-brand underline underline-offset-4">
+              {t("settings.operations.attention.alerts.networkStatus")}
+            </a>
+          </span>
+        }
+        emptyLabel={t(
+          canManagePlatform
+            ? snapshot?.sandboxAgents?.length
+              ? "settings.operations.attention.alerts.empty"
+              : "settings.operations.attention.alerts.noAgents"
+            : snapshot?.sandboxAgents?.length
+              ? "settings.operations.attention.alerts.sandboxQuiet"
+              : "settings.operations.attention.alerts.sandboxEmpty",
+        )}
         partialFailureLabel={t("settings.operations.attention.partialFailure")}
         partialFailure={queryFailed || Boolean(snapshot?.alertsPartialFailure)}
         tone="failed"

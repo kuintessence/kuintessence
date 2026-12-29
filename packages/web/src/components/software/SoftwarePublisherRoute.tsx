@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { getAuthState } from "../../lib/auth";
 import { type SoftwareSection, softwareCatalogDestination } from "../../lib/software-navigation";
 import { useSoftwarePublishingAccess } from "../../lib/software-publishing-access";
+import { carryListReturn } from "../../lib/use-list-history";
 import { Button } from "../ui/button";
 import { PageHeader, PageShell } from "../ui/page";
 
@@ -50,7 +51,7 @@ export function SoftwarePublisherRoute({
           <div className="space-y-3">
             <p>{t("software.manage.publishAccessGuidance")}</p>
             <Button asChild type="button" variant="outline" size="sm">
-              <Link {...softwareCatalogDestination(returnSection)}>
+              <Link state={carryListReturn} {...softwareCatalogDestination(returnSection)}>
                 <ArrowLeft />
                 {t("software.manage.backToSoftware")}
               </Link>

@@ -158,6 +158,70 @@ describe("netdrive routes", () => {
     await dbHandle.delete(orgs).where(eq(orgs.id, ORG_ID));
   });
 
+  test("personal moves preserve the object and ID, reject conflicts and audit only the winner", async () => {
+    const owner = { sub: OWNER_ID, role: "user", email: ACTOR_EMAIL } as const;
+    const { app, minio, service } = makeApp(owner);
+    const from = "users/me/initial.txt";
+    const to = "users/me/子目录/final.txt";
+    const minted = await service.mintUploadUrl(OWNER_ID, { path: from, size: 1 });
+    await minio.putBlob(minted.storageKey, Buffer.from("x"), "application/octet-stream");
+    const file = await service.commitFile(OWNER_ID, {
+      path: from,
+      size: 1,
+      contentType: "application/octet-stream",
+      sha256: await sha256Hex("x"),
+      storageKey: minted.storageKey,
+      commitToken: minted.commitToken,
+    });
+    const move = (source: string, target: string, caller = app) =>
+      caller.request("/api/netdrive/files/move", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileId: file.id, from: source, to: target }),
+      });
+    const other = makeApp({ sub: ADMIN_ID, role: "platform_admin", email: "other@example.test" });
+    expect((await move(from, to, other.app)).status).toBe(404);
+    const denied = makeApp(
+      owner,
+      fakeNetDriveAuthz({
+        visibleFileIds: [file.id],
+        checks: [],
+        lookups: [],
+        denyPermission: true,
+      }),
+    );
+    expect((await move(from, to, denied.app)).status).toBe(403);
+    expect((await move(from, "workflows/results.txt")).status).toBe(400);
+    expect((await move(from, "users/me/../results.txt")).status).toBe(400);
+    expect((await move(from, from + "/child.txt")).status).toBe(409);
+    const blocked = "users/me/receiving.txt";
+    await service.mintUploadUrl(OWNER_ID, { path: blocked, size: 1 });
+    expect((await move(from, blocked)).status).toBe(409);
+    const targets = [to, "users/me/other.txt"];
+    const attempts = await Promise.all(targets.map((path) => move(from, path)));
+    expect(attempts.map((response) => response.status).sort()).toEqual([200, 409]);
+    const path = targets[attempts.findIndex((response) => response.ok)] ?? "";
+    expect((await move(from, path)).status).toBe(200);
+    expect(await service.getFile(OWNER_ID, file.id)).toMatchObject({
+      id: file.id,
+      storageKey: file.storageKey,
+      sha256: file.sha256,
+      path,
+      size: 1,
+    });
+    expect(await minio.head(file.storageKey)).not.toBeNull();
+    const events = await dbHandle
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, "netdrive.file.move"));
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      actor: OWNER_ID,
+      target: file.id,
+      diff: { before: { path: from }, after: { path } },
+    });
+  });
+
   test("POST /api/netdrive/upload-url returns commit token + audit-logs", async () => {
     const { app } = makeApp({ sub: OWNER_ID, role: "user", email: ACTOR_EMAIL });
     const res = await app.request("/api/netdrive/upload-url", {

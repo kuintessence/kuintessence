@@ -4,7 +4,11 @@ import { FilePenLine, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api-client";
-import { useListHistory, useRestoreListPosition } from "../../lib/use-list-history";
+import {
+  carryListReturn,
+  useListHistory,
+  useRestoreListPosition,
+} from "../../lib/use-list-history";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
 import { ListPageHeader } from "../ListPageHeader";
@@ -273,7 +277,7 @@ export function WorkflowsPage() {
               </Button>
             ) : (
               <Button asChild data-testid="workflows-new">
-                <Link to="/workflows/new">
+                <Link to="/workflows/new" state={carryListReturn}>
                   <Plus />
                   {t("workflows.newWorkflow")}
                 </Link>
@@ -301,9 +305,11 @@ export function WorkflowsPage() {
                   className="flex min-w-0 items-start gap-2 border-b border-border py-3"
                 >
                   <FilePenLine className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-                  <a
+                  <Link
                     className="min-w-0 flex-1"
-                    href={`/workflows/new?draftId=${encodeURIComponent(draft.id)}`}
+                    to="/workflows/new"
+                    search={{ draftId: draft.id }}
+                    state={carryListReturn}
                   >
                     <span className="block text-sm font-medium [overflow-wrap:anywhere]">
                       {draft.name}
@@ -311,7 +317,7 @@ export function WorkflowsPage() {
                     <span className="block text-xs text-muted-foreground">
                       {new Date(draft.updatedAt).toLocaleString()}
                     </span>
-                  </a>
+                  </Link>
                   <Button
                     type="button"
                     size="icon"
@@ -422,7 +428,13 @@ export function WorkflowsPage() {
               <WorkflowsTable
                 runs={runs}
                 globalFilter=""
-                onRowClick={(r) => navigate({ to: "/workflows/$runId", params: { runId: r.id } })}
+                onRowClick={(r) =>
+                  navigate({
+                    to: "/workflows/$runId",
+                    state: carryListReturn,
+                    params: { runId: r.id },
+                  })
+                }
                 emptyState={emptyState}
               />
             </div>

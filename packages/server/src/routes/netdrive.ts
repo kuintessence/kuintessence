@@ -6,6 +6,7 @@ import {
   NetDriveCommitRequestSchema,
   NetDriveListPartsRequestSchema,
   NetDriveListQuerySchema,
+  NetDriveMoveRequestSchema,
   NetDriveMultipartAbortRequestSchema,
   NetDriveMultipartCompleteRequestSchema,
   NetDriveMultipartInitRequestSchema,
@@ -45,6 +46,7 @@ function requireNetDriveActor(c: Context): NetDriveActor {
  * Endpoints (all require auth via the parent `authMiddleware`):
  *  - POST   /api/netdrive/upload-url       presigned PUT URL + commit token
  *  - POST   /api/netdrive/files            commit metadata after client uploads
+ *  - POST   /api/netdrive/files/move       change a personal upload path without replacing files
  *  - GET    /api/netdrive/files            list owner-scoped files (paginated)
  *  - GET    /api/netdrive/files/:id        single file metadata
  *  - GET    /api/netdrive/files/:id/download-url   presigned GET URL
@@ -327,6 +329,25 @@ export function createNetDriveRoutes(deps: NetDriveRoutesDeps): Hono {
     const minted = await service.mintDownloadUrl(ownerId, id);
     return c.json({ success: true, data: minted });
   });
+
+  r.post(
+    "/netdrive/files/move",
+    kqValidator("json", NetDriveMoveRequestSchema, "Invalid personal file path"),
+    async (c) => {
+      const body = c.req.valid("json");
+      const { ownerId, orgId } = requireNetDriveActor(c);
+      if (!(await service.getFile(ownerId, body.fileId))) {
+        throw new AppError(ErrorCode.NOT_FOUND, "NetDrive file not found", 404);
+      }
+      if (
+        !(await authorizeNetDriveThroughSpice(c, deps.authz, ownerId, body.fileId, "delete", true))
+      ) {
+        throw new AppError(ErrorCode.FORBIDDEN, "Not authorized to move this NetDrive file", 403);
+      }
+      const file = await service.movePersonalFile(ownerId, orgId, body);
+      return c.json({ success: true, data: file });
+    },
+  );
 
   r.delete("/netdrive/files/:id", async (c) => {
     const id = c.req.param("id");

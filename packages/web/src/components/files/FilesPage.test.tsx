@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ApiError, api, downloadAuthedFile, uploadFileToNetDrive } from "../../lib/api-client";
 import { nativeControl } from "../../lib/test-resource-field";
+import { CloudPane } from "./CloudPane";
 import { FilesPage } from "./FilesPage";
 
 const toastError = vi.hoisted(() => vi.fn());
@@ -108,7 +109,7 @@ describe("FilesPage transfer direction", () => {
 
     render(withQueryClient(<FilesPage />));
 
-    expect(await screen.findByText("5.0 GB / 80 GB")).toBeTruthy();
+    expect(await screen.findByText("5.0 GiB / 80 GiB")).toBeTruthy();
     expect(screen.getByText("云盘：全局 NetDrive")).toBeTruthy();
   });
 
@@ -2081,6 +2082,206 @@ test("does not describe a temporary NetDrive 503 as a disabled deployment", asyn
     "files.netdriveDisabled",
   );
   expect(screen.getByTestId("files-cloud-pane").textContent).not.toContain("temporary failure");
+});
+
+test("rendering a pending destination does not replace the previous cloud search", () => {
+  const original = window.location.href;
+  const state = history.state;
+  const previous = { prefix: "users/me/", query: "old.txt" };
+  try {
+    history.replaceState({ cloudLocation: previous }, "", "/files");
+    render(
+      <CloudPane
+        title="Cloud"
+        emptyMessage="Empty"
+        prefix="users/me/archive/"
+        selected={null}
+        entries={[]}
+        onSelect={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+    expect(history.state.cloudLocation).toEqual(previous);
+    fireEvent.change(screen.getByTestId("files-cloud-search"), { target: { value: "new.txt" } });
+    expect(history.state.cloudLocation).toMatchObject({
+      prefix: "users/me/archive/",
+      query: "new.txt",
+    });
+  } finally {
+    history.replaceState(state, "", original);
+  }
+});
+
+function RoutedFiles({ browse }: { browse: (prefix: string) => void }) {
+  const [folder, setFolder] = useState({ scope: "test", prefix: "", query: "" });
+  return (
+    <FilesPage
+      historyFolder={folder}
+      onBrowseFolder={(prefix) => {
+        browse(prefix);
+        setFolder({ scope: "test", prefix, query: "" });
+      }}
+    />
+  );
+}
+
+test.each([true, false])(
+  "uses copied paths and opens the moved file's folder (router: %s)",
+  async (routed) => {
+    const id = "00000000-0000-4000-9000-000000000011";
+    const from = "users/me/samples/file.txt";
+    const to = "users/me/new/final.txt";
+    let path = from;
+    const current = () => ({
+      id,
+      ownerId: "user-1",
+      path,
+      size: 1,
+      canUse: true,
+      canDelete: true,
+      mtime: new Date().toISOString(),
+    });
+    vi.mocked(api.get).mockImplementation(async (path) => {
+      if (path === "/agents") return { agents: [] };
+      if (path === "/netdrive/files")
+        return { success: true, data: { files: [current()], total: 1 } };
+      if (path === "/files/transfers") return { transfers: [] };
+      if (path.startsWith("/storage/summary"))
+        return { usedBytes: 0, quotaBytes: 1024 ** 3, policy: { requestMode: "manual" } };
+      throw new Error(`unexpected GET ${path}`);
+    });
+    vi.mocked(api.post).mockImplementationOnce(async () => {
+      path = to;
+      return { success: true, data: current() };
+    });
+    const browse = vi.fn();
+    render(withQueryClient(routed ? <RoutedFiles browse={browse} /> : <FilesPage />));
+    for (const name of ["users", "me", "samples"]) {
+      fireEvent.click(await screen.findByTestId(`files-cloud-dir-${name}`));
+    }
+    fireEvent.change(screen.getByTestId("files-cloud-search"), { target: { value: from } });
+    fireEvent.click(screen.getByTestId(`files-cloud-more-${id}`));
+    fireEvent.click(await screen.findByTestId("files-context-move"));
+    const input = screen.getByLabelText<HTMLInputElement>("files.move.destination");
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe("samples/".length);
+    expect(input.selectionEnd).toBe(input.value.length);
+    fireEvent.change(input, { target: { value: "../wrong" } });
+    expect(screen.getByText("files.invalidFolder")).toBeTruthy();
+    expect(screen.getByText("files.move.confirm")).toHaveProperty("disabled", true);
+    fireEvent.change(input, { target: { value: from } });
+    expect(screen.getByText("files.move.confirm")).toHaveProperty("disabled", true);
+    fireEvent.change(input, { target: { value: to } });
+    fireEvent.click(screen.getByText("files.move.confirm"));
+    expect(api.post).toHaveBeenCalledWith("/netdrive/files/move", { fileId: id, from, to });
+    expect(await screen.findByTitle("users/me/new/")).toBeTruthy();
+    if (routed) expect(browse).toHaveBeenLastCalledWith("users/me/new/");
+    await waitFor(() =>
+      expect(screen.getByTestId(`files-cloud-row-${id}`).textContent).toContain("final.txt"),
+    );
+  },
+);
+
+test("preserves the chosen directory tree during upload", async () => {
+  vi.mocked(api.get).mockImplementation(async (path) => {
+    if (path === "/agents") return { agents: [] };
+    if (path === "/netdrive/files") return { success: true, data: { files: [], total: 0 } };
+    if (path === "/files/transfers") return { transfers: [] };
+    if (path.startsWith("/storage/summary"))
+      return { usedBytes: 0, quotaBytes: 1024 ** 3, policy: { requestMode: "manual" } };
+    throw new Error(`unexpected GET ${path}`);
+  });
+  const file = new File(["a"], "sample.txt");
+  Object.defineProperty(file, "webkitRelativePath", { value: "folder/nested/sample.txt" });
+  vi.mocked(uploadFileToNetDrive).mockResolvedValueOnce({
+    id: "sample",
+    path: "users/me/folder/nested/sample.txt",
+    size: 1,
+    sha256: "digest",
+    contentType: "text/plain",
+    storageKey: "key",
+    mtime: "2026-10-08T00:00:00Z",
+    createdAt: "2026-10-08T00:00:00Z",
+  });
+  render(withQueryClient(<FilesPage />));
+  fireEvent.change(nativeControl(await screen.findByTestId("files-cloud-upload-input")), {
+    target: { files: [file] },
+  });
+  expect(uploadFileToNetDrive).toHaveBeenCalledWith(file, "users/me/folder/nested");
+  expect(await screen.findByTitle("users/me/folder/nested/")).toBeTruthy();
+});
+
+test.each([
+  ["", "users/me"],
+  ["users/", "users/me"],
+  ["jobs/123/", "users/me"],
+  ["users/me/archive/", "users/me/archive"],
+])("keeps file and subfolder uploads inside personal storage at %s", (prefix, destination) => {
+  const onUpload = vi.fn();
+  render(
+    <CloudPane
+      title="Cloud"
+      emptyMessage="Empty"
+      prefix={prefix}
+      selected={null}
+      entries={[]}
+      onSelect={vi.fn()}
+      onRefresh={vi.fn()}
+      onUpload={onUpload}
+    />,
+  );
+  const files = [new File(["a"], "sample.txt")];
+  fireEvent.drop(screen.getByTestId("files-cloud-pane"), { dataTransfer: { files } });
+  expect(onUpload).toHaveBeenCalledWith(files, destination);
+  fireEvent.click(screen.getByText("files.uploadIntoFolder"));
+  fireEvent.change(screen.getByLabelText("files.subfolder"), { target: { value: "samples" } });
+  fireEvent.change(screen.getByTestId("files-cloud-upload-input"), { target: { files } });
+  expect(onUpload).toHaveBeenLastCalledWith(files, `${destination}/samples`);
+});
+
+test("validates subfolders and shows the committed upload location", async () => {
+  vi.mocked(api.get).mockImplementation(async (path) => {
+    if (path === "/agents") return { agents: [] };
+    if (path === "/netdrive/files") return { success: true, data: { files: [], total: 0 } };
+    if (path === "/files/transfers") return { transfers: [] };
+    if (path.startsWith("/storage/summary"))
+      return { usedBytes: 0, quotaBytes: 1024 ** 3, policy: { requestMode: "manual" } };
+    throw new Error(`unexpected GET ${path}`);
+  });
+  const destination = "users/me/观测/原始数据";
+  const file = new File(["a"], "sample.txt");
+  vi.mocked(uploadFileToNetDrive).mockResolvedValueOnce({
+    id: "sample",
+    path: `${destination}/sample.txt`,
+    size: 1,
+    sha256: "digest",
+    contentType: "text/plain",
+    storageKey: "key",
+    mtime: "2026-10-08T00:00:00Z",
+    createdAt: "2026-10-08T00:00:00Z",
+  });
+  render(withQueryClient(<FilesPage />));
+  const button = await screen.findByText("files.uploadIntoFolder");
+  fireEvent.click(button);
+  const folder = screen.getByLabelText("files.subfolder");
+  expect(document.activeElement).toBe(folder);
+  fireEvent.change(folder, { target: { value: "../wrong" } });
+  expect(screen.getByText("files.invalidFolder")).toBeTruthy();
+  fireEvent.drop(screen.getByTestId("files-cloud-pane"), { dataTransfer: { files: [file] } });
+  expect(uploadFileToNetDrive).not.toHaveBeenCalled();
+  fireEvent.keyDown(folder, { key: "Escape" });
+  expect(document.activeElement).toBe(button);
+  fireEvent.click(button);
+  fireEvent.change(screen.getByLabelText("files.subfolder"), {
+    target: { value: "观测/原始数据" },
+  });
+  fireEvent.change(nativeControl(screen.getByTestId("files-cloud-upload-input")), {
+    target: { files: [file] },
+  });
+  expect(uploadFileToNetDrive).toHaveBeenCalledWith(file, destination);
+  expect(await screen.findByTitle(`${destination}/`)).toBeTruthy();
+  fireEvent.change(screen.getByTestId("files-cloud-search"), { target: { value: "unknown.csv" } });
+  expect(screen.getByText("files.lookupDataset").getAttribute("href")).toBe("/data-market#private");
 });
 
 test("locks upload batches across file selection and drop, reports failures, and recovers", async () => {

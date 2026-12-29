@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatVersion } from "../../lib/format";
 import type { UsecasePackage } from "../../lib/software-client";
-import { softwareSummary } from "../software/spack-spec";
+import { softwareSummary, usecaseSearchTerms } from "../software/spack-spec";
 import { Badge } from "../ui/badge";
 import {
   Dialog,
@@ -37,10 +37,7 @@ function usecaseMatches(pkg: UsecasePackage, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   return [
-    pkg.name,
-    pkg.version,
-    pkg.description ?? "",
-    softwareSummary(pkg),
+    ...usecaseSearchTerms(pkg),
     ...visibleInputSlots(pkg).map((slot) => slot.descriptor),
     ...datasetInputs(pkg).map((input) => input.descriptor),
     ...(pkg.spec.filesomeOutputs ?? []).map((slot) => slot.descriptor),
@@ -213,7 +210,7 @@ export function UsecasePickerDialog({
               <div className=" p-3 text-sm text-status-failed">{t("software.unreachable")}</div>
             ) : filtered.length === 0 ? (
               <div className=" border-border p-3 text-sm text-muted-foreground">
-                {t("software.noMatches")}
+                {t(packages.length ? "software.noMatches" : "jobs.compose.noUsecases")}
               </div>
             ) : (
               filtered.map((pkg) => {

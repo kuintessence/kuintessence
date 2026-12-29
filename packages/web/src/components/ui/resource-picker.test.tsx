@@ -206,6 +206,28 @@ test("dialog revalidates a draft when upstream candidates become disabled", () =
   expect(confirm).not.toHaveBeenCalled();
 });
 
+test("omits the empty group when all results are already in recent selections", () => {
+  setAuth({ email: "alice@example.test" });
+  localStorage.setItem("kq_active_organization_id", "east");
+  rememberSelection(
+    { userId: "alice@example.test", organizationId: "east", resourceType: "queues" },
+    "cpu",
+  );
+  render(
+    <ResourceSelect
+      label="Queue"
+      recent
+      resourceType="queues"
+      options={options.slice(0, 1)}
+      value="cpu"
+      onValueChange={() => {}}
+    />,
+  );
+  fireEvent.click(screen.getByRole("combobox", { name: "Queue" }));
+  expect(screen.getByText("ui.recent")).toBeTruthy();
+  expect(screen.queryByText("ui.allOptions")).toBeNull();
+});
+
 test("recent groups isolate live user and organization scopes and discard unavailable IDs", async () => {
   setAuth({ email: "alice@example.test" });
   localStorage.setItem("kq_active_organization_id", "east");
@@ -299,4 +321,33 @@ test.each(["dialog", "sheet"])("nested search retains focus in a parent %s", asy
   expect(document.activeElement).toBe(search);
   fireEvent.change(search, { target: { value: "West" } });
   await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
+});
+
+test("keeps a hidden current value on the trigger and out of remote search results and recents", () => {
+  setAuth({ email: "alice@example.test" });
+  localStorage.setItem("kq_active_organization_id", "east");
+  rememberSelection(
+    { userId: "alice@example.test", organizationId: "east", resourceType: "datasets" },
+    "old",
+  );
+  render(
+    <ResourceSelectField
+      aria-label="Dataset"
+      recent
+      resourceType="datasets"
+      value="old"
+      onChange={() => {}}
+    >
+      <option hidden value="old">
+        Previously selected
+      </option>
+      <option value="match">Matching dataset</option>
+    </ResourceSelectField>,
+  );
+  const trigger = screen.getByRole("combobox", { name: "Dataset" });
+  expect(trigger.textContent).toContain("Previously selected");
+  fireEvent.click(trigger);
+  expect(screen.getByRole("option", { name: /Matching dataset/ })).toBeTruthy();
+  expect(screen.queryByRole("option", { name: /Previously selected/ })).toBeNull();
+  expect(screen.queryByText("ui.recent")).toBeNull();
 });

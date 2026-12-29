@@ -31,6 +31,8 @@ function focusMapTarget(node: MapNode) {
         main.querySelector<HTMLElement>(`[data-flow-target~="${node.id}"]:not(:disabled)`) ??
         main.querySelector<HTMLElement>(`[data-flow-fallback~="${node.id}"]`);
       if (!target) return false;
+      // Give the destination a chance to reveal the intended tab or clear a stale filter.
+      target.dispatchEvent(new CustomEvent("kq:flow-target", { detail: node.id }));
       const disclosure = target.closest("details");
       if (disclosure) disclosure.open = true;
       const entry = target.querySelector<HTMLElement>("[data-flow-entry]:not(:disabled)") ?? target;

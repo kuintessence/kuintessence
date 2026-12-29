@@ -86,6 +86,7 @@ export function StorageQuotaRequestDialog({
       formRef.current?.querySelector<HTMLElement>(field)?.focus();
     });
   }
+  const [confirmWithdrawal, setConfirmWithdrawal] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [fieldError, setFieldError] = useState<{ field: string; key: string } | null>(null);
@@ -98,6 +99,7 @@ export function StorageQuotaRequestDialog({
     }
     setFieldError(null);
     setSubmitError(null);
+    setConfirmWithdrawal(null);
     setView(null);
     onOpenChange(false);
   };
@@ -113,6 +115,31 @@ export function StorageQuotaRequestDialog({
     (request) => request.scope === "cloud" && request.scopeId === "global",
   );
   const pending = cloudRequests.find((request) => request.status === "pending");
+  async function withdraw(id: string) {
+    if (submittingRef.current || id !== pending?.id || id !== confirmWithdrawal) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await api.post(`/storage/quota-requests/${id}/withdraw`, {});
+      toast.success(t("files.quota.withdrawn"));
+      setView("history");
+    } catch (error) {
+      setSubmitError(
+        error instanceof ApiError && error.status === 409
+          ? t("files.quota.withdrawConflict")
+          : toUserFacingError(error, t("files.quota.withdrawFailed")),
+      );
+    } finally {
+      setConfirmWithdrawal(null);
+      await Promise.all([
+        requestsQ.refetch(),
+        queryClient.invalidateQueries({ queryKey: ["storage-summary"] }),
+      ]);
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  }
   const source = cloudRequests.find((request) => request.id === draft.sourceRequestId);
   const hasHistory = cloudRequests.length > 0 || targetRequestId !== undefined;
   const showForm =
@@ -277,7 +304,7 @@ export function StorageQuotaRequestDialog({
       >
         <DialogHeader>
           <DialogTitle>{t("files.quota.title")}</DialogTitle>
-          <DialogDescription className="sr-only">{t("files.quota.description")}</DialogDescription>
+          <DialogDescription>{t("files.quota.description")}</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-5">
           {summaryLoading ? (
@@ -305,17 +332,49 @@ export function StorageQuotaRequestDialog({
             </dl>
           )}
           {pending && (
-            <div role="status" className="flex items-center justify-between gap-2 text-sm">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
               <span>
                 {t("files.quota.pendingAmount", {
                   value: formatQuota(pending.requestedQuotaBytes),
                 })}
               </span>
+              {confirmWithdrawal === pending.id ? (
+                <div className="flex w-full flex-wrap items-center gap-2">
+                  <span role="status">{t("files.quota.withdrawHint")}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() => setConfirmWithdrawal(null)}
+                  >
+                    {t("files.quota.keepPending")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={submitting || requestsQ.isFetching}
+                    onClick={() => void withdraw(pending.id)}
+                  >
+                    {t("files.quota.confirmWithdraw")}
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={submitting || requestsQ.isFetching || requestsQ.isError}
+                  onClick={() => setConfirmWithdrawal(pending.id)}
+                >
+                  {t("files.quota.withdraw")}
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={requestsQ.isFetching}
+                disabled={requestsQ.isFetching || submitting}
                 onClick={() => {
                   setSubmitError(null);
                   void requestsQ.refetch();

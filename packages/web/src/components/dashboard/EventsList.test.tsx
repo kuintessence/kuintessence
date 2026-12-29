@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { setLang } from "../../lib/i18n";
-import { EventsList } from "./EventsList";
+import { describeEvent, EventsList } from "./EventsList";
 
 const entries = Array.from({ length: 15 }, (_, i) => ({
   id: `event-${i}`,
@@ -79,4 +79,24 @@ test("execution account audits show translated actions and preserved names, incl
   rerender(<EventsList entries={rows} />);
   expect(screen.getByText("Registered execution account")).toBeTruthy();
   expect(screen.getByText("Updated account queue access")).toBeTruthy();
+});
+
+test("job and account mapping events identify the target even with an opaque actor", () => {
+  const target = "12098765-4321-4321-bacd-998877665544";
+  for (const action of ["job.submit", "job.cancel", "sandbox.account-mapping.approved"]) {
+    const event = describeEvent({ action, target, actor: "staff@example.test" });
+    expect(event.subject).toContain("1209");
+    expect(event.subject).not.toContain("staff");
+  }
+});
+
+test("identifies both ends of a personal file move", () => {
+  const event = describeEvent({
+    action: "netdrive.file.move",
+    actor: "member",
+    target: "file-id",
+    diff: { before: { path: "old/sample.txt" }, after: { path: "new/reviewed.txt" } },
+  });
+  expect(event.labelKey).toBe("dashboard.events.netdriveFileMoved");
+  expect(event.subject).toBe("old/sample.txt → new/reviewed.txt");
 });

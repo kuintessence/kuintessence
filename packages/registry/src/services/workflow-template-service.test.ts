@@ -300,6 +300,7 @@ describe("WorkflowTemplateService", () => {
     ).rejects.toMatchObject({
       code: "VALIDATION_ERROR",
       statusCode: 409,
+      details: { reason: "PUBLISHED_VERSION_CONFLICT" },
     });
   });
 

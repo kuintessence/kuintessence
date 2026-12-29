@@ -35,6 +35,20 @@ export function JobResourcesTab({ job, loading }: JobResourcesTabProps) {
             {fmtMem(resources.memoryMb)}
           </div>
         </div>
+        <div className="min-w-0">
+          <div className="text-xs uppercase text-muted-foreground">{t("jobs.resources.nodes")}</div>
+          <div className="mt-1 text-2xl font-semibold tabular-nums">
+            {job.schedulerLimits?.nodeCount ?? t("jobs.resources.defaultNodes")}
+          </div>
+        </div>
+        {typeof resources.gpus === "number" && (
+          <div className="min-w-0">
+            <div className="text-xs uppercase text-muted-foreground">
+              {t("jobs.resources.gpus")}
+            </div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums">{resources.gpus}</div>
+          </div>
+        )}
       </div>
     </div>
   );

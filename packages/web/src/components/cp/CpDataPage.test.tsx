@@ -165,8 +165,11 @@ describe("CpDataPage", () => {
         total: 1,
       });
     render(<CpDataPage />, { wrapper });
-    fireEvent.click(await screen.findByTestId("cp-data-asset-asset-a"));
+    const assetRow = await screen.findByTestId("cp-data-asset-asset-a");
+    expect(assetRow.textContent).toContain("asset-a");
+    fireEvent.click(assetRow);
     fireEvent.click(await screen.findByTestId("cp-data-version-version-a"));
+    expect((screen.getByLabelText("dataMarket.version") as HTMLInputElement).value).toBe("");
     fireEvent.change(await screen.findByLabelText("cp.data.replicaAgent"), {
       target: { value: "agent-a" },
     });
@@ -353,6 +356,7 @@ describe("CpDataPage", () => {
     client.startCpImport.mockImplementation(() => deferred.promise);
     const result = render(<CpDataPage />, { wrapper });
     fireEvent.click(await screen.findByTestId("cp-data-asset-asset-a"));
+    await screen.findByDisplayValue("v1");
     fireEvent.change(nativeControl(screen.getByTestId("cp-data-agent-select")), {
       target: { value: "agent-a" },
     });
@@ -398,6 +402,7 @@ describe("CpDataPage", () => {
 
       render(<CpDataPage />, { wrapper });
       fireEvent.click(await screen.findByTestId("cp-data-asset-asset-a"));
+      await screen.findByDisplayValue("v1");
       fireEvent.change(nativeControl(screen.getByTestId("cp-data-agent-select")), {
         target: { value: "agent-a" },
       });
@@ -430,6 +435,7 @@ describe("CpDataPage", () => {
 
     render(<CpDataPage />, { wrapper });
     fireEvent.click(await screen.findByTestId("cp-data-asset-asset-a"));
+    await screen.findByDisplayValue("v1");
     fireEvent.change(nativeControl(screen.getByTestId("cp-data-agent-select")), {
       target: { value: "agent-a" },
     });
@@ -462,6 +468,7 @@ describe("CpDataPage", () => {
     });
     render(<CpDataPage />, { wrapper });
     fireEvent.click(await screen.findByTestId("cp-data-asset-asset-a"));
+    await screen.findByDisplayValue("v1");
     fireEvent.change(nativeControl(screen.getByLabelText(/cp.data.importSource/)), {
       target: { value: "platform-object" },
     });
@@ -497,6 +504,7 @@ describe("CpDataPage", () => {
       client.uploadAssetFileWithSession.mockReturnValueOnce(upload.promise);
       const page = render(<CpDataPage />, { wrapper });
       fireEvent.click(await screen.findByTestId("cp-data-asset-asset-a"));
+      await screen.findByDisplayValue("v1");
       fireEvent.change(nativeControl(screen.getByLabelText(/cp.data.importSource/)), {
         target: { value: "platform-object" },
       });
@@ -540,8 +548,10 @@ describe("CpDataPage", () => {
       });
       fireEvent.click(submit);
       await waitFor(() =>
-        expect(notifications.success).toHaveBeenCalledWith("cp.data.importAvailable"),
+        expect(notifications.success).toHaveBeenCalledWith("cp.data.alreadyImported"),
       );
+      expect(submit).toHaveProperty("disabled", true);
+      expect(screen.getByLabelText("cp.data.committedSession")).toHaveProperty("value", "");
       expect(client.uploadAssetFileWithSession).toHaveBeenCalledTimes(1);
       expect(client.startCpImport).toHaveBeenCalledTimes(2);
       expect(client.startCpImport).toHaveBeenLastCalledWith(
@@ -586,7 +596,7 @@ describe("CpDataPage", () => {
     "refreshes version and replica details after an import is %s",
     async (status, versionStatus) => {
       vi.useFakeTimers();
-      client.cpAssets.mockResolvedValueOnce({
+      client.cpAssets.mockResolvedValue({
         assets: [asset("asset-a", "Dataset A", "org-a")],
         limit: 25,
         offset: 0,
@@ -645,7 +655,8 @@ describe("CpDataPage", () => {
       });
 
       expect(cache.getQueryState(otherScope)?.isInvalidated).toBe(false);
-      expect(item.textContent).toContain(versionStatus);
+      expect(client.cpAssets).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId("cp-data-version-version-a").textContent).toContain(versionStatus);
       expect(client.cpReplicas).toHaveBeenCalledTimes(2);
       expect(client.cpVersions).toHaveBeenCalledTimes(2);
       expect(client.cpImports).toHaveBeenCalledTimes(2);

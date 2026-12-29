@@ -15,8 +15,48 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: true,
   ignoreDeadLinks: true,
+  vite: {
+    plugins: [
+      {
+        name: "docs-current-search-results",
+        enforce: "pre",
+        transform(source, id) {
+          // VitePress 1.6 keeps the previous links active for 200 ms after
+          // a query changes. Search our local index on the same Vue update.
+          if (!id.endsWith("/VPLocalSearchBox.vue")) return;
+          const delay = "debounce: 200, immediate: true";
+          if (!source.includes(delay)) {
+            this.warn("Review the local search delay after the VitePress update.");
+            return;
+          }
+          return source.replace(delay, "debounce: 0, immediate: true");
+        },
+      },
+    ],
+  },
   markdown: {
     lineNumbers: true,
+    config(md) {
+      // Keep column headings with each value when a narrow screen stacks the row.
+      md.core.ruler.after("inline", "table-column-labels", ({ tokens }) => {
+        let labels: string[] = [];
+        let column = 0;
+        for (const [index, token] of tokens.entries()) {
+          if (token.type === "table_open") {
+            labels = [];
+          } else if (token.type === "th_open") {
+            token.attrSet("scope", "col");
+            const heading = tokens[index + 1];
+            labels.push(heading?.children?.map((child) => child.content).join("") ?? "");
+          } else if (token.type === "tr_open") {
+            column = 0;
+          } else if (token.type === "td_open") {
+            const label = labels[column++];
+            if (label) token.attrSet("data-label", label);
+          }
+        }
+      });
+    },
   },
   themeConfig: {
     siteTitle: "Kuintessence 文档",
@@ -95,6 +135,22 @@ export default defineConfig({
     search: {
       provider: "local",
       options: {
+        miniSearch: {
+          options: {
+            // Chinese phrases have no word separators. Index overlapping
+            // pairs so terms inside sentences work in both titles and steps.
+            tokenize: (text: string) => {
+              const parts =
+                text.match(/\p{Script=Han}+|(?:(?!\p{Script=Han})[\p{L}\p{M}\p{N}])+/gu) ?? [];
+              return parts.flatMap((part) => {
+                if (!/^\p{Script=Han}/u.test(part)) return [part];
+                const chars = Array.from(part);
+                if (chars.length < 3) return [part];
+                return chars.slice(1).map((char, i) => chars[i] + char);
+              });
+            },
+          },
+        },
         translations: {
           button: { buttonText: "搜索", buttonAriaLabel: "搜索文档" },
           modal: {

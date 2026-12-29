@@ -16,6 +16,7 @@ vi.mock("../../lib/software-publishing-access", () => publishingAccess);
 vi.mock("../../lib/user-facing-error", () => userFacingError);
 
 vi.mock("@tanstack/react-router", () => ({
+  useRouterState: () => undefined,
   Link: ({
     children,
     params,

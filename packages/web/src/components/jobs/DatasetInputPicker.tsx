@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
 import { toUserFacingError } from "../../lib/user-facing-error";
+import { datasetLabel, useSelectedDatasetLabel } from "../data-market/dataset-reference";
 import { fmtBytes } from "../files/path-picker-utils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -14,6 +15,7 @@ import { SearchInput } from "../ui/search-input";
 import { usecaseFieldId } from "./job-usecase-inputs";
 
 interface DatasetOption {
+  fileName?: string;
   assetId: string;
   assetName: string;
   assetKind: string;
@@ -61,6 +63,15 @@ export function DatasetInputPicker({
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<DatasetOption>();
+  const remembered =
+    picked &&
+    value &&
+    picked.assetId === value.assetId &&
+    picked.versionId === value.versionId &&
+    picked.manifestDigest === value.manifestDigest
+      ? picked
+      : undefined;
   const [selectionVerified, setSelectionVerified] = useState(value === undefined);
   const [restored, setRestored] = useState(value !== undefined);
   const account = getAuthState().email;
@@ -147,18 +158,24 @@ export function DatasetInputPicker({
     restoredAccess.isSuccess,
   ]);
 
+  useSelectedDatasetLabel(selectionValid ? selected : undefined);
+  const outsideSearch = Boolean(value && !selected && query.trim() && optionsQ.isSuccess);
   const displayedOptions =
     value && !selected
       ? [
           {
             assetId: value.assetId,
-            assetName: selectionValid
-              ? t("jobs.usecase.datasetSelectedCurrent")
-              : t("jobs.usecase.datasetSelectedUnavailable"),
+            assetName:
+              selectionValid && remembered
+                ? remembered.assetName
+                : selectionValid
+                  ? t("jobs.usecase.datasetSelectedCurrent")
+                  : t("jobs.usecase.datasetSelectedUnavailable"),
             assetKind: "",
             tags: [],
             versionId: value.versionId,
-            version: value.versionId,
+            fileName: selectionValid ? remembered?.fileName : undefined,
+            version: remembered?.version ?? value.versionId.slice(-8),
             manifestDigest: value.manifestDigest,
             format: null,
             schemaUri: null,
@@ -170,28 +187,33 @@ export function DatasetInputPicker({
       : options;
 
   return (
-    <div className="space-y-2" data-testid={`submit-usecase-dataset-${descriptor}`}>
+    <div className="min-w-0 space-y-2" data-testid={`submit-usecase-dataset-${descriptor}`}>
       <SearchInput
         id={usecaseFieldId(descriptor)}
         aria-label={t("jobs.usecase.datasetSearchPlaceholder")}
         data-testid={`submit-usecase-dataset-search-${descriptor}`}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => {
+          if (value) setRestored(true);
+          setQuery(event.target.value);
+        }}
         placeholder={t("jobs.usecase.datasetSearchPlaceholder")}
         value={query}
       />
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         <ResourceSelectField
           required={required}
           aria-label={descriptor}
           searchable={false}
           resourceType="dataset-versions"
+          wrapLabel
           recent
           className="min-w-0 flex-1"
           data-testid={`submit-usecase-dataset-select-${descriptor}`}
           disabled={optionsQ.isLoading || optionsQ.isError || displayedOptions.length === 0}
           onChange={(event) => {
             const option = options.find((candidate) => candidate.versionId === event.target.value);
-            setRestored(false);
+            setPicked(option);
+            setRestored(Boolean(option && query.trim()));
             setSelectionVerified(option !== undefined);
             onValidityChange(option !== undefined);
             onChange(option?.input);
@@ -208,8 +230,16 @@ export function DatasetInputPicker({
                   : t("jobs.usecase.datasetPlaceholder")}
           </option>
           {displayedOptions.map((option) => (
-            <option key={option.versionId} value={option.versionId}>
-              {option.assetName} / {option.version}
+            <option
+              key={option.versionId}
+              value={option.versionId}
+              title={option.assetId}
+              hidden={outsideSearch && option.versionId === value?.versionId}
+            >
+              {outsideSearch && selectionValid && value?.versionId === option.versionId
+                ? `${t(options.length ? "dataMarket.outsideResults" : "dataMarket.noMatchRetained")} · `
+                : ""}
+              {datasetLabel(option)}
             </option>
           ))}
         </ResourceSelectField>
@@ -256,7 +286,12 @@ export function DatasetInputPicker({
             : t("jobs.usecase.datasetSelectionUnavailable")}
         </p>
       ) : null}
-      {!optionsQ.isLoading && !optionsQ.isError && options.length === 0 ? (
+      {outsideSearch && selectionValid ? (
+        <p role="status" className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          {t("dataMarket.retainedSelection")}
+        </p>
+      ) : null}
+      {!value && !optionsQ.isLoading && !optionsQ.isError && options.length === 0 ? (
         <p className="text-xs text-muted-foreground">{t("jobs.usecase.datasetEmptyHint")}</p>
       ) : null}
       {selected ? (

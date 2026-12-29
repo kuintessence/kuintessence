@@ -31,7 +31,9 @@ test("keeps the menu inside a narrow viewport and supports keyboard navigation",
   const menu = screen.getByTestId("files-context-menu");
   expect(menu.className).toContain("w-44");
   expect(menu.style.left).toBe("191px");
-  expect(menu.style.top).toBe("680px");
+  // Reserve 44 px for each touch target, plus header, padding and viewport edge.
+  expect(menu.style.top).toBe("664px");
+  expect(screen.getByTestId("files-context-copy").className).toContain("h-11");
   expect(document.activeElement).toBe(screen.getByTestId("files-context-copy"));
   fireEvent.keyDown(window, { key: "ArrowDown" });
   expect(document.activeElement).toBe(screen.getByTestId("files-context-delete"));
@@ -41,6 +43,45 @@ test("keeps the menu inside a narrow viewport and supports keyboard navigation",
   expect(document.activeElement).toBe(screen.getByTestId("files-context-delete"));
   fireEvent.keyDown(window, { key: "Home" });
   expect(document.activeElement).toBe(screen.getByTestId("files-context-copy"));
+});
+
+test("fits all three personal file actions and reaches move from the keyboard", () => {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 375 });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 812 });
+  render(
+    <FileContextMenu
+      target={target}
+      actions={["copy", "move", "delete"]}
+      onAction={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  expect(screen.getByTestId("files-context-menu").style.top).toBe("620px");
+  fireEvent.keyDown(window, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(screen.getByTestId("files-context-move"));
+  fireEvent.keyDown(window, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(screen.getByTestId("files-context-delete"));
+});
+
+test("does not reset the focused action when a background refresh replaces callbacks", () => {
+  const current = vi.fn();
+  const menu = (onClose: () => void) => (
+    <FileContextMenu
+      target={target}
+      actions={["copy", "move", "delete"]}
+      onAction={vi.fn()}
+      onClose={onClose}
+    />
+  );
+  const previous = vi.fn();
+  const { rerender } = render(menu(previous));
+  fireEvent.keyDown(window, { key: "ArrowDown" });
+  expect(document.activeElement).toBe(screen.getByTestId("files-context-move"));
+  rerender(menu(current));
+  expect(document.activeElement).toBe(screen.getByTestId("files-context-move"));
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(current).toHaveBeenCalledOnce();
+  expect(previous).not.toHaveBeenCalled();
 });
 
 test("Escape closes the menu and restores focus to its trigger", () => {

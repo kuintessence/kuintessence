@@ -1,4 +1,10 @@
-import { dataAssets, dataAssetVersions, type PgDb, usecasePackages } from "@kuintessence/db";
+import {
+  dataAssetFiles,
+  dataAssets,
+  dataAssetVersions,
+  type PgDb,
+  usecasePackages,
+} from "@kuintessence/db";
 import {
   AppError,
   DataAccessModeSchema,
@@ -9,7 +15,8 @@ import {
   ErrorCode,
   usecase,
 } from "@kuintessence/shared";
-import { and, desc, eq, ilike, isNotNull, or } from "drizzle-orm";
+import { and, desc, eq, ilike, isNotNull, or, sql } from "drizzle-orm";
+import { assetReferenceFilter } from "./data-asset-search";
 import { PgDataPrerequisiteRepository } from "./data-prerequisite-repository-drizzle";
 import {
   createPgDataSelectionValidator,
@@ -53,12 +60,23 @@ export class SelectableDatasetService {
       );
     }
     const typed = pkg.inputs.find((input) => input.descriptor === query.descriptor);
-    if (!typed || typed.type !== "Dataset") {
+    if (typed?.type !== "Dataset") {
       throw new AppError(ErrorCode.NOT_FOUND, "Dataset input descriptor not found", 404);
     }
 
+    const personal = and(
+      eq(dataAssets.ownerUserId, actor.userId),
+      eq(dataAssets.visibility, "private"),
+    );
     const search = query.q
       ? or(
+          assetReferenceFilter(query.q),
+          and(
+            personal,
+            sql`exists (select 1 from ${dataAssetFiles}
+            where ${dataAssetFiles.dataAssetVersionId} = ${dataAssetVersions.id}
+              and ${dataAssetFiles.path} ilike ${`%${escapeLike(query.q)}%`})`,
+          ),
           ilike(dataAssets.name, `%${escapeLike(query.q)}%`),
           ilike(dataAssetVersions.version, `%${escapeLike(query.q)}%`),
         )
@@ -67,6 +85,12 @@ export class SelectableDatasetService {
       .select({
         assetId: dataAssets.id,
         assetName: dataAssets.name,
+        // A private single-file upload can be identified without exposing other owners' paths.
+        fileName: sql<string | null>`case when ${personal} then (
+          select min(${dataAssetFiles.path}) from ${dataAssetFiles}
+          where ${dataAssetFiles.dataAssetVersionId} = ${dataAssetVersions.id}
+          having count(*) = 1
+        ) end`,
         assetKind: dataAssets.kind,
         ownerUserId: dataAssets.ownerUserId,
         ownerOrgId: dataAssets.ownerOrgId,
@@ -151,6 +175,7 @@ export class SelectableDatasetService {
           return {
             assetId: row.assetId,
             assetName: row.assetName,
+            ...(row.fileName ? { fileName: row.fileName } : {}),
             assetKind: row.assetKind,
             tags: Array.isArray(tags)
               ? tags.filter((tag): tag is string => typeof tag === "string")
@@ -201,7 +226,7 @@ export class SelectableDatasetService {
       );
     }
     const typed = pkg.inputs.find((candidate) => candidate.descriptor === input.descriptor);
-    if (!typed || typed.type !== "Dataset") {
+    if (typed?.type !== "Dataset") {
       throw new AppError(ErrorCode.NOT_FOUND, "Dataset input descriptor not found", 404);
     }
 

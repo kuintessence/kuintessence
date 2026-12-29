@@ -186,7 +186,7 @@ export function MaterialCatalog({
             className="w-full min-w-[40rem] table-fixed text-left text-xs"
             aria-label={t("materials.catalogTitle")}
           >
-            <TableHeader className="sticky top-0 z-10 border-b border-border text-muted-foreground">
+            <TableHeader className="sticky top-0 z-10 border-b border-border bg-card text-muted-foreground">
               <TableRow>
                 <TableHead className="w-[25%] p-2 font-medium">
                   {t("materials.repository")}

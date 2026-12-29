@@ -29,6 +29,7 @@ export function resourceOptions(children: ReactNode, groupDisabled = false): Res
         children?: ReactNode;
         value?: string | number;
         disabled?: boolean;
+        hidden?: boolean;
         "data-description"?: string;
       }>(child)
     )
@@ -39,6 +40,7 @@ export function resourceOptions(children: ReactNode, groupDisabled = false): Res
           value: String(child.props.value ?? optionText(child.props.children)),
           label: optionText(child.props.children),
           disabled: groupDisabled || child.props.disabled,
+          hidden: child.props.hidden,
           description: child.props["data-description"],
         },
       ];

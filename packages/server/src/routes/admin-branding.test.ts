@@ -120,6 +120,7 @@ const brandingPayload: PlatformBranding = {
       title: "登录示例算力网",
       subtitle: "面向科研用户的统一算力入口",
       welcome: "欢迎使用平台",
+      support: "help@example.test",
     },
     en: {
       name: "Example Compute",

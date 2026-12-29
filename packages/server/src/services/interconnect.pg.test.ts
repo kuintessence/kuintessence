@@ -20,7 +20,7 @@ import {
   type LinkInput,
   summarizeInterconnect,
 } from "@kuintessence/shared";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { type InterconnectScope, InterconnectService } from "./interconnect";
 
 const db = createPgDb(testDatabaseUrl(), {
@@ -247,6 +247,13 @@ describe("interconnect relational inventory", () => {
 });
 
 test("audit preserves resource metadata and records deletion as deletion", async () => {
+  const [clusterCreation] = await db
+    .select()
+    .from(auditLog)
+    .where(and(eq(auditLog.target, clusterId), eq(auditLog.action, "interconnect.cluster.create")));
+  expect(clusterCreation?.diff).toMatchObject({
+    after: { centerId: centerA, centerName: "A", orgId: orgA, organizationName: "Interconnect A" },
+  });
   const center = await service.saveCenter(globalScope, null, centerInput(orgA, "Audit center"));
   createdIds.push(center.id);
   await service.saveCenter(globalScope, center.id, centerInput(orgA, "Renamed center"));
@@ -261,7 +268,7 @@ test("audit preserves resource metadata and records deletion as deletion", async
     after: { metadata: { name: "Renamed center" } },
   });
   expect(entries.find((e) => e.action === "interconnect.center.delete")?.diff).toMatchObject({
-    before: { metadata: { name: "Renamed center" } },
+    before: { organizationName: "Interconnect A", metadata: { name: "Renamed center" } },
   });
   expect(entries.some((e) => e.action.endsWith("delete.update"))).toBe(false);
 });

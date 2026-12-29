@@ -413,7 +413,9 @@ export class PgDataMarketObjectUploadRepository implements DataMarketObjectUploa
         )
         .limit(1);
       if (existing)
-        throw new AppError(ErrorCode.VALIDATION_ERROR, "Data asset version already exists", 409);
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Data asset version already exists", 409, {
+          reason: "DATA_VERSION_EXISTS",
+        });
       const digest = input.sha256.toLowerCase();
       const manifest = {
         checksum: digest,

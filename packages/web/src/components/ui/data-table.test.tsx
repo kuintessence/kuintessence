@@ -95,3 +95,16 @@ test("server mode delegates filtering, sorting and paging without changing the s
   fireEvent.click(screen.getByRole("button", { name: "common.pagination.next" }));
   expect(paginate).toHaveBeenCalledTimes(1);
 });
+
+test("card layouts preserve the loading and filtered empty states and clear stale cards", () => {
+  const renderRow = (row: (typeof data)[number]) => <span>{row.name}</span>;
+  const common = { columns, renderRow, manualFiltering: true };
+  const view = render(<DataTable {...common} data={[]} emptyState="Loading members" />);
+  expect(screen.getByRole("status").textContent).toBe("Loading members");
+  view.rerender(<DataTable {...common} data={data.slice(0, 1)} />);
+  expect(screen.getByText("Job 00")).toBeTruthy();
+  expect(screen.queryByText("Loading members")).toBeNull();
+  view.rerender(<DataTable {...common} data={[]} emptyState="No matching members" />);
+  expect(screen.queryByText("Job 00")).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe("No matching members");
+});

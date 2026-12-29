@@ -1,3 +1,4 @@
+import { memberSearchFilter } from "./member-search";
 // Concrete adapters for {@link CpConsoleService}'s collaborator
 // ports. Bridges the dependency-injected interfaces in `cp-console.ts` to
 // the live Server services and the underlying Drizzle DB.
@@ -824,8 +825,7 @@ function makeUsersPort(deps: CpBindingsDeps): UsersServicePort {
     async listInOrgs({ orgIds, query, limit, offset }) {
       const filters = [];
       if (query) {
-        const pattern = `%${query}%`;
-        const queryFilter = or(ilike(users.email, pattern), ilike(users.displayName, pattern));
+        const queryFilter = memberSearchFilter(query);
         if (queryFilter) filters.push(queryFilter);
       }
       if (orgIds.length > 0) filters.push(inArray(userOrgMemberships.orgId, orgIds));

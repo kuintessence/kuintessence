@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  auditLog,
   dataAssetFiles,
   dataAssetImports,
   federationOutbound,
@@ -24,6 +25,7 @@ import {
   type NetDriveFile,
   type NetDriveListPartsRequest,
   type NetDriveListPartsResponse,
+  type NetDriveMoveRequest,
   type NetDriveMultipartAbortRequest,
   type NetDriveMultipartCompleteRequest,
   type NetDriveMultipartInitRequest,
@@ -893,6 +895,77 @@ export class NetDriveService {
     });
   }
 
+  async movePersonalFile(
+    ownerId: string,
+    orgId: string | null,
+    { fileId, from, to }: NetDriveMoveRequest,
+  ): Promise<NetDriveFile> {
+    return this.db.transaction(async (tx) => {
+      await lockCloudWrites(tx, ownerId);
+      const current = and(
+        eq(netdriveFiles.id, fileId),
+        eq(netdriveFiles.ownerId, ownerId),
+        isNull(netdriveFiles.deletedAt),
+      );
+      const [file] = await tx.select().from(netdriveFiles).where(current).for("update");
+      if (!file) throw new AppError(ErrorCode.NOT_FOUND, "NetDrive file not found", 404);
+      if (file.path === to) return rowToFile(file);
+      if (file.path !== from) {
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "File path changed", 409, {
+          reason: "NETDRIVE_PATH_CHANGED",
+        });
+      }
+      const [collision] = await tx
+        .select({ id: netdriveFiles.id })
+        .from(netdriveFiles)
+        .where(
+          and(
+            eq(netdriveFiles.ownerId, ownerId),
+            isNull(netdriveFiles.deletedAt),
+            sql`(${netdriveFiles.path} = ${to}
+            or starts_with(${netdriveFiles.path}, ${`${to}/`})
+            or starts_with(${to}, ${netdriveFiles.path} || '/'))`,
+          ),
+        )
+        .limit(1);
+      if (collision) {
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "File or directory already exists", 409, {
+          reason: "NETDRIVE_PATH_EXISTS",
+        });
+      }
+      const now = new Date(this.now());
+      const holds = netdriveUploadReservations;
+      const [refs] = await tx
+        .select({
+          busy: sql<boolean>`${fileHasReferences(file, now)}
+            or exists (select 1 from ${holds}
+              where ${holds.ownerId} = ${ownerId} and ${holds.expiresAt} > ${now.toISOString()}::timestamptz
+              and (${holds.path} in (${from}, ${to}) or starts_with(${holds.path}, ${`${to}/`})
+                or starts_with(${to}, ${holds.path} || '/')))
+            or exists (select 1 from ${fileTransfers} where ${fileTransfers.userId} = ${ownerId}
+              and ${fileTransfers.direction} = 'cluster_to_cloud'
+              and ${fileTransfers.target} in (${from}, ${to}))`,
+        })
+        .from(netdriveFiles)
+        .where(current);
+      if (!refs || refs.busy || !file.storageKey.startsWith(`${STORAGE_PREFIX}/objects/`)) {
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "File path is in use", 409, {
+          reason: "NETDRIVE_PATH_IN_USE",
+        });
+      }
+      const [moved] = await tx.update(netdriveFiles).set({ path: to }).where(current).returning();
+      if (!moved) throw new AppError(ErrorCode.NOT_FOUND, "NetDrive file not found", 404);
+      await tx.insert(auditLog).values({
+        actor: ownerId,
+        orgId,
+        action: "netdrive.file.move",
+        target: fileId,
+        diff: { before: { path: from }, after: { path: to } },
+      });
+      return rowToFile(moved);
+    });
+  }
+
   async deleteFile(ownerId: string, fileId: string): Promise<NetDriveFile> {
     const [row] = await this.db
       .update(netdriveFiles)
@@ -936,18 +1009,8 @@ export class NetDriveService {
         ) {
           const [refs] = await tx
             .select({
-              held: sql<boolean>`
-            exists(select 1 from ${federationWorkflowInputExports} where ${federationWorkflowInputExports.bindings} @> ${JSON.stringify([{ storageKey: file.storageKey, versionId: file.storageVersionId }])}::jsonb)
-            or exists(select 1 from ${federationOutbound} where ${federationOutbound.localInputSnapshot}->'selection' @> ${JSON.stringify([{ files: [{ fileId: file.id }] }])}::jsonb and coalesce(${federationOutbound.request}->>'executionExpiresAt', ${federationOutbound.request}->>'expiresAt')::timestamptz > ${now.toISOString()}::timestamptz)
-            or exists(select 1 from ${netdriveFiles} where ${netdriveFiles.storageKey} = ${file.storageKey} and ${netdriveFiles.storageVersionId} = ${file.storageVersionId} and ${netdriveFiles.deletedAt} is null)
-            or exists(select 1 from ${workflowArtifacts} where ${workflowArtifacts.netdriveFileId} = ${file.id})
-            or exists(select 1 from ${workflowExecutionJournal} where ${workflowExecutionJournal.entry} @> ${JSON.stringify({ kind: "generated-files", files: [{ id: file.storageKey.slice("netdrive/objects/".length) }] })}::jsonb)
-            or exists(select 1 from ${workflowArtifactFiles} where ${workflowArtifactFiles.netdriveFileId} = ${file.id})
-            or exists(select 1 from ${dataAssetFiles} where ${dataAssetFiles.netdriveFileId} = ${file.id})
-            or exists(select 1 from ${dataAssetImports} where ${dataAssetImports.sourceNetdriveFileId} = ${file.id})
-            or exists(select 1 from ${fileTransfers} where ${fileTransfers.sourceFileId} = ${file.id} and ${fileTransfers.state} in ('queued','running','failed'))
-            or exists(select 1 from ${jobs} where ${jobs.inputStaging} @> ${JSON.stringify([{ fileMetadataId: file.id }])}::jsonb and ${jobs.status} not in ('completed','failed','cancelled'))
-          `,
+              held: sql<boolean>`${fileHasReferences(file, now)}
+                or exists(select 1 from ${netdriveFiles} where ${netdriveFiles.storageKey} = ${file.storageKey} and ${netdriveFiles.storageVersionId} = ${file.storageVersionId} and ${netdriveFiles.deletedAt} is null)`,
             })
             .from(netdriveFiles)
             .where(eq(netdriveFiles.id, file.id));
@@ -1255,6 +1318,21 @@ interface NetDriveFileRow {
   storageVersionId?: string | null;
   mtime: Date;
   createdAt: Date;
+}
+
+// Active staging and published artifacts keep a stable binding to their file.
+function fileHasReferences(file: NetDriveFileRow, now: Date) {
+  return sql<boolean>`
+    exists(select 1 from ${federationWorkflowInputExports} where ${federationWorkflowInputExports.bindings} @> ${JSON.stringify([{ storageKey: file.storageKey, versionId: file.storageVersionId }])}::jsonb)
+    or exists(select 1 from ${federationOutbound} where ${federationOutbound.localInputSnapshot}->'selection' @> ${JSON.stringify([{ files: [{ fileId: file.id }] }])}::jsonb and coalesce(${federationOutbound.request}->>'executionExpiresAt', ${federationOutbound.request}->>'expiresAt')::timestamptz > ${now.toISOString()}::timestamptz)
+    or exists(select 1 from ${workflowArtifacts} where ${workflowArtifacts.netdriveFileId} = ${file.id})
+    or exists(select 1 from ${workflowExecutionJournal} where ${workflowExecutionJournal.entry} @> ${JSON.stringify({ kind: "generated-files", files: [{ id: file.storageKey.slice("netdrive/objects/".length) }] })}::jsonb)
+    or exists(select 1 from ${workflowArtifactFiles} where ${workflowArtifactFiles.netdriveFileId} = ${file.id})
+    or exists(select 1 from ${dataAssetFiles} where ${dataAssetFiles.netdriveFileId} = ${file.id})
+    or exists(select 1 from ${dataAssetImports} where ${dataAssetImports.sourceNetdriveFileId} = ${file.id})
+    or exists(select 1 from ${fileTransfers} where ${fileTransfers.sourceFileId} = ${file.id} and ${fileTransfers.state} in ('queued','running','failed'))
+    or exists(select 1 from ${jobs} where ${jobs.inputStaging} @> ${JSON.stringify([{ fileMetadataId: file.id }])}::jsonb and ${jobs.status} not in ('completed','failed','cancelled'))
+  `;
 }
 
 function rowToFile(r: NetDriveFileRow): NetDriveFile {

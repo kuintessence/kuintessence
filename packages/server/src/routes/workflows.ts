@@ -11,7 +11,7 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AuthzService } from "../authz/service";
-import type { BoundPrincipal } from "../middleware/principal-binder";
+import { type BoundPrincipal, schedulingOrganizationId } from "../middleware/principal-binder";
 import { parseUuidParam } from "../middleware/uuid-param";
 import type { PlacementPlanService } from "../services/placement-plan";
 import { registerWorkflowAuthorization } from "../services/workflow-authorization";
@@ -171,7 +171,12 @@ export function createWorkflowRoutes(deps: WorkflowRouteDeps) {
         principal,
         placementConfig,
         authorizeRun: (runId) =>
-          registerWorkflowAuthorization(deps.authz, runId, submittedBy, primaryOrgId(c)),
+          registerWorkflowAuthorization(
+            deps.authz,
+            runId,
+            submittedBy,
+            schedulingOrganizationId(principal),
+          ),
       });
       return c.json(result, 202);
     } catch (err) {
@@ -436,11 +441,6 @@ async function requireRunAccess(
     return { runId, response: c.json({ error: "Not authorized for this workflow run" }, 403) };
   }
   return { runId };
-}
-
-function primaryOrgId(c: Context): string | null {
-  const principal = c.get("principal" as never) as BoundPrincipal | undefined;
-  return principal?.orgId ?? principal?.orgIds[0] ?? null;
 }
 
 function canonicalWorkflowActorId(c: Context): string | null {

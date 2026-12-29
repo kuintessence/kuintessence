@@ -143,6 +143,7 @@ describe("UsersTable read-only governance", () => {
     render(<UsersTable />, { wrapper: makeWrapper() });
 
     expect(screen.getByTestId("cp-users-organization-required")).toBeTruthy();
+    expect(nativeControl(screen.getByTestId("cp-users-search"))).toHaveProperty("disabled", true);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(fetchMock).not.toHaveBeenCalled();
   });

@@ -28,7 +28,7 @@ import type { FederationClusterQueueService } from "../federation/cluster-queues
 import type { FederationJobService } from "../federation/jobs";
 import { CpRbacError, deriveCpScope } from "../middleware/cp-rbac";
 import { applyDesensitizationToBody } from "../middleware/desensitize";
-import type { BoundPrincipal } from "../middleware/principal-binder";
+import { type BoundPrincipal, schedulingOrganizationId } from "../middleware/principal-binder";
 import { parseUuidParam } from "../middleware/uuid-param";
 import { kqValidator } from "../middleware/validator";
 import { PgDataPrerequisiteRepository } from "../services/data-prerequisite-repository-drizzle";
@@ -658,7 +658,7 @@ export function createJobRoutes(
         );
       return c.json(await opts.federationJobs.cancel(existing));
     }
-    const job = await jobService.cancel(id);
+    const job = await jobService.cancel(id, caller);
     // Propagate to the agent so it actually kills the scheduler job (scancel/
     // qdel) — without this the DB reads "cancelled" but the cluster job keeps
     // running until it finishes on its own (tbd #11). Only meaningful once the
@@ -769,6 +769,7 @@ export async function submitJobSpec(input: {
   await assertRawSoftwareRequirements(db, data, submitter, opts.governance);
   const queueId = data.schedulingStrategy?.queueId ?? null;
   const options = {
+    auditSubmission: true as const,
     orgId: submitter.orgId,
     trustedMaterialization: trustedMaterialization === true,
     trial: input.trial,
@@ -1053,6 +1054,7 @@ export async function assertUsecaseLicenseRequirements(
       ErrorCode.FORBIDDEN,
       "License prerequisites require a governed usecase package with a software selector",
       403,
+      { reason: "GOVERNED_USECASE_REQUIRED" },
     );
   }
   const source = await loadSourceLicensePolicy(
@@ -1101,6 +1103,7 @@ export async function assertUsecaseLicenseRequirements(
       ErrorCode.FORBIDDEN,
       `License prerequisites block usecase submission: ${blocks.map((block) => block.code).join(", ")}`,
       403,
+      { reason: blocks[0]?.code },
     );
   }
   return source.asset;
@@ -1130,6 +1133,7 @@ async function loadSourceLicensePolicy(
       ErrorCode.FORBIDDEN,
       "License prerequisites block usecase submission: LICENSE_POLICY_UNAVAILABLE",
       403,
+      { reason: "LICENSE_POLICY_UNAVAILABLE" },
     );
   }
   const policy = await governance.getCanonicalLicensePolicy(rows[0].id);
@@ -1138,6 +1142,7 @@ async function loadSourceLicensePolicy(
       ErrorCode.FORBIDDEN,
       "License prerequisites block usecase submission: LICENSE_POLICY_UNAVAILABLE",
       403,
+      { reason: "LICENSE_POLICY_UNAVAILABLE" },
     );
   }
   return { asset: rows[0], policy };
@@ -1322,7 +1327,7 @@ function boundJobActor(c: ContextLike): JobActor {
   return {
     userId: principal?.userId ?? null,
     role: (principal?.role ?? "guest") as RoleName,
-    orgId: principal?.orgId ?? (principal?.orgIds ?? [])[0] ?? null,
+    orgId: schedulingOrganizationId(principal),
     email: principal?.email ?? null,
     memberships: principal?.memberships ?? [],
   };

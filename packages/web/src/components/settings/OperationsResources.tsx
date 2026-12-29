@@ -35,9 +35,14 @@ export function OperationsResources({ area }: { area: ResourceArea }) {
       <Fragment key={`${area}:${organizationId ?? "all"}`}>
         {area === "overview" && <OperationsOverview />}
         {area === "clusters" && <CpAgentsTable registrationHref="/operations#registration" />}
-        {area === "registration" && <AgentRegistrationPage />}
+        {area === "registration" && <AgentRegistrationPage resourceView="operator" />}
         {area === "queues" && <CpQueuesPage registrationHref="/operations#registration" />}
-        {area === "accounts" && <CpAccountsPage mapAction={<FunctionMaps ids={["G29"]} />} />}
+        {area === "accounts" && (
+          <CpAccountsPage
+            registrationHref="/operations#registration"
+            mapAction={<FunctionMaps ids={["G29"]} />}
+          />
+        )}
         {area === "software" && <SoftwarePolicyTable canManage />}
         {area === "users" && <PlatformUsersTable />}
       </Fragment>

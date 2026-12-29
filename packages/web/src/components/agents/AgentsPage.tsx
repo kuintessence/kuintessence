@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
 import { isLocalMode } from "../../lib/local-mode";
 import { toCapabilitySet, useMeCapabilities } from "../../lib/platform-capabilities";
+import { parseVisibleQueues, queueTargetLabel } from "../../lib/queue-selection";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { ListPageHeader } from "../ListPageHeader";
 import { CollectionView } from "../ui/collection-view";
@@ -26,6 +28,16 @@ export function AgentsPage() {
 
   const loadError = agentsQ.error;
   const agents = loadError ? [] : (agentsQ.data?.agents ?? []);
+  const organization = useActiveOrganizationId();
+  // Monitoring a provider and submitting to one of its queues are independent permissions.
+  const canUseWorkspace = !local && capabilities.has("workspace.personal.access");
+  const queues = useQuery({
+    queryKey: ["queues-visible", organization, auth.email],
+    queryFn: async () => parseVisibleQueues(await api.get<unknown>("/queues/visible")),
+    enabled: canUseWorkspace && agentsQ.isSuccess && agents.length === 0,
+    retry: false,
+  });
+  const visibleQueues = queues.isSuccess ? queues.data : [];
   const onlineCount = agents.filter((a) => a.status.toLowerCase() === "online").length;
 
   return (
@@ -37,7 +49,7 @@ export function AgentsPage() {
             className="font-mono text-[11px] fluent:font-sans fluent:text-sm text-muted-foreground tabular-nums"
             data-testid="agents-count"
           >
-            {t("agents.countHint", {
+            {t(local ? "agents.countHint" : "agents.monitoringCount", {
               online: agentsQ.isSuccess ? onlineCount : "—",
               total: agentsQ.isSuccess ? agents.length : "—",
             })}
@@ -49,17 +61,41 @@ export function AgentsPage() {
         <CollectionView
           errorTestId="agents-list-error"
           emptyTestId="agents-empty"
-          emptyTitle={t("dashboard.noAgents")}
-          emptyDescription={!local && t("quickStart.noAgents")}
+          emptyTitle={t(local ? "dashboard.noAgents" : "agents.noMonitoring")}
+          emptyDescription={
+            !local &&
+            (visibleQueues.length
+              ? t("agents.queuesVisible", {
+                  count: visibleQueues.length,
+                  names: visibleQueues.slice(0, 3).map(queueTargetLabel).join(" / "),
+                })
+              : t("quickStart.noAgents"))
+          }
           emptyActions={
-            !local && capabilities.has("workspace.personal.access") ? (
-              <Link
-                to="/settings"
-                hash="personal/execution-accounts"
-                className="text-sm text-brand underline underline-offset-4"
-              >
-                {t("quickStart.checkAccounts")}
-              </Link>
+            canUseWorkspace ? (
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                {queues.isError ? (
+                  <button
+                    type="button"
+                    className="text-sm text-brand underline underline-offset-4"
+                    onClick={() => void queues.refetch()}
+                  >
+                    {t("agents.retryQueues")}
+                  </button>
+                ) : null}
+                {visibleQueues.length > 0 && (
+                  <Link to="/jobs/new" className="text-sm text-brand underline underline-offset-4">
+                    {t("agents.checkPlacement")}
+                  </Link>
+                )}
+                <Link
+                  to="/settings"
+                  hash="personal/execution-accounts"
+                  className="text-sm text-brand underline underline-offset-4"
+                >
+                  {t("quickStart.checkAccounts")}
+                </Link>
+              </div>
             ) : undefined
           }
           data={agents}

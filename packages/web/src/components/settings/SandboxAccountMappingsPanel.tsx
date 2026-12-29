@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, KeyRound, Loader2, ServerCog, Star } from "lucide-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { useActiveOrganizationId } from "../../lib/active-organization";
+import { PlatformBrandingContext, resolveBrandingForLanguage } from "../../lib/platform-branding";
 import { usePlatformCapability } from "../../lib/platform-capabilities";
 import {
   listSandboxAccountCandidates,
@@ -10,10 +12,12 @@ import {
   requestSandboxAccountMapping,
   setDefaultSandboxAccountMapping,
 } from "../../lib/sandbox-client";
+import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
+import { RefreshButton } from "../ui/refresh-button";
 import { ResourceSelectField } from "../ui/resource-select-field";
 
 function statusVariant(status: string) {
@@ -26,6 +30,13 @@ function statusVariant(status: string) {
 
 export function SandboxAccountMappingsPanel() {
   const { t, i18n } = useTranslation();
+  const organizationId = useActiveOrganizationId();
+  const { branding } = useContext(PlatformBrandingContext);
+  const { support } = resolveBrandingForLanguage(
+    branding,
+    i18n?.resolvedLanguage ?? i18n?.language ?? "zh",
+  );
+  const name = useOrganizationName(!!organizationId);
   const providerManagement = usePlatformCapability("workspace.provider.manage");
   const queryClient = useQueryClient();
   const [candidateId, setCandidateId] = useState("");
@@ -37,7 +48,7 @@ export function SandboxAccountMappingsPanel() {
     refetchOnWindowFocus: true,
   });
   const candidatesQuery = useQuery({
-    queryKey: ["sandbox-account-candidates"],
+    queryKey: ["sandbox-account-candidates", organizationId],
     queryFn: listSandboxAccountCandidates,
     retry: false,
     refetchInterval: 15_000,
@@ -83,6 +94,10 @@ export function SandboxAccountMappingsPanel() {
         <CardTitle className="flex items-center gap-2">
           <KeyRound className="h-4 w-4" />
           {t("sandbox.accounts.title")}
+          <RefreshButton
+            onClick={refresh}
+            disabled={candidatesQuery.isFetching || mappingsQuery.isFetching}
+          />
         </CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -130,6 +145,9 @@ export function SandboxAccountMappingsPanel() {
                 {candidates.map((candidate) => (
                   <option key={candidate.id} value={candidate.id}>
                     {candidate.siteName}, {candidate.displayName}, {candidate.schedulerType}
+                    {candidate.visibleQueues?.length
+                      ? ` · ${candidate.visibleQueues.join(", ")}`
+                      : ""}
                   </option>
                 ))}
               </ResourceSelectField>
@@ -151,6 +169,22 @@ export function SandboxAccountMappingsPanel() {
                   : "sandbox.accounts.noPublishedTitle",
               )}
             </p>
+            {organizationId && !allCandidates.length && (
+              <p className="text-muted-foreground [overflow-wrap:anywhere]">
+                {t("adminAccess.organization")} · {name(organizationId)}
+              </p>
+            )}
+            {!allCandidates.length && (
+              <p className="min-w-0 [overflow-wrap:anywhere]">
+                {support ? (
+                  <>
+                    <strong>{t("workspace.support")}</strong> · {support}
+                  </>
+                ) : (
+                  t("sandbox.accounts.findAdmin")
+                )}
+              </p>
+            )}
             {canManageCatalog && (
               <Button asChild variant="outline" size="sm">
                 <a href="/cp/accounts" target="_blank" rel="noreferrer">
@@ -214,6 +248,16 @@ export function SandboxAccountMappingsPanel() {
                     ) : null}
                   </div>
                 </div>
+                {mapping.status === "pending" && (
+                  <p className="text-sm text-muted-foreground">
+                    {t("sandbox.accounts.awaitNotice")}
+                  </p>
+                )}
+                {mapping.status === "approved" && account.enabled !== false && (
+                  <Button asChild variant="outline" size="sm">
+                    <a href="/jobs/new">{t("agents.checkPlacement")}</a>
+                  </Button>
+                )}
                 {mapping.status === "approved" && !mapping.isDefault ? (
                   <Button
                     variant="outline"

@@ -2,6 +2,7 @@ import {
   apiErrorReason,
   type ClusterEntry,
   type NetDriveListItem,
+  NetDrivePathSchema,
   type StorageQuotaSummary,
   type Transfer,
   type TransferDirection,
@@ -21,7 +22,9 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { ApiError, api, downloadAuthedFile, uploadFileToNetDrive } from "../../lib/api-client";
+import { type CloudLocation, savedCloudLocation } from "../../lib/cloud-browser-history";
 import { listAllNetDriveFiles, netDriveFilesKey } from "../../lib/netdrive-client";
+import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import type { AgentRow } from "../agents/AgentCard";
 import { ListPageHeader } from "../ListPageHeader";
@@ -30,6 +33,7 @@ import { PageShell } from "../ui/page";
 import { CloudPane, type CloudPaneEntry } from "./CloudPane";
 import { ClusterPane } from "./ClusterPane";
 import { DeleteCloudFileDialog } from "./DeleteCloudFileDialog";
+import { MoveCloudFileDialog } from "./MoveCloudFileDialog";
 import { NewTransferSheet } from "./NewTransferSheet";
 import {
   canNavigateClusterUp,
@@ -62,9 +66,17 @@ interface NetDriveDownloadUrlResp {
 const TERMINAL_TRANSFER_STATES = new Set(["succeeded", "failed", "cancelled"]);
 
 export function FilesPage({
+  historyFolder,
+  historyEntry,
+  onBrowseFolder,
+  onLookupDataset,
   quotaRequest,
   onClearQuotaRequest,
 }: {
+  historyFolder?: CloudLocation;
+  historyEntry?: string;
+  onBrowseFolder?: (prefix: string, selected?: string) => void;
+  onLookupDataset?: (query: string) => void;
   quotaRequest?: string;
   onClearQuotaRequest?: () => void;
 }) {
@@ -81,15 +93,28 @@ export function FilesPage({
   const [requestedClusterPath, setRequestedClusterPath] = useState("");
   const [selectedClusterRoot, setSelectedClusterRoot] = useState("");
   const [knownClusterRoots, setKnownClusterRoots] = useState<string[]>([]);
-  const [cloudPrefix, setCloudPrefix] = useState<string>(
-    normalizeCloudPrefix(initialSearch.get("cloudPrefix") ?? ""),
+  const [cloudPrefix, setCloudPrefix] = useState<string>(() =>
+    normalizeCloudPrefix(savedCloudLocation()?.prefix ?? initialSearch.get("cloudPrefix") ?? ""),
   );
+  const previousEntry = useRef(historyEntry ?? historyFolder);
+  const [folderRevision, setFolderRevision] = useState(0);
+  useEffect(() => {
+    const entry = historyEntry ?? historyFolder;
+    if (entry === previousEntry.current) return;
+    previousEntry.current = entry;
+    // Two history entries may show different searches in the very same folder.
+    setFolderRevision((current) => current + 1);
+    setCloudSelected(historyFolder?.selected ?? null);
+    setMissingCloudFile(false);
+    setCloudPrefix(normalizeCloudPrefix(historyFolder?.prefix ?? ""));
+  }, [historyEntry, historyFolder]);
   const [newTransferOpen, setNewTransferOpen] = useState(false);
   const [transferDirection, setTransferDirection] = useState<TransferDirection>("cloud_to_cluster");
   const [showTransfers, setShowTransfers] = useState(true);
   const [highlightTransferId, setHighlightTransferId] = useState<string | null>(null);
   const [quotaDialogOpen, setQuotaDialogOpen] = useState(false);
   const quotaButtonRef = useRef<HTMLButtonElement>(null);
+  const [moveTarget, setMoveTarget] = useState<CloudPaneEntry | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CloudPaneEntry | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletingCloudId, setDeletingCloudId] = useState<string | null>(null);
@@ -200,27 +225,60 @@ export function FilesPage({
   };
 
   const cloudObjects = useMemo(() => cloudQ.data?.data.files ?? [], [cloudQ.data]);
-  const handleUpload = async (files: FileList) => {
+  const isCurrentView = useWorkspaceGuard();
+  function browseFolder(next: string) {
+    if (onBrowseFolder) return onBrowseFolder(next);
+    setMissingCloudFile(false);
+    setCloudSelected(null);
+    setCloudPrefix(next);
+  }
+  const handleUpload = async (files: FileList, prefix: string) => {
     if (uploadPendingRef.current || cloudActionsDisabled) return;
     const batch = Array.from(files);
     if (batch.length === 0) return;
+    const destinations = batch.map((file) => {
+      const relative = file.webkitRelativePath || file.name;
+      const path = `${prefix}/${relative}`;
+      return { file, path, folder: path.slice(0, path.lastIndexOf("/")) };
+    });
+    const invalid = destinations.find(
+      ({ file, path }) =>
+        !path.endsWith(`/${file.name}`) || !NetDrivePathSchema.safeParse(path).success,
+    );
+    if (invalid) {
+      toast.error(t("files.uploadInvalidPath", { path: invalid.path }), {
+        description: t("files.invalidFolder"),
+      });
+      return;
+    }
     uploadPendingRef.current = true;
-    const prefix = cloudPrefix.replace(/\/$/, "") || "users/me";
-    const existingPaths = new Set(cloudObjects.map((entry) => entry.path));
+    const existingPaths = new Map(
+      cloudObjects.filter((entry) => entry.canDelete).map((entry) => [entry.path, entry.size]),
+    );
     let lastUploadedPath: string | undefined;
     try {
-      for (const [index, file] of batch.entries()) {
-        const path = `${prefix}/${file.name}`;
-        if (existingPaths.has(path) && !window.confirm(t("files.confirmReplace", { path }))) {
-          continue;
+      for (const [index, { file, path, folder }] of destinations.entries()) {
+        if (!isCurrentView()) return;
+        const oldSize = existingPaths.get(path);
+        if (oldSize !== undefined) {
+          const message =
+            file.size === 0 && oldSize > 0 ? "files.confirmEmptyReplace" : "files.confirmReplace";
+          if (!window.confirm(t(message, { path }))) continue;
         }
-        setUploadProgress({ current: index + 1, total: batch.length, name: file.name, prefix });
+        setUploadProgress({
+          current: index + 1,
+          total: batch.length,
+          name: file.name,
+          prefix: folder,
+        });
         try {
-          const uploaded = await uploadFileToNetDrive(file, prefix);
-          existingPaths.add(uploaded.path);
+          const uploaded = await uploadFileToNetDrive(file, folder);
+          if (!isCurrentView()) return;
+          existingPaths.set(uploaded.path, file.size);
           lastUploadedPath = uploaded.path;
-          toast.success(t("files.uploadSucceeded", { name: file.name }));
+          toast.success(t("files.uploadSucceeded", { name: uploaded.path }));
         } catch (err) {
+          if (!isCurrentView()) return;
           toast.error(toUserFacingError(err, t("files.uploadFailed", { name: file.name })));
         }
       }
@@ -228,12 +286,18 @@ export function FilesPage({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["files-cloud"] }),
         queryClient.invalidateQueries({ queryKey: ["storage-summary"] }),
+        queryClient.invalidateQueries({ queryKey: ["data-market", "netdrive"] }),
         queryClient.invalidateQueries({ queryKey: ["job-files-netdrive"] }),
         queryClient.invalidateQueries({ queryKey: ["command-workdir-cloud-files"] }),
       ]);
       // Root uploads land in users/me. Reveal the committed location, unless
       // the user already browsed elsewhere while the transfer was running.
+      if (!isCurrentView() || previousEntry.current !== (historyEntry ?? historyFolder)) return;
       const destination = parentCloudPrefix(lastUploadedPath);
+      if (onBrowseFolder && destination !== cloudPrefix) {
+        browseFolder(destination);
+        return;
+      }
       setCloudPrefix((current) => (current === cloudPrefix ? destination : current));
       setMissingCloudFile(false);
     } finally {
@@ -268,9 +332,14 @@ export function FilesPage({
     if (!cloudQ.isSuccess || !cloudSelected || !selectedCloudObject) return;
     const targetPrefix = parentCloudPrefix(selectedCloudObject.path);
     if (targetPrefix !== null && targetPrefix !== cloudPrefix) {
+      // History points to a location, even if the selected file has since moved.
+      if (historyFolder?.selected === cloudSelected) {
+        setCloudSelected(null);
+        return;
+      }
       setCloudPrefix(targetPrefix);
     }
-  }, [cloudQ.isSuccess, cloudSelected, selectedCloudObject, cloudPrefix]);
+  }, [cloudQ.isSuccess, cloudSelected, selectedCloudObject, cloudPrefix, historyFolder?.selected]);
 
   useEffect(() => {
     if (!cloudQ.isSuccess || cloudQ.isFetching || !cloudSelected || selectedCloudObject) return;
@@ -396,7 +465,7 @@ export function FilesPage({
       await api.delete(`/netdrive/files/${encodeURIComponent(target.id)}`);
       setCloudSelected((current) => (current === target.id ? null : current));
       setDeleteTarget(null);
-      toast.success(t("files.deleteDialog.succeeded", { name: filenameFromPath(target.path) }));
+      toast.success(t("files.deleteDialog.succeeded", { name: target.path }));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["files-cloud"] }),
         queryClient.invalidateQueries({ queryKey: ["storage-summary"] }),
@@ -448,7 +517,7 @@ export function FilesPage({
         actions={
           <>
             <div
-              className="hidden flex-col items-end gap-1 sm:flex"
+              className="flex min-w-0 flex-col gap-1 max-sm:basis-full sm:items-end"
               data-testid="files-storage-meter"
               title={t("files.netdriveUsageTitle")}
             >
@@ -555,7 +624,7 @@ export function FilesPage({
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:gap-y-0 fluent:gap-x-4">
         <CloudPane
-          key={cloudPrefix}
+          key={JSON.stringify([cloudPrefix, folderRevision])}
           missingSelection={missingCloudFile}
           title={t("files.netdriveTitle")}
           emptyMessage={t("files.netdriveEmpty")}
@@ -569,10 +638,20 @@ export function FilesPage({
                 : undefined
           }
           prefix={cloudPrefix}
+          initialQuery={historyFolder?.query}
+          onLookupDataset={onLookupDataset}
           entries={cloudActionsDisabled ? [] : cloudObjects}
           selected={cloudSelectionVerified ? cloudSelected : null}
           onSelect={(next) => {
             if (cloudActionsDisabled) return;
+            const item = next && cloudObjects.find((entry) => entry.id === next);
+            if (item && onBrowseFolder) {
+              const parent = parentCloudPrefix(item.path);
+              if (parent !== cloudPrefix) {
+                onBrowseFolder(parent, item.id);
+                return;
+              }
+            }
             setMissingCloudFile(false);
             setCloudSelected(next);
           }}
@@ -581,13 +660,10 @@ export function FilesPage({
           uploading={uploadProgress !== null}
           uploadStatus={uploadProgress ? t("files.uploadProgress", uploadProgress) : undefined}
           onDownload={cloudActionsDisabled ? undefined : handleCloudDownload}
+          onMove={cloudActionsDisabled ? undefined : setMoveTarget}
           onDelete={cloudActionsDisabled ? undefined : requestCloudDelete}
           deletingId={deletingCloudId}
-          onPrefixChange={(next) => {
-            setMissingCloudFile(false);
-            setCloudPrefix(next);
-            setCloudSelected(null);
-          }}
+          onPrefixChange={browseFolder}
         />
         <ClusterPane
           key={`${selectedAgent?.agentId}:${clusterPath}`}
@@ -704,6 +780,28 @@ export function FilesPage({
           queryClient.invalidateQueries({ queryKey: ["files-transfers"] });
         }}
       />
+      {moveTarget && (
+        <MoveCloudFileDialog
+          file={moveTarget}
+          entries={cloudActionsDisabled ? [] : cloudObjects}
+          onCancel={() => setMoveTarget(null)}
+          onMoved={(moved) => {
+            setMoveTarget(null);
+            setCloudSelected(null);
+            setMissingCloudFile(false);
+            const destination = parentCloudPrefix(moved.path);
+            // A move must branch from the search entry, dropping stale forward history.
+            if (destination !== cloudPrefix || savedCloudLocation()?.query) {
+              browseFolder(destination);
+            }
+            toast.success(t("files.move.success", { path: moved.path }));
+            void queryClient.invalidateQueries({ queryKey: ["files-cloud"] });
+            void queryClient.invalidateQueries({ queryKey: ["command-workdir-cloud-files"] });
+            void queryClient.invalidateQueries({ queryKey: ["data-market", "netdrive"] });
+            void queryClient.invalidateQueries({ queryKey: ["job-files-netdrive"] });
+          }}
+        />
+      )}
       <DeleteCloudFileDialog
         file={deleteTarget}
         error={

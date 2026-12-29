@@ -112,6 +112,7 @@ function friendlyAuthzBlocker(blocker: string, t: TFunction): string {
 }
 
 interface AuthzPanelProps {
+  focusSync?: boolean;
   showBreakGlass?: boolean;
   alert?: "dead" | "diffs";
 }
@@ -131,7 +132,11 @@ export function AuthzAdminPanel(props: AuthzPanelProps) {
     />
   );
 }
-function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProps) {
+function ScopedAuthzAdminPanel({
+  showBreakGlass = false,
+  alert,
+  focusSync = false,
+}: AuthzPanelProps) {
   const [offset, setOffset] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const { t } = useTranslation();
@@ -215,6 +220,7 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
     } catch (err) {
       if (controller.signal.aborted) return;
       const message = toUserFacingError(err, t("adminAccess.refreshFailed"));
+      setFetchedAt(null);
       setHealth(null);
       setReadiness(null);
       setDiffs([]);
@@ -231,6 +237,58 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
     void refresh();
     return () => request.current?.abort();
   }, [refresh]);
+
+  const alertPane = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!alert) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === document.body)
+        alertPane.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [alert]);
+
+  // Wait for the queue to mount. Manual refreshes must not steal focus.
+  const focusedSync = useRef(false);
+  useEffect(() => {
+    if (!focusSync) {
+      focusedSync.current = false;
+      return;
+    }
+    if (loading || focusedSync.current) return;
+    let frame: number;
+    let destination: HTMLElement | undefined;
+    function reveal() {
+      const target = document.getElementById(
+        loadError ? "authz-service-title" : "authz-sync-title",
+      );
+      if (!target) return;
+      const details = target.closest("details");
+      if (details) details.open = true;
+      // Start at the totals so narrow screens show the queue size as well as its rows.
+      const overview = loadError ? null : document.getElementById("authz-queue-totals");
+      (overview ?? target).scrollIntoView?.({ block: "start" });
+      const focusTarget =
+        overview && target.getBoundingClientRect().bottom > window.innerHeight ? overview : target;
+      // A full reload can open the panel behind the workspace loading dialog.
+      // Let it hand focus back to this destination when the focus trap closes.
+      destination = focusTarget;
+      destination.dataset.pageFocus = "nearest";
+      focusTarget.focus({ preventScroll: true });
+      focusedSync.current = !loadError;
+    }
+    // Let native fragment navigation finish before setting keyboard focus.
+    function schedule() {
+      frame = window.requestAnimationFrame(reveal);
+    }
+    if (document.readyState === "complete") schedule();
+    else window.addEventListener("load", schedule, { once: true });
+    return () => {
+      if (destination) delete destination.dataset.pageFocus;
+      window.removeEventListener("load", schedule);
+      window.cancelAnimationFrame(frame);
+    };
+  }, [focusSync, loading, loadError]);
 
   const healthTone = health?.healthy ? "brand" : health?.mode === "off" ? "outline" : "failed";
   const rawTupleParsed = useMemo(() => {
@@ -300,6 +358,7 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
       {alert !== "diffs" && (
         <SectionTable
           title={alert ? undefined : t("adminAccess.recentSync")}
+          titleId="authz-sync-title"
           flowTarget="t01.n2 t01.n5 g12.n2"
           headers={[
             alert ? t("settings.review.operation") : t("adminAccess.syncStatus"),
@@ -351,7 +410,12 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
                     ? "settings.review.removeGrant"
                     : "settings.review.addGrant",
                 )
-              : row.status,
+              : ({
+                  pending: t("adminAccess.pending"),
+                  processing: t("adminAccess.processing"),
+                  dead: t("adminAccess.failed"),
+                  succeeded: t("adminAccess.synced"),
+                }[row.status] ?? row.status),
             `${row.resourceType}:${row.resourceId}#${row.relation}`,
             `${row.subjectType}:${row.subjectId}`,
             row.status === "dead" ? (
@@ -384,7 +448,7 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
               </span>
             ),
           ])}
-          empty={t("adminAccess.noOutbox")}
+          empty={t(alert === "dead" ? "adminAccess.noDeadLetters" : "adminAccess.noOutbox")}
         />
       )}
     </>
@@ -392,7 +456,7 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
   if (alert) {
     const hasMore = (alert === "dead" ? outbox : diffs).length > PAGE_SIZE;
     return (
-      <div className="space-y-4" data-testid="authz-alerts">
+      <div ref={alertPane} tabIndex={-1} className="space-y-4" data-testid="authz-alerts">
         <PageHeader
           title={t(
             alert === "dead"
@@ -402,6 +466,14 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
           subtitle={mobileReadOnly ? t("settings.desktopManage") : undefined}
           actions={<RefreshButton onClick={refresh} disabled={loading || retrying} />}
         />
+        {alert === "dead" && (
+          <p className="text-sm text-muted-foreground">
+            {t("adminAccess.deadLettersScope")}{" "}
+            <a className="underline underline-offset-4" href="/settings#security/authz/sync">
+              {t("adminAccess.inspectSync")}
+            </a>
+          </p>
+        )}
         {loading ? (
           <p role="status">{t("common.loading")}</p>
         ) : loadError ? (
@@ -480,175 +552,187 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
             {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
           </RefreshButton>
         </div>
-        {health?.error ? (
-          <p role="alert" className="text-sm text-status-failed">
-            {t("adminAccess.unavailable")}
-          </p>
-        ) : null}
-        {loadError ? (
+        {loading && !health ? (
+          <p role="status">{t("common.loading")}</p>
+        ) : loadError ? (
           <p role="alert" className="text-sm text-status-failed" data-testid="authz-refresh-error">
             {loadError}
           </p>
-        ) : null}
-        <div className="grid grid-cols-2 gap-4 rounded-lg bg-muted/50 p-4 lg:grid-cols-4">
-          <Metric
-            label={t("adminAccess.mode")}
-            value={
-              health
-                ? t(
-                    {
-                      off: "adminAccess.off",
-                      shadow: "adminAccess.shadow",
-                      enforce: "adminAccess.enforced",
-                    }[health.mode],
-                  )
-                : t("adminAccess.unknown")
-            }
-            badge={healthTone}
-          />
-          <Metric
-            label={t("adminAccess.health")}
-            value={
-              health
-                ? health.healthy
-                  ? t("adminAccess.healthy")
-                  : t("adminAccess.unhealthy")
-                : t("adminAccess.unknown")
-            }
-            badge={healthTone}
-          />
-          <Metric
-            label={t("adminAccess.schema")}
-            value={
-              health === null
-                ? t("adminAccess.unknown")
-                : health.schemaWritten
-                  ? health.schemaMatches
-                    ? t("adminAccess.loaded")
-                    : t("adminAccess.mismatch")
-                  : t("adminAccess.notLoaded")
-            }
-            badge={health?.schemaWritten && health.schemaMatches ? "brand" : "failed"}
-          />
-          <Metric
-            label={t("adminAccess.enforce")}
-            value={
-              readiness
-                ? readiness.enforceReady
-                  ? t("adminAccess.ready")
-                  : t("adminAccess.notReady")
-                : t("adminAccess.unknown")
-            }
-            badge={readiness?.enforceReady ? "brand" : "failed"}
-          />
-          <Metric
-            label={t("adminAccess.diffs")}
-            value={readiness ? String(readiness.shadowDiffs) : t("adminAccess.unknown")}
-          />
-          <Metric
-            label={t("adminAccess.pending")}
-            value={readiness ? String(readiness.outbox.pending) : t("adminAccess.unknown")}
-          />
-          <Metric
-            label={t("adminAccess.processing")}
-            value={readiness ? String(readiness.outbox.processing) : t("adminAccess.unknown")}
-          />
-          <Metric
-            label={t("adminAccess.failed")}
-            value={readiness ? String(readiness.outbox.dead) : t("adminAccess.unknown")}
-          />
-        </div>
-        {readiness?.blockers.length ? (
-          <div className="space-y-2 text-sm">
-            <div className="flex items-center gap-2 font-medium text-status-failed">
-              <ShieldAlert className="size-4 shrink-0" aria-hidden />
-              {t("adminAccess.conditions")}
-            </div>
-            <ul className="list-disc space-y-1 pl-6">
-              {readiness.blockers.map((blocker) => (
-                <li key={blocker}>{friendlyAuthzBlocker(blocker, t)}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        {readiness?.externalSmokeRequired ? (
-          <p className="text-sm text-muted-foreground">{t("adminAccess.verifyEnforcement")}</p>
-        ) : null}
-        <details className="border-y border-border" id="authz-existing-controls">
-          <summary className="cursor-pointer py-3 text-sm font-medium">
-            {t("adminAccess.advancedTitle")}
-          </summary>
-          <div data-testid="authz-admin-panel" className="space-y-5 pb-4">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={mobileReadOnly || rebuilding}
-              onClick={async () => {
-                setRebuilding(true);
-                try {
-                  const res = await api.post<{ success: true; data: AuthzRebuildResult }>(
-                    "/admin/authz/rebuild",
-                    {},
-                  );
-                  toast.success(
-                    t("adminAccess.rebuilt", {
-                      types: res.data.purgedResourceTypes.length,
-                      total: res.data.tupleCount,
-                    }),
-                  );
-                  await refresh();
-                } catch (err) {
-                  toast.error(toUserFacingError(err, t("adminAccess.rebuildFailed")));
-                } finally {
-                  setRebuilding(false);
+        ) : (
+          <>
+            {health?.error ? (
+              <p role="alert" className="text-sm text-status-failed">
+                {t("adminAccess.unavailable")}
+              </p>
+            ) : null}
+            <div className="grid grid-cols-2 gap-4 rounded-lg bg-muted/50 p-4 lg:grid-cols-4">
+              <Metric
+                label={t("adminAccess.mode")}
+                value={
+                  health
+                    ? t(
+                        {
+                          off: "adminAccess.off",
+                          shadow: "adminAccess.shadow",
+                          enforce: "adminAccess.enforced",
+                        }[health.mode],
+                      )
+                    : t("adminAccess.unknown")
                 }
-              }}
-            >
-              {rebuilding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-
-              {t("adminAccess.rebuild")}
-            </Button>
-
-            <div>
-              {showBreakGlass ? (
-                <div className="space-y-3" data-testid="authz-raw-tuple-break-glass">
-                  <h3 className="text-sm font-medium">{t("adminAccess.rawTitle")}</h3>
-                  <Textarea
-                    aria-label={t("adminAccess.rawLabel")}
-                    className="min-h-40 w-full font-mono text-xs"
-                    value={rawTuple}
-                    disabled={mobileReadOnly}
-                    onChange={(event) => setRawTuple(event.target.value)}
-                  />
-                  <Button
-                    variant="destructive"
-                    disabled={
-                      mobileReadOnly || !health?.rawTupleAdminEnabled || rawTupleParsed == null
-                    }
-                    onClick={async () => {
-                      try {
-                        await api.post<{ success: true }>(
-                          "/admin/authz/raw-tuples",
-                          rawTupleParsed,
-                        );
-                        toast.success(t("adminAccess.queued"));
-                        await refresh();
-                      } catch (err) {
-                        toast.error(toUserFacingError(err, t("adminAccess.writeFailed")));
-                      }
-                    }}
-                  >
-                    <DatabaseZap className="h-3.5 w-3.5" />
-
-                    {t("adminAccess.write")}
-                  </Button>
-                </div>
-              ) : null}
+                badge={healthTone}
+              />
+              <Metric
+                label={t("adminAccess.health")}
+                value={
+                  health
+                    ? health.healthy
+                      ? t("adminAccess.healthy")
+                      : t("adminAccess.unhealthy")
+                    : t("adminAccess.unknown")
+                }
+                badge={healthTone}
+              />
+              <Metric
+                label={t("adminAccess.schema")}
+                value={
+                  health === null
+                    ? t("adminAccess.unknown")
+                    : health.schemaWritten
+                      ? health.schemaMatches
+                        ? t("adminAccess.loaded")
+                        : t("adminAccess.mismatch")
+                      : t("adminAccess.notLoaded")
+                }
+                badge={health?.schemaWritten && health.schemaMatches ? "brand" : "failed"}
+              />
+              <Metric
+                label={t("adminAccess.enforce")}
+                value={
+                  readiness
+                    ? readiness.enforceReady
+                      ? t("adminAccess.ready")
+                      : t("adminAccess.notReady")
+                    : t("adminAccess.unknown")
+                }
+                badge={readiness?.enforceReady ? "brand" : "failed"}
+              />
+              <section
+                id="authz-queue-totals"
+                tabIndex={-1}
+                aria-label={t("adminAccess.recentSync")}
+                className="col-span-full grid scroll-mt-4 grid-cols-2 gap-4 lg:grid-cols-4"
+              >
+                <Metric
+                  label={t("adminAccess.diffs")}
+                  value={readiness ? String(readiness.shadowDiffs) : t("adminAccess.unknown")}
+                />
+                <Metric
+                  label={t("adminAccess.pending")}
+                  value={readiness ? String(readiness.outbox.pending) : t("adminAccess.unknown")}
+                />
+                <Metric
+                  label={t("adminAccess.processing")}
+                  value={readiness ? String(readiness.outbox.processing) : t("adminAccess.unknown")}
+                />
+                <Metric
+                  label={t("adminAccess.failed")}
+                  value={readiness ? String(readiness.outbox.dead) : t("adminAccess.unknown")}
+                />
+              </section>
             </div>
+            {readiness?.blockers.length ? (
+              <div className="space-y-2 text-sm">
+                <div className="flex items-center gap-2 font-medium text-status-failed">
+                  <ShieldAlert className="size-4 shrink-0" aria-hidden />
+                  {t("adminAccess.conditions")}
+                </div>
+                <ul className="list-disc space-y-1 pl-6">
+                  {readiness.blockers.map((blocker) => (
+                    <li key={blocker}>{friendlyAuthzBlocker(blocker, t)}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {readiness?.externalSmokeRequired ? (
+              <p className="text-sm text-muted-foreground">{t("adminAccess.verifyEnforcement")}</p>
+            ) : null}
+            <details className="border-y border-border" id="authz-existing-controls">
+              <summary className="cursor-pointer py-3 text-sm font-medium">
+                {t("adminAccess.advancedTitle")}
+              </summary>
+              <div data-testid="authz-admin-panel" className="space-y-5 pb-4">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={mobileReadOnly || rebuilding}
+                  onClick={async () => {
+                    setRebuilding(true);
+                    try {
+                      const res = await api.post<{ success: true; data: AuthzRebuildResult }>(
+                        "/admin/authz/rebuild",
+                        {},
+                      );
+                      toast.success(
+                        t("adminAccess.rebuilt", {
+                          types: res.data.purgedResourceTypes.length,
+                          total: res.data.tupleCount,
+                        }),
+                      );
+                      await refresh();
+                    } catch (err) {
+                      toast.error(toUserFacingError(err, t("adminAccess.rebuildFailed")));
+                    } finally {
+                      setRebuilding(false);
+                    }
+                  }}
+                >
+                  {rebuilding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
 
-            <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">{tables}</div>
-          </div>
-        </details>
+                  {t("adminAccess.rebuild")}
+                </Button>
+
+                <div>
+                  {showBreakGlass ? (
+                    <div className="space-y-3" data-testid="authz-raw-tuple-break-glass">
+                      <h3 className="text-sm font-medium">{t("adminAccess.rawTitle")}</h3>
+                      <Textarea
+                        aria-label={t("adminAccess.rawLabel")}
+                        className="min-h-40 w-full font-mono text-xs"
+                        value={rawTuple}
+                        disabled={mobileReadOnly}
+                        onChange={(event) => setRawTuple(event.target.value)}
+                      />
+                      <Button
+                        variant="destructive"
+                        disabled={
+                          mobileReadOnly || !health?.rawTupleAdminEnabled || rawTupleParsed == null
+                        }
+                        onClick={async () => {
+                          try {
+                            await api.post<{ success: true }>(
+                              "/admin/authz/raw-tuples",
+                              rawTupleParsed,
+                            );
+                            toast.success(t("adminAccess.queued"));
+                            await refresh();
+                          } catch (err) {
+                            toast.error(toUserFacingError(err, t("adminAccess.writeFailed")));
+                          }
+                        }}
+                      >
+                        <DatabaseZap className="h-3.5 w-3.5" />
+
+                        {t("adminAccess.write")}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">{tables}</div>
+              </div>
+            </details>
+          </>
+        )}
       </section>
     </div>
   );
@@ -675,6 +759,7 @@ function Metric({
 
 function SectionTable({
   title,
+  titleId,
   flowTarget,
   headers,
   action,
@@ -682,6 +767,7 @@ function SectionTable({
   empty,
 }: {
   title?: string;
+  titleId?: string;
   flowTarget: string;
   headers: string[];
   action?: ReactNode;
@@ -692,7 +778,7 @@ function SectionTable({
     <div className="min-w-0 space-y-2">
       {title && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 data-flow-target={flowTarget} tabIndex={-1} className="font-semibold">
+          <h3 id={titleId} data-flow-target={flowTarget} tabIndex={-1} className="font-semibold">
             {title}
           </h3>
           {action}
@@ -720,9 +806,9 @@ function SimpleTable({
     );
   const cellKeys = ["primary", "secondary", "tertiary", "quaternary"] as const;
   return (
-    <div className="max-h-[28rem] overflow-auto ">
-      <Table className="w-full min-w-[32rem] table-fixed text-left text-xs">
-        <TableHeader className="sticky top-0 border-b ">
+    <div className="@container max-h-[28rem] overflow-auto scroll-pt-12">
+      <Table className="w-full table-fixed text-left text-xs @max-lg:block">
+        <TableHeader className="sticky top-0 z-10 border-b bg-card @max-lg:sr-only">
           <TableRow>
             {headers.map((label) => (
               <TableHead key={label} className="p-3 font-medium">
@@ -731,15 +817,19 @@ function SimpleTable({
             ))}
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className="@max-lg:block">
           {rows.map((row) => {
             const rowKey = row.map((cell) => (typeof cell === "string" ? cell : "node")).join("|");
             return (
-              <TableRow key={rowKey} className="border-b last:border-b-0">
+              <TableRow
+                key={rowKey}
+                className="border-b last:border-b-0 @max-lg:grid @max-lg:gap-2 @max-lg:py-3"
+              >
                 {row.map((cell, index) => (
                   <TableCell
                     key={cellKeys[index] ?? index}
-                    className="break-words p-3 align-top [overflow-wrap:anywhere]"
+                    data-label={headers[index]}
+                    className="break-words p-3 align-top [overflow-wrap:anywhere] @max-lg:grid @max-lg:grid-cols-[minmax(5rem,30%)_minmax(0,1fr)] @max-lg:gap-2 @max-lg:justify-items-start @max-lg:p-0 @max-lg:before:text-muted-foreground @max-lg:before:content-[attr(data-label)]"
                   >
                     {cell || "—"}
                   </TableCell>

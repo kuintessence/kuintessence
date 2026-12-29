@@ -389,6 +389,38 @@ const reviewToken = {
   createdAt: "2026-10-05T00:00:00Z",
 };
 
+test("requires an explicit registration target when several providers are available", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) =>
+      Promise.resolve(
+        Response.json(
+          String(input).endsWith("/agent-registration-context")
+            ? {
+                ...reviewContext,
+                isPlatformWide: true,
+                providerOrgs: [
+                  ...reviewContext.providerOrgs,
+                  { id: "org-other", name: "Other Center" },
+                ],
+              }
+            : { items: [] },
+        ),
+      ),
+    ),
+  );
+  render(<AgentRegistrationPage />, { wrapper: makeWrapper() });
+  await screen.findByText("Other Center");
+  expect(screen.getByTestId("agent-registration-provider")).toHaveProperty("value", "");
+  expect(screen.getByTestId("agent-registration-submit")).toHaveProperty("disabled", true);
+  fireEvent.change(nativeControl(screen.getByTestId("agent-registration-provider")), {
+    target: { value: "org-review" },
+  });
+  await waitFor(() =>
+    expect(screen.getByTestId("agent-registration-provider")).toHaveProperty("value", "org-review"),
+  );
+});
+
 async function fillReviewForm() {
   await waitFor(() =>
     expect(screen.getByTestId("agent-registration-provider")).toHaveProperty("value", "org-review"),

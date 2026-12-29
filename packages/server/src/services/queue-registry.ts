@@ -1,4 +1,10 @@
-import { auditLog, federationClusterQueues, type PgDb, schedulerQueues } from "@kuintessence/db";
+import {
+  agents,
+  auditLog,
+  federationClusterQueues,
+  type PgDb,
+  schedulerQueues,
+} from "@kuintessence/db";
 import {
   AppError,
   ErrorCode,
@@ -16,7 +22,7 @@ import {
   type RoleName,
   resolveQueueTargetMode,
 } from "@kuintessence/shared";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { queuePlatformTuple, queueProviderTuple, queueVisibleOrgTuple } from "../authz/projection";
 import {
   AuthorizationUnavailableError,
@@ -248,16 +254,30 @@ export class QueueRegistryService {
   }
 
   async listVisible(ctx: QueueAccessContext): Promise<QueueRegistryView[]> {
-    const rows = await this.db.select().from(schedulerQueues);
-    const visible: QueueRow[] = [];
+    const rows = await this.db
+      .select({ queue: schedulerQueues, clusterName: agents.siteName })
+      .from(schedulerQueues)
+      .leftJoin(
+        agents,
+        and(
+          eq(agents.agentId, schedulerQueues.agentId),
+          eq(agents.providerOrgId, schedulerQueues.providerOrgId),
+        ),
+      )
+      .where(eq(schedulerQueues.enabled, true));
+    const visible: typeof rows = [];
     for (const row of rows) {
-      if (!row.enabled) continue;
-      const localAllowed = isVisible(row, ctx);
-      if (await this.filterThroughSpice(row, "view", ctx, localAllowed)) {
+      const localAllowed = isVisible(row.queue, ctx);
+      if (await this.filterThroughSpice(row.queue, "view", ctx, localAllowed)) {
         visible.push(row);
       }
     }
-    return Promise.all(visible.map((row) => this.toView(row, ctx)));
+    return Promise.all(
+      visible.map(async ({ queue, clusterName }) => ({
+        ...(await this.toView(queue, ctx)),
+        clusterName,
+      })),
+    );
   }
 
   async update(

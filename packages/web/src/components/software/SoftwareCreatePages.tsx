@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -17,6 +17,7 @@ import {
   type WorkflowTemplateCreate,
 } from "../../lib/software-client";
 import { type SoftwareSection, softwareCatalogDestination } from "../../lib/software-navigation";
+import { carryListReturn } from "../../lib/use-list-history";
 import { useOrganizationContext } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { ProviderOrganizationSelector } from "../cp/ProviderOrganizationSelector";
@@ -45,7 +46,7 @@ function CreatePageShell({
         title={title}
         actions={
           <Button asChild variant="outline" size="sm">
-            <Link {...softwareCatalogDestination(section)}>
+            <Link state={carryListReturn} {...softwareCatalogDestination(section)}>
               <ChevronLeft />
               {t("software.manage.backToSoftware")}
             </Link>
@@ -63,11 +64,13 @@ export function SoftwareWorkflowTemplateCreatePage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const published = useRef(false);
   const createTemplate = useMutation({
     mutationFn: createWorkflowTemplate,
     onSuccess: () => {
       toast.success(t("software.manage.templateCreated"));
       void queryClient.invalidateQueries({ queryKey: ["software-templates"] });
+      published.current = true;
       void navigate(softwareCatalogDestination("templates"));
     },
     onError: (err) => toast.error(toUserFacingError(err, t("software.manage.createFailed"))),
@@ -75,6 +78,7 @@ export function SoftwareWorkflowTemplateCreatePage() {
   return (
     <CreatePageShell section="templates" title={t("software.manage.createTemplatePage")}>
       <WorkflowTemplateForm
+        published={published}
         isPending={createTemplate.isPending}
         onSubmit={(payload: WorkflowTemplateCreate) => createTemplate.mutate(payload)}
       />
@@ -86,6 +90,7 @@ export function SoftwareUsecaseCreatePage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const published = useRef(false);
   const activeOrganizationId = useActiveOrganizationId();
   const [chosenOrganization, setChosenOrganization] = useState<string | null>();
   const publishTo = chosenOrganization === undefined ? activeOrganizationId : chosenOrganization;
@@ -119,6 +124,7 @@ export function SoftwareUsecaseCreatePage() {
     onSuccess: () => {
       toast.success(t("software.manage.usecaseCreated"));
       void queryClient.invalidateQueries({ queryKey: ["software-usecases"] });
+      published.current = true;
       void navigate({
         ...softwareCatalogDestination("usecases"),
         ...(publishTo && publishTo !== activeOrganizationId
@@ -141,6 +147,7 @@ export function SoftwareUsecaseCreatePage() {
         />
       </div>
       <UsecasePackageForm
+        published={published}
         catalog={spackCatalogError ? null : (spackCatalogQ.data ?? null)}
         catalogError={spackCatalogError}
         catalogSearch={spackCatalogSearch}
@@ -160,6 +167,7 @@ export function SoftwareSpackCatalogCreatePage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const published = useRef(false);
   const activeOrganizationId = useActiveOrganizationId();
   const [chosenOrganization, setChosenOrganization] = useState<string | null>();
   const publishTo = chosenOrganization === undefined ? activeOrganizationId : chosenOrganization;
@@ -172,6 +180,7 @@ export function SoftwareSpackCatalogCreatePage() {
     onSuccess: (_created, payload) => {
       toast.success(t("software.manage.catalogPackageCreated"));
       void queryClient.invalidateQueries({ queryKey: ["software-spack-catalog"] });
+      published.current = true;
       void navigate({
         ...softwareCatalogDestination("spack"),
         ...(payload.source === "vendor" && publishTo && publishTo !== activeOrganizationId
@@ -184,6 +193,7 @@ export function SoftwareSpackCatalogCreatePage() {
   return (
     <CreatePageShell section="spack" title={t("software.manage.createCatalogPackagePage")}>
       <SpackCatalogPackageForm
+        published={published}
         isPending={createPackage.isPending}
         vendorOnly={getAuthState().role === "org_admin"}
         organizationId={publishTo}

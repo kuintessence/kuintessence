@@ -353,11 +353,26 @@ export function CostRatesForm({
                 variant="outline"
                 size="sm"
                 data-testid="cost-rates-add"
+                disabled={
+                  !directory?.clusters.some(({ id }) => !rows.some((row) => row.cluster === id)) ||
+                  rows.some((row) => !row.cluster)
+                }
                 onClick={addRow}
               >
                 <Plus className="h-3.5 w-3.5" />
                 {t("settings.costRates.addRow", { defaultValue: "Add cluster" })}
               </Button>
+              {directory?.clusters.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  {t("settings.costRates.noClusters")}{" "}
+                  <a
+                    href={organizationId ? "/cp/interconnect#clusters" : "/interconnect#clusters"}
+                    className="text-brand underline"
+                  >
+                    {t("settings.costRates.openClusters")}
+                  </a>
+                </p>
+              )}
               <Button type="submit" size="sm" data-testid="cost-rates-save" disabled={saving}>
                 {saving ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />

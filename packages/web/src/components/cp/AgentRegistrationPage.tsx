@@ -77,7 +77,11 @@ function buildRegisterCommand(input: {
   return parts.join(" \\\n");
 }
 
-export function AgentRegistrationPage() {
+export function AgentRegistrationPage({
+  resourceView = "provider",
+}: {
+  resourceView?: "provider" | "operator";
+} = {}) {
   const params = new URLSearchParams(window.location.search);
   const [chosenCluster, setChosenCluster] = useState(params.get("resourceClusterId") ?? "");
 
@@ -107,9 +111,9 @@ export function AgentRegistrationPage() {
     "";
   const [creating, setCreating] = useState(false);
   const resources = useQuery({
-    queryKey: ["interconnect", "enrollment", providerOrgId],
+    queryKey: ["interconnect", "enrollment", resourceView, providerOrgId],
     enabled: creating && !!providerOrgId,
-    queryFn: () => api.get<InterconnectSnapshot>("/interconnect/provider/snapshot"),
+    queryFn: () => api.get<InterconnectSnapshot>(`/interconnect/${resourceView}/snapshot`),
     staleTime: 0,
   });
   const zones = resources.data?.centers.filter((c) => c.orgId === providerOrgId) ?? [];
@@ -138,10 +142,10 @@ export function AgentRegistrationPage() {
     siteName.trim().length <= 255;
 
   useEffect(() => {
-    if (providerOrgs.length === 0) return;
+    if (!context.data) return;
     if (providerOrgs.some((org) => org.id === providerOrgId)) return;
-    setProviderOrgId(providerOrgs[0]?.id ?? "");
-  }, [providerOrgId, providerOrgs]);
+    setProviderOrgId(providerOrgs.length === 1 ? (providerOrgs[0]?.id ?? "") : "");
+  }, [context.data, providerOrgId, providerOrgs]);
 
   useEffect(() => {
     if (schedulers.some((item) => item === scheduler)) return;
@@ -229,6 +233,11 @@ export function AgentRegistrationPage() {
           {copyError}
         </div>
       ) : null}
+      {!mobileReadOnly && creating && resources.isSuccess && !resources.data.canManage && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("cp.agentRegistration.form.requestSetup")}
+        </p>
+      )}
       {!mobileReadOnly && creating && resources.isError && (
         <p role="alert">
           {registrationError(resources.error, t("cp.agentRegistration.contextLoadFailed"))}{" "}
@@ -253,12 +262,12 @@ export function AgentRegistrationPage() {
           }}
           onSave={async (body) => {
             const { id } = await api.post<{ id: string }>(
-              `/interconnect/provider/${newResource.kind}`,
+              `/interconnect/${resourceView}/${newResource.kind}`,
               body,
             );
             if (newResource.kind === "centers") {
               await resources.refetch({ throwOnError: true });
-              return;
+              return "continue" as const;
             }
             await context.refetch({ throwOnError: true });
             setChosenCluster(id);
@@ -285,7 +294,10 @@ export function AgentRegistrationPage() {
                       expandable
                       id="agent-registration-provider"
                       value={providerOrgId}
-                      onChange={(event) => setProviderOrgId(event.target.value)}
+                      onChange={(event) => {
+                        setChosenCluster("");
+                        setProviderOrgId(event.target.value);
+                      }}
                       data-testid="agent-registration-provider"
                       wrapLabel
                       aria-describedby={
@@ -296,6 +308,10 @@ export function AgentRegistrationPage() {
                     >
                       {providerOrgs.length === 0 ? (
                         <option value="">{t("cp.agentRegistration.form.noProviderOrgs")}</option>
+                      ) : providerOrgs.length > 1 ? (
+                        <option value="" disabled>
+                          {t("cp.agentRegistration.form.chooseProviderOrg")}
+                        </option>
                       ) : null}
                       {providerOrgs.map((org) => (
                         <option key={org.id} value={org.id}>
@@ -336,12 +352,25 @@ export function AgentRegistrationPage() {
                       <Button
                         type="button"
                         variant="outline"
-                        disabled={!providerOrgId}
+                        disabled={
+                          !providerOrgId ||
+                          (creating && resources.isFetching) ||
+                          (resources.isSuccess && !resources.data.canManage)
+                        }
                         onClick={() => setCreating(true)}
                       >
-                        {t("cp.agentRegistration.form.manageClusters")}
+                        {t(
+                          zones.length
+                            ? "cp.agentRegistration.form.nextCluster"
+                            : "cp.agentRegistration.form.manageClusters",
+                        )}
                       </Button>
                     </div>
+                    {providerOrgId && clusters.length === 0 && (
+                      <p className="text-sm text-muted-foreground">
+                        {t("cp.agentRegistration.form.steps")}
+                      </p>
+                    )}
                   </div>
                   <div className="kq-form-field">
                     <label htmlFor="agent-registration-ttl">

@@ -5,6 +5,7 @@ import {
   auditLog,
   clusterExecutionAccounts,
   createPgDb,
+  notifications,
   orgs,
   type PgDb,
   userClusterAccountMappings,
@@ -15,7 +16,7 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
 import { createErrorHandler } from "../middleware/error-handler";
-import { createSandboxAccountRoutes } from "./sandbox-accounts";
+import { createSandboxAccountRoutes, type SandboxAccountRoutesDeps } from "./sandbox-accounts";
 
 const TEST_DB_URL = testDatabaseUrl();
 const PROVIDER_ORG_ID = "d402ba30-d962-4aa1-b725-39a46d9dd101";
@@ -29,6 +30,7 @@ function makeApp(
   orgIds: string[],
   role = "org_admin",
   memberships: Array<{ orgId: string; role: string }> = [],
+  queueRegistry?: SandboxAccountRoutesDeps["queueRegistry"],
 ) {
   const app = new Hono();
   app.onError(createErrorHandler(pino({ level: "silent" })));
@@ -44,7 +46,7 @@ function makeApp(
     });
     await next();
   });
-  app.route("/api", createSandboxAccountRoutes({ db }));
+  app.route("/api", createSandboxAccountRoutes({ db, queueRegistry }));
   return app;
 }
 
@@ -81,6 +83,7 @@ describe("sandbox execution account routes", () => {
   });
 
   beforeEach(async () => {
+    await db.delete(notifications).where(eq(notifications.userId, ADMIN_ID));
     await db
       .delete(userClusterAccountMappings)
       .where(eq(userClusterAccountMappings.userId, ADMIN_ID));
@@ -127,6 +130,33 @@ describe("sandbox execution account routes", () => {
     const app = makeApp(db, []);
     expect((await app.request("/api/sandbox/accounts")).status).toBe(403);
     expect((await app.request("/api/sandbox/account-mapping-review-queue")).status).toBe(403);
+  });
+
+  test("only shows account queues already visible to the candidate on that cluster", async () => {
+    await db
+      .update(clusterExecutionAccounts)
+      .set({ allowedQueues: ["permitted", "other-cluster", "hidden"] })
+      .where(eq(clusterExecutionAccounts.id, ACCOUNT_ID));
+    const queues = [
+      { providerOrgId: PROVIDER_ORG_ID, agentId: AGENT_ID, queueName: "permitted" },
+      { providerOrgId: PROVIDER_ORG_ID, agentId: "other", queueName: "other-cluster" },
+      { providerOrgId: PROVIDER_ORG_ID, agentId: AGENT_ID, queueName: "not-allowed" },
+    ];
+    const app = makeApp(db, [PROVIDER_ORG_ID], "user", [], {
+      listVisible: async (ctx) => {
+        expect(ctx.userId).toBe(ADMIN_ID);
+        expect(ctx.orgId).toBe(PROVIDER_ORG_ID);
+        return queues as Awaited<
+          ReturnType<NonNullable<SandboxAccountRoutesDeps["queueRegistry"]>["listVisible"]>
+        >;
+      },
+    });
+    const res = await app.request("/api/sandbox/account-candidates");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: Array<{ id: string; visibleQueues: string[] }> };
+    const candidate = body.data.find((item) => item.id === ACCOUNT_ID);
+    expect(candidate?.visibleQueues).toEqual(["permitted"]);
+    expect(candidate).not.toHaveProperty("allowedQueues");
   });
 
   test("registration persists the scoped identity and duplicate identities do not overwrite it", async () => {
@@ -276,9 +306,30 @@ describe("sandbox execution account routes", () => {
       });
     expect((await review()).status).toBe(200);
     expect((await review()).status).toBe(409);
+    const receipts = await db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.userId, ADMIN_ID));
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]).toMatchObject({
+      kind: "execution-account.approved",
+      message: "Sandbox account route Unix account",
+      orgId: PROVIDER_ORG_ID,
+    });
+    expect(receipts[0]?.eventKey.split(":")[1]).toBe(mapping?.id);
     expect(
       await (await app.request("/api/sandbox/account-mapping-review-queue")).json(),
     ).toMatchObject({ data: [] });
+    const all = "/api/sandbox/account-mapping-review-queue?includeReviewed=true";
+    expect(await (await app.request(all)).json()).toMatchObject({
+      data: [{ mapping: { id: mapping?.id, status: "approved" }, canReview: false }],
+    });
+    expect(
+      await (
+        await app.request(all, { headers: { "X-KQ-Active-Organization": OTHER_ORG_ID } })
+      ).json(),
+    ).toMatchObject({ data: [] });
+    expect((await makeApp(db, [], "user", []).request(all)).status).toBe(403);
   });
 
   test("expired approvals can be renewed without demoting a valid approval", async () => {

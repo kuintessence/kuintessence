@@ -1,4 +1,8 @@
-import type { NetDriveListItem } from "@kuintessence/shared/browser";
+import {
+  type NetDriveListItem,
+  NetDrivePathSchema,
+  PERSONAL_CLOUD_ROOT,
+} from "@kuintessence/shared/browser";
 import {
   ArrowUp,
   Check,
@@ -13,6 +17,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { saveCloudLocation } from "../../lib/cloud-browser-history";
 import { relativeFromNow } from "../../lib/format";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -32,15 +37,18 @@ export interface CloudPaneProps {
   disabledMessage?: string;
   missingSelection?: boolean;
   prefix: string;
+  initialQuery?: string;
   entries: CloudPaneEntry[];
   selected: string | null;
   onSelect: (id: string | null) => void;
+  onLookupDataset?: (query: string) => void;
   onRefresh: () => void;
-  onUpload?: (files: FileList) => void;
+  onUpload?: (files: FileList, destination: string) => void;
   uploading?: boolean;
   uploadStatus?: string;
   onPrefixChange?: (next: string) => void;
   onDownload?: (obj: NetDriveListItem) => void;
+  onMove?: (obj: CloudPaneEntry) => void;
   onDelete?: (obj: CloudPaneEntry) => void;
   deletingId?: string | null;
 }
@@ -51,21 +59,30 @@ export function CloudPane({
   disabledMessage,
   missingSelection,
   prefix,
+  initialQuery = "",
   entries,
   selected,
   onSelect,
+  onLookupDataset,
   onRefresh,
   onUpload,
   uploading = false,
   uploadStatus,
   onPrefixChange,
   onDownload,
+  onMove,
   onDelete,
   deletingId,
 }: CloudPaneProps) {
   const { t, i18n } = useTranslation();
   const language = i18n?.resolvedLanguage ?? i18n?.language;
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  function editQuery(value: string) {
+    // The router may render a new folder before it pushes the next history
+    // entry. Only an explicit edit should replace the current entry.
+    setQuery(value);
+    saveCloudLocation(prefix, value);
+  }
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [isDragging, setIsDragging] = useState(false);
   const [contextTarget, setContextTarget] = useState<FileContextTarget | null>(null);
@@ -98,6 +115,7 @@ export function CloudPane({
   const fileCount = rows.filter((r) => r.kind === "file").length;
   const folderCount = rows.length - fileCount;
   const selectedEntry = entries.find((entry) => entry.id === selected);
+  const directoryInput = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const selectedButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -106,7 +124,36 @@ export function CloudPane({
     }
   }, [selected]);
   const canGoUp = !!onPrefixChange && prefix.length > 0;
-  const uploadPrefix = prefix.replace(/\/$/, "") || "users/me";
+  // Browsing also exposes virtual parents and task outputs. Only personal
+  // folders can be used as the base for uploads the user can later move.
+  const inPersonalFolder = prefix.startsWith(PERSONAL_CLOUD_ROOT);
+  const uploadPrefix = (inPersonalFolder ? prefix : PERSONAL_CLOUD_ROOT).replace(/\/$/, "");
+  const [subfolder, setSubfolder] = useState<string | null>(null);
+  const folderButton = useRef<HTMLButtonElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const editingFolder = subfolder !== null && !!onUpload;
+  const destination = editingFolder
+    ? subfolder.startsWith(PERSONAL_CLOUD_ROOT)
+      ? subfolder
+      : `${uploadPrefix}/${subfolder}`
+    : uploadPrefix;
+  const folderError =
+    editingFolder && !NetDrivePathSchema.safeParse(`${destination}/a`).success
+      ? t("files.invalidFolder")
+      : editingFolder &&
+          entries.some(
+            (file) => destination === file.path || destination.startsWith(`${file.path}/`),
+          )
+        ? t("files.fileInPath")
+        : null;
+  useEffect(() => {
+    if (editingFolder) folderInput.current?.focus();
+  }, [editingFolder]);
+
+  function cancelFolder() {
+    setSubfolder(null);
+    folderButton.current?.focus();
+  }
 
   useEffect(() => {
     const currentIds = new Set(entries.map((entry) => entry.id));
@@ -122,16 +169,24 @@ export function CloudPane({
   };
   function uploadFiles(files: FileList) {
     if (!onUpload || uploading || files.length === 0) return;
-    setQuery("");
-    onUpload(files);
+    if (folderError) {
+      folderInput.current?.focus();
+      return;
+    }
+    if (query) editQuery("");
+    if (editingFolder || files[0]?.webkitRelativePath) onSelect(null);
+    onUpload(files, destination);
   }
 
   const onContextAction = (action: FileContextAction) => {
     if (!contextTarget) return;
-    if (action === "delete") {
+    if (action === "delete" || action === "move") {
       const entry = entries.find((item) => item.id === contextTarget.resourceId);
       setContextTarget(null);
-      if (entry?.canDelete) onDelete?.(entry);
+      if (entry?.canDelete) {
+        if (action === "move" && entry.path.startsWith(PERSONAL_CLOUD_ROOT)) onMove?.(entry);
+        if (action === "delete") onDelete?.(entry);
+      }
       return;
     }
     const value = contextTarget.path || contextTarget.label;
@@ -191,7 +246,7 @@ export function CloudPane({
                   type="file"
                   multiple
                   hidden
-                  disabled={uploading}
+                  disabled={uploading || !!folderError}
                   data-testid="files-cloud-upload-input"
                   onChange={(e) => {
                     if (e.target.files) uploadFiles(e.target.files);
@@ -205,7 +260,7 @@ export function CloudPane({
                   aria-label={t("files.uploadLocal")}
                   title={t("files.uploadLocal")}
                   data-testid="files-cloud-upload"
-                  disabled={uploading}
+                  disabled={uploading || !!folderError}
                   onClick={() => fileInputRef.current?.click()}
                 >
                   {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
@@ -230,7 +285,49 @@ export function CloudPane({
           <span className="min-w-0 break-all font-mono text-xs text-brand" title={prefix}>
             {prefix || "/"}
           </span>
-          {onUpload && !prefix ? (
+          {onUpload && (
+            <Button
+              ref={folderButton}
+              type="button"
+              size="sm"
+              variant="link"
+              disabled={uploading}
+              aria-expanded={editingFolder}
+              onClick={() => (editingFolder ? cancelFolder() : setSubfolder(""))}
+            >
+              {editingFolder ? t("common.cancel") : t("files.uploadIntoFolder")}
+            </Button>
+          )}
+          {onUpload &&
+            typeof HTMLInputElement !== "undefined" &&
+            "webkitdirectory" in HTMLInputElement.prototype && (
+              <>
+                <input
+                  type="file"
+                  hidden
+                  multiple
+                  disabled={uploading || !!folderError}
+                  ref={(input) => {
+                    directoryInput.current = input;
+                    input?.setAttribute("webkitdirectory", "");
+                  }}
+                  onChange={(event) => {
+                    if (event.target.files) uploadFiles(event.target.files);
+                    event.target.value = "";
+                  }}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="link"
+                  disabled={uploading || !!folderError}
+                  onClick={() => directoryInput.current?.click()}
+                >
+                  {t("files.uploadFolder")}
+                </Button>
+              </>
+            )}
+          {onUpload && !inPersonalFolder && !editingFolder ? (
             <span
               className="min-w-0 break-all font-mono text-xs text-muted-foreground"
               data-testid="files-cloud-upload-target"
@@ -239,6 +336,38 @@ export function CloudPane({
             </span>
           ) : null}
         </div>
+        {editingFolder && (
+          <div className="mt-2 space-y-1 text-xs">
+            <label className="grid gap-1">
+              {t("files.subfolder")}
+              <Input
+                ref={folderInput}
+                value={subfolder}
+                placeholder={t("files.subfolderExample")}
+                disabled={uploading}
+                aria-invalid={!!subfolder && !!folderError}
+                aria-describedby="upload-folder-help"
+                onChange={(event) => setSubfolder(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
+                  if (event.key === "Escape") cancelFolder();
+                  if (event.key === "Enter" && !folderError) fileInputRef.current?.click();
+                }}
+              />
+            </label>
+            <p id="upload-folder-help" className="break-all text-muted-foreground">
+              {subfolder && folderError ? (
+                <span role="alert" className="text-status-failed">
+                  {folderError}
+                </span>
+              ) : (
+                <>
+                  {t("files.uploadTarget", { prefix: destination })} {t("files.folderHint")}
+                </>
+              )}
+            </p>
+          </div>
+        )}
         {missingSelection ? (
           <div
             role="status"
@@ -263,7 +392,7 @@ export function CloudPane({
           type="search"
           value={query}
           onChange={(event) => {
-            setQuery(event.target.value);
+            editQuery(event.target.value);
             if (selected) onSelect(null);
           }}
           placeholder={t("files.searchCloud")}
@@ -285,8 +414,23 @@ export function CloudPane({
       </div>
       <div className="min-h-0 max-h-[28rem] flex-1 overflow-auto">
         {visibleRows.length === 0 ? (
-          <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">
+          <div className="flex min-h-32 flex-col items-center justify-center gap-2 px-3 text-center text-xs text-muted-foreground">
             {disabledMessage ?? (query ? t("files.emptySearch") : emptyMessage)}
+            {!disabledMessage &&
+              query.trim() &&
+              (onLookupDataset ? (
+                <button
+                  type="button"
+                  className="text-brand underline underline-offset-4"
+                  onClick={() => onLookupDataset(query.trim().split("/").pop() || query.trim())}
+                >
+                  {t("files.lookupDataset")}
+                </button>
+              ) : (
+                <a href="/data-market#private" className="text-brand underline underline-offset-4">
+                  {t("files.lookupDataset")}
+                </a>
+              ))}
           </div>
         ) : (
           <Table className="w-full table-fixed text-sm">
@@ -531,10 +675,12 @@ export function CloudPane({
           contextTarget?.kind === "file" &&
           entries.some((entry) => entry.id === contextTarget.resourceId && entry.canDelete) &&
           onDelete
-            ? ["copy", "delete"]
+            ? onMove && contextTarget.path.startsWith(PERSONAL_CLOUD_ROOT)
+              ? ["copy", "move", "delete"]
+              : ["copy", "delete"]
             : ["copy"]
         }
-        disabledActions={{ delete: deletingId === contextTarget?.resourceId }}
+        disabledActions={{ move: uploading, delete: deletingId === contextTarget?.resourceId }}
         onAction={onContextAction}
         onClose={() => setContextTarget(null)}
         restoreFocusTo={contextTrigger}

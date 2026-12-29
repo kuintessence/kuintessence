@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
+  auditLog,
   createPgDb,
   dataAccessPolicies,
   dataAssetFiles,
@@ -343,6 +344,7 @@ describe("Job routes", () => {
   });
 
   afterAll(async () => {
+    await db.delete(auditLog).where(eq(auditLog.orgId, testOrgId));
     await db.delete(jobs).where(like(jobs.name, "test-job-route-%"));
     await db.delete(dataAssets).where(eq(dataAssets.id, privateDatasetAssetId));
     await db.delete(dataAssets).where(eq(dataAssets.id, grantedDatasetAssetId));
@@ -990,5 +992,20 @@ describe("Job routes", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { status: string };
     expect(body.status).toBe("cancelled");
+    const repeat = await app.request(`/api/jobs/${created.id}/cancel`, { method: "POST" });
+    expect(repeat.status).toBe(409);
+    const events = await db.select().from(auditLog).where(eq(auditLog.target, created.id));
+    expect(events).toHaveLength(2);
+    expect(events.find((event) => event.action === "job.submit")).toMatchObject({
+      actor: testUserId,
+      orgId: testOrgId,
+      diff: { after: { status: "pending" } },
+    });
+    expect(events.find((event) => event.action === "job.cancel")).toMatchObject({
+      actor: testUserId,
+      orgId: testOrgId,
+      diff: { after: { status: "cancelled" } },
+    });
+    expect(JSON.stringify(events)).not.toContain("sleep 100");
   });
 });

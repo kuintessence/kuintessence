@@ -129,6 +129,56 @@ describe("Scheduler routes — POST /api/scheduler/preview-placement", () => {
     expect(lastInputUserId).toBeTruthy();
   });
 
+  test("uses the same bound organization for queue validation and placement, without guessing across memberships", async () => {
+    const second = crypto.randomUUID();
+    for (const [orgId, orgIds, expected] of [
+      [null, [testOrgId], testOrgId],
+      [second, [testOrgId, second], second],
+      [null, [testOrgId, second], null],
+      [null, [], null],
+    ] as const) {
+      const organizations: (string | null)[] = [];
+      const fresh = new Hono();
+      fresh.use("*", async (c, next) => {
+        c.set("principal" as never, {
+          role: "user",
+          email: TEST_EMAIL,
+          userId: testUserId,
+          orgId,
+          orgIds,
+        });
+        await next();
+      });
+      fresh.route(
+        "/api",
+        createSchedulerRoutes(
+          {
+            async validateSchedulingIntent(input: { orgId: string | null }) {
+              organizations.push(input.orgId);
+            },
+            async runWithTrace(input: { orgId: string | null }) {
+              organizations.push(input.orgId);
+              return fakeTrace;
+            },
+          } as unknown as PlacementOrchestrator,
+          db,
+        ),
+      );
+      const res = await fresh.request("/api/scheduler/preview-placement", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "queue-preview",
+          command: "true",
+          resources: { cpus: 1, memoryMb: 1024 },
+          schedulingStrategy: { queueId: "queue-test" },
+        }),
+      });
+      expect(res.status).toBe(200);
+      expect(organizations).toEqual([expected, expected]);
+    }
+  });
+
   test("rejects an invalid job spec with VALIDATION_ERROR envelope", async () => {
     const res = await app.request("/api/scheduler/preview-placement", {
       method: "POST",

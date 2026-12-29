@@ -4,6 +4,7 @@ import {
   isPlacementSelectionAvailable,
   queueDisplayName,
   queueEligibility,
+  queueTargetLabel,
   queueTargetMode,
 } from "./queue-selection";
 
@@ -33,6 +34,23 @@ const namedQueue = {
 };
 
 describe("queue selection", () => {
+  test("links a local queue to the cluster name used for account applications", () => {
+    expect(queueDisplayName({ ...namedQueue, clusterName: "Research site" })).toBe(
+      "Named queue · Research site",
+    );
+    expect(queueDisplayName({ ...namedQueue, clusterName: namedQueue.name })).toBe(namedQueue.name);
+  });
+  test("shows the native queue once and keeps remote details private", () => {
+    expect(queueTargetLabel({ ...namedQueue, clusterName: "Data center" })).toBe(
+      "Named queue · Data center · compute",
+    );
+    expect(queueTargetLabel({ ...namedQueue, name: "Cluster · compute" })).toBe(
+      "Cluster · compute",
+    );
+    expect(queueTargetLabel({ ...namedQueue, federation: { partnerName: null } })).toBe(
+      "Named queue",
+    );
+  });
   test("partner display is controlled independently from the stable queue identity", () => {
     expect(
       queueDisplayName({ ...namedQueue, federation: { partnerName: "Research partner" } }),

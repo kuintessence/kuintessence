@@ -134,7 +134,10 @@ export function deriveMeCapabilities(
 }
 
 export function createMeCapabilityRoutes(
-  options: { softwarePublisherRoles?: RegistryRole[] } = {},
+  options: {
+    softwarePublisherRoles?: RegistryRole[];
+    federationServices?: MeCapabilities["federationServices"];
+  } = {},
 ) {
   const routes = new Hono();
   routes.get("/me/capabilities", (c) => {
@@ -142,7 +145,10 @@ export function createMeCapabilityRoutes(
     if (!principal) {
       return c.json({ error: { code: "FORBIDDEN", message: "Principal is not bound" } }, 403);
     }
-    return c.json(deriveMeCapabilities(principal, options.softwarePublisherRoles));
+    return c.json({
+      ...deriveMeCapabilities(principal, options.softwarePublisherRoles),
+      federationServices: options.federationServices,
+    });
   });
   return routes;
 }

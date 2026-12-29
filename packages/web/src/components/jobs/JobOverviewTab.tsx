@@ -135,6 +135,21 @@ export function JobOverviewTab({ job, loading, onReuse }: JobOverviewTabProps) {
         ) : null}
       </dl>
       <dl className="divide-y divide-border border-border">
+        {job.submittedBy && (
+          <Field
+            label={t("jobs.overview.submitterId")}
+            value={<MonoValue value={job.submittedBy} />}
+          />
+        )}
+        {job.schedulerQueueName && (
+          <Field
+            label={t("jobs.overview.schedulerQueue")}
+            value={<MonoValue value={job.schedulerQueueName} />}
+          />
+        )}
+        {job.queueId && (
+          <Field label={t("jobs.overview.queueId")} value={<MonoValue value={job.queueId} />} />
+        )}
         <Field
           label={t("jobs.overview.schedulerId")}
           value={job.schedulerJobId ? <MonoValue value={job.schedulerJobId} /> : "—"}

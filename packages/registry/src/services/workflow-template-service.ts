@@ -11,6 +11,7 @@ import {
   ErrorCode,
   SoftwareAssetPayloadSchema,
   type SoftwareAssetRef,
+  suggestNextTemplateVersion,
   usecase,
   type WorkflowTemplateCreate,
   workflowDsl,
@@ -28,7 +29,7 @@ export interface WorkflowTemplateListQuery {
 }
 
 export interface WorkflowTemplatePage {
-  templates: Array<typeof workflowTemplates.$inferSelect>;
+  templates: Array<typeof workflowTemplates.$inferSelect & { suggestedVersion?: string }>;
   tags: string[];
   total: number;
   page: number;
@@ -183,8 +184,25 @@ export class WorkflowTemplateService {
       .orderBy(desc(workflowTemplates.createdAt), desc(workflowTemplates.id))
       .limit(pageSize)
       .offset((page - 1) * pageSize);
+    const related = templates.length
+      ? await this.db
+          .select({ name: workflowTemplates.name, version: workflowTemplates.version })
+          .from(workflowTemplates)
+          .where(
+            and(
+              workflowCatalogVisibility(),
+              inArray(workflowTemplates.name, [...new Set(templates.map((row) => row.name))]),
+            ),
+          )
+      : [];
     return {
-      templates,
+      templates: templates.map((template) => ({
+        ...template,
+        suggestedVersion: suggestNextTemplateVersion(
+          template.version,
+          related.filter((row) => row.name === template.name).map((row) => row.version),
+        ),
+      })),
       tags: tagRows.map((row) => row.tag),
       total,
       page,
@@ -311,6 +329,7 @@ function versionConflict(name: string, version: string): AppError {
     ErrorCode.VALIDATION_ERROR,
     `Workflow template ${name}@${version} already exists with different content. Choose a new version.`,
     409,
+    { reason: "PUBLISHED_VERSION_CONFLICT" },
   );
 }
 

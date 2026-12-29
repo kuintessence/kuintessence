@@ -1,3 +1,4 @@
+import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useActiveOrganizationId } from "./active-organization";
 import { getAuthState } from "./auth";
@@ -10,15 +11,39 @@ interface ListEntry<T> {
   row?: string;
 }
 
-// Store only the current history entry. A fresh sidebar visit starts a new search.
-export function useListHistory<T extends object>(path: string, defaults: T) {
+declare module "@tanstack/history" {
+  interface HistoryState {
+    listReturn?: ListEntry<object>;
+  }
+}
+
+// Link state runs at navigation time, after click capture. Never copy the router's own keys.
+export function carryListReturn() {
+  const listReturn: ListEntry<object> | undefined =
+    typeof window === "undefined" ? undefined : window.history.state?.listReturn;
+  return listReturn ? { listReturn } : {};
+}
+
+// Keep a return address only on a list and its children. A fresh sidebar visit has none.
+export function useListHistory<T extends object>(
+  path: string,
+  defaults: T,
+  enabled = true,
+  key = path,
+) {
   const organization = useActiveOrganizationId();
   const { revision, role } = getAuthState();
-  const scope = JSON.stringify([path, revision, role, organization]);
+  const scope = JSON.stringify([key, revision, role, organization]);
+  // The router can render the destination before the browser history write
+  // finishes, particularly after a navigation blocker has been resolved.
+  const destination = useRouterState({ select: (state) => state.location.state?.listReturn });
   const [initial] = useState<ListEntry<T> | null>(() => {
-    if (typeof window === "undefined") return null;
-    const entry = window.history.state?.listReturn;
-    return entry?.scope === scope && window.location.pathname === path ? entry : null;
+    const entry =
+      destination ??
+      (typeof window !== "undefined" && window.location.pathname === path
+        ? window.history.state?.listReturn
+        : null);
+    return entry?.scope === scope ? entry : null;
   });
   const [filters, setFilters] = useState(initial?.filters ?? defaults);
   const [previousScope, setPreviousScope] = useState(scope);
@@ -28,22 +53,31 @@ export function useListHistory<T extends object>(path: string, defaults: T) {
   }
 
   useEffect(() => {
-    if (window.location.pathname !== path) return;
+    if (!enabled || window.location.pathname !== path) return;
     function capture(event: Event) {
       const target = event.target instanceof Element ? event.target : null;
       const link = target?.closest("a")?.getAttribute("href") ?? undefined;
-      const row = target?.closest<HTMLElement>("[data-list-row]")?.dataset.listRow;
+      const row =
+        target?.closest<HTMLElement>("[data-list-row]")?.dataset.listRow ??
+        target?.closest("tr")?.querySelector<HTMLElement>("[data-list-row]")?.dataset.listRow;
       if (window.location.pathname !== path || (!link && !row && event.type !== "pagehide")) return;
       const entry: ListEntry<T> = { scope, filters, scroll: window.scrollY, link, row };
       window.history.replaceState({ ...window.history.state, listReturn: entry }, "");
     }
+    function keyboard(event: KeyboardEvent) {
+      if (event.key === "Enter" || event.key === " ") capture(event);
+    }
+    document.addEventListener("keydown", keyboard, true);
+    document.addEventListener("pointerdown", capture, true);
     document.addEventListener("click", capture, true);
     window.addEventListener("pagehide", capture);
     return () => {
+      document.removeEventListener("keydown", keyboard, true);
+      document.removeEventListener("pointerdown", capture, true);
       document.removeEventListener("click", capture, true);
       window.removeEventListener("pagehide", capture);
     };
-  }, [path, scope, filters]);
+  }, [path, scope, filters, enabled]);
 
   return { filters, setFilters, position: initial?.scope === scope ? initial : null };
 }
@@ -59,7 +93,9 @@ export function useRestoreListPosition(position: ListEntry<unknown> | null, read
       const anchor = position.row
         ? Array.from(rows).find((row) => row.dataset.listRow === position.row)
         : position.link
-          ? Array.from(links).find((link) => link.getAttribute("href") === position.link)
+          ? (Array.from(links).find(
+              (link) => link.getAttribute("href") === position.link && link.textContent?.trim(),
+            ) ?? Array.from(links).find((link) => link.getAttribute("href") === position.link))
           : null;
       anchor?.focus({ preventScroll: true });
       window.scrollTo({ top: position.scroll, behavior: "instant" });

@@ -32,6 +32,7 @@ interface ReviewRequest {
   createdAt: string;
   status?: string;
   decidedAt?: string | null;
+  decidedAtLabel?: string;
   decisionNote?: string | null;
   approvalBlocked?: string;
   reviewBlocked?: string;
@@ -444,7 +445,10 @@ export function RequestReviewQueue({
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     {renderStatus(detail)}
                     {detail.decidedAt &&
-                      renderRequestTime(detail.decidedAt, t("settings.review.decidedAt"))}
+                      renderRequestTime(
+                        detail.decidedAt,
+                        detail.decidedAtLabel ?? t("settings.review.decidedAt"),
+                      )}
                   </div>
                   {detail.decisionNote && (
                     <div className="space-y-1.5">

@@ -46,6 +46,7 @@ import {
 } from "../../lib/sandbox-client";
 import { softwareCatalogDestination } from "../../lib/software-navigation";
 import { useSoftwarePublishingAccess } from "../../lib/software-publishing-access";
+import { carryListReturn } from "../../lib/use-list-history";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -65,6 +66,7 @@ import { NativeSelect } from "../ui/native-select";
 import { PageHeader, PageShell } from "../ui/page";
 import { ResourceSelectField } from "../ui/resource-select-field";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 import { loadSandboxCodeEditor } from "./loadSandboxCodeEditor";
 import type { SandboxCodeEditor } from "./SandboxCodeEditor";
 
@@ -221,7 +223,12 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
   const { canPublish } = useSoftwarePublishingAccess();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<StudioDraft>(defaultDraft);
+  const [draft, replaceDraft] = useState<StudioDraft>(defaultDraft);
+  const dirty = useRef(false);
+  const setDraft: typeof replaceDraft = (next) => {
+    dirty.current = true;
+    replaceDraft(next);
+  };
   const languageDrafts = useRef<
     Partial<
       Record<SandboxLanguage, Pick<StudioDraft, "entrypoint" | "content" | "runtimeProfileId">>
@@ -255,9 +262,9 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
   useEffect(() => {
     const detail = detailQuery.data;
     const latest = detail?.revisions[0];
-    if (!detail || !latest) return;
+    if (!detail || !latest || dirty.current) return;
     languageDrafts.current = {};
-    setDraft(draftFromPayload(detail.asset.name, detail.asset.version, latest.payload));
+    replaceDraft(draftFromPayload(detail.asset.name, detail.asset.version, latest.payload));
     setSelectedRevision(latest.revision);
   }, [detailQuery.data]);
 
@@ -266,7 +273,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
     const runtime = runtimesQuery.data?.find(
       (candidate) => candidate.lifecycle === "active" && candidate.language === draft.language,
     );
-    if (runtime) setDraft((current) => ({ ...current, runtimeProfileId: runtime.id }));
+    if (runtime) replaceDraft((current) => ({ ...current, runtimeProfileId: runtime.id }));
   }, [draft.language, draft.runtimeProfileId, runtimesQuery.data, scriptId]);
 
   const activeRuntimes = useMemo(
@@ -296,19 +303,19 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
     try {
       const inputs = parseRecord<unknown>(draft.inputsText, t("sandbox.studio.inputs"));
       for (const spec of Object.values(inputs)) workflowDsl.ScriptInputSpecSchema.parse(spec);
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
+    } catch {
+      errors.push(t("sandbox.studio.jsonError", { field: t("sandbox.studio.inputs") }));
     }
     try {
       const outputs = parseRecord<unknown>(draft.outputsText, t("sandbox.studio.outputs"));
       for (const spec of Object.values(outputs)) workflowDsl.ScriptOutputSpecSchema.parse(spec);
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
+    } catch {
+      errors.push(t("sandbox.studio.jsonError", { field: t("sandbox.studio.outputs") }));
     }
     try {
       parseRecord(draft.fixturesText, t("sandbox.studio.fixtures"));
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
+    } catch {
+      errors.push(t("sandbox.studio.jsonError", { field: t("sandbox.studio.fixtures") }));
     }
     return errors;
   }, [draft, runtimeStatus, t]);
@@ -342,6 +349,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
       });
     },
     onSuccess: (result) => {
+      dirty.current = false;
       toast.success(t("sandbox.studio.saved"));
       void queryClient.invalidateQueries({ queryKey: ["sandbox-scripts"] });
       if (!scriptId && "asset" in result) {
@@ -352,6 +360,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
         });
         void navigate({
           to: "/software/scripts/$scriptId",
+          state: carryListReturn,
           params: { scriptId: result.asset.id },
         });
       } else if (scriptId) {
@@ -368,10 +377,11 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
       return deleteSandboxScript(scriptId);
     },
     onSuccess: async () => {
+      dirty.current = false;
       setDeleteOpen(false);
       toast.success(t("sandbox.studio.deleted"));
       await queryClient.invalidateQueries({ queryKey: ["sandbox-scripts"] });
-      void navigate(softwareCatalogDestination("scripts"));
+      void navigate({ ...softwareCatalogDestination("scripts"), state: carryListReturn });
     },
     onError: (error) =>
       toast.error(toUserFacingError(error, t("software.governance.actionFailed"))),
@@ -432,9 +442,11 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
     const detail = detailQuery.data;
     const revision = detail?.revisions.find((candidate) => candidate.revision === revisionNumber);
     if (!detail || !revision) return;
+    if (dirty.current && !window.confirm(t("sandbox.studio.changeRevision"))) return;
+    dirty.current = false;
     setSelectedRevision(revision.revision);
     languageDrafts.current = {};
-    setDraft(draftFromPayload(detail.asset.name, detail.asset.version, revision.payload));
+    replaceDraft(draftFromPayload(detail.asset.name, detail.asset.version, revision.payload));
   };
 
   if (detailQuery.isLoading) {
@@ -452,6 +464,11 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
 
   return (
     <PageShell data-testid="sandbox-script-studio">
+      <UnsavedChangesDialog
+        title={t("sandbox.studio.unsaved")}
+        changed={() => dirty.current}
+        saving={saveMutation.isPending || deleteMutation.isPending}
+      />
       <PageHeader
         title={scriptId ? draft.name || t("sandbox.studio.title") : t("sandbox.studio.createTitle")}
         meta={
@@ -471,7 +488,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
         actions={
           <>
             <Button asChild variant="outline" size="sm">
-              <Link {...softwareCatalogDestination("scripts")}>
+              <Link state={carryListReturn} {...softwareCatalogDestination("scripts")}>
                 <ArrowLeft />
                 {t("sandbox.studio.back")}
               </Link>
@@ -496,6 +513,24 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
         }
       />
 
+      {canPublish && runtimeStatus && !runtimesQuery.isPending && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+        >
+          <span>
+            {runtimeStatus} · {t("sandbox.studio.runtimeHelp")}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={runtimesQuery.isFetching}
+            onClick={() => void runtimesQuery.refetch()}
+          >
+            {t("common.retry")}
+          </Button>
+        </div>
+      )}
       <Dialog
         open={deleteOpen}
         onOpenChange={(open) => !deleteMutation.isPending && setDeleteOpen(open)}
@@ -606,6 +641,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
               <span className="text-[11px] text-muted-foreground">UTF-8 (LF)</span>
             </div>
           </div>
+          <p className="mb-2 text-xs text-muted-foreground">{t("sandbox.studio.tabHint")}</p>
           <SandboxEditorPane
             entrypoint={draft.entrypoint}
             language={draft.language}

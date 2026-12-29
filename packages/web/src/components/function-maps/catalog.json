@@ -1333,8 +1333,8 @@
         "lane": "user",
         "symbol": "condition",
         "prerequisites": {
-          "zh": "合作集群须在当前机构开放。",
-          "en": "Your organization must have access to the partner cluster."
+          "zh": "需要执行账号时，在个人设置的“执行账号”里申请，获批后核对集群、队列和有效期。使用合作集群还需要当前机构获得授权。",
+          "en": "If an execution account is required, request it in Personal settings under Execution accounts. Check the approved cluster, queues and expiration. A partner cluster also requires access for your organization."
         },
         "input": {
           "zh": "输入路径和资源需求",

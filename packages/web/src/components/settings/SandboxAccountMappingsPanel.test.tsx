@@ -1,7 +1,9 @@
+import { PlatformBrandingSchema } from "@kuintessence/shared/browser";
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { PlatformBrandingContext } from "../../lib/platform-branding";
 import { nativeControl } from "../../lib/test-resource-field";
 
 const sandboxClient = vi.hoisted(() => ({
@@ -57,6 +59,22 @@ beforeEach(() => {
 });
 
 describe("SandboxAccountMappingsPanel", () => {
+  test("only displays the support channel deliberately published for users", async () => {
+    sandboxClient.listMappings.mockResolvedValue([]);
+    sandboxClient.listCandidates.mockResolvedValue([]);
+    const branding = PlatformBrandingSchema.parse({
+      locales: { zh: { support: "help@example.test" } },
+    });
+    render(
+      <PlatformBrandingContext.Provider value={{ branding }}>
+        <SandboxAccountMappingsPanel />
+      </PlatformBrandingContext.Provider>,
+      { wrapper: Wrapper },
+    );
+    expect(await screen.findByText(/help@example.test/)).toBeTruthy();
+    expect(screen.queryByText("sandbox.accounts.findAdmin")).toBeNull();
+  });
+
   test("explains the provider prerequisite when no account has been published", async () => {
     sandboxClient.listMappings.mockResolvedValue([]);
     sandboxClient.listCandidates.mockResolvedValue([]);
@@ -64,6 +82,9 @@ describe("SandboxAccountMappingsPanel", () => {
     render(<SandboxAccountMappingsPanel />, { wrapper: Wrapper });
 
     expect(await screen.findByText("sandbox.accounts.noPublishedTitle")).toBeTruthy();
+    expect(screen.getByText("sandbox.accounts.findAdmin")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "common.refresh" }));
+    await waitFor(() => expect(sandboxClient.listCandidates).toHaveBeenCalledTimes(2));
     const manageLink = screen.getByText("sandbox.accounts.manageCatalog").closest("a");
     expect(manageLink?.getAttribute("href")).toBe("/cp/accounts");
     expect(screen.queryByLabelText("sandbox.accounts.candidate")).toBeNull();
@@ -146,6 +167,18 @@ describe("SandboxAccountMappingsPanel", () => {
     } finally {
       focusManager.setFocused(undefined);
     }
+  });
+  test("allows the applicant to check a visible queue before requesting access", async () => {
+    sandboxClient.listMappings.mockResolvedValue([]);
+    sandboxClient.listCandidates.mockResolvedValue([{ ...candidate, visibleQueues: ["batch"] }]);
+    render(<SandboxAccountMappingsPanel />, { wrapper: Wrapper });
+    expect(
+      await screen.findByRole("option", {
+        hidden: true,
+        name: "示例站点, 科研队列账号, slurm · batch",
+      }),
+    ).toBeTruthy();
+    expect(sandboxClient.requestMapping).not.toHaveBeenCalled();
   });
   test("hides a selected candidate after another session gets it approved", async () => {
     sandboxClient.listMappings.mockResolvedValue([]);

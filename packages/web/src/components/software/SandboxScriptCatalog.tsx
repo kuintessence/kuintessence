@@ -1,11 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Braces, Code2, FileCode2, PackagePlus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { formatVersion } from "../../lib/format";
 import { listSandboxScripts } from "../../lib/sandbox-client";
 import { useSoftwarePublishingAccess } from "../../lib/software-publishing-access";
+import {
+  carryListReturn,
+  useListHistory,
+  useRestoreListPosition,
+} from "../../lib/use-list-history";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -34,14 +39,23 @@ function languageIcon(language: string) {
 export function SandboxScriptCatalog({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation();
   const { canPublish } = useSoftwarePublishingAccess();
-  const [search, setSearch] = useState("");
-  const [language, setLanguage] = useState<LanguageFilter>("all");
+  const {
+    filters: { search, language },
+    setFilters,
+    position,
+  } = useListHistory(
+    embedded ? "/software" : "/software/scripts",
+    { search: "", language: "all" as LanguageFilter },
+    true,
+    "/software#scripts",
+  );
   const scriptsQuery = useQuery({
     queryKey: ["sandbox-scripts"],
     queryFn: listSandboxScripts,
     refetchInterval: 30_000,
     retry: false,
   });
+  useRestoreListPosition(position, scriptsQuery.isSuccess);
   const scripts = scriptsQuery.data ?? [];
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -75,7 +89,7 @@ export function SandboxScriptCatalog({ embedded = false }: { embedded?: boolean 
               </span>
               {canPublish ? (
                 <Button asChild size="sm">
-                  <Link to="/software/scripts/new">
+                  <Link state={carryListReturn} to="/software/scripts/new">
                     <PackagePlus />
                     {t("sandbox.catalog.create")}
                   </Link>
@@ -92,7 +106,7 @@ export function SandboxScriptCatalog({ embedded = false }: { embedded?: boolean 
           <SearchInput
             id="sandbox-script-search"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => setFilters({ language, search: event.target.value })}
             placeholder={t("sandbox.catalog.searchPlaceholder")}
           />
         </label>
@@ -101,7 +115,9 @@ export function SandboxScriptCatalog({ embedded = false }: { embedded?: boolean 
           <NativeSelect
             id="sandbox-language-filter"
             value={language}
-            onChange={(event) => setLanguage(event.target.value as LanguageFilter)}
+            onChange={(event) =>
+              setFilters({ search, language: event.target.value as LanguageFilter })
+            }
           >
             <option value="all">{t("sandbox.catalog.allLanguages")}</option>
             <option value="python">Python</option>
@@ -119,7 +135,9 @@ export function SandboxScriptCatalog({ embedded = false }: { embedded?: boolean 
         <CatalogEmptyState
           actionLabel={t("sandbox.catalog.create")}
           actionTo="/software/scripts/new"
-          description={t("sandbox.catalog.emptyLibraryHint")}
+          description={t(
+            canPublish ? "sandbox.catalog.emptyLibraryHint" : "sandbox.catalog.emptyReader",
+          )}
           icon={<Code2 />}
           showAction={canPublish}
           testId="sandbox-script-empty"
@@ -140,6 +158,7 @@ export function SandboxScriptCatalog({ embedded = false }: { embedded?: boolean 
               data-testid={`sandbox-script-card-${script.id}`}
             >
               <Link
+                state={carryListReturn}
                 to="/software/scripts/$scriptId"
                 params={{ scriptId: script.id }}
                 className={cardSurfaceLinkClass}
@@ -197,7 +216,11 @@ export function SandboxScriptCatalog({ embedded = false }: { embedded?: boolean 
                 </div>
                 <div className={`mt-auto flex flex-wrap gap-2 pt-1 ${cardActionLayerClass}`}>
                   <Button asChild variant="outline" size="sm">
-                    <Link to="/software/scripts/$scriptId" params={{ scriptId: script.id }}>
+                    <Link
+                      state={carryListReturn}
+                      to="/software/scripts/$scriptId"
+                      params={{ scriptId: script.id }}
+                    >
                       {t("sandbox.catalog.open")}
                     </Link>
                   </Button>

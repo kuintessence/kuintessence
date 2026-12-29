@@ -10,7 +10,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 
-const GB = 1024 ** 3;
+const GiB = 1024 ** 3;
 
 interface PolicyResponse {
   policy: {
@@ -152,8 +152,8 @@ export function ClusterStoragePolicyEditor({ rootId }: { rootId: string }) {
       {mobileReadOnly && <p className="text-sm text-muted-foreground">请在电脑端修改平台配置。</p>}
       <fieldset disabled={mobileReadOnly} className="space-y-3">
         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-          <LabeledInput label="默认配额（GB）" value={defaultGb} onChange={setDefaultGb} />
-          <LabeledInput label="单用户上限（GB）" value={maxGb} onChange={setMaxGb} />
+          <LabeledInput label="默认配额（GiB）" value={defaultGb} onChange={setDefaultGb} />
+          <LabeledInput label="单用户上限（GiB）" value={maxGb} onChange={setMaxGb} />
           <label className="kq-form-field text-[11px]">
             <span>审批方式</span>
             <NativeSelect
@@ -167,7 +167,7 @@ export function ClusterStoragePolicyEditor({ rootId }: { rootId: string }) {
             </NativeSelect>
           </label>
           <LabeledInput
-            label="自动审批上限（GB）"
+            label="自动审批上限（GiB）"
             value={autoLimitGb}
             onChange={setAutoLimitGb}
             disabled={requestMode !== "auto"}
@@ -183,7 +183,7 @@ export function ClusterStoragePolicyEditor({ rootId }: { rootId: string }) {
               <div key={request.id} className="flex items-center gap-2 p-2 text-xs">
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-mono">{request.userId}</div>
-                  <div className="font-medium">{bytesToGb(request.requestedQuotaBytes)} GB</div>
+                  <div className="font-medium">{bytesToGb(request.requestedQuotaBytes)} GiB</div>
                 </div>
                 <Button
                   size="icon"
@@ -240,9 +240,9 @@ function gbToBytes(value: string): number | null {
   if (!value.trim()) return null;
   const number = Number(value);
   if (!Number.isFinite(number) || number < 0) return null;
-  return Math.round(number * GB);
+  return Math.round(number * GiB);
 }
 
 function bytesToGb(value: number): string {
-  return `${Math.round((value / GB) * 100) / 100}`;
+  return `${Math.round((value / GiB) * 100) / 100}`;
 }

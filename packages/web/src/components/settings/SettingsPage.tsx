@@ -303,6 +303,7 @@ export function SettingsPage() {
     /^#/,
     "",
   );
+  const focusSync = canManagePlatform && locationHash === "security/authz/sync";
   const [requestedTab, requestedSection] = locationHash.split("/");
   const requestedPlatformTab =
     requestedTab === "branding" || locationHash === "security/branding"
@@ -357,13 +358,13 @@ export function SettingsPage() {
   useEffect(() => subscribeAuthState(() => setAuthRevision((value) => value + 1)), []);
 
   useEffect(() => {
-    if (!requestedSection || activeTab !== requestedPlatformTab) return;
+    if (focusSync || !requestedSection || activeTab !== requestedPlatformTab) return;
     // Each deep link shows a single section. Keep its title and section navigation in view.
     const frame = window.requestAnimationFrame(() => {
       document.getElementById("settings-page")?.scrollIntoView({ block: "start" });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [activeTab, requestedPlatformTab, requestedSection]);
+  }, [activeTab, requestedPlatformTab, requestedSection, focusSync]);
   return (
     <PageShell
       id="settings-page"
@@ -551,7 +552,10 @@ export function SettingsPage() {
                   hidden={selectedSection !== "authz"}
                   className="min-w-0 scroll-mt-4"
                 >
-                  <AuthzAdminPanel showBreakGlass={auth.role === "super_admin"} />
+                  <AuthzAdminPanel
+                    showBreakGlass={auth.role === "super_admin"}
+                    focusSync={focusSync}
+                  />
                 </section>
               ) : null}
               {canManagePlatform ? (

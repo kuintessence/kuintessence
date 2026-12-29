@@ -1,6 +1,7 @@
 import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { InterconnectDashboard } from "../components/interconnect/InterconnectDashboard";
 import { resolveInterconnectResource } from "../components/interconnect/model";
+import { useInterconnectScope } from "../components/interconnect/use-interconnect-scope";
 export const Route = createFileRoute("/cp/interconnect")({
   validateSearch: (search: Record<string, unknown>): { organizationId?: string } => ({
     organizationId: typeof search.organizationId === "string" ? search.organizationId : undefined,
@@ -8,7 +9,7 @@ export const Route = createFileRoute("/cp/interconnect")({
   component: InterconnectRoute,
 });
 function InterconnectRoute() {
-  const { organizationId } = Route.useSearch();
+  const organizationId = useInterconnectScope(Route.useSearch().organizationId);
   const resource = useRouterState({
     select: (state) => resolveInterconnectResource(state.location.hash),
   });

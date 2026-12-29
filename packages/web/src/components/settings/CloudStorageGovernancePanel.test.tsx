@@ -26,6 +26,8 @@ function setup(failed: string | null) {
           moreUsers: false,
         },
       };
+    if (path.includes("/cloud-grant-context"))
+      return { defaultQuotaBytes: 12 * 1024 ** 3, maxQuotaBytes: null, activePeriods: [] };
     if (path.includes("/policy")) return policy;
     if (path.includes("/overview"))
       return {
@@ -59,12 +61,12 @@ test.each(["/policy", "/overview", "/quota-requests"])(
     await screen.findByRole("alert");
     expect(screen.queryByRole("button", { name: "保存策略" })).toBeNull();
     expect(screen.queryByText("当前没有待审批的配额申请。")).toBeNull();
-    expect(screen.queryByText("0 KB")).toBeNull();
+    expect(screen.queryByText("0 KiB")).toBeNull();
     expect(api.put).not.toHaveBeenCalled();
     recover();
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await screen.findByRole("button", { name: "保存策略" });
-    expect(nativeControl(screen.getByLabelText("默认配额（GB）"))).toHaveProperty("value", "80");
+    expect(nativeControl(screen.getByLabelText("默认配额（GiB）"))).toHaveProperty("value", "80");
     unmount();
     client.clear();
   },
@@ -72,12 +74,12 @@ test.each(["/policy", "/overview", "/quota-requests"])(
 test("a cleared quota is not silently saved as zero", async () => {
   const { client, unmount } = setup(null);
   await screen.findByRole("button", { name: "保存策略" });
-  fireEvent.change(nativeControl(screen.getByLabelText("默认配额（GB）")), {
+  fireEvent.change(nativeControl(screen.getByLabelText("默认配额（GiB）")), {
     target: { value: "" },
   });
   fireEvent.click(screen.getByRole("button", { name: "保存策略" }));
   expect(api.put).not.toHaveBeenCalled();
-  fireEvent.change(nativeControl(screen.getByLabelText("默认配额（GB）")), {
+  fireEvent.change(nativeControl(screen.getByLabelText("默认配额（GiB）")), {
     target: { value: "12" },
   });
   fireEvent.click(screen.getByRole("button", { name: "保存策略" }));
@@ -95,9 +97,23 @@ test("quota assignment searches users and cannot submit a stale selection after 
   const { client, unmount } = setup(null);
   await screen.findByRole("option", { hidden: true, name: "Researcher (user@example.test)" });
   fireEvent.change(nativeControl(screen.getByLabelText("分配给")), { target: { value: "user-1" } });
-  fireEvent.change(nativeControl(screen.getByLabelText("总配额（GB）")), {
+  await screen.findByText(/12 GiB/);
+  fireEvent.change(nativeControl(screen.getByLabelText("总配额（GiB）")), {
+    target: { value: "10" },
+  });
+  expect(screen.getByRole("button", { name: "分配配额" })).toHaveProperty("disabled", true);
+  fireEvent.change(nativeControl(screen.getByLabelText("总配额（GiB）")), {
     target: { value: "20" },
   });
+  const expiry = nativeControl(screen.getByLabelText("到期时间（可选）"));
+  Object.defineProperty(expiry, "validity", { configurable: true, value: { badInput: true } });
+  fireEvent.blur(expiry);
+  const submit = screen.getByRole("button", { name: "分配配额" });
+  expect(submit).toHaveProperty("disabled", true);
+  fireEvent.click(submit);
+  expect(api.post).not.toHaveBeenCalled();
+  Object.defineProperty(expiry, "validity", { configurable: true, value: { badInput: false } });
+  fireEvent.blur(expiry);
   fireEvent.click(screen.getByRole("button", { name: "分配配额" }));
   await waitFor(() =>
     expect(api.post).toHaveBeenCalledWith(
@@ -109,7 +125,7 @@ test("quota assignment searches users and cannot submit a stale selection after 
     expect(nativeControl(screen.getByLabelText("分配给"))).toHaveProperty("value", ""),
   );
   fireEvent.change(nativeControl(screen.getByLabelText("分配给")), { target: { value: "user-1" } });
-  fireEvent.change(nativeControl(screen.getByLabelText("总配额（GB）")), {
+  fireEvent.change(nativeControl(screen.getByLabelText("总配额（GiB）")), {
     target: { value: "30" },
   });
   fireEvent.change(nativeControl(screen.getByLabelText("搜索用户")), {

@@ -52,6 +52,51 @@ const COPY: Record<
   },
 };
 
+const softwarePrerequisites = new Map<string, Record<Language, string>>([
+  [
+    "GOVERNED_USECASE_REQUIRED",
+    {
+      zh: "此用例尚未绑定受管软件。请联系发布者选用有许可策略的已发布软件，重新发布用例。",
+      en: "This use case has no managed software binding. Ask the publisher to link a published package with a license policy.",
+    },
+  ],
+  [
+    "LICENSE_POLICY_UNAVAILABLE",
+    {
+      zh: "无法核对该软件版本的许可策略。请联系软件管理员检查已发布版本和许可策略，或更换用例。",
+      en: "The license policy for this revision is unavailable. Ask the software administrator to check the published revision and policy, or choose a different use case.",
+    },
+  ],
+  [
+    "LICENSE_PROVIDER_ENTITLEMENT_REQUIRED",
+    {
+      zh: "算力中心缺少软件来源或安装授权。请联系算力中心管理员核实。",
+      en: "Ask the provider administrator to verify the software source and installation entitlements.",
+    },
+  ],
+  [
+    "LICENSE_CONSUMER_ENTITLEMENT_REQUIRED",
+    {
+      zh: "需要软件使用授权。请在软件生态的授权与发布管理中申请。",
+      en: "Request permission to use the software under Access and publishing management in the Software Center.",
+    },
+  ],
+  [
+    "LICENSE_ACCEPTANCE_REQUIRED",
+    {
+      zh: "使用该软件前需要确认许可条款。请在软件生态核对授权。",
+      en: "Review the software terms and confirm license acceptance in the Software Center.",
+    },
+  ],
+  [
+    "LICENSE_UNKNOWN_AUTO_INSTALL_DENIED",
+    {
+      zh: "许可策略不允许自动安装。请关闭自动安装并选择已安装该软件的集群。",
+      en: "Automatic installation is unavailable under this license. Disable it and choose a cluster with the software installed.",
+    },
+  ],
+]);
+
 function language(): Language {
   let current = "";
   try {
@@ -155,6 +200,10 @@ export function toUserFacingError(error: unknown, fallback?: string): string {
 
   if (effectiveCode === "NETDRIVE_INVALID_PATH") return copy.invalidNetDrivePath;
   if (status === 401 || effectiveCode === "UNAUTHORIZED") return copy.unauthorized;
+  if (status === 403 && reason) {
+    const specific = softwarePrerequisites.get(reason);
+    if (specific) return specific[lang];
+  }
   if (effectiveCode === "MOBILE_HIGH_RISK_MUTATION_BLOCKED") return copy.desktopRequired;
   if (
     status === 403 ||
@@ -165,6 +214,11 @@ export function toUserFacingError(error: unknown, fallback?: string): string {
     return copy.forbidden;
   }
   if (status === 404 || effectiveCode === "NOT_FOUND") return copy.notFound;
+  if (status === 409 && reason === "PUBLISHED_VERSION_CONFLICT") {
+    return lang === "zh"
+      ? "此名称和版本已有不同的发布内容。请改用新版本号后重新提交。"
+      : "Different content is already published under this name and version. Change the version number and submit again.";
+  }
   if (status === 409 || effectiveCode === "CONFLICT") return copy.conflict;
   if (
     status === 400 ||

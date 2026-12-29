@@ -2,6 +2,7 @@ export * from "./agent-update";
 export * from "./audit-events";
 export * from "./auth/ownership";
 export * from "./authz-projection";
+export * from "./chemical-element";
 export * from "./compute-providers";
 export * from "./constants/errors";
 export * from "./constants/job-status";
@@ -16,6 +17,8 @@ export * from "./interconnect";
 // NetDrive shared schemas (PRD F18).
 export * from "./netdrive-types";
 export * from "./offline-delivery";
+// P4 usecase→command materialization (namespaced).
+export * from "./published-version";
 export * from "./sandbox";
 export * from "./scheduler-accounting";
 // placement-pipeline trace types (preview + post-decision audit).
@@ -52,7 +55,6 @@ export * from "./spack-repositories";
 export * from "./spack-source-audit";
 export * from "./spack-upstream";
 export * from "./storage-quota";
-// P4 usecase→command materialization (namespaced).
 export * as usecase from "./usecase";
 export type { FileInputValue, FileValue } from "./usecase/materialize";
 export * from "./utils/api-error";
