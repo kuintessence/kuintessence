@@ -10,6 +10,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
+import { PageHeader } from "../ui/page";
 import { PaginationControls } from "../ui/pagination-controls";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 
@@ -206,8 +207,8 @@ export function AuditSearchPanel() {
   };
 
   return (
-    <div className="@container space-y-4" data-testid="cp-audit-panel">
-      <h1 className="break-words text-2xl font-semibold tracking-tight">{t("cp.audit.title")}</h1>
+    <div className="@container space-y-5" data-testid="cp-audit-panel">
+      <PageHeader title={t("cp.audit.title")} />
 
       <form
         onSubmit={(event) => {

@@ -39,6 +39,8 @@ export function SpackInstallBindingEditor({
     <section
       className="min-w-0 space-y-3 border-border py-3"
       data-testid="spack-install-binding-editor"
+      data-flow-target="g19.n4"
+      tabIndex={-1}
       aria-label={t("materials.installBinding.title")}
     >
       <h3 className="text-sm font-semibold">{t("materials.installBinding.title")}</h3>

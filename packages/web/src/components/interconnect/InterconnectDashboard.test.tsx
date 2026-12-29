@@ -18,8 +18,9 @@ vi.mock("../../lib/auth", () => ({
 vi.mock("../../lib/platform-capabilities", () => ({
   usePlatformCapability: () => ({ allowed: true, ready: true, error: null }),
 }));
-vi.mock("../ThemeProvider", () => ({ useTheme: () => ({ resolved: "light" }) }));
-vi.mock("echarts-for-react", () => ({ default: () => null }));
+vi.mock("../function-maps/FunctionMaps", () => ({
+  FunctionMaps: ({ ids }: { ids: string[] }) => <button type="button">{ids.join(" ")}</button>,
+}));
 vi.mock("./InterconnectMap", () => ({ InterconnectMap: () => null }));
 
 const snapshot: InterconnectSnapshot = {
@@ -72,6 +73,14 @@ test.each(["provider", "operator"] as const)(
       </QueryClientProvider>,
     );
     await screen.findAllByText("组织 B");
+    const mapButton = screen.queryByRole("button", { name: "D03 G11" });
+    if (mode === "operator") {
+      const title = screen.getByRole("heading", { level: 1 });
+      expect(mapButton?.parentElement).toBe(title.parentElement);
+    } else {
+      expect(mapButton).toBeNull();
+    }
+    expect(screen.getByRole("region", { name: "资源明细" })).toBeTruthy();
     expect(screen.queryByText(`站点 ${orgA}`)).toBeNull();
     expect(screen.getByRole("link", { name: "全部组织" }).getAttribute("href")).toBe(
       mode === "operator" ? "/interconnect" : "/cp/interconnect",
@@ -205,21 +214,6 @@ test("invalid metadata identifies the field in the selected language", () => {
   expect(onSave).not.toHaveBeenCalled();
 });
 
-vi.mock("../function-maps/FunctionMaps", () => ({
-  FunctionMaps: ({
-    dashboard,
-    common,
-  }: {
-    dashboard?: import("react").ReactNode;
-    common?: import("react").ReactNode;
-  }) => (
-    <>
-      {common}
-      {dashboard}
-    </>
-  ),
-}));
-
 for (const mode of ["operator", "provider"] as const) {
   test.each(["centers", "clusters", "links"] as const)(
     `${mode} resource page %s filters and supports edit/delete`,
@@ -267,6 +261,7 @@ for (const mode of ["operator", "provider"] as const) {
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       expect(within(table).getAllByRole("row")).toHaveLength(3);
       expect(screen.queryByText("资源分布")).toBeNull();
+      expect(screen.queryByRole("button", { name: "D03 G11" })).toBeNull();
       expect(screen.queryByText("查看数值")).toBeNull();
       const change = (label: string, value: string) =>
         fireEvent.change(nativeControl(screen.getByRole("combobox", { name: label })), {

@@ -6,7 +6,6 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ACTIVE_ORGANIZATION_STORAGE_KEY } from "../../lib/active-organization";
 import { clearAuth, setAuth } from "../../lib/auth";
@@ -70,12 +69,11 @@ function mount(
   ids: string[],
   onOpen?: (node: MapNode) => boolean,
   entry = "/?projectId=p&region=east",
-  dashboard?: ReactNode,
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   clients.push(client);
   const root = createRootRoute({
-    component: () => <FunctionMaps ids={ids} onOpen={onOpen} dashboard={dashboard} />,
+    component: () => <FunctionMaps ids={ids} onOpen={onOpen} />,
   });
   const router = createRouter({
     routeTree: root,
@@ -89,7 +87,7 @@ function mount(
   return { client, router };
 }
 async function expandMap() {
-  const toggle = await screen.findByRole("button", { name: "展开" });
+  const toggle = await screen.findByRole("button", { name: /资源关系|业务流程|运行状态/ });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(toggle);
 }
@@ -100,7 +98,7 @@ test("explains nodes before navigation and retains project/region scope", async 
   fireEvent.click(node[0] as HTMLElement);
   expect(screen.getByRole("heading", { name: "作业" })).toBeTruthy();
   expect(router.state.location.pathname).toBe("/");
-  fireEvent.click(screen.getByRole("button", { name: "打开已有入口" }));
+  fireEvent.click(screen.getByRole("button", { name: "前往页面" }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/jobs"));
   expect(router.state.location.search).toMatchObject({ projectId: "p", region: "east" });
 });
@@ -110,7 +108,7 @@ test("opens an existing form callback without navigation or production mutation"
   await expandMap();
   const nodes = await screen.findAllByRole("button", { name: /资源选择/ });
   fireEvent.click(nodes[0] as HTMLElement);
-  fireEvent.click(screen.getByRole("button", { name: "打开已有入口" }));
+  fireEvent.click(screen.getByRole("button", { name: "前往页面" }));
   expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: "g01.n2" }));
   expect(router.state.location.pathname).toBe("/");
   expect(
@@ -160,11 +158,9 @@ const preferenceKey = "kq.function-maps.v1:member%40example.test";
 test("an authorized node target overrides URL and fixed defaults without rewriting them", async () => {
   const stored = { ...DEFAULT_MAP_PREFERENCES, dual: { mode: "fixed", fixed: "data" } };
   localStorage.setItem(preferenceKey, JSON.stringify(stored));
-  mount(["D01"], undefined, "/?mapNode=d01.n1&mapView=data", <p>已有数据概览</p>);
-  expect(await screen.findByRole("dialog")).toBeTruthy();
-  expect(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe(
-    "资源关系",
-  );
+  mount(["D01"], undefined, "/?mapNode=d01.n1&mapView=data");
+  expect(await screen.findByRole("button", { name: "前往页面" })).toBeTruthy();
+  expect(screen.queryByRole("tab")).toBeNull();
   expect(localStorage.getItem(preferenceKey)).toBe(JSON.stringify(stored));
 });
 test.each(["missing-node", "g21.n4"])(
@@ -173,10 +169,11 @@ test.each(["missing-node", "g21.n4"])(
     grants = ["delegation.read"];
     const stored = { ...DEFAULT_MAP_PREFERENCES, pages: { G21: { last: "data" } } };
     localStorage.setItem(preferenceKey, JSON.stringify(stored));
-    mount(["G21"], undefined, `/?mapNode=${mapNode}&mapView=data`, <p>已有数据概览</p>);
+    mount(["G21"], undefined, `/?mapNode=${mapNode}&mapView=data`);
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "数据概览" }).getAttribute("aria-selected")).toBe(
-        "true",
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining("/federation/capabilities"),
+        expect.anything(),
       ),
     );
     expect(screen.queryByRole("dialog")).toBeNull();

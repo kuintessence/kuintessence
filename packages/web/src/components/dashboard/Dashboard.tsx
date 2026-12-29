@@ -123,8 +123,7 @@ export function Dashboard() {
     : null;
   const hourlyTotal = useMemo(() => buckets.reduce((acc, b) => acc + b.count, 0), [buckets]);
 
-  // The map applies the default view once per visit. Wait for a real history
-  // result so a slow request is never treated as an empty workspace.
+  // A slow history request must not be treated as an empty workspace.
   const noHistory = totalJobs === 0 && totalRuns === 0;
   const waitingForHistory = jobsQ.isPending || workflowsQ.isPending;
   const waitingForResources = !local && agentsQ.isPending;
@@ -147,154 +146,134 @@ export function Dashboard() {
 
   return (
     <PageShell className="kq-list-page kq-overview space-y-6" data-testid="dashboard">
-      <PageHeader title={t("dashboard.title")} />
-      <FunctionMaps
-        ids={["D01"]}
-        recommended={bootstrap ? "diagram" : "data"}
-        common={
-          <>
-            {dashboardError ? (
-              <div
-                className=" p-3 text-sm text-status-failed"
-                data-testid="dashboard-load-error"
-                role="alert"
-              >
-                {toUserFacingError(dashboardError, t("dashboard.loadFailed"))}
+      <PageHeader title={t("dashboard.title")} mapAction={<FunctionMaps ids={["D01"]} />} />
+      {dashboardError ? (
+        <div className="text-sm text-status-failed" data-testid="dashboard-load-error" role="alert">
+          {toUserFacingError(dashboardError, t("dashboard.loadFailed"))}
+        </div>
+      ) : null}
+
+      {bootstrap && resourcesKnown ? (
+        <QuickStart
+          onSubmitted={refresh}
+          checkResources={!local && onlineAgentCount(agents) === 0}
+        />
+      ) : null}
+
+      <div className="kq-stats grid grid-cols-2 gap-3 fluent:md:gap-4 xl:grid-cols-4">
+        <StatCard
+          title={t("dashboard.activeJobs")}
+          icon={ListTodo}
+          tone="running"
+          href={summary ? "/jobs?view=active" : undefined}
+          value={!jobsQ.isSuccess || partialJobs ? "—" : (summary?.active ?? activeJobCount(jobs))}
+          hint={
+            !jobsQ.isSuccess
+              ? t("dashboard.unavailable")
+              : partialJobs
+                ? t("dashboard.partial", { count: totalJobs })
+                : t("common.total", { count: totalJobs })
+          }
+          testId="stat-active-jobs"
+        />
+        <StatCard
+          title={t("dashboard.workflowsInFlight")}
+          icon={GitBranch}
+          tone="running"
+          value={
+            !workflowsQ.isSuccess || partialRuns
+              ? "—"
+              : (workflowsQ.data?.summary?.active ?? activeWorkflowCount(runs))
+          }
+          hint={
+            !workflowsQ.isSuccess
+              ? t("dashboard.unavailable")
+              : partialRuns
+                ? t("dashboard.partial", { count: totalRuns })
+                : t("common.total", { count: totalRuns })
+          }
+          testId="stat-active-workflows"
+        />
+        <StatCard
+          title={t("dashboard.agentsOnline")}
+          icon={Server}
+          value={agentsQ.error ? "—" : onlineAgentCount(agents)}
+          hint={
+            agentsQ.error
+              ? t("dashboard.unavailable")
+              : t("common.registered", { count: agents.length })
+          }
+          testId="stat-agents-online"
+        />
+        <StatCard
+          title={t("dashboard.submissions24h")}
+          icon={Activity}
+          href={submissionSearch ? `/jobs?${submissionSearch}` : undefined}
+          value={!jobsQ.isSuccess || partialJobs ? "—" : hourlyTotal}
+          hint={
+            !jobsQ.isSuccess || partialJobs
+              ? t("dashboard.unavailable")
+              : t("dashboard.hourlyBuckets")
+          }
+          testId="stat-throughput-total"
+        />
+      </div>
+      <div
+        className={
+          showThroughput
+            ? "grid grid-cols-1 items-start fluent:items-stretch gap-4 lg:grid-cols-3"
+            : "space-y-4"
+        }
+      >
+        {showThroughput ? (
+          <section className="kq-list-surface lg:col-span-2" data-testid="throughput-card">
+            <CardHeader>
+              <CardTitle className="kq-section-title">
+                {t("dashboard.submissionsLast24h")}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {jobsQ.error ? (
+                <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
+                  {t("dashboard.unavailable")}
+                </div>
+              ) : (
+                <ThroughputChart data={buckets} />
+              )}
+            </CardContent>
+          </section>
+        ) : null}
+
+        <section className="kq-list-surface fluent:self-stretch" data-testid="agents-card">
+          <CardHeader>
+            <CardTitle className="kq-section-title">{t("dashboard.agents")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {agentsQ.error ? (
+              <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
+                {t("dashboard.unavailable")}
               </div>
-            ) : null}
-
-            {bootstrap && resourcesKnown ? (
-              <QuickStart
-                onSubmitted={refresh}
-                checkResources={!local && onlineAgentCount(agents) === 0}
-              />
-            ) : null}
-          </>
-        }
-        dashboard={
-          <div className="space-y-6">
-            <div className="kq-stats grid grid-cols-2 gap-3 fluent:md:gap-4 xl:grid-cols-4">
-              <StatCard
-                title={t("dashboard.activeJobs")}
-                icon={ListTodo}
-                tone="running"
-                href={summary ? "/jobs?view=active" : undefined}
-                value={
-                  !jobsQ.isSuccess || partialJobs ? "—" : (summary?.active ?? activeJobCount(jobs))
-                }
-                hint={
-                  !jobsQ.isSuccess
-                    ? t("dashboard.unavailable")
-                    : partialJobs
-                      ? t("dashboard.partial", { count: totalJobs })
-                      : t("common.total", { count: totalJobs })
-                }
-                testId="stat-active-jobs"
-              />
-              <StatCard
-                title={t("dashboard.workflowsInFlight")}
-                icon={GitBranch}
-                tone="running"
-                value={
-                  !workflowsQ.isSuccess || partialRuns
-                    ? "—"
-                    : (workflowsQ.data?.summary?.active ?? activeWorkflowCount(runs))
-                }
-                hint={
-                  !workflowsQ.isSuccess
-                    ? t("dashboard.unavailable")
-                    : partialRuns
-                      ? t("dashboard.partial", { count: totalRuns })
-                      : t("common.total", { count: totalRuns })
-                }
-                testId="stat-active-workflows"
-              />
-              <StatCard
-                title={t("dashboard.agentsOnline")}
-                icon={Server}
-                value={agentsQ.error ? "—" : onlineAgentCount(agents)}
-                hint={
-                  agentsQ.error
-                    ? t("dashboard.unavailable")
-                    : t("common.registered", { count: agents.length })
-                }
-                testId="stat-agents-online"
-              />
-              <StatCard
-                title={t("dashboard.submissions24h")}
-                icon={Activity}
-                href={submissionSearch ? `/jobs?${submissionSearch}` : undefined}
-                value={!jobsQ.isSuccess || partialJobs ? "—" : hourlyTotal}
-                hint={
-                  !jobsQ.isSuccess || partialJobs
-                    ? t("dashboard.unavailable")
-                    : t("dashboard.hourlyBuckets")
-                }
-                testId="stat-throughput-total"
-              />
-            </div>
-            <div
-              className={
-                showThroughput
-                  ? "grid grid-cols-1 items-start fluent:items-stretch gap-4 lg:grid-cols-3"
-                  : "space-y-4"
+            ) : (
+              <AgentsTable agents={agents} />
+            )}
+          </CardContent>
+        </section>
+      </div>
+      {canViewAuditLog ? (
+        <section className="kq-list-surface" data-testid="events-card">
+          <CardHeader>
+            <CardTitle className="kq-section-title">{t("dashboard.recentActivity")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <EventsList
+              entries={auditQ.data?.entries ?? []}
+              forbidden={
+                !canViewAuditLog || (auditQ.data as { forbidden?: boolean } | undefined)?.forbidden
               }
-            >
-              {showThroughput ? (
-                <section className="kq-list-surface lg:col-span-2" data-testid="throughput-card">
-                  <CardHeader>
-                    <CardTitle className="kq-section-title">
-                      {t("dashboard.submissionsLast24h")}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    {jobsQ.error ? (
-                      <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-                        {t("dashboard.unavailable")}
-                      </div>
-                    ) : (
-                      <ThroughputChart data={buckets} />
-                    )}
-                  </CardContent>
-                </section>
-              ) : null}
-
-              <section className="kq-list-surface fluent:self-stretch" data-testid="agents-card">
-                <CardHeader>
-                  <CardTitle className="kq-section-title">{t("dashboard.agents")}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {agentsQ.error ? (
-                    <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-                      {t("dashboard.unavailable")}
-                    </div>
-                  ) : (
-                    <AgentsTable agents={agents} />
-                  )}
-                </CardContent>
-              </section>
-            </div>
-            {canViewAuditLog ? (
-              <section className="kq-list-surface" data-testid="events-card">
-                <CardHeader>
-                  <CardTitle className="kq-section-title">
-                    {t("dashboard.recentActivity")}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <EventsList
-                    entries={auditQ.data?.entries ?? []}
-                    forbidden={
-                      !canViewAuditLog ||
-                      (auditQ.data as { forbidden?: boolean } | undefined)?.forbidden
-                    }
-                  />
-                </CardContent>
-              </section>
-            ) : null}
-          </div>
-        }
-      />
+            />
+          </CardContent>
+        </section>
+      ) : null}
     </PageShell>
   );
 }

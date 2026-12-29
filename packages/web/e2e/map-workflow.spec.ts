@@ -139,11 +139,15 @@ test("workflow start options retain card boundaries", async ({ page }, info) => 
   await expect(page.getByTestId("workflow-start-template")).toHaveCSS("border-top-width", "1px");
   await page.screenshot({ path: info.outputPath("workflow-start.png"), fullPage: true });
 });
-test("diagram views, collapse and central appearance settings", async ({ page }, info) => {
+test("title diagrams, nested focus return and central appearance settings", async ({
+  page,
+}, info) => {
   await page.setViewportSize({ width: 1449, height: 770 });
   await open(page, "fixture=maps", "light");
-  await expect(page.getByRole("tab", { name: "数据概览" })).toBeVisible();
-  await page.getByRole("tab", { name: "资源关系" }).click();
+  const trigger = page.locator('[data-map-region="D02"]');
+  await expect(page.getByRole("tab", { name: "数据概览" })).toHaveCount(0);
+  await expect(page.getByTestId("cp-kpi-jobsCompleted")).toBeVisible();
+  await trigger.click();
   await page.locator(".function-map-node").filter({ hasText: "提供方资料" }).click();
   await expect(page.getByRole("dialog")).toContainText("主要功能");
   await expect(page.getByRole("dialog")).toContainText("算力中心 / 运营资料");
@@ -165,20 +169,22 @@ test("diagram views, collapse and central appearance settings", async ({ page },
   }
   await popup.screenshot({ path: info.outputPath("node-details.png"), animations: "disabled" });
   await page.keyboard.press("Escape");
+  await expect(page.locator(".function-map-node").filter({ hasText: "提供方资料" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  const personal = page.locator('[data-map-region="D05"]');
   await page.getByRole("button", { name: "个人中心", exact: true }).click();
-  await page.getByRole("button", { name: "展开", exact: true }).click();
+  await personal.click();
   await expect(page.locator(".function-map-canvas")).toBeVisible();
-  await page.getByRole("button", { name: "收起", exact: true }).click();
+  await page.keyboard.press("Escape");
   await expect(page.locator(".function-map-canvas")).toBeHidden();
   await page.getByRole("button", { name: "外观与界面", exact: true }).click();
   await page.getByLabel("连线效果").selectOption("flow");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.screenshot({ path: info.outputPath("preferences.png"), fullPage: true });
   await page.getByRole("button", { name: "算力中心", exact: true }).click();
-  await expect(page.getByRole("tab", { name: "资源关系" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
   await expect(page.locator(".function-map-canvas")).toHaveAttribute("data-flow", "true");
   await page.screenshot({ path: info.outputPath("resource-view.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -186,5 +192,5 @@ test("diagram views, collapse and central appearance settings", async ({ page },
   await expect(page.getByTestId("cp-kpi-jobsCompleted")).toBeVisible();
   await page.setViewportSize({ width: 1449, height: 770 });
   await page.getByRole("button", { name: "个人中心", exact: true }).click();
-  await expect(page.getByRole("button", { name: "展开", exact: true })).toBeVisible();
+  await expect(personal).toBeVisible();
 });

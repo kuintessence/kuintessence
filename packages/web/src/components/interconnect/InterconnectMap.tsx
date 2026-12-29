@@ -35,6 +35,7 @@ export function InterconnectMap({
   view,
   onView,
   onCenters,
+  onUnlocated,
   onLink,
   onSave,
   saving,
@@ -43,6 +44,7 @@ export function InterconnectMap({
   view: MapView;
   onView: (v: MapView) => void;
   onCenters: (ids: string[]) => void;
+  onUnlocated: (ids: string[]) => void;
   onLink: (id: string) => void;
   onSave: () => void;
   saving: boolean;
@@ -86,6 +88,9 @@ export function InterconnectMap({
   const located = snapshot.centers.filter(
     (c): c is LocatedCenter => c.metadata.longitude !== null && c.metadata.latitude !== null,
   );
+  const unlocatedIds = snapshot.centers
+    .filter(({ metadata }) => metadata.longitude === null || metadata.latitude === null)
+    .map((center) => center.id);
   const visible = located.filter(
     (c) =>
       view.level === "world" ||
@@ -229,51 +234,54 @@ export function InterconnectMap({
     });
   };
   return (
-    <section className="overflow-hidden border-border " aria-label={t("interconnect.mapLabel")}>
-      <div className="kq-fill-row border-b border-border py-3">
-        <h2 className="mr-auto font-semibold">{t("interconnect.mapTitle")}</h2>
-        <NativeSelect
-          aria-label={t("interconnect.mapLevel")}
-          value={view.level}
-          onChange={(e) => changeLevel(e.target.value as MapView["level"])}
-        >
-          <option value="world">{t("interconnect.world")}</option>
-          <option value="china">{t("interconnect.china")}</option>
-          <option value="province">{t("interconnect.provinceLevel")}</option>
-        </NativeSelect>
-        {view.level === "province" && (
-          <ResourceSelectField
-            resourceType="regions"
-            aria-label={t("interconnect.province")}
-            value={view.region}
-            onChange={(e) => changeLevel("province", e.target.value)}
+    <section className="min-w-0" aria-label={t("interconnect.mapLabel")}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="kq-section-title text-lg font-semibold">{t("interconnect.mapTitle")}</h2>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <NativeSelect
+            aria-label={t("interconnect.mapLevel")}
+            value={view.level}
+            onChange={(e) => changeLevel(e.target.value as MapView["level"])}
           >
-            {provinces.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </ResourceSelectField>
-        )}
-        <Button
-          variant="outline"
-          size="sm"
-          className="flex-none"
-          aria-label={t("interconnect.zoomOut")}
-          onClick={() => onView({ ...view, zoom: Math.max(0.5, view.zoom / 1.5) })}
-        >
-          <Minus className="h-4 w-4" aria-hidden="true" />
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="flex-none"
-          aria-label={t("interconnect.zoomIn")}
-          onClick={() => onView({ ...view, zoom: Math.min(64, view.zoom * 1.5) })}
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-        </Button>
-        <Button variant="outline" size="sm" disabled={saving} onClick={onSave}>
-          {t("interconnect.saveView")}
-        </Button>
+            <option value="world">{t("interconnect.world")}</option>
+            <option value="china">{t("interconnect.china")}</option>
+            <option value="province">{t("interconnect.provinceLevel")}</option>
+          </NativeSelect>
+          {view.level === "province" && (
+            <ResourceSelectField
+              className="w-32"
+              resourceType="regions"
+              aria-label={t("interconnect.province")}
+              value={view.region}
+              onChange={(e) => changeLevel("province", e.target.value)}
+            >
+              {provinces.map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+            </ResourceSelectField>
+          )}
+          <Button
+            variant="outline"
+            size="icon"
+            disabled={view.zoom <= 0.5 || !mapName}
+            aria-label={t("interconnect.zoomOut")}
+            onClick={() => onView({ ...view, zoom: Math.max(0.5, view.zoom / 1.5) })}
+          >
+            <Minus className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            disabled={view.zoom >= 64 || !mapName}
+            aria-label={t("interconnect.zoomIn")}
+            onClick={() => onView({ ...view, zoom: Math.min(64, view.zoom * 1.5) })}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <Button variant="outline" disabled={saving || !mapName} onClick={onSave}>
+            {t("interconnect.saveView")}
+          </Button>
+        </div>
       </div>
       {maps.error ? (
         <div role="alert" className="p-6">
@@ -281,7 +289,7 @@ export function InterconnectMap({
           <Button onClick={() => void maps.refetch()}>{t("interconnect.retry")}</Button>
         </div>
       ) : !mapName ? (
-        <p className="p-6">
+        <p role="status" className="p-6">
           {maps.isPending ? t("interconnect.mapLoading") : t("interconnect.regionMissing")}
         </p>
       ) : (
@@ -289,7 +297,8 @@ export function InterconnectMap({
           ref={chart}
           option={option}
           notMerge
-          style={{ height: 440 }}
+          className="rounded-lg bg-muted/40"
+          style={{ height: "clamp(16rem, 56cqi, 27.5rem)" }}
           onChartReady={() => setProjectionRevision((n) => n + 1)}
           onEvents={{
             georoam: () => {
@@ -346,27 +355,26 @@ export function InterconnectMap({
           }}
         />
       )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-border py-3 text-xs text-muted-foreground">
-        {Object.entries(statusLabels).map(([status, label]) => (
-          <span key={status} className="flex items-center gap-1.5">
-            <span
-              className="h-2.5 w-2.5 "
-              style={{ backgroundColor: STATUS_COLORS[status as keyof typeof STATUS_COLORS] }}
-            />
-            {label}
-          </span>
-        ))}
-        <span>{t("interconnect.mapLegend")}</span>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {Object.entries(statusLabels).map(([status, label]) => (
+            <span key={status} className="flex items-center gap-1.5">
+              <span
+                className="size-2.5 rounded-full"
+                style={{ backgroundColor: STATUS_COLORS[status as keyof typeof STATUS_COLORS] }}
+              />
+              {label}
+            </span>
+          ))}
+        </div>
+        <span className="text-balance">{t("interconnect.mapLegend")}</span>
         <button
           type="button"
-          className="ml-auto underline"
-          onClick={() =>
-            onCenters(
-              snapshot.centers.filter((c) => c.metadata.longitude === null).map((c) => c.id),
-            )
-          }
+          className="ml-auto py-1 enabled:cursor-pointer enabled:text-brand enabled:underline enabled:underline-offset-4"
+          disabled={!unlocatedIds.length}
+          onClick={() => onUnlocated(unlocatedIds)}
         >
-          {t("interconnect.unlocated", { total: snapshot.centers.length - located.length })}
+          {t("interconnect.unlocated", { total: unlocatedIds.length })}
         </button>
       </div>
     </section>

@@ -51,7 +51,11 @@ export function MaterialManagementEditors({
         setMode(value);
       }}
     >
-      <TabsList aria-label={t("materials.managementEditors")}>
+      <TabsList
+        aria-label={t("materials.managementEditors")}
+        data-flow-target="g19.n3"
+        tabIndex={-1}
+      >
         <TabsTrigger value="lifecycle" disabled={locked}>
           {t("materials.lifecycleTab")}
         </TabsTrigger>

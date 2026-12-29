@@ -16,11 +16,13 @@ function viewportLimit() {
 
 export function ProcessFlow({
   model,
+  inDialog,
   language,
   appearance,
   onSelect,
 }: {
   model: FunctionMap;
+  inDialog: boolean;
   language: string;
   appearance: MapPreferences["appearance"];
   onSelect: (id: string) => void;
@@ -54,7 +56,10 @@ export function ProcessFlow({
       title={mapText(model.title, language)}
       locale={language}
       appearance={{ ...model.flowOptions?.appearance, grid: false }}
-      maxHeight={Math.min(360, heightLimit, model.flowOptions?.maxHeight ?? 360)}
+      // An open dialog already owns scrolling. A second height limit would open another panel.
+      maxHeight={
+        inDialog ? undefined : Math.min(360, heightLimit, model.flowOptions?.maxHeight ?? 360)
+      }
       nodes={nodes}
       edges={edges}
       showHeader={false}
@@ -76,7 +81,7 @@ export function ProcessFlow({
       renderNode={({ node }) => (
         <>
           {node.icon}
-          <span>{node.label}</span>
+          <span data-map-node={node.id}>{node.label}</span>
         </>
       )}
       onSelect={(node) => {

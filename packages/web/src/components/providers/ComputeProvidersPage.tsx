@@ -122,10 +122,24 @@ function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
   const title = t(mode === "operator" ? "providers.title" : "providers.selfTitle");
   return (
     <PageShell data-testid="compute-providers-page">
-      <PageHeader title={title} />
+      <PageHeader
+        title={title}
+        actions={
+          mode === "operator" && canEdit && !query.error ? (
+            <Button
+              onClick={() => {
+                setSelected(null);
+                setEditing(true);
+              }}
+            >
+              {t("providers.create")}
+            </Button>
+          ) : null
+        }
+      />
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <form
-          className="flex min-w-0 flex-1 gap-2"
+          className="flex min-w-0 max-w-lg flex-1 gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             setSearch(String(new FormData(event.currentTarget).get("search") ?? "").trim());
@@ -151,16 +165,6 @@ function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
           onClick={() => query.refetch()}
           label={t("providers.refresh")}
         ></RefreshButton>
-        {mode === "operator" && canEdit && !query.error && (
-          <Button
-            onClick={() => {
-              setSelected(null);
-              setEditing(true);
-            }}
-          >
-            {t("providers.create")}
-          </Button>
-        )}
       </div>
       {data?.canManage && mobileReadOnly && (
         <p className="text-sm text-muted-foreground">{t("providers.desktopEdit")}</p>
@@ -254,6 +258,7 @@ function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
                       </TableCell>
                       <TableCell className="px-4 py-3">
                         <Button
+                          className="-ms-3"
                           variant="ghost"
                           size="sm"
                           onClick={() => openProvider(provider.id, canEdit)}

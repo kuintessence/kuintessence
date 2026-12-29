@@ -8,7 +8,7 @@ import { CpAccountsPage } from "../cp/CpAccountsPage";
 import { CpAgentsTable } from "../cp/CpAgentsTable";
 import { CpQueuesPage } from "../cp/CpQueuesPage";
 import { SoftwarePolicyTable } from "../cp/SoftwarePolicyTable";
-import { Button } from "../ui/button";
+import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { PageHeader } from "../ui/page";
 import { RefreshButton } from "../ui/refresh-button";
 import { OperationsAttentionCards } from "./OperationsAttentionCards";
@@ -29,23 +29,15 @@ export function isOperationsResourceArea(area: string): area is ResourceArea {
 }
 
 export function OperationsResources({ area }: { area: ResourceArea }) {
-  const { t } = useTranslation();
   const organizationId = useActiveOrganizationId();
   return (
     <div className="space-y-5" data-testid="operations-resources">
-      {area === "clusters" && (
-        <div className="flex justify-end">
-          <Button asChild>
-            <a href="/operations#registration">{t("cp.nav.agentRegistration")}</a>
-          </Button>
-        </div>
-      )}
       <Fragment key={`${area}:${organizationId ?? "all"}`}>
         {area === "overview" && <OperationsOverview />}
-        {area === "clusters" && <CpAgentsTable />}
+        {area === "clusters" && <CpAgentsTable registrationHref="/operations#registration" />}
         {area === "registration" && <AgentRegistrationPage />}
         {area === "queues" && <CpQueuesPage registrationHref="/operations#registration" />}
-        {area === "accounts" && <CpAccountsPage />}
+        {area === "accounts" && <CpAccountsPage mapAction={<FunctionMaps ids={["G29"]} />} />}
         {area === "software" && <SoftwarePolicyTable canManage />}
         {area === "users" && <PlatformUsersTable />}
       </Fragment>
@@ -92,7 +84,7 @@ function OperationsOverview() {
           ></RefreshButton>
         </div>
       ) : null}
-      <dl className="grid grid-cols-2 gap-5 border-border py-5 md:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-5 md:grid-cols-4">
         {counts.map((item) => (
           <div key={item.label}>
             <dt className="text-sm text-muted-foreground">{t(item.label)}</dt>

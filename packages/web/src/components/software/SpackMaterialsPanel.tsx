@@ -88,6 +88,8 @@ export function SpackMaterialsPanel({
       className="min-w-0 space-y-3 py-4"
       aria-label={t("materials.title")}
       data-testid="spack-materials-panel"
+      data-flow-fallback="g19.n2 g19.n3 g19.n4"
+      tabIndex={-1}
     >
       <h2 className="text-base font-semibold">{t("materials.title")}</h2>
       {sessionKey === null ? (

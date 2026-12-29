@@ -74,10 +74,7 @@ export function infrastructureRuntime(input: {
     observations.push({
       nodeId: "g05.collection",
       acquisition: input.state === "ready" ? "no-data" : input.state,
-      facts: text(
-        "未取得可显示实例；不推断集群健康或连接故障。",
-        "No displayable instances; no cluster health or connection fault is inferred.",
-      ),
+      facts: text("未获取接入代理的运行数据。", "No agent runtime data available."),
       source: "GET /cp/agents",
       observedAt: null,
       fetchedAt: input.fetchedAt ? new Date(input.fetchedAt).toISOString() : null,
@@ -87,10 +84,15 @@ export function infrastructureRuntime(input: {
     nodes,
     edges: [],
     observations,
-    notice: text(
-      `仅显示当前获准范围内前 ${shown.length} / ${agents.length} 个 Agent。`,
-      `Showing the first ${shown.length} of ${agents.length} authorized Agents.`,
-    ),
+    notice:
+      input.state === "ready" && agents.length === 0
+        ? text("当前算力中心暂无接入代理。", "No agents are connected to this compute center.")
+        : shown.length < agents.length
+          ? text(
+              `共 ${agents.length} 个接入代理，显示前 ${shown.length} 个。`,
+              `Showing the first ${shown.length} of ${agents.length} agents.`,
+            )
+          : text("", ""),
   };
 }
 export interface AuthzHealthSnapshot {

@@ -129,9 +129,15 @@ export function JobResourceMap({ job, placement }: { job: JobDetail; placement?:
       page="job-resources"
       title={language.startsWith("zh") ? "作业资源" : "Job resources"}
       type="dependency"
-      diagram={
-        <FunctionMapView model={jobResourceMap(job, placement)} language={language} embedded />
-      }
-    />
+    >
+      {() => (
+        <FunctionMapView
+          model={jobResourceMap(job, placement)}
+          language={language}
+          embedded
+          inDialog
+        />
+      )}
+    </FunctionMapRegion>
   );
 }

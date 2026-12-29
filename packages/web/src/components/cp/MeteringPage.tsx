@@ -14,7 +14,7 @@ import { Button } from "../ui/button";
 import { CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
-import { PageHeader, PageShell } from "../ui/page";
+import { PageHeader } from "../ui/page";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { MeteringChart } from "./MeteringChart";
 import { MeteringWebhooks } from "./MeteringWebhooks";
@@ -121,6 +121,8 @@ export function MeteringPage({
     <div
       className="flex h-32 items-center justify-center border-border text-sm text-muted-foreground"
       data-testid="metering-empty"
+      data-flow-target="g10.n2"
+      tabIndex={-1}
     >
       {t("cp.metering.empty")}
     </div>
@@ -136,6 +138,8 @@ export function MeteringPage({
           <div
             className="overflow-x-auto overscroll-x-contain border-border"
             data-testid="metering-table-scroll"
+            data-flow-target="g10.n2"
+            tabIndex={-1}
           >
             <Table className="min-w-[44rem] w-full text-sm" data-testid="metering-table">
               <TableHeader className=" text-left text-xs uppercase tracking-wide text-muted-foreground">
@@ -198,8 +202,9 @@ export function MeteringPage({
     </>
   );
   return (
-    <PageShell data-testid="cp-metering-page">
+    <div className="min-w-0 space-y-5" data-testid="cp-metering-page">
       <PageHeader
+        mapAction={showWebhooks ? <FunctionMaps ids={["G10"]} /> : null}
         title={t("cp.metering.title")}
         subtitle={t("cp.metering.subtitle")}
         actions={
@@ -215,7 +220,6 @@ export function MeteringPage({
             </NativeSelect>
             <Button
               variant="outline"
-              size="sm"
               data-testid="metering-export"
               disabled={exporting || rows.length === 0 || Boolean(rangeError)}
               onClick={onExport}
@@ -239,6 +243,7 @@ export function MeteringPage({
             <NativeSelect
               id="metering-period"
               data-testid="metering-period"
+              data-flow-target="g10.n1"
               value={period}
               onChange={(e) => setPeriod(e.target.value as MeteringPeriod)}
             >
@@ -319,9 +324,9 @@ export function MeteringPage({
           </Button>
         </div>
       ) : null}
-      {showWebhooks ? <FunctionMaps ids={["G10"]} dashboard={overview} /> : overview}
+      {overview}
 
       {showWebhooks ? <MeteringWebhooks organizationId={activeOrganizationId} /> : null}
-    </PageShell>
+    </div>
   );
 }

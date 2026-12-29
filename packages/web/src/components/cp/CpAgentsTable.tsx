@@ -27,6 +27,7 @@ import { AgentCertRevokeDialog } from "../agent/AgentCertRevokeDialog";
 import { AgentUpdates } from "../agents/AgentUpdates";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { PageHeader } from "../ui/page";
 import { RefreshButton } from "../ui/refresh-button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 
@@ -49,11 +50,12 @@ function readClusterFilter(embedded: boolean) {
 export function CpAgentsTable({
   embedded = false,
   showQueueLinks = false,
+  registrationHref,
 }: {
   embedded?: boolean;
   showQueueLinks?: boolean;
+  registrationHref?: string;
 }) {
-  const Heading = embedded ? "h2" : "h1";
   const { t } = useTranslation();
   const q = useCpAgents();
   const organizationName = useOrganizationName();
@@ -96,12 +98,23 @@ export function CpAgentsTable({
   }, [q.error]);
 
   return (
-    <div className="kq-agent-list space-y-4" data-testid="cp-agents-table">
-      <Heading
-        className={embedded ? "text-base font-semibold" : "text-2xl font-semibold tracking-tight"}
-      >
-        {t("cp.agents.title")}
-      </Heading>
+    <div className="kq-agent-list space-y-5" data-testid="cp-agents-table">
+      {embedded ? (
+        <h2 className="kq-section-title text-base font-semibold">{t("cp.agents.title")}</h2>
+      ) : (
+        <PageHeader
+          title={t("cp.agents.title")}
+          tabIndex={-1}
+          data-flow-target="g05.collection g05.n2"
+          actions={
+            registrationHref ? (
+              <Button asChild>
+                <a href={registrationHref}>{t("cp.nav.agentRegistration")}</a>
+              </Button>
+            ) : null
+          }
+        />
+      )}
       {alert && (
         <Button type="button" variant="outline" onClick={clearFilter}>
           {t(`cp.common.agentStatus.${alert}`)}
@@ -180,6 +193,8 @@ export function CpAgentsTable({
                   <TableRow
                     className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 p-4 sm:table-row sm:border-border sm:p-0"
                     id={`function-map-agent-${a.id}`}
+                    tabIndex={-1}
+                    data-flow-target={`agent:${a.id}`}
                     data-testid={`cp-agents-row-${a.id}`}
                   >
                     <TableCell className="order-3 col-span-2 min-w-0 font-mono text-xs text-muted-foreground sm:table-cell sm:px-3 sm:py-2 sm:text-foreground">

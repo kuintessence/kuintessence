@@ -71,7 +71,7 @@ test("node details use a dialog and opening an entrance closes it", () => {
   expect(screen.getByRole("dialog")).toBeTruthy();
   expect(container.querySelector('[aria-live="polite"]')).toBeNull();
   expect(onOpen).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "打开已有入口" }));
+  fireEvent.click(screen.getByRole("button", { name: "前往页面" }));
   expect(onOpen).toHaveBeenCalledWith(model.nodes[0]);
   expect(screen.queryByRole("dialog")).toBeNull();
 });

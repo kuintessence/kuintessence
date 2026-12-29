@@ -26,6 +26,17 @@ import { FederationTasksPanel } from "./FederationTasksPanel";
 import { MediaDeliveryPanel, type MediaWorkflowExport } from "./MediaDeliveryPanel";
 import { MediaLogisticsPanel } from "./MediaLogisticsPanel";
 
+const sectionMaps: Record<FederationSection, string[]> = {
+  tasks: ["D06", "G21"],
+  market: ["G22"],
+  agreements: ["G23", "T02"],
+  assets: ["G24"],
+  commercial: [],
+  delivery: ["G26"],
+  cases: ["G27"],
+  logistics: ["G28"],
+};
+
 export function FederationPage({
   mediaExport,
   section = mediaExport ? "delivery" : "agreements",
@@ -107,10 +118,13 @@ function OrganizationAgreements({
         ></RefreshButton>
       </div>
     );
+  const activeOrganization = context.data.organizations.find((org) => org.orgId === organizationId);
+  const mapIds = sectionMaps[section];
   return (
     <>
       <PageHeader
         title={pageTitle}
+        mapAction={activeOrganization && mapIds.length > 0 ? <FunctionMaps ids={mapIds} /> : null}
         actions={
           <div className="kq-form-field w-full sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-2">
             <label htmlFor="federation-organization" className="text-sm font-medium">
@@ -146,29 +160,9 @@ function OrganizationAgreements({
         }
       />
       <FederationRefreshNotice query={context} onRetry={() => void context.refetch()} />
-      {organizationId && context.data.organizations.some((org) => org.orgId === organizationId) ? (
+      {organizationId && activeOrganization ? (
         <FederationPageTitle value={pageTitle}>
           <div key={`${organizationId}:${revision}:${section}`} className="federation-content">
-            {section !== "commercial" ? (
-              <FunctionMaps
-                hideEmpty
-                ids={
-                  section === "tasks"
-                    ? ["D06", "G21"]
-                    : section === "agreements"
-                      ? ["G23", "T02"]
-                      : section === "market"
-                        ? ["G22"]
-                        : section === "assets"
-                          ? ["G24"]
-                          : section === "delivery"
-                            ? ["G26"]
-                            : section === "cases"
-                              ? ["G27"]
-                              : ["G28"]
-                }
-              />
-            ) : null}
             {section === "tasks" ? (
               <FederationTasksPanel
                 scope={{ organizationId, authRevision: revision }}

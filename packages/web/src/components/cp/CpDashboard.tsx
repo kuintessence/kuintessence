@@ -42,234 +42,215 @@ export function CpDashboard() {
 
   return (
     <div className="space-y-6" data-testid="cp-dashboard">
-      <PageHeader title={t("cp.dashboard.title")} />
-      <FunctionMaps
-        ids={["D02"]}
-        common={
-          <>
-            {dashboard.error ? (
-              <p
-                role="alert"
-                className="text-sm text-status-failed"
-                data-testid="cp-dashboard-error"
-              >
-                {toUserFacingError(dashboard.error, t("cp.dashboard.loadFailed"))}
-              </p>
-            ) : null}
-            <CpAttentionCards
-              windowFrom={metrics?.windowFrom}
-              windowTo={metrics?.windowTo}
-              failedJobs={isLoading ? null : metrics.jobsFailed}
-              sickAgents={isLoading ? null : metrics.agentsSick}
-              offlineAgents={isLoading ? null : metrics.agentsOffline}
-            />
-          </>
-        }
-        dashboard={
-          <div className="space-y-6">
-            <div className="kq-ops-workload grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-              <section className="min-w-0 space-y-2" aria-labelledby="cp-jobs-heading">
-                <h2 id="cp-jobs-heading" className="kq-section-title text-sm font-semibold">
-                  {t("cp.dashboard.groups.jobs")}
-                </h2>
-                <div className="grid gap-1 border-y border-border py-2 sm:grid-cols-3">
-                  <KpiTile
-                    title={t("cp.dashboard.kpi.jobsCompleted")}
-                    titleSuffix={t("cp.dashboard.kpi.period24Hours")}
-                    icon={CheckCircle2}
-                    tone={!isLoading && metrics.jobsCompleted > 0 ? "succeeded" : "default"}
-                    value={isLoading ? "—" : metrics.jobsCompleted}
-                    testId="cp-kpi-jobsCompleted"
-                  />
-                  <KpiTile
-                    title={t("cp.dashboard.kpi.jobsFailed")}
-                    titleSuffix={t("cp.dashboard.kpi.period24Hours")}
-                    icon={AlertTriangle}
-                    tone={!isLoading && metrics.jobsFailed > 0 ? "failed" : "default"}
-                    value={isLoading ? "—" : metrics.jobsFailed}
-                    testId="cp-kpi-jobsFailed"
-                  />
-                  <KpiTile
-                    title={t("cp.dashboard.kpi.queueDepthPeak")}
-                    titleSuffix={t("cp.dashboard.kpi.period24Hours")}
-                    icon={Activity}
-                    value={isLoading ? "—" : metrics.queueDepthPeak}
-                    testId="cp-kpi-queueDepthPeak"
-                  />
-                </div>
-              </section>
-              <section className="min-w-0 space-y-2" aria-labelledby="cp-transfer-heading">
-                <h2 id="cp-transfer-heading" className="kq-section-title text-sm font-semibold">
-                  {t("cp.dashboard.groups.transfers")}
-                </h2>
-                <div className="border-y border-border py-2 fluent:grid">
-                  <KpiTile
-                    title={t("cp.dashboard.kpi.bytesTransferred")}
-                    titleSuffix={t("cp.dashboard.kpi.period24Hours")}
-                    icon={HardDrive}
-                    value={isLoading ? "—" : transfer.amount}
-                    unit={isLoading ? undefined : transfer.unit}
-                    testId="cp-kpi-bytesTransferred"
-                  />
-                </div>
-              </section>
-            </div>
-            <section className="space-y-2" aria-labelledby="cp-health-heading">
-              <h2 id="cp-health-heading" className="kq-section-title text-sm font-semibold">
-                {t("cp.dashboard.groups.clusters")}
-              </h2>
-              <div className="kq-ops-health grid grid-cols-1 gap-1 border-y border-border py-2 sm:grid-cols-3">
-                <KpiTile
-                  title={t("cp.dashboard.kpi.agentsHealthy")}
-                  icon={Layers}
-                  tone={!isLoading && metrics.agentsHealthy > 0 ? "succeeded" : "default"}
-                  value={isLoading ? "—" : metrics.agentsHealthy}
-                  testId="cp-kpi-agentsHealthy"
-                />
-                <KpiTile
-                  title={t("cp.dashboard.kpi.agentsSick")}
-                  icon={AlertTriangle}
-                  tone={!isLoading && metrics.agentsSick > 0 ? "failed" : "default"}
-                  value={isLoading ? "—" : metrics.agentsSick}
-                  testId="cp-kpi-agentsSick"
-                />
-                <KpiTile
-                  title={t("cp.dashboard.kpi.agentsOffline")}
-                  icon={ServerOff}
-                  value={isLoading ? "—" : metrics.agentsOffline}
-                  testId="cp-kpi-agentsOffline"
-                />
-              </div>
-            </section>
-
-            <div className="grid gap-x-6 gap-y-1 sm:grid-cols-3">
-              <OperationalSummary
-                label={t("cp.dashboard.summary.successRate")}
-                value={
-                  isLoading
-                    ? "—"
-                    : terminalJobs > 0
-                      ? `${successRate}%`
-                      : t("cp.dashboard.summary.noJobs")
-                }
-              />
-              <OperationalSummary
-                label={t("cp.dashboard.summary.agentAvailability")}
-                value={
-                  isLoading
-                    ? "—"
-                    : agentTotal > 0
-                      ? `${availableAgentRate}%`
-                      : t("cp.dashboard.summary.noAgents")
-                }
-              />
-              <OperationalSummary
-                label={t("cp.dashboard.summary.window")}
-                value={t("cp.dashboard.summary.last24Hours")}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-6 border-t border-border pt-4 fluent:pt-1 lg:grid-cols-3">
-              <Card data-testid="cp-top-users">
-                <CardHeader>
-                  <CardTitle className="kq-section-title">{t("cp.dashboard.topUsers")}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {!isLoading && metrics.topUsers.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">{t("cp.dashboard.noTopUsers")}</p>
-                  ) : (
-                    <ul className="space-y-1 text-sm fluent:space-y-2">
-                      {(metrics?.topUsers ?? []).map((u) => (
-                        <li
-                          key={u.userId}
-                          className="flex items-center justify-between gap-3"
-                          data-testid={`cp-top-user-${u.userId}`}
-                        >
-                          <span className="min-w-0">
-                            <span className="block truncate text-sm font-medium text-foreground">
-                              <span title={u.userId}>{u.displayName ?? u.email ?? u.userId}</span>
-                            </span>
-                            <span className="block truncate text-[11px] fluent:text-xs text-muted-foreground">
-                              {[u.organizationName, u.displayName ? u.email : null]
-                                .filter(Boolean)
-                                .join(", ")}
-                            </span>
-                          </span>
-                          <span className="font-mono fluent:font-sans tabular-nums text-xs fluent:text-sm fluent:font-medium text-muted-foreground">
-                            {u.jobs}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card data-testid="cp-top-apps">
-                <CardHeader>
-                  <CardTitle className="kq-section-title">{t("cp.dashboard.topApps")}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {!isLoading && metrics.topApps.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">{t("cp.dashboard.noTopApps")}</p>
-                  ) : (
-                    <ul className="space-y-1 text-sm fluent:space-y-2">
-                      {(metrics?.topApps ?? []).map((a) => (
-                        <li
-                          key={a.appKey}
-                          className="flex items-center justify-between gap-3"
-                          data-testid={`cp-top-app-${a.appKey}`}
-                        >
-                          <span className="truncate font-mono fluent:font-sans text-xs fluent:text-sm text-foreground">
-                            {a.appKey}
-                          </span>
-                          <span className="font-mono fluent:font-sans tabular-nums text-xs fluent:text-sm fluent:font-medium text-muted-foreground">
-                            {a.jobs}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card data-testid="cp-agents-health">
-                <CardHeader>
-                  <CardTitle className="kq-section-title">
-                    {t("cp.dashboard.agentsHealth")}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {isLoading ? (
-                    <p className="text-sm text-muted-foreground">
-                      {dashboard.error ? "—" : t("cp.common.loading")}
-                    </p>
-                  ) : agentTotal === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t("cp.queues.noAgents")}</p>
-                  ) : (
-                    <AgentsHealthBar
-                      healthy={metrics.agentsHealthy}
-                      sick={metrics.agentsSick}
-                      offline={metrics.agentsOffline}
-                    />
-                  )}
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-        }
+      <PageHeader title={t("cp.dashboard.title")} mapAction={<FunctionMaps ids={["D02"]} />} />
+      {dashboard.error ? (
+        <p role="alert" className="text-sm text-status-failed" data-testid="cp-dashboard-error">
+          {toUserFacingError(dashboard.error, t("cp.dashboard.loadFailed"))}
+        </p>
+      ) : null}
+      <CpAttentionCards
+        windowFrom={metrics?.windowFrom}
+        windowTo={metrics?.windowTo}
+        failedJobs={isLoading ? null : metrics.jobsFailed}
+        sickAgents={isLoading ? null : metrics.agentsSick}
+        offlineAgents={isLoading ? null : metrics.agentsOffline}
       />
+      <div className="kq-ops-workload grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <section className="min-w-0 space-y-2" aria-labelledby="cp-jobs-heading">
+          <h2 id="cp-jobs-heading" className="kq-section-title text-sm font-semibold">
+            {t("cp.dashboard.groups.jobs")}
+          </h2>
+          <div className="grid gap-1 border-y border-border py-2 sm:grid-cols-3">
+            <KpiTile
+              title={t("cp.dashboard.kpi.jobsCompleted")}
+              titleSuffix={t("cp.dashboard.kpi.period24Hours")}
+              icon={CheckCircle2}
+              tone={!isLoading && metrics.jobsCompleted > 0 ? "succeeded" : "default"}
+              value={isLoading ? "—" : metrics.jobsCompleted}
+              testId="cp-kpi-jobsCompleted"
+            />
+            <KpiTile
+              title={t("cp.dashboard.kpi.jobsFailed")}
+              titleSuffix={t("cp.dashboard.kpi.period24Hours")}
+              icon={AlertTriangle}
+              tone={!isLoading && metrics.jobsFailed > 0 ? "failed" : "default"}
+              value={isLoading ? "—" : metrics.jobsFailed}
+              testId="cp-kpi-jobsFailed"
+            />
+            <KpiTile
+              title={t("cp.dashboard.kpi.queueDepthPeak")}
+              titleSuffix={t("cp.dashboard.kpi.period24Hours")}
+              icon={Activity}
+              value={isLoading ? "—" : metrics.queueDepthPeak}
+              testId="cp-kpi-queueDepthPeak"
+            />
+          </div>
+        </section>
+        <section className="min-w-0 space-y-2" aria-labelledby="cp-transfer-heading">
+          <h2 id="cp-transfer-heading" className="kq-section-title text-sm font-semibold">
+            {t("cp.dashboard.groups.transfers")}
+          </h2>
+          <div className="border-y border-border py-2 fluent:grid">
+            <KpiTile
+              title={t("cp.dashboard.kpi.bytesTransferred")}
+              titleSuffix={t("cp.dashboard.kpi.period24Hours")}
+              icon={HardDrive}
+              value={isLoading ? "—" : transfer.amount}
+              unit={isLoading ? undefined : transfer.unit}
+              testId="cp-kpi-bytesTransferred"
+            />
+          </div>
+        </section>
+      </div>
+      <section className="space-y-2" aria-labelledby="cp-health-heading">
+        <h2 id="cp-health-heading" className="kq-section-title text-sm font-semibold">
+          {t("cp.dashboard.groups.clusters")}
+        </h2>
+        <div className="kq-ops-health grid grid-cols-1 gap-x-3 gap-y-1 border-y border-border py-2 sm:grid-cols-3">
+          <KpiTile
+            title={t("cp.dashboard.kpi.agentsHealthy")}
+            icon={Layers}
+            tone={!isLoading && metrics.agentsHealthy > 0 ? "succeeded" : "default"}
+            value={isLoading ? "—" : metrics.agentsHealthy}
+            testId="cp-kpi-agentsHealthy"
+          />
+          <KpiTile
+            title={t("cp.dashboard.kpi.agentsSick")}
+            icon={AlertTriangle}
+            tone={!isLoading && metrics.agentsSick > 0 ? "failed" : "default"}
+            value={isLoading ? "—" : metrics.agentsSick}
+            testId="cp-kpi-agentsSick"
+          />
+          <KpiTile
+            title={t("cp.dashboard.kpi.agentsOffline")}
+            icon={ServerOff}
+            value={isLoading ? "—" : metrics.agentsOffline}
+            testId="cp-kpi-agentsOffline"
+          />
+        </div>
+      </section>
+
+      <dl className="kq-summary-grid gap-x-3 sm:grid-cols-3">
+        <OperationalSummary
+          label={t("cp.dashboard.summary.successRate")}
+          value={
+            isLoading
+              ? "—"
+              : terminalJobs > 0
+                ? `${successRate}%`
+                : t("cp.dashboard.summary.noJobs")
+          }
+        />
+        <OperationalSummary
+          label={t("cp.dashboard.summary.agentAvailability")}
+          value={
+            isLoading
+              ? "—"
+              : agentTotal > 0
+                ? `${availableAgentRate}%`
+                : t("cp.dashboard.summary.noAgents")
+          }
+        />
+        <OperationalSummary
+          label={t("cp.dashboard.summary.window")}
+          value={t("cp.dashboard.summary.last24Hours")}
+        />
+      </dl>
+
+      <div className="grid grid-cols-1 gap-x-3 gap-y-6 border-t border-border pt-4 fluent:pt-1 lg:grid-cols-3">
+        <Card data-testid="cp-top-users">
+          <CardHeader>
+            <CardTitle className="kq-section-title">{t("cp.dashboard.topUsers")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {!isLoading && metrics.topUsers.length === 0 ? (
+              <p className="text-xs text-muted-foreground">{t("cp.dashboard.noTopUsers")}</p>
+            ) : (
+              <ul className="space-y-1 text-sm fluent:space-y-2">
+                {(metrics?.topUsers ?? []).map((u) => (
+                  <li
+                    key={u.userId}
+                    className="flex items-center justify-between gap-3"
+                    data-testid={`cp-top-user-${u.userId}`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium text-foreground">
+                        <span title={u.userId}>{u.displayName ?? u.email ?? u.userId}</span>
+                      </span>
+                      <span className="block truncate text-[11px] fluent:text-xs text-muted-foreground">
+                        {[u.organizationName, u.displayName ? u.email : null]
+                          .filter(Boolean)
+                          .join(", ")}
+                      </span>
+                    </span>
+                    <span className="font-mono fluent:font-sans tabular-nums text-xs fluent:text-sm fluent:font-medium text-muted-foreground">
+                      {u.jobs}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card data-testid="cp-top-apps">
+          <CardHeader>
+            <CardTitle className="kq-section-title">{t("cp.dashboard.topApps")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {!isLoading && metrics.topApps.length === 0 ? (
+              <p className="text-xs text-muted-foreground">{t("cp.dashboard.noTopApps")}</p>
+            ) : (
+              <ul className="space-y-1 text-sm fluent:space-y-2">
+                {(metrics?.topApps ?? []).map((a) => (
+                  <li
+                    key={a.appKey}
+                    className="flex items-center justify-between gap-3"
+                    data-testid={`cp-top-app-${a.appKey}`}
+                  >
+                    <span className="truncate font-mono fluent:font-sans text-xs fluent:text-sm text-foreground">
+                      {a.appKey}
+                    </span>
+                    <span className="font-mono fluent:font-sans tabular-nums text-xs fluent:text-sm fluent:font-medium text-muted-foreground">
+                      {a.jobs}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card data-testid="cp-agents-health">
+          <CardHeader>
+            <CardTitle className="kq-section-title">{t("cp.dashboard.agentsHealth")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <p className="text-sm text-muted-foreground">
+                {dashboard.error ? "—" : t("cp.common.loading")}
+              </p>
+            ) : agentTotal === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("cp.queues.noAgents")}</p>
+            ) : (
+              <AgentsHealthBar
+                healthy={metrics.agentsHealthy}
+                sick={metrics.agentsSick}
+                offline={metrics.agentsOffline}
+              />
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
 
 function OperationalSummary({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 px-3 py-2">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span className="font-mono fluent:font-sans text-sm fluent:text-base font-semibold tabular-nums">
-        {value}
-      </span>
+    <div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }

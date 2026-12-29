@@ -154,6 +154,7 @@ export function CommercialPanel({
       return row;
     },
   });
+  const selectedContract = list.data?.find((contract) => contract.revisionId === selected);
   const requiresLedger =
     detail.data?.terms.agreement.mode !== "bilateral_direct" && !!detail.data?.counterpartyJws;
   const submissions = useQuery({
@@ -304,57 +305,70 @@ export function CommercialPanel({
                 setAdjustmentSettlement(undefined);
               }}
             >
-              <FunctionMaps
-                hiddenNodeIds={[
-                  ...(detail.data.terms.agreement.mode !== "ledger_coordinated" ? ["g25.n2"] : []),
-                  ...(detail.data.terms.consideration !== "paid" ? ["t03.n4"] : []),
-                ]}
-                ids={
-                  section === "disputes"
-                    ? ["T04"]
-                    : [
-                          "usage",
-                          "bills",
-                          "settlements",
-                          "adjustments",
-                          "payments",
-                          "refunds",
-                        ].includes(section)
-                      ? ["T03"]
-                      : ["G25"]
-                }
-                onOpen={(node) => {
-                  const target: Record<string, string> = {
-                    "g25.n1": "terms",
-                    "g25.n2": "automation",
-                    "g25.n3": "usage",
-                    "g25.n4": "settlements",
-                    "g25.n5": "disputes",
-                    "g25.n6": "terms",
-                    "t03.n1": "usage",
-                    "t03.n2": "bills",
-                    "t03.n3": "settlements",
-                    "t03.n4": "payments",
-                    "t03.n5": "closing",
-                    "t04.n1": "bills",
-                    "t04.n2": disputeSubject ? "disputes" : "bills",
-                    "t04.n3": "governance",
-                    "t04.n5": "disputes",
-                  };
-                  const tab = target[node.id];
-                  if (!tab) return false;
-                  if (
-                    tab === "automation" &&
-                    detail.data.terms.agreement.mode !== "ledger_coordinated"
-                  )
+              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+                <h2 className="kq-section-title break-words text-lg font-semibold">
+                  {selectedContract
+                    ? [
+                        selectedContract.sourceName || selectedContract.sourceSiteId,
+                        selectedContract.targetName || selectedContract.targetSiteId,
+                      ].join(" → ")
+                    : t("federation.commercial.title")}
+                </h2>
+                <FunctionMaps
+                  hiddenNodeIds={[
+                    ...(detail.data.terms.agreement.mode !== "ledger_coordinated"
+                      ? ["g25.n2"]
+                      : []),
+                    ...(detail.data.terms.consideration !== "paid" ? ["t03.n4"] : []),
+                  ]}
+                  ids={
+                    section === "disputes"
+                      ? ["T04"]
+                      : [
+                            "usage",
+                            "bills",
+                            "settlements",
+                            "adjustments",
+                            "payments",
+                            "refunds",
+                          ].includes(section)
+                        ? ["T03"]
+                        : ["G25"]
+                  }
+                  onOpen={(node) => {
+                    const target: Record<string, string> = {
+                      "g25.n1": "terms",
+                      "g25.n2": "automation",
+                      "g25.n3": "usage",
+                      "g25.n4": "settlements",
+                      "g25.n5": "disputes",
+                      "g25.n6": "terms",
+                      "t03.n1": "usage",
+                      "t03.n2": "bills",
+                      "t03.n3": "settlements",
+                      "t03.n4": "payments",
+                      "t03.n5": "closing",
+                      "t04.n1": "bills",
+                      "t04.n2": disputeSubject ? "disputes" : "bills",
+                      "t04.n3": "governance",
+                      "t04.n5": "disputes",
+                    };
+                    const tab = target[node.id];
+                    if (!tab) return false;
+                    if (
+                      tab === "automation" &&
+                      detail.data.terms.agreement.mode !== "ledger_coordinated"
+                    )
+                      return true;
+                    if (tab === "payments" && detail.data.terms.consideration !== "paid")
+                      return true;
+                    setSection(tab);
                     return true;
-                  if (tab === "payments" && detail.data.terms.consideration !== "paid") return true;
-                  setSection(tab);
-                  return true;
-                }}
-              />
+                  }}
+                />
+              </div>
               <TabsList
-                className="grid w-full max-w-full grid-cols-1 items-start gap-4 rounded-none border-b border-border bg-transparent p-0 pb-4 sm:grid sm:w-full sm:grid-cols-3"
+                className="mt-3 grid w-full max-w-full grid-cols-1 items-start gap-4 rounded-none border-b border-border bg-transparent p-0 pb-4 sm:grid sm:w-full sm:grid-cols-[1fr_1.65fr_1fr]"
                 aria-label={t("federation.usage.contractSections")}
               >
                 <fieldset className="min-w-0">
@@ -364,6 +378,7 @@ export function CommercialPanel({
                   <div className="flex flex-wrap gap-1">
                     <TabsTrigger
                       value="terms"
+                      data-flow-target="g25.n1 g25.n6"
                       className="min-h-10 whitespace-normal px-3 py-2 text-sm"
                     >
                       {t("federation.commercial.terms")}
@@ -378,6 +393,7 @@ export function CommercialPanel({
                       <>
                         <TabsTrigger
                           value="automation"
+                          data-flow-target="g25.n2"
                           className="min-h-10 whitespace-normal px-3 py-2 text-sm"
                         >
                           {t("federation.automation.title")}
@@ -399,18 +415,21 @@ export function CommercialPanel({
                   <div className="flex flex-wrap gap-1">
                     <TabsTrigger
                       value="usage"
+                      data-flow-target="g25.n3 t03.n1"
                       className="min-h-10 whitespace-normal px-3 py-2 text-sm"
                     >
                       {t("federation.usage.title")}
                     </TabsTrigger>
                     <TabsTrigger
                       value="bills"
+                      data-flow-target="t03.n2"
                       className="min-h-10 whitespace-normal px-3 py-2 text-sm"
                     >
                       {t("federation.billing.title")}
                     </TabsTrigger>
                     <TabsTrigger
                       value="settlements"
+                      data-flow-target="g25.n4 t03.n3"
                       className="min-h-10 whitespace-normal px-3 py-2 text-sm"
                     >
                       {t("federation.settlement.title")}
@@ -424,6 +443,7 @@ export function CommercialPanel({
                     {detail.data.terms.consideration === "paid" ? (
                       <TabsTrigger
                         value="payments"
+                        data-flow-target="t03.n4"
                         className="min-h-10 whitespace-normal px-3 py-2 text-sm"
                       >
                         {t("federation.payment.title")}
@@ -449,6 +469,7 @@ export function CommercialPanel({
                     grants.includes("dispute.resolve") ? (
                       <TabsTrigger
                         value="disputes"
+                        data-flow-target="g25.n5"
                         className="min-h-10 whitespace-normal px-3 py-2 text-sm"
                       >
                         {t("federation.dispute.title")}
@@ -456,6 +477,7 @@ export function CommercialPanel({
                     ) : null}
                     <TabsTrigger
                       value="closing"
+                      data-flow-target="t03.n5"
                       className="min-h-10 whitespace-normal px-3 py-2 text-sm"
                     >
                       {t("federation.closing.title")}

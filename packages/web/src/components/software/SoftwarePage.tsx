@@ -544,6 +544,13 @@ export function SoftwarePage() {
     <PageShell data-testid="software-page">
       <PageHeader
         title={t("software.title")}
+        mapAction={
+          activeTab === "templates" ? (
+            <FunctionMaps ids={["D04"]} />
+          ) : activeTab === "spack" ? (
+            <FunctionMaps ids={["G17"]} />
+          ) : null
+        }
         actions={
           <>
             {canCreateActiveArtifact ? (
@@ -574,8 +581,6 @@ export function SoftwarePage() {
         }
       />
 
-      {activeTab === "templates" ? <FunctionMaps ids={["D04"]} /> : null}
-      {activeTab === "spack" ? <FunctionMaps ids={["G17"]} /> : null}
       {canManagePlatform ? (
         <SoftwareGovernancePanel
           assets={reviewQueue?.data ?? []}
@@ -673,8 +678,8 @@ export function SoftwarePage() {
             }}
           />
 
-          {canManageOrganization || canManagePlatform ? <FunctionMaps ids={["G18"]} /> : null}
           <LicenseEntitlementPanel
+            mapAction={<FunctionMaps section ids={["G18"]} />}
             canReview={canManagePlatform}
             canSubmit={canManageOrganization}
             defaultClaimantId={getAuthState().email}
@@ -838,8 +843,10 @@ export function SoftwarePage() {
               {t("software.materialManagement")}
             </summary>
             <div className="kq-motion--disclosure space-y-4 py-4">
-              <FunctionMaps ids={["G19"]} />
-              <RecipeRepositoriesPanel canManage={canManageOrganization} />
+              <RecipeRepositoriesPanel
+                canManage={canManageOrganization}
+                mapAction={<FunctionMaps section ids={["G19"]} />}
+              />
               <SpackMaterialsPanel canManage={canManageOrganization} canManageBindings />
             </div>
           </details>
@@ -921,25 +928,25 @@ function SoftwareStickyControls({
       <TabsList className="flex h-auto w-full flex-wrap justify-start fluent:max-sm:grid fluent:max-sm:grid-cols-2 fluent:[&>button]:gap-1.5 fluent:[&>button]:whitespace-normal fluent:[&>button]:px-2 fluent:[&_svg]:size-4 fluent:[&_svg]:shrink-0">
         <TabsTrigger
           value="templates"
-          data-flow-target="g02.n1"
+          data-flow-target="g02.n1 d04.n1"
           data-testid="software-tab-templates"
         >
           <Workflow />
           {t("software.tabs.templates")}
         </TabsTrigger>
-        <TabsTrigger value="usecases" data-testid="software-tab-usecases">
+        <TabsTrigger value="usecases" data-flow-target="d04.n2" data-testid="software-tab-usecases">
           <FlaskConical />
           {t("software.tabs.usecases")}
         </TabsTrigger>
         <TabsTrigger
           value="spack"
-          data-flow-target="g17.n1 g08.n1"
+          data-flow-target="g17.n1 g08.n1 d04.n3"
           data-testid="software-tab-spack"
         >
           <Boxes />
           {t("software.tabs.spack")}
         </TabsTrigger>
-        <TabsTrigger value="scripts" data-testid="software-tab-scripts">
+        <TabsTrigger value="scripts" data-flow-target="d04.n4" data-testid="software-tab-scripts">
           <Code2 />
           {t("software.tabs.scripts")}
         </TabsTrigger>

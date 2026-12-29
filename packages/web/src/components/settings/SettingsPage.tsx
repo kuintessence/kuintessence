@@ -64,6 +64,13 @@ const SECURITY_SECTIONS = [
   "ssh-sessions",
   "ssh-recordings",
 ];
+const SECURITY_SECTION_MAPS: Record<string, string[]> = {
+  authz: ["G12"],
+  "ssh-vault": ["G14"],
+  "agent-certs": ["G30"],
+  "federation-clusters": ["G20", "T06"],
+  "federation-trust": ["T05"],
+};
 const INFRASTRUCTURE_SECTIONS = ["cluster-file-roots", "cost-rates"];
 
 const ROLES = ["user", "org_admin", "operator", "platform_admin", "super_admin"] as const;
@@ -327,6 +334,18 @@ export function SettingsPage() {
     ? requestedSection
     : sections[0];
   const federationSection = selectedSection?.startsWith("federation-") ?? false;
+  const showClusterFileRoots =
+    activeTab === "infrastructure" &&
+    selectedSection === "cluster-file-roots" &&
+    canAccessOperation(auth.role, "org_admin");
+  const mapIds: string[] = [];
+  if (activeTab === "personal" && personalSection === "account") mapIds.push("D05");
+  if (activeTab === "security") {
+    if (!requestedSection) mapIds.push("G13");
+    if (selectedSection) mapIds.push(...(SECURITY_SECTION_MAPS[selectedSection] ?? []));
+  }
+  if (showClusterFileRoots) mapIds.push("G15");
+
   const pageTitle =
     activeTab === "personal"
       ? t(`settings.personalSections.${personalSection}.title`)
@@ -344,7 +363,11 @@ export function SettingsPage() {
     return () => window.cancelAnimationFrame(frame);
   }, [activeTab, requestedPlatformTab, requestedSection]);
   return (
-    <PageShell id="settings-page" data-testid="settings-page" className="scroll-mt-4">
+    <PageShell
+      id="settings-page"
+      data-testid="settings-page"
+      className="scroll-mt-[var(--page-top)]"
+    >
       {restrictedPlatformPage || invalidSection ? (
         <div data-testid="settings-restricted-deep-link" className="space-y-4">
           <PageHeader
@@ -376,26 +399,10 @@ export function SettingsPage() {
         </div>
       ) : (
         <>
-          <PageHeader title={pageTitle} />
-          {activeTab === "personal" && personalSection === "account" ? (
-            <FunctionMaps ids={["D05"]} />
-          ) : null}
-          {activeTab === "security" && !requestedSection ? <FunctionMaps ids={["G13"]} /> : null}
-          {activeTab === "security" && selectedSection === "authz" ? (
-            <FunctionMaps ids={["G12"]} />
-          ) : null}
-          {activeTab === "security" && selectedSection === "ssh-vault" ? (
-            <FunctionMaps ids={["G14"]} />
-          ) : null}
-          {activeTab === "security" && selectedSection === "agent-certs" ? (
-            <FunctionMaps ids={["G30"]} />
-          ) : null}
-          {activeTab === "security" && selectedSection === "federation-clusters" ? (
-            <FunctionMaps ids={["G20", "T06"]} />
-          ) : null}
-          {activeTab === "security" && selectedSection === "federation-trust" ? (
-            <FunctionMaps ids={["T05"]} />
-          ) : null}
+          <PageHeader
+            title={pageTitle}
+            mapAction={mapIds.length > 0 ? <FunctionMaps ids={mapIds} /> : null}
+          />
 
           {activeTab === "personal" ? (
             <div className="space-y-4">
@@ -613,10 +620,8 @@ export function SettingsPage() {
 
           {activeTab === "infrastructure" ? (
             <div className="space-y-4">
-              {selectedSection === "cluster-file-roots" &&
-              canAccessOperation(auth.role, "org_admin") ? (
+              {showClusterFileRoots ? (
                 <section id="cluster-file-roots" className="min-w-0 scroll-mt-4">
-                  <FunctionMaps ids={["G15"]} />
                   <ClusterFileRootsPanel />
                 </section>
               ) : null}

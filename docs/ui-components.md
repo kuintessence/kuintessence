@@ -158,6 +158,6 @@ bun packages/web/visual/verify-job-controls.mjs
 
 ### 示意图展示与统一偏好
 
-`FunctionMapRegion` 管理已有位置的双视图或折叠状态，`FunctionMaps` 继续负责权限、节点定位及原入口导航。双视图保留挂载状态，折叠保留标题与恢复按钮；共同筛选、重要异常及业务表单留在外侧。`MapPreferencesPanel` 集中在个人中心「外观与界面」配置连线效果与默认规则，每页「视图设置」提供页面覆盖。偏好按账号保存在当前浏览器，不跨设备同步；三个模式、URL 优先级及模块清单见[功能示意图说明](architecture/function-maps.md)。
+`PageHeader` 的 `mapAction` 将图表入口放在标题旁边。`FunctionMaps` 过滤权限、定位节点并导航到业务控件。`FunctionMapRegion` 按需打开弹窗，同一区域有多张图时在弹窗内选择。页面本身始终保留数据、筛选与操作。`MapPreferencesPanel` 在个人中心「外观与界面」配置连线效果。账号隔离和旧链接兼容规则见[功能示意图说明](architecture/function-maps.md)。
 
-浏览器夹具 `e2e/map-workflow.spec.ts` 使用正式组件和构建 CSS，离线检查工作流编辑、输入、资源、预览四步，以及示意图弹窗、视图切换、折叠和全局外观；不启动平台服务或提交业务变更。
+浏览器夹具 `e2e/map-workflow.spec.ts` 使用正式组件和构建 CSS，离线检查工作流编辑、输入、资源、预览四步，以及标题入口、节点详情、逐层回焦和全局外观；不启动平台服务或提交业务变更。

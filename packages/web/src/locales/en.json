@@ -2910,7 +2910,7 @@
     "saving": "Saving…",
     "saveFailed": "Could not save the record",
     "deleteFailed": "Could not delete the record",
-    "centerStates": "{{operational}} operational, {{other}} other",
+    "centerStates": "{{operational}} operational · {{other}} other",
     "registeredClusters": "{{known}}/{{total}} clusters registered",
     "missingClusters": "{{total}} clusters not provided",
     "inventoryClusters": "{{total}} clusters reporting inventory",
@@ -3176,7 +3176,7 @@
     "input": "Input",
     "output": "Output / result",
     "pageSection": "Existing page section",
-    "open": "Open existing entrance",
+    "open": "Go to page",
     "evidence": "Inspect implementation evidence",
     "selectHint": "Select a node for its explanation, evidence and entrance. Tab and Enter are supported.",
     "roles": "Applicable roles",
@@ -3255,30 +3255,13 @@
     "views": {
       "process": "Business process",
       "dependency": "Resource relationships",
-      "runtime": "Runtime status",
-      "data": "Data overview"
+      "runtime": "Runtime status"
     },
     "preferences": {
-      "title": "Diagrams and view preferences",
-      "scope": "This browser stores preferences separately for each account.",
-      "mode": "On your next visit",
-      "memory": "Remember my last manual choice",
-      "fixed": "Fixed default",
-      "recommended": "Follow the page recommendation",
-      "default": "Default display",
-      "default_data": "Open data overview by default",
-      "default_diagram": "Open diagram by default",
-      "default_expanded": "Expand diagram by default",
-      "default_collapsed": "Collapse diagram by default",
-      "saved": "Saved. Applies on your next visit.",
-      "nextEntry": "Applies on your next visit",
-      "saveFailed": "Could not save preferences. Check browser storage permissions and retry.",
-      "viewSettings": "View settings",
-      "inherit": "Use shared settings",
-      "centralAppearance": "Edit line styles in Profile → Appearance.",
-      "dual": "Pages with diagrams and data overviews",
-      "single": "Pages with diagrams only",
-      "overrides": "Page settings take precedence. Choose Use global settings on a page to reset it."
+      "title": "Diagram connections",
+      "scope": "Settings are saved for your account in this browser.",
+      "saved": "Connection style saved",
+      "saveFailed": "Could not save preferences. Check browser storage permissions and retry."
     },
     "scopeFunction": "{{names}}"
   },
