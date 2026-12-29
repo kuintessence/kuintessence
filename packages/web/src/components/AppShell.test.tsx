@@ -105,7 +105,7 @@ vi.mock("@tanstack/react-router", () => ({
   }) => select({ location: { pathname: router.pathname, hash: router.hash } }),
 }));
 
-import { refreshAuthSession } from "../lib/api-client";
+import { api, refreshAuthSession } from "../lib/api-client";
 import { setAuth } from "../lib/auth";
 import { isLocalMode, type LocalCapabilities, useLocalCapabilities } from "../lib/local-mode";
 import { AppShell } from "./AppShell";
@@ -217,6 +217,23 @@ describe("AppShell sidebar — Server mode", () => {
     );
   });
 
+  test("shows a published support channel as plain text next to help", async () => {
+    vi.mocked(api.get).mockImplementation(async (url) =>
+      url === "/branding"
+        ? { locales: { zh: { support: "Service Desk · help@example.test" } } }
+        : {},
+    );
+    try {
+      render(<AppShell />);
+      fireEvent.click(await screen.findByRole("button", { name: "workspace.support" }));
+      const text = await screen.findByText("Service Desk · help@example.test");
+      expect(text.closest("a")).toBeNull();
+      expect(screen.getByText("workspace.supportHint")).toBeTruthy();
+    } finally {
+      vi.mocked(api.get).mockResolvedValue({});
+    }
+  });
+
   test("updates workspace navigation immediately after an auth role change", async () => {
     setAuth({ email: "qa@example.com", expiresIn: 900, role: "user" });
     render(<AppShell />);
@@ -254,12 +271,14 @@ describe("AppShell sidebar — Server mode", () => {
 
     expect(screen.queryByTestId("sidebar")).toBeNull();
     expect(screen.queryByTestId("sidebar-backdrop")).toBeNull();
+    const restore = vi.spyOn(screen.getByTestId("mobile-sidebar-open"), "focus");
     fireEvent.click(screen.getByTestId("mobile-sidebar-open"));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByTestId("mobile-sidebar-open")),
     );
+    expect(restore).toHaveBeenCalledWith({ preventScroll: true });
     expect(localStorage.getItem("kq.sidebar-expanded")).toBe("true");
   });
 
@@ -272,12 +291,24 @@ describe("AppShell sidebar — Server mode", () => {
     expect(content?.className).not.toContain("xl:pl-96");
   });
 
+  test("returns from account review to the operations overview", () => {
+    router.pathname = "/operations";
+    router.hash = "#accounts";
+    render(<AppShell />);
+    fireEvent.click(screen.getByTestId("navigate-parent"));
+    expect(router.navigate).toHaveBeenCalledWith({ to: "/operations", hash: "overview" });
+  });
+
   test("navigates to the parent catalog tab instead of toggling the sidebar", () => {
     router.pathname = "/software/scripts/script-1";
     render(<AppShell />);
 
     fireEvent.click(screen.getByTestId("navigate-parent"));
-    expect(router.navigate).toHaveBeenCalledWith({ to: "/software", hash: "scripts" });
+    expect(router.navigate).toHaveBeenCalledWith({
+      to: "/software",
+      state: expect.any(Function),
+      hash: "scripts",
+    });
     expect(screen.getByTestId("sidebar").getAttribute("data-expanded")).toBe("true");
   });
 

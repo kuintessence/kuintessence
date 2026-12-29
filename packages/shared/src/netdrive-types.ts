@@ -30,6 +30,17 @@ export const NetDrivePathSchema = z
     "Path components must be trimmed, non-empty and not . or ..",
   );
 
+export const PERSONAL_CLOUD_ROOT = "users/me/";
+const personalFilePath = NetDrivePathSchema.refine((path) => path.startsWith(PERSONAL_CLOUD_ROOT));
+export const NetDriveMoveRequestSchema = z
+  .object({
+    fileId: z.string().uuid(),
+    from: personalFilePath,
+    to: personalFilePath,
+  })
+  .strict();
+export type NetDriveMoveRequest = z.infer<typeof NetDriveMoveRequestSchema>;
+
 const SHA256_HEX = z
   .string()
   .length(64)

@@ -1,9 +1,45 @@
 @media (max-width: 767px) {
-  .vp-doc td {
-    min-width: 14em;
+  .vp-doc table:has(td[data-label]) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
-  .vp-doc td:first-child {
-    min-width: 9em;
+  .vp-doc table:has(td[data-label]) tbody,
+  .vp-doc table:has(td[data-label]) tbody tr,
+  .vp-doc table:has(td[data-label]) td {
+    display: block;
   }
+
+  .vp-doc table:has(td[data-label]) td {
+    overflow-wrap: anywhere;
+    border: 0;
+    padding: 0.5rem 0.75rem;
+    text-align: start;
+  }
+
+  .vp-doc table:has(td[data-label]) td[data-label]::before {
+    display: block;
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--vp-c-text-2);
+  }
+}
+
+.VPDocAsideOutline .outline-link {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  padding-block: 0.35rem;
+}
+
+/* VitePress inserts a result or a no-results row once its local index is ready. */
+.VPLocalSearchBox:has(#localsearch-input:not(:placeholder-shown)) .results:not(:has(li))::before {
+  display: block;
+  padding: 1rem;
+  text-align: center;
+  color: var(--vp-c-text-2);
+  content: "正在搜索…";
 }

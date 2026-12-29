@@ -216,7 +216,7 @@ function RepositoryPanel({
       ) : (
         <div className="max-h-[28rem] overflow-auto">
           <Table className="w-full text-left text-xs" aria-label={t("recipes.title")}>
-            <TableHeader className="sticky top-0 z-10 border-b border-border text-muted-foreground">
+            <TableHeader className="sticky top-0 z-10 border-b border-border bg-card text-muted-foreground">
               <TableRow>
                 {["repository", "activeCommit", "snapshots", "actions"].map((key) => (
                   <TableHead key={key} className="p-2 font-medium">

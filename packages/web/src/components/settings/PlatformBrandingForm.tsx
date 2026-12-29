@@ -1,6 +1,7 @@
 import {
   type BrandingLang,
   EMPTY_PLATFORM_BRANDING,
+  isSafeImageSource,
   PLATFORM_BRANDING_ASSET_PATHS,
   type PlatformBranding,
   type PlatformBrandingLocale,
@@ -8,16 +9,17 @@ import {
   type PlatformBrandingView,
 } from "@kuintessence/shared/browser";
 import { Image, Loader2, Palette, Save } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api } from "../../lib/api-client";
-import { resolveImageSource } from "../../lib/platform-branding";
+import { PlatformBrandingContext, resolveImageSource } from "../../lib/platform-branding";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 
 const LANGUAGE_ROWS: ReadonlyArray<{ code: BrandingLang; labelKey: string }> = [
   { code: "zh", labelKey: "settings.branding.languages.zh" },
@@ -48,6 +50,11 @@ const LOCALE_FIELDS: ReadonlyArray<{ key: LocaleField; labelKey: string; placeho
       labelKey: "settings.branding.welcome",
       placeholderKey: "settings.branding.welcomePlaceholder",
     },
+    {
+      key: "support",
+      labelKey: "settings.branding.support",
+      placeholderKey: "settings.branding.supportPlaceholder",
+    },
   ];
 
 function toForm(value: unknown): PlatformBranding {
@@ -56,14 +63,17 @@ function toForm(value: unknown): PlatformBranding {
 }
 
 export function PlatformBrandingForm() {
+  const { updateBranding } = useContext(PlatformBrandingContext);
   const { t } = useTranslation();
   const mobileReadOnly = useMobileMutationBlocked("/admin/branding");
   const [state, setState] = useState<PlatformBranding | null>(null);
+  const [baseline, setBaseline] = useState<PlatformBranding | null>(null);
+  const dirty = state !== null && JSON.stringify(state) !== JSON.stringify(baseline);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadFailedLabel = t("settings.branding.loadFailed", {
-    defaultValue: "暂时无法加载平台 branding 配置，请稍后重试。",
+    defaultValue: "暂时无法加载平台品牌与支持设置，请稍后重试。",
   });
   useEffect(() => {
     if (loadError) return;
@@ -72,7 +82,11 @@ export function PlatformBrandingForm() {
     api
       .get<PlatformBrandingView>("/admin/branding")
       .then((view) => {
-        if (!cancelled) setState(toForm(view));
+        if (!cancelled) {
+          const saved = toForm(view);
+          setState(saved);
+          setBaseline(saved);
+        }
       })
       .catch((error: unknown) => {
         if (!cancelled) {
@@ -89,7 +103,7 @@ export function PlatformBrandingForm() {
       <Card data-testid="platform-branding-form">
         <CardHeader>
           <CardTitle>
-            {t("settings.branding.titleCard", { defaultValue: "平台 Branding" })}
+            {t("settings.branding.titleCard", { defaultValue: "平台品牌与支持" })}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -109,7 +123,7 @@ export function PlatformBrandingForm() {
       <Card data-testid="platform-branding-form">
         <CardHeader>
           <CardTitle>
-            {t("settings.branding.titleCard", { defaultValue: "Platform branding" })}
+            {t("settings.branding.titleCard", { defaultValue: "Branding and support" })}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -141,9 +155,18 @@ export function PlatformBrandingForm() {
     if (!state) return;
     const parsed = PlatformBrandingSchema.safeParse(state);
     if (!parsed.success) {
+      const invalid = !isSafeImageSource(state.logoUrl)
+        ? "logo"
+        : !isSafeImageSource(state.faviconUrl)
+          ? "favicon"
+          : null;
+      if (invalid) {
+        document.getElementById(`platform-branding-${invalid}-url`)?.focus();
+        return;
+      }
       toast.error(
         t("settings.branding.invalid", {
-          defaultValue: "请检查 branding 文案和图片 URL。",
+          defaultValue: "请检查品牌与支持文案和图片地址。",
         }),
       );
       return;
@@ -151,14 +174,17 @@ export function PlatformBrandingForm() {
     setSaving(true);
     try {
       const saved = await api.put<PlatformBrandingView>("/admin/branding", parsed.data);
-      setState(toForm(saved));
-      toast.success(t("settings.branding.saved", { defaultValue: "平台 branding 已保存。" }));
+      const next = toForm(saved);
+      updateBranding?.(next);
+      setState(next);
+      setBaseline(next);
+      toast.success(t("settings.branding.saved", { defaultValue: "平台品牌与支持已保存" }));
     } catch (error) {
       toast.error(
         toUserFacingError(
           error,
           t("settings.branding.saveFailed", {
-            defaultValue: "保存平台 branding 失败，请稍后重试。",
+            defaultValue: "平台品牌与支持未保存，请稍后重试。",
           }),
         ),
       );
@@ -182,18 +208,22 @@ export function PlatformBrandingForm() {
           </div>
           <div>
             <CardTitle>
-              {t("settings.branding.titleCard", { defaultValue: "平台 Branding" })}
+              {t("settings.branding.titleCard", { defaultValue: "平台品牌与支持" })}
             </CardTitle>
             <p className="mt-1 text-sm text-muted-foreground">
               {t("settings.branding.description", {
-                defaultValue:
-                  "按支持的语言配置平台名称、登录展示文案与图片资源。留空会回退到系统默认值。",
+                defaultValue: "按语言设置平台名称、登录页文案和公开支持渠道。图片由所有语言共用。",
               })}
             </p>
           </div>
         </div>
       </CardHeader>
       <CardContent>
+        <UnsavedChangesDialog
+          title={t("settings.branding.unsaved")}
+          changed={() => dirty || saving}
+          saving={saving}
+        />
         <form className="space-y-6" onSubmit={onSave}>
           {mobileReadOnly && (
             <p className="text-sm text-muted-foreground">{t("settings.desktopManage")}</p>
@@ -213,12 +243,23 @@ export function PlatformBrandingForm() {
                       </label>
                       <Input
                         id={`platform-branding-${code}-${key}`}
-                        value={state.locales[code][key]}
+                        value={state.locales[code][key] ?? ""}
+                        aria-describedby={
+                          key === "support" ? `platform-branding-${code}-public` : undefined
+                        }
                         onChange={(event) => updateLocale(code, key, event.target.value)}
-                        placeholder={t(placeholderKey)}
+                        placeholder={t(placeholderKey, { lng: code })}
                         maxLength={key === "name" ? 80 : key === "title" ? 120 : 240}
                         data-testid={`platform-branding-${code}-${key}`}
                       />
+                      {key === "support" && (
+                        <p
+                          id={`platform-branding-${code}-public`}
+                          className="text-xs text-muted-foreground"
+                        >
+                          {t("settings.branding.supportHint")}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </section>
@@ -246,7 +287,16 @@ export function PlatformBrandingForm() {
                     onChange={(event) => setState({ ...state, logoUrl: event.target.value })}
                     placeholder={t("settings.branding.imagePlaceholder")}
                     data-testid="platform-branding-logo-url"
+                    aria-invalid={!isSafeImageSource(state.logoUrl)}
+                    aria-describedby={
+                      !isSafeImageSource(state.logoUrl) ? "branding-logo-error" : undefined
+                    }
                   />
+                  {!isSafeImageSource(state.logoUrl) && (
+                    <p id="branding-logo-error" role="alert" className="text-sm text-status-failed">
+                      {t("settings.branding.invalidImage")}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <label
@@ -261,7 +311,20 @@ export function PlatformBrandingForm() {
                     onChange={(event) => setState({ ...state, faviconUrl: event.target.value })}
                     placeholder={t("settings.branding.imagePlaceholder")}
                     data-testid="platform-branding-favicon-url"
+                    aria-invalid={!isSafeImageSource(state.faviconUrl)}
+                    aria-describedby={
+                      !isSafeImageSource(state.faviconUrl) ? "branding-favicon-error" : undefined
+                    }
                   />
+                  {!isSafeImageSource(state.faviconUrl) && (
+                    <p
+                      id="branding-favicon-error"
+                      role="alert"
+                      className="text-sm text-status-failed"
+                    >
+                      {t("settings.branding.invalidImage")}
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-4 py-3">

@@ -194,6 +194,19 @@ export function DataTable<TData extends RowData>({
   const total = rowCount ?? table.getFilteredRowModel().rows.length;
   const pagination = table.state.pagination;
 
+  const rows = table.getRowModel().rows;
+  const emptyMessage = (
+    <div
+      role="status"
+      className={cn(
+        "flex items-center justify-center px-4 py-10 text-balance text-center text-sm text-muted-foreground [overflow-wrap:anywhere] sm:py-12",
+        !renderRow && "sticky left-0 w-[100cqi] max-w-full",
+      )}
+    >
+      {emptyState ?? t("common.empty")}
+    </div>
+  );
+
   function renderTable() {
     return (
       <div
@@ -283,16 +296,14 @@ export function DataTable<TData extends RowData>({
             ))}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.length === 0 ? (
+            {rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={columns.length} className="p-0">
-                  <div className="sticky left-0 flex w-[100cqi] max-w-full items-center justify-center px-4 py-10 text-balance text-center text-sm text-muted-foreground [overflow-wrap:anywhere] sm:py-12">
-                    {emptyState ?? t("common.empty")}
-                  </div>
+                  {emptyMessage}
                 </TableCell>
               </TableRow>
             ) : (
-              table.getRowModel().rows.map((row) => (
+              rows.map((row) => (
                 <TableRow
                   key={row.id}
                   data-testid={rowDataTestId ? rowDataTestId(row.original) : undefined}
@@ -364,13 +375,17 @@ export function DataTable<TData extends RowData>({
               </div>
             ))}
           </div>
-          <div className={rowGridClassName} data-testid={rowGridTestId}>
-            {table.getRowModel().rows.map((row) => (
-              <div key={row.id} className="min-w-0">
-                {renderRow(row.original)}
-              </div>
-            ))}
-          </div>
+          {rows.length === 0 ? (
+            emptyMessage
+          ) : (
+            <div className={rowGridClassName} data-testid={rowGridTestId}>
+              {rows.map((row) => (
+                <div key={row.id} className="min-w-0">
+                  {renderRow(row.original)}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         renderTable()

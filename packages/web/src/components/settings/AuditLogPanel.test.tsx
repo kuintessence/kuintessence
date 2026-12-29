@@ -27,6 +27,71 @@ afterEach(() => {
 });
 
 describe("AuditLogPanel", () => {
+  test("removing an exact target restores the keyword, while clearing all forgets it", async () => {
+    apiGet.mockResolvedValue({
+      total: 1,
+      entries: [{ id: "log-1", action: "job.submit", actor: "Ada", target: "job-1" }],
+    });
+    render(<AuditLogPanel />, { wrapper });
+    const input = await screen.findByRole("searchbox");
+    fireEvent.change(input, { target: { value: "Ada" } });
+    fireEvent.click(screen.getByRole("button", { name: "logViewer.searchButton" }));
+    const selectTarget = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: /logViewer.sameTarget/ }));
+      await waitFor(() => expect(input).toHaveProperty("value", ""));
+    };
+    await selectTarget();
+    expect(apiGet).toHaveBeenLastCalledWith("/audit-log?limit=25&offset=0&sameTarget=job-1");
+    fireEvent.click(await screen.findByRole("button", { name: /sameTarget.*clear/ }));
+    expect(input).toHaveProperty("value", "Ada");
+    await selectTarget();
+    fireEvent.click(screen.getByRole("button", { name: "logViewer.clear" }));
+    expect(input).toHaveProperty("value", "");
+    expect(screen.queryByRole("button", { name: /sameTarget.*clear/ })).toBeNull();
+  });
+
+  test("shows the saved organization and zone before and after a move", async () => {
+    apiGet.mockResolvedValue({
+      total: 1,
+      entries: [
+        {
+          id: "audit-b",
+          action: "interconnect.cluster.update",
+          target: "cluster",
+          actor: "test",
+          createdAt: "2026-08-11T00:00:00.000Z",
+          diff: {
+            before: { organizationName: "North", centerName: "Zone A", metadata: { name: "CPU" } },
+            after: { organizationName: "North", centerName: "Zone B", metadata: { name: "CPU" } },
+          },
+        },
+      ],
+    });
+    render(<AuditLogPanel />, { wrapper });
+    expect(await screen.findByText("North / Zone A / CPU")).toBeTruthy();
+    expect(screen.getByText("North / Zone B / CPU")).toBeTruthy();
+  });
+  test("formats a withdrawal total without claiming a quota decision", async () => {
+    apiGet.mockResolvedValue({
+      total: 1,
+      entries: [
+        {
+          id: "audit-c",
+          action: "storage.quota.request.cancelled",
+          target: "request",
+          actor: "test",
+          createdAt: "2026-08-11T00:00:00.000Z",
+          diff: {
+            before: { status: "pending" },
+            after: { status: "cancelled", requestedQuotaBytes: 53 * 1024 ** 3 },
+          },
+        },
+      ],
+    });
+    render(<AuditLogPanel />, { wrapper });
+    expect(await screen.findByText(/logViewer.requestedQuota 53 GiB/)).toBeTruthy();
+    expect(screen.queryByText(/files.quota.beforeDecision/)).toBeNull();
+  });
   test("loads the global audit feed and supports an explicit refresh", async () => {
     apiGet.mockResolvedValue({
       total: 1,
@@ -76,6 +141,22 @@ test("platform log displays more than ten records", async () => {
   render(<AuditLogPanel />, { wrapper });
   await screen.findByTestId("log-viewer-records");
   expect(screen.getAllByRole("row").slice(1)).toHaveLength(25);
+});
+
+test("hides old rows until an inverted date range is repaired", async () => {
+  apiGet.mockResolvedValue({ entries: [], total: 0 });
+  render(<AuditLogPanel />, { wrapper });
+  await screen.findByTestId("log-viewer-records");
+  fireEvent.change(screen.getByLabelText("logViewer.fromTime"), {
+    target: { value: "2026-04-15T11:00" },
+  });
+  fireEvent.change(screen.getByLabelText("logViewer.toTime"), {
+    target: { value: "2026-04-15T10:00" },
+  });
+  expect(screen.queryByTestId("log-viewer-records")).toBeNull();
+  fireEvent.click(screen.getByText("logViewer.swapRange"));
+  await screen.findByTestId("log-viewer-records");
+  expect(screen.getByLabelText("logViewer.fromTime")).toHaveProperty("value", "2026-04-15T10:00");
 });
 
 test("search and date range are sent to the server and reset pagination", async () => {

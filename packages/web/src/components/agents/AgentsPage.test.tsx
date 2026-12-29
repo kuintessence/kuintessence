@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) => {
-      if (key === "agents.countHint") return `${opts?.online}/${opts?.total} online`;
+      if (key === "agents.countHint" || key === "agents.monitoringCount")
+        return `${opts?.online}/${opts?.total} online`;
       return key;
     },
   }),
@@ -97,6 +98,44 @@ afterEach(() => {
 });
 
 describe("AgentsPage", () => {
+  test("keeps scheduling discoverable without exposing restricted monitoring", async () => {
+    mocks.useMeCapabilities.mockReturnValue({
+      status: "ready",
+      data: { capabilities: ["workspace.personal.access"] },
+    });
+    vi.mocked(api.get).mockImplementation(async (path) =>
+      path === "/agents"
+        ? { agents: [] }
+        : {
+            queues: [
+              {
+                queueId: "q-one",
+                name: "Research",
+                providerOrgId: "11111111-1111-4111-8111-111111111111",
+                visibleOrgIds: [],
+                agentId: "agent-slurm",
+                schedulerType: "slurm",
+                queueName: "compute",
+                target: { mode: "named" },
+                qos: null,
+                resolvedQueueName: "compute",
+                enabled: true,
+                policyTags: [],
+                createdAt: "2026-08-19T00:00:00.000Z",
+                updatedAt: "2026-08-19T00:00:00.000Z",
+                submitEligibility: { state: "ready", reason: null, retryable: false },
+              },
+            ],
+          },
+    );
+    const { wrapper } = makeClientWrapper();
+    render(<AgentsPage />, { wrapper });
+    expect(
+      (await screen.findByText("agents.checkPlacement")).closest("a")?.getAttribute("href"),
+    ).toBe("/jobs/new");
+    expect(screen.getByText("agents.noMonitoring")).toBeTruthy();
+    expect(screen.queryByText("agent-slurm")).toBeNull();
+  });
   test("keeps name sorting, pagination and search in the card grid", async () => {
     vi.mocked(api.get).mockImplementation(async (path) => {
       if (path !== "/agents") return { supported: false, requests: [] };

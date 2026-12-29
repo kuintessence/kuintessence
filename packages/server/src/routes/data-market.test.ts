@@ -51,6 +51,9 @@ describe("Data Market routes", () => {
       getMyAccessState: async () => ({
         requests: [],
         activeUseAssetIds: ["asset-1"],
+        readyVersions: { "asset-1": { total: 1, latest: ["v1"] } },
+        activeUseExpiresAt: {},
+        directUseAssetIds: ["asset-1"],
       }),
     }).request(
       "/api/data-market/access-requests/mine?assetIds=00000000-0000-4000-8000-000000000001",
@@ -59,7 +62,10 @@ describe("Data Market routes", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       success: true,
-      data: { activeUseAssetIds: ["asset-1"] },
+      data: {
+        activeUseAssetIds: ["asset-1"],
+        readyVersions: { "asset-1": { total: 1, latest: ["v1"] } },
+      },
     });
   });
 

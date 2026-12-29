@@ -1,6 +1,7 @@
 export * from "./agent-update";
 export * from "./audit-events";
 export * from "./auth/ownership";
+export * from "./chemical-element";
 export * from "./compute-providers";
 export * from "./constants/errors";
 export * from "./constants/job-status";
@@ -11,6 +12,7 @@ export * from "./environment-modules";
 export * from "./interconnect";
 export * from "./netdrive-types";
 export * from "./offline-delivery";
+export * from "./published-version";
 export * from "./sandbox";
 export * from "./scheduler-types";
 export * from "./schemas/agent";

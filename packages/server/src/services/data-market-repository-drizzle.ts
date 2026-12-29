@@ -31,6 +31,7 @@ import type { AuthzTuple } from "../authz/service";
 import { isFederationDataset } from "../federation/dataset-authority";
 import type { MinioBackend } from "../storage/minio-client";
 import { hasActiveDataAccess } from "./data-access-decision";
+import { assetReferenceFilter } from "./data-asset-search";
 import type {
   DataAccessGrant,
   DataAccessRequest,
@@ -64,9 +65,22 @@ export class PgDataMarketRepository implements DataMarketRepository {
     query: Pick<DataAssetListQuery, "query" | "tag"> & { privateOwnerId?: string },
   ): Promise<DataAsset[]> {
     const pattern = query.query ? `%${query.query.replace(/[\\%_]/g, "\\$&")}%` : undefined;
+    const versionMatch =
+      query.privateOwnerId && pattern
+        ? sql<boolean>`(${dataAssetVersions.version} ilike ${pattern} or ${dataAssetVersions.id} in (
+          select ${dataAssetFiles.dataAssetVersionId} from ${dataAssetFiles}
+          where ${dataAssetFiles.path} ilike ${pattern}
+        ))`
+        : undefined;
     const searchFilter = pattern
       ? or(
           ilike(dataAssets.name, pattern),
+          assetReferenceFilter(query.query ?? ""),
+          versionMatch
+            ? sql`exists (select 1 from ${dataAssetVersions}
+                where ${dataAssetVersions.dataAssetId} = ${dataAssets.id}
+                and ${versionMatch})`
+            : undefined,
           sql`exists (
             select 1 from jsonb_array_elements(
               case when jsonb_typeof(${dataAssets.metadata}->'tags') = 'array'
@@ -90,7 +104,42 @@ export class PgDataMarketRepository implements DataMarketRepository {
       .from(dataAssets)
       .where(filter)
       .orderBy(desc(dataAssets.updatedAt), desc(dataAssets.id));
-    return rows.map(toAsset);
+    if (!query.privateOwnerId || !rows.length) return rows.map(toAsset);
+    // Only the owner's private directory gets version labels and their readiness.
+    const versions = await this.db
+      .select({
+        assetId: dataAssetVersions.dataAssetId,
+        version: dataAssetVersions.version,
+        status: dataAssetVersions.status,
+        matched: versionMatch ?? sql<boolean>`false`,
+      })
+      .from(dataAssetVersions)
+      .where(
+        inArray(
+          dataAssetVersions.dataAssetId,
+          rows.map((asset) => asset.id),
+        ),
+      )
+      .orderBy(desc(dataAssetVersions.createdAt), desc(dataAssetVersions.id));
+    const byAsset = Map.groupBy(versions, (record) => record.assetId);
+    return rows.map((row) => ({
+      ...toAsset(row),
+      privateVersions: byAsset.get(row.id)?.map((record) => record.version) ?? [],
+      privateReadyVersions:
+        byAsset
+          .get(row.id)
+          ?.filter((record) => record.status === "ready")
+          .map((record) => record.version) ?? [],
+      ...(versionMatch
+        ? {
+            matchingPrivateVersions:
+              byAsset
+                .get(row.id)
+                ?.filter((record) => record.matched)
+                .map((record) => record.version) ?? [],
+          }
+        : {}),
+    }));
   }
 
   async listProviderAssets(
@@ -99,7 +148,12 @@ export class PgDataMarketRepository implements DataMarketRepository {
   ): Promise<{ assets: DataAsset[]; total: number }> {
     if (providerOrgIds.length === 0) return { assets: [], total: 0 };
     const providerFilter = inArray(dataAssets.providerOrgId, providerOrgIds);
-    const searchFilter = query.query ? ilike(dataAssets.name, `%${query.query}%`) : undefined;
+    const searchFilter = query.query
+      ? or(
+          ilike(dataAssets.name, `%${query.query.replace(/[\\%_]/g, "\\$&")}%`),
+          assetReferenceFilter(query.query),
+        )
+      : undefined;
     const tagFilter = query.tag
       ? sql`${dataAssets.metadata} @> ${JSON.stringify({ tags: [query.tag] })}::jsonb`
       : undefined;
@@ -115,6 +169,26 @@ export class PgDataMarketRepository implements DataMarketRepository {
       this.db.select({ total: count() }).from(dataAssets).where(filter),
     ]);
     return { assets: rows.map(toAsset), total: totalRows[0]?.total ?? 0 };
+  }
+
+  async readyVersionSummaries(assetIds: string[]) {
+    if (!assetIds.length) return {};
+    // A catalog entry may be visible before a provider has completed its first
+    // import. Only return labels for ready versions, never the storage manifest.
+    const v = dataAssetVersions;
+    const rows = await this.db
+      .select({
+        assetId: v.dataAssetId,
+        total: count(),
+        latest: sql<
+          string[]
+        >`to_jsonb((array_agg(${v.version} order by ${v.createdAt} desc, ${v.id} desc))[1:10])`,
+      })
+      .from(v)
+      .where(and(inArray(v.dataAssetId, assetIds), eq(v.status, "ready")))
+      .groupBy(v.dataAssetId);
+    const byId = new Map(rows.map(({ assetId, total, latest }) => [assetId, { total, latest }]));
+    return Object.fromEntries(assetIds.map((id) => [id, byId.get(id) ?? { total: 0, latest: [] }]));
   }
 
   async listVersions(assetId: string, query: { limit: number; offset: number }) {
@@ -813,7 +887,9 @@ export class PgDataMarketRepository implements DataMarketRepository {
         return { version: toVersion(existing), dataImport: toImport(receipt), replayed: true };
       }
       if (existing)
-        throw new AppError(ErrorCode.VALIDATION_ERROR, "Data asset version already exists", 409);
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Data asset version already exists", 409, {
+          reason: "DATA_VERSION_EXISTS",
+        });
       const [file] = await tx
         .select()
         .from(netdriveFiles)
@@ -911,6 +987,37 @@ export class PgDataMarketRepository implements DataMarketRepository {
           409,
         );
       }
+      // Different clicks can carry new request keys for the same immutable upload.
+      // Lock the version before looking for its receipt, preserving key conflicts.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`committed-upload:${source.version.id}`}, 0))`,
+      );
+      const [prior] = await tx
+        .select()
+        .from(dataAssetImports)
+        .where(
+          and(
+            eq(dataAssetImports.requesterUserId, input.requesterId),
+            or(
+              eq(dataAssetImports.idempotencyKey, input.idempotencyKey),
+              and(
+                eq(dataAssetImports.sourceKind, "data-market"),
+                eq(dataAssetImports.sourceDataAssetVersionId, source.version.id),
+                eq(dataAssetImports.targetAssetId, input.assetId),
+                eq(dataAssetImports.targetVersion, input.version),
+                eq(dataAssetImports.status, "completed"),
+              ),
+            ),
+          ),
+        )
+        .orderBy(
+          desc(sql`${dataAssetImports.idempotencyKey} = ${input.idempotencyKey}`),
+          dataAssetImports.id,
+        )
+        .limit(1);
+      if (prior && prior.idempotencyKey !== input.idempotencyKey) {
+        return { version: toVersion(source.version), dataImport: toImport(prior), replayed: true };
+      }
       // The upload commit already verified bytes and published this immutable version.
       const [created] = await tx
         .insert(dataAssetImports)
@@ -942,8 +1049,7 @@ export class PgDataMarketRepository implements DataMarketRepository {
             )
         )[0];
       if (
-        !row ||
-        row.sourceKind !== "data-market" ||
+        row?.sourceKind !== "data-market" ||
         row.sourceDataAssetVersionId !== source.version.id ||
         row.targetAssetId !== input.assetId ||
         row.targetVersion !== input.version

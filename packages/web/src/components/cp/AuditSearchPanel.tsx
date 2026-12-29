@@ -6,6 +6,7 @@ import { compactUuid } from "../../lib/format";
 import { useCpSearchAudit } from "../../lib/use-cp-audit";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { describeEvent } from "../dashboard/EventsList";
+import { AuditResourcePath } from "../ui/audit-resource-path";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { FormField } from "../ui/form-field";
@@ -358,7 +359,11 @@ export function AuditSearchPanel() {
                   action.startsWith("interconnect.") || action.startsWith("compute-provider.");
                 const isQuota = action.startsWith("storage.quota.request.");
                 const useEvent =
-                  isResource || isQuota || action === "preferences.cluster_cost_rates.update";
+                  isResource ||
+                  isQuota ||
+                  action === "preferences.cluster_cost_rates.update" ||
+                  action === "job.submit" ||
+                  action === "job.cancel";
                 const summary = [
                   useEvent
                     ? t(event.labelKey, { defaultValue: event.defaultLabel })
@@ -493,6 +498,7 @@ export function AuditSearchPanel() {
                                 </>
                               )}
                             </dl>
+                            <AuditResourcePath action={action} diff={row.diff} />
                             <div className="text-xs font-medium text-muted-foreground">
                               {t("cp.audit.detailsTitle")}
                             </div>

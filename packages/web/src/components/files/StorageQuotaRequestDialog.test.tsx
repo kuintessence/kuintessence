@@ -106,6 +106,36 @@ describe("StorageQuotaRequestDialog", () => {
     expect(await screen.findByText("files.quota.noRequests")).toBeTruthy();
   });
 
+  test("asks before withdrawing a pending request and refreshes its history", async () => {
+    const record = {
+      id: "r-one",
+      scope: "cloud",
+      scopeId: "global",
+      status: "pending",
+      requestedQuotaBytes: 60 * 1024 ** 3,
+      reason: "test",
+      createdAt: "2026-06-01T00:00:00Z",
+    };
+    vi.mocked(api.get)
+      .mockResolvedValueOnce({ requests: [record] })
+      .mockResolvedValue({
+        requests: [{ ...record, status: "cancelled", decidedAt: "2026-06-02T00:00:00Z" }],
+      });
+    vi.mocked(api.post).mockResolvedValue({});
+    render(
+      withQueryClient(
+        <StorageQuotaRequestDialog open onOpenChange={() => undefined} summary={summary} />,
+      ),
+    );
+    fireEvent.click(await screen.findByText("files.quota.withdraw"));
+    fireEvent.click(screen.getByText("files.quota.keepPending"));
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("files.quota.withdraw"));
+    fireEvent.click(screen.getByText("files.quota.confirmWithdraw"));
+    expect(await screen.findByText("files.quota.withdrawnAt")).toBeTruthy();
+    expect(api.post).toHaveBeenCalledWith("/storage/quota-requests/r-one/withdraw", {});
+  });
+
   test("prevents duplicate submission and dismissal while the request is pending", async () => {
     vi.mocked(api.get).mockResolvedValue({ requests: [] });
     const request = deferred<unknown>();

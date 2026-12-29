@@ -1,4 +1,5 @@
-import { ArrowUpRight, CheckCircle2, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Info, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { Badge } from "../ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 
@@ -16,11 +17,12 @@ interface AttentionOverviewCardProps {
   icon: LucideIcon;
   items: AttentionOverviewItem[];
   emptyLabel: string;
+  neutralEmpty?: boolean;
   partialFailureLabel: string;
   partialFailure?: boolean;
   tone: "pending" | "failed";
   testId: string;
-  note?: string;
+  note?: ReactNode;
 }
 
 export function AttentionOverviewCard({
@@ -28,6 +30,7 @@ export function AttentionOverviewCard({
   icon: Icon,
   items,
   emptyLabel,
+  neutralEmpty = false,
   partialFailureLabel,
   partialFailure = false,
   tone,
@@ -63,7 +66,11 @@ export function AttentionOverviewCard({
       <CardContent className="space-y-2">
         {quiet ? (
           <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
-            <CheckCircle2 className="h-4 w-4 text-[var(--status-succeeded)]" />
+            {neutralEmpty ? (
+              <Info className="h-4 w-4 shrink-0" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 text-[var(--status-succeeded)]" />
+            )}
             {emptyLabel}
           </div>
         ) : null}

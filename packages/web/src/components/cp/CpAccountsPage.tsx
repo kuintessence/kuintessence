@@ -39,7 +39,13 @@ function readAccountsView() {
     : "accounts";
 }
 
-export function CpAccountsPage({ mapAction }: { mapAction?: ReactNode }) {
+export function CpAccountsPage({
+  mapAction,
+  registrationHref = "/cp/agent-registration",
+}: {
+  mapAction?: ReactNode;
+  registrationHref?: string;
+}) {
   const { t } = useTranslation();
   const activeOrganizationId = useActiveOrganizationId();
   const queryClient = useQueryClient();
@@ -349,6 +355,7 @@ export function CpAccountsPage({ mapAction }: { mapAction?: ReactNode }) {
       )}
       {registering && canRegister && activeOrganizationId && (
         <RegisterExecutionAccount
+          registrationHref={registrationHref}
           key={`${activeOrganizationId}:${getAuthState().revision}`}
           providerOrgId={activeOrganizationId}
           onClose={() => setRegistering(false)}

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { auditLog, createPgDb, type PgDb } from "@kuintessence/db";
+import { auditLog, createPgDb, type PgDb, users } from "@kuintessence/db";
 import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { Hono } from "hono";
 import pino from "pino";
@@ -55,6 +55,56 @@ describe("Audit log routes", () => {
   afterAll(async () => {
     const { eq } = await import("drizzle-orm");
     await db.delete(auditLog).where(eq(auditLog.actor, "audit-test-actor"));
+  });
+
+  test("matches current actor emails only for readers with directory access", async () => {
+    const { eq } = await import("drizzle-orm");
+    const id = crypto.randomUUID();
+    const email = `review-${id}@example.test`;
+    await db.insert(users).values({ id, email, displayName: "Review", role: "user" });
+    try {
+      await db
+        .insert(auditLog)
+        .values({ actor: id, action: "platform.user.update", target: "audit-test-target" });
+      const url = `/api/audit-log?search=${encodeURIComponent(email)}`;
+      const result = await makeApp("super_admin").request(url);
+      expect(await result.json()).toMatchObject({
+        total: 1,
+        entries: [{ actor: id, actorEmail: email }],
+      });
+      const authz = {
+        mode: "enforce",
+        requirePermission: async (check: AuthzCheck) => {
+          if (check.permission === "operate") throw new Error("Denied");
+        },
+      } as unknown as AuthzService;
+      const reader = makeApp("operator", { authz });
+      expect(await (await reader.request(url)).json()).toMatchObject({ total: 0, entries: [] });
+      const visible = await reader.request(`/api/audit-log?actor=${id}`);
+      expect(JSON.stringify(await visible.json())).not.toContain(email);
+    } finally {
+      await db.delete(auditLog).where(eq(auditLog.actor, id));
+      await db.delete(users).where(eq(users.id, id));
+    }
+  });
+
+  test("finds a personal file move by either displayed path but not unrelated fields", async () => {
+    const uuid = crypto.randomUUID();
+    const from = `users/me/initial-${uuid}`;
+    const to = `users/me/final-${uuid}`;
+    const hidden = `internal-${uuid}`;
+    await db.insert(auditLog).values({
+      actor: "audit-test-actor",
+      action: "netdrive.file.move",
+      target: uuid,
+      diff: { before: { path: from }, after: { path: to, unrelated: hidden } },
+    });
+    const reader = makeApp("platform_admin");
+    for (const search of [from, to, `${from} → ${to}`, hidden]) {
+      const response = await reader.request(`/api/audit-log?search=${encodeURIComponent(search)}`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ total: search === hidden ? 0 : 1 });
+    }
   });
 
   test("rejects regular user", async () => {

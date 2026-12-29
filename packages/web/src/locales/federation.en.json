@@ -1,5 +1,8 @@
 {
   "federation": {
+    "serviceUnavailable": "This federation service is not enabled here. Contact a platform administrator to check the site configuration.",
+    "noMembership": "You have no institution memberships. Ask an institution administrator to add you.",
+    "switchMember": "You are not a member of the current institution. Choose one you belong to.",
     "siteNameUnavailable": "Site name unavailable",
     "title": "Federation trust",
     "addSite": "Register institution",
@@ -243,8 +246,8 @@
           "import": "Approve media imports"
         },
         "asset": {
-          "read": "View federation materials",
-          "map": "Manage federation materials"
+          "read": "View federation assets and materials",
+          "map": "Manage federation assets and materials"
         },
         "delegation": {
           "read": "View delegations",
@@ -1759,6 +1762,7 @@
       "removeProfile": "Remove execution mapping",
       "placementNotice": "The partner confirms execution authorization, allowance and queue availability after submission."
     },
+    "clusterPermissionRequired": "You need Manage federation clusters in this organization. Ask an administrator to check your membership and federation permissions.",
     "selectOrganization": "Select an organization to manage its cluster queues.",
     "submitFailed": "Could not apply the queue change. Please try again."
   }

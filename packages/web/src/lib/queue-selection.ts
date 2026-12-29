@@ -40,11 +40,31 @@ export function isPlacementSelectionAvailable(
 
 export function queueDisplayName(queue: {
   name: string;
+  clusterName?: string | null;
   federation?: { partnerName: string | null };
 }): string {
-  return queue.federation?.partnerName
-    ? `${queue.name} ${queue.federation.partnerName}`
+  if (queue.federation) {
+    return queue.federation.partnerName
+      ? `${queue.name} ${queue.federation.partnerName}`
+      : queue.name;
+  }
+  const cluster = queue.clusterName?.trim();
+  return cluster && !queue.name.split(" · ").includes(cluster)
+    ? `${queue.name} · ${cluster}`
     : queue.name;
+}
+
+export function queueTargetLabel(
+  queue: Parameters<typeof queueDisplayName>[0] & {
+    queueName?: string | null;
+    resolvedQueueName?: string | null;
+  },
+): string {
+  const label = queueDisplayName(queue);
+  const target = queue.queueName ?? queue.resolvedQueueName;
+  return target && !queue.federation && !label.split(" · ").includes(target)
+    ? `${label} · ${target}`
+    : label;
 }
 
 export function parseVisibleQueues(value: unknown): QueueRegistryView[] {

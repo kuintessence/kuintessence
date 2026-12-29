@@ -1,3 +1,4 @@
+import { ApiError } from "@kuintessence/shared/browser";
 import {
   type FederationAgreementApproval,
   FederationAgreementApprovalSchema,
@@ -17,6 +18,7 @@ import { api } from "../../lib/api-client";
 import { federationReadFailed } from "../../lib/federation-query-state";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
+import { ProviderOrganizationSelector } from "../cp/ProviderOrganizationSelector";
 import {
   FederationEmpty,
   FederationLoadError,
@@ -50,9 +52,15 @@ export function FederationClustersPanel() {
   const orgId = useActiveOrganizationId();
   const authRevision = useFederationAuthRevision();
   const { t } = useTranslation();
-  if (!orgId) return <FederationEmpty>{t("federation.selectOrganization")}</FederationEmpty>;
   return (
-    <ClusterQueues key={`${orgId}:${authRevision}`} orgId={orgId} authRevision={authRevision} />
+    <div className="space-y-3">
+      <ProviderOrganizationSelector />
+      {orgId ? (
+        <ClusterQueues key={`${orgId}:${authRevision}`} orgId={orgId} authRevision={authRevision} />
+      ) : (
+        <FederationEmpty>{t("federation.selectOrganization")}</FederationEmpty>
+      )}
+    </div>
   );
 }
 
@@ -63,11 +71,23 @@ function ClusterQueues({ orgId, authRevision }: { orgId: string; authRevision: s
   const key = ["federation", "cluster-queues", orgId, authRevision];
   const list = useQuery({
     queryKey: key,
+    retry: (attempt, error) => !(error instanceof ApiError && error.status === 403) && attempt < 2,
     queryFn: async () =>
       z
         .object({ data: z.array(FederationClusterQueueViewSchema) })
         .parse(await api.get<unknown>(root, { organizationId: orgId, authRevision })).data,
   });
+  const blocked = useMobileMutationBlocked(root);
+  if (list.error instanceof ApiError && list.error.status === 403) {
+    return (
+      <FederationEmpty>
+        {t("federation.clusterPermissionRequired")}{" "}
+        <a href="/settings#security/federation-permissions" className="text-brand underline">
+          {t("federation.permissions.title")}
+        </a>
+      </FederationEmpty>
+    );
+  }
   if (editing)
     return (
       <ClusterQueueForm
@@ -87,7 +107,11 @@ function ClusterQueues({ orgId, authRevision }: { orgId: string; authRevision: s
     <Card data-testid="federation-clusters-panel">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <FederationSectionTitle title={t("federation.clusters.title")} />
-        <Button size="sm" onClick={() => setEditing("new")}>
+        <Button
+          size="sm"
+          disabled={blocked || !list.isSuccess || list.isFetching}
+          onClick={() => setEditing("new")}
+        >
           <Plus className="size-4" />
           {t("federation.clusters.add")}
         </Button>

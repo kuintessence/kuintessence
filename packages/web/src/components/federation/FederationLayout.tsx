@@ -1,9 +1,15 @@
+import type { MeCapabilities } from "@kuintessence/shared/browser";
 import { Inbox, ShieldOff } from "lucide-react";
 import { Children, createContext, type ReactNode, useContext, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { getAuthState, subscribeAuthState } from "../../lib/auth";
 import { federationReadFailed } from "../../lib/federation-query-state";
 import { RefreshButton } from "../ui/refresh-button";
+
+// The shell already loads memberships and service availability for this session.
+export const FederationContext = createContext<
+  Pick<MeCapabilities, "contexts" | "federationServices"> | null | undefined
+>(undefined);
 
 const PageTitle = createContext<string | null>(null);
 export const FederationPageTitle = PageTitle.Provider;

@@ -166,7 +166,7 @@ export function WorkflowTemplatesPanel({
             total={total}
           />
         </div>
-      ) : total > 0 ? (
+      ) : hasFilter || total > 0 ? (
         <div
           className="flex h-36 flex-col items-center justify-center gap-2 border-border text-sm text-muted-foreground"
           data-testid="software-no-matches"
@@ -200,7 +200,9 @@ function WorkflowTemplateEditForm({
   const { t } = useTranslation();
   const id = useId();
   const [name, setName] = useState(template.name);
-  const [version, setVersion] = useState(() => suggestNextTemplateVersion(template.version));
+  const [version, setVersion] = useState(
+    () => template.suggestedVersion ?? suggestNextTemplateVersion(template.version),
+  );
   const [description, setDescription] = useState(template.description ?? "");
   const [tags, setTags] = useState(template.tags.join(","));
   const [yamlContent, setYamlContent] = useState(template.yamlContent);

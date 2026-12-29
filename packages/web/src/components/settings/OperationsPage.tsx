@@ -134,6 +134,11 @@ export function OperationsPage() {
           title={t(
             activeArea ? `settings.operations.area.${activeArea}` : "settings.operations.pageTitle",
           )}
+          meta={
+            activeArea === "audit" && capabilities.has("audit.view")
+              ? t("settings.operations.auditScope")
+              : undefined
+          }
           mapAction={
             activeArea === "audit" && capabilities.has("audit.view") ? (
               <FunctionMaps ids={["G16"]} />

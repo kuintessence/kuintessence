@@ -5,6 +5,7 @@ import { api } from "../../lib/api-client";
 import i18n from "../../lib/i18n";
 import { FederationClustersPanel } from "./FederationClustersPanel";
 
+vi.mock("../cp/ProviderOrganizationSelector", () => ({ ProviderOrganizationSelector: () => null }));
 vi.mock("../../lib/api-client", () => ({
   api: { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() },
 }));
@@ -134,7 +135,9 @@ test("saves the label switch and explicit member scope without changing the auth
   await screen.findByRole("option", { name: /Partner institute/ });
   fireEvent.click(screen.getByRole("switch", { name: "Show federation label" }));
   fireEvent.click(screen.getByLabelText("All members of this organization"));
-  fireEvent.submit(screen.getByRole("button", { name: "Save" }).closest("form")!);
+  const form = screen.getByRole("button", { name: "Save" }).closest("form");
+  if (!form) throw new Error("Missing configuration form");
+  fireEvent.submit(form);
   await waitFor(() =>
     expect(api.put).toHaveBeenCalledWith(
       `${root}/${row.id}`,
@@ -149,7 +152,9 @@ test("failed writes keep the configuration editable", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /Partner CPU/ }));
   await screen.findByRole("option", { name: /Partner institute/ });
   fireEvent.change(screen.getByLabelText("Cluster name"), { target: { value: "Genome CPU" } });
-  fireEvent.submit(screen.getByRole("button", { name: "Save" }).closest("form")!);
+  const form = screen.getByRole("button", { name: "Save" }).closest("form");
+  if (!form) throw new Error("Missing configuration form");
+  fireEvent.submit(form);
   await screen.findByRole("alert");
   expect((screen.getByLabelText("Cluster name") as HTMLInputElement).value).toBe("Genome CPU");
 });

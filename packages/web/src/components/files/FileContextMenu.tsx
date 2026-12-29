@@ -1,11 +1,11 @@
 import type { LucideIcon } from "lucide-react";
-import { Copy, Trash2 } from "lucide-react";
+import { Copy, FolderInput, Trash2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useMotionPresence } from "../../lib/use-motion-presence";
 import { cn } from "../../lib/utils";
 
-export type FileContextAction = "copy" | "delete";
+export type FileContextAction = "copy" | "move" | "delete";
 
 export interface FileContextTarget {
   x: number;
@@ -31,6 +31,7 @@ const ACTIONS: ReadonlyArray<{
   labelKey: string;
 }> = [
   { action: "copy", icon: Copy, labelKey: "files.context.copy" },
+  { action: "move", icon: FolderInput, labelKey: "files.move.title" },
   { action: "delete", icon: Trash2, labelKey: "files.context.delete" },
 ];
 
@@ -89,7 +90,7 @@ export function FileContextMenu({
   if (!present || !snapshot) return null;
 
   const menuWidth = 176;
-  const menuHeight = 44 + actions.length * 36 + 8;
+  const menuHeight = 44 + actions.length * 44 + 8;
   const viewportWidth = typeof window === "undefined" ? snapshot.x + menuWidth : window.innerWidth;
   const viewportHeight =
     typeof window === "undefined" ? snapshot.y + menuHeight : window.innerHeight;

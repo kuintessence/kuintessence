@@ -30,6 +30,7 @@ import {
   softwarePolicies,
   softwarePolicyOverlays,
   usageQuotas,
+  userOrgMemberships,
   users,
 } from "@kuintessence/db";
 import { testDatabaseUrl } from "@kuintessence/db/testing";
@@ -127,6 +128,11 @@ describeIfPg("cp-bindings (PG)", () => {
         role: "user",
         orgId: ORG_B,
       },
+    ]);
+    await db.insert(userOrgMemberships).values([
+      { userId: USER_A1, orgId: ORG_A, role: "member" },
+      { userId: USER_A2, orgId: ORG_A, role: "member" },
+      { userId: USER_B1, orgId: ORG_B, role: "member" },
     ]);
     await db.insert(agents).values([
       {
@@ -681,6 +687,18 @@ describeIfPg("cp-bindings (PG)", () => {
     });
     expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({ id: USER_A1, displayName: "Alpha One" });
+  });
+
+  test("users.listInOrgs resolves an exact metering user ID only in the selected organization", async () => {
+    const search = (orgId: string) =>
+      bindings.users.listInOrgs({
+        orgIds: [orgId],
+        query: USER_A1.toUpperCase(),
+        limit: 10,
+        offset: 0,
+      });
+    expect((await search(ORG_A)).items.map((user) => user.id)).toEqual([USER_A1]);
+    expect((await search(ORG_B)).items).toEqual([]);
   });
 
   test("users.listInOrgs returns stable pages without repeating members", async () => {

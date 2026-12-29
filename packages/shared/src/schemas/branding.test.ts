@@ -36,6 +36,17 @@ describe("platform branding schema", () => {
     }
   });
 
+  test("accepts an optional localized public support channel with a length limit", () => {
+    const branding = PlatformBrandingSchema.parse({
+      locales: { zh: { support: "  help@example.test " } },
+    });
+    expect(resolvePlatformBranding(branding, "en").support).toBe("help@example.test");
+    expect(resolvePlatformBranding(EMPTY_PLATFORM_BRANDING, "zh").support).toBeUndefined();
+    expect(
+      PlatformBrandingSchema.safeParse({ locales: { en: { support: "x".repeat(241) } } }).success,
+    ).toBe(false);
+  });
+
   test("uses the requested language, then Chinese, then built-in defaults", () => {
     const branding = PlatformBrandingSchema.parse({
       locales: {

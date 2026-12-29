@@ -61,7 +61,7 @@ describe("OperationsAttentionCards", () => {
       }
       return Promise.resolve({
         success: true,
-        data: { outbox: { dead: 3 }, shadowDiffs: 4 },
+        data: { outbox: { dead: 3, pending: 91, processing: 2 }, shadowDiffs: 4 },
       });
     });
 
@@ -81,6 +81,10 @@ describe("OperationsAttentionCards", () => {
       "3",
     );
     expect(screen.getByTestId("operations-alert-attention-authzDiffs").textContent).toContain("4");
+    const queue = screen.getByRole("link", {
+      name: /adminAccess.pending 91.*adminAccess.processing 2.*adminAccess.failed 3/,
+    });
+    expect(queue.getAttribute("href")).toBe("/settings#security/authz/sync");
   });
 
   test("keeps available counts when one source fails", async () => {

@@ -114,7 +114,7 @@ describe("StorageQuotaService", () => {
     expect(receipt).toMatchObject({
       userId: USER_ID,
       kind: "cloud-quota.approved",
-      message: "80 GB",
+      message: "80 GiB",
     });
     expect(summary.quotaBytes).toBe(80 * 1024 * 1024 * 1024);
     expect(summary.activeGrant?.source).toBe("request");
@@ -181,6 +181,7 @@ describe("StorageQuotaService", () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
       userId: USER_ID,
+      currentQuotaBytes: 2048,
       userDisplayName: "quota user",
       userEmail: "storage-quota-user@test",
     });
@@ -224,6 +225,27 @@ describe("StorageQuotaService", () => {
     });
   });
 
+  test("concurrent overlapping manual grants only allocate once", async () => {
+    const input = {
+      userId: USER_ID,
+      scope: "cloud" as const,
+      scopeId: "global",
+      quotaBytes: 70 * 1024 ** 3,
+      note: "test",
+    };
+    const results = await Promise.allSettled([
+      service.createGrant(ADMIN_ID, input),
+      service.createGrant(ADMIN_ID, input),
+    ]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((result) => result.status === "rejected")).toMatchObject({
+      reason: { code: ErrorCode.VALIDATION_ERROR },
+    });
+    expect((await service.cloudGrantContext(USER_ID)).activePeriods).toEqual([
+      { quotaBytes: input.quotaBytes, expiresAt: null },
+    ]);
+  });
+
   test("rejects manual grants that have already expired", async () => {
     await expect(
       service.createGrant(ADMIN_ID, {
@@ -235,6 +257,48 @@ describe("StorageQuotaService", () => {
         note: "expired",
       }),
     ).rejects.toMatchObject({ code: ErrorCode.VALIDATION_ERROR });
+  });
+
+  test("only the requester may withdraw a pending request, without affecting the grant", async () => {
+    const input = {
+      scope: "cloud" as const,
+      scopeId: "global",
+      requestedQuotaBytes: 65 * 1024 ** 3,
+      reason: "archive",
+    };
+    const request = await service.createRequest(USER_ID, input);
+    await expect(service.withdrawRequest(ADMIN_ID, request.id)).rejects.toMatchObject({
+      statusCode: 404,
+    });
+    expect(await service.withdrawRequest(USER_ID, request.id)).toMatchObject({
+      status: "cancelled",
+      decidedBy: USER_ID,
+    });
+    await expect(
+      service.decideRequest(request.id, ADMIN_ID, { decision: "approved", note: "" }),
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(
+      await db
+        .select()
+        .from(storageQuotaGrants)
+        .where(eq(storageQuotaGrants.requestId, request.id)),
+    ).toHaveLength(0);
+    const replacement = await service.createRequest(USER_ID, input);
+    const results = await Promise.allSettled([
+      service.withdrawRequest(USER_ID, replacement.id),
+      service.decideRequest(replacement.id, ADMIN_ID, { decision: "approved", note: "" }),
+    ]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((result) => result.status === "rejected")).toMatchObject({
+      reason: { statusCode: 409 },
+    });
+    const actual = await service.getRequest(replacement.id);
+    expect(
+      await db
+        .select()
+        .from(storageQuotaGrants)
+        .where(eq(storageQuotaGrants.requestId, replacement.id)),
+    ).toHaveLength(actual?.status === "approved" ? 1 : 0);
   });
 
   test("serializes concurrent requests and concurrent decisions for the same storage scope", async () => {

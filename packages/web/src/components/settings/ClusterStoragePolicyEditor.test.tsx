@@ -48,7 +48,7 @@ test.each(["/policy?", "/quota-requests?"])(
     recover();
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await screen.findByRole("button", { name: "保存策略" });
-    expect(nativeControl(screen.getByLabelText("默认配额（GB）"))).toHaveProperty("value", "40");
+    expect(nativeControl(screen.getByLabelText("默认配额（GiB）"))).toHaveProperty("value", "40");
     unmount();
     client.clear();
   },
@@ -56,21 +56,21 @@ test.each(["/policy?", "/quota-requests?"])(
 test("blank default and invalid approval limit are rejected; explicit zero remains supported", async () => {
   const { client, unmount } = setup(null);
   await screen.findByRole("button", { name: "保存策略" });
-  fireEvent.change(nativeControl(screen.getByLabelText("默认配额（GB）")), {
+  fireEvent.change(nativeControl(screen.getByLabelText("默认配额（GiB）")), {
     target: { value: "" },
   });
   fireEvent.click(screen.getByRole("button", { name: "保存策略" }));
   expect(api.put).not.toHaveBeenCalled();
-  fireEvent.change(nativeControl(screen.getByLabelText("默认配额（GB）")), {
+  fireEvent.change(nativeControl(screen.getByLabelText("默认配额（GiB）")), {
     target: { value: "0" },
   });
   fireEvent.change(nativeControl(screen.getByLabelText("审批方式")), { target: { value: "auto" } });
-  fireEvent.change(nativeControl(screen.getByLabelText("自动审批上限（GB）")), {
+  fireEvent.change(nativeControl(screen.getByLabelText("自动审批上限（GiB）")), {
     target: { value: "-1" },
   });
   fireEvent.click(screen.getByRole("button", { name: "保存策略" }));
   expect(api.put).not.toHaveBeenCalled();
-  fireEvent.change(nativeControl(screen.getByLabelText("自动审批上限（GB）")), {
+  fireEvent.change(nativeControl(screen.getByLabelText("自动审批上限（GiB）")), {
     target: { value: "2" },
   });
   fireEvent.click(screen.getByRole("button", { name: "保存策略" }));

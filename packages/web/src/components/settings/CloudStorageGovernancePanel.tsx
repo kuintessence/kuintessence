@@ -1,17 +1,19 @@
 import {
   type CloudStorageOverview,
+  type QuotaPeriod,
+  quotaRequestImpact,
   type StorageQuotaRequestStatus,
   StorageQuotaRequestStatusSchema,
 } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clock3, Database, HardDrive, Loader2, Save } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api } from "../../lib/api-client";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
-import { formatQuota } from "../files/path-picker-utils";
+import { fmtBytes, formatQuota } from "../files/path-picker-utils";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { FormField } from "../ui/form-field";
@@ -20,7 +22,7 @@ import { NativeSelect } from "../ui/native-select";
 import { ResourceSelectField } from "../ui/resource-select-field";
 import { RequestReviewQueue } from "./RequestReviewQueue";
 
-const GB = 1024 ** 3;
+const GiB = 1024 ** 3;
 
 interface StoragePolicyRow {
   defaultQuotaBytes: number;
@@ -40,6 +42,7 @@ interface QuotaRequestRow {
   userId: string;
   userDisplayName?: string | null;
   userEmail?: string | null;
+  currentQuotaBytes?: number;
   impact?: { currentBytes: number; effectiveAfter: string | null; redundant: boolean };
   requestedQuotaBytes: number;
   requestedExpiresAt: string | null;
@@ -94,7 +97,58 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
     !usersQ.error && usersQ.data?.data.users.find((user) => user.id === grantUserId);
   const [grantQuotaGb, setGrantQuotaGb] = useState("");
   const [grantExpiresAt, setGrantExpiresAt] = useState("");
+  const expiryRef = useRef<HTMLInputElement>(null);
+  const [incompleteExpiry, setIncompleteExpiry] = useState(false);
+  function updateExpiry(input: HTMLInputElement) {
+    setGrantExpiresAt(input.value);
+    setIncompleteExpiry(input.validity.badInput);
+  }
   const [granting, setGranting] = useState(false);
+  const grantContext = useQuery({
+    enabled: !!selectedUser,
+    queryKey: ["admin-storage-grant-context", grantUserId],
+    queryFn: () =>
+      api.get<{
+        defaultQuotaBytes: number;
+        maxQuotaBytes: number | null;
+        activePeriods: QuotaPeriod[];
+      }>(`/admin/storage/cloud-grant-context?userId=${encodeURIComponent(grantUserId)}`),
+    retry: false,
+    gcTime: 0,
+  });
+  const quotaBytes = gbInputToBytes(grantQuotaGb);
+  const expiry = grantExpiresAt ? new Date(grantExpiresAt) : null;
+  const invalidExpiry = incompleteExpiry || (expiry && !(expiry.getTime() > Date.now()));
+  const grantInfo = selectedUser && !grantContext.error ? grantContext.data : undefined;
+  const impact =
+    grantInfo && !invalidExpiry
+      ? quotaRequestImpact(
+          grantInfo.defaultQuotaBytes,
+          grantInfo.activePeriods,
+          quotaBytes ?? 0,
+          expiry?.toISOString() ?? null,
+        )
+      : null;
+  const grantError = incompleteExpiry
+    ? t("files.quota.completeExpiry")
+    : invalidExpiry
+      ? t("files.quota.expiryMustBeFuture")
+      : !grantQuotaGb
+        ? null
+        : !quotaBytes
+          ? t("files.quota.invalidQuota")
+          : grantInfo?.maxQuotaBytes != null && quotaBytes > grantInfo.maxQuotaBytes
+            ? t("files.quota.grantLimit", { value: formatQuota(grantInfo.maxQuotaBytes) })
+            : impact?.redundant
+              ? t("files.quota.grantCovered")
+              : null;
+  const canGrant =
+    !!selectedUser &&
+    !!quotaBytes &&
+    !!impact &&
+    !grantError &&
+    !grantContext.isFetching &&
+    !granting;
   const policyQ = useQuery({
     enabled: !reviewOnly,
     queryKey: ["admin-storage-policy", "cloud", "global"],
@@ -142,10 +196,10 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
       document.getElementById(`storage-policy-${field}`)?.focus();
     }
     if (defaultQuotaBytes == null) {
-      return invalid("defaultQuotaGb", "填写默认配额，最小为 0 GB。");
+      return invalid("defaultQuotaGb", "填写默认配额，最小为 0 GiB。");
     }
     if (draft.maxQuotaGb && (maxQuotaBytes == null || maxQuotaBytes <= 0)) {
-      return invalid("maxQuotaGb", "上限需大于 0 GB。不限额时留空。");
+      return invalid("maxQuotaGb", "上限需大于 0 GiB。不限额时留空。");
     }
     if (maxQuotaBytes != null && defaultQuotaBytes > maxQuotaBytes) {
       return invalid("maxQuotaGb", "单用户上限不能低于默认配额。");
@@ -154,7 +208,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
       return invalid(
         draft.requestMode === "auto" ? "autoApproveLimitGb" : "requestMode",
         draft.requestMode === "auto"
-          ? "自动审批上限需大于 0 GB。"
+          ? "自动审批上限需大于 0 GiB。"
           : "请切换到自动审批，修正或清空自动审批上限。",
       );
     }
@@ -178,7 +232,14 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
         enabled: draft.enabled,
       });
       toast.success("云存储配额策略已保存");
-      await queryClient.invalidateQueries({ queryKey: ["admin-storage-policy"] });
+      await Promise.all(
+        [
+          "admin-storage-policy",
+          "admin-storage-grant-context",
+          "admin-storage-quota-requests",
+          "storage-summary",
+        ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+      );
     } catch (error) {
       toast.error(toUserFacingError(error, "保存云存储策略失败，请稍后重试。"));
     } finally {
@@ -187,11 +248,12 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
   };
 
   const createGrant = async () => {
-    const quotaBytes = gbInputToBytes(grantQuotaGb);
-    if (!selectedUser || quotaBytes == null || quotaBytes <= 0) {
-      toast.error("请选择用户并填写有效配额");
+    if (expiryRef.current?.validity.badInput || (expiry && expiry.getTime() <= Date.now())) {
+      if (expiryRef.current) updateExpiry(expiryRef.current);
+      expiryRef.current?.focus();
       return;
     }
+    if (!canGrant || !selectedUser || !quotaBytes) return;
     setGranting(true);
     try {
       await api.post("/admin/storage/grants", {
@@ -206,8 +268,13 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
       setGrantQuotaGb("");
       setGrantExpiresAt("");
       toast.success("存储配额已分配");
-      await queryClient.invalidateQueries({ queryKey: ["admin-storage-overview"] });
+      await Promise.all(
+        ["admin-storage-overview", "admin-storage-quota-requests", "storage-summary"].map((key) =>
+          queryClient.invalidateQueries({ queryKey: [key] }),
+        ),
+      );
     } catch (error) {
+      void grantContext.refetch();
       toast.error(toUserFacingError(error, "分配配额失败，请稍后重试。"));
     } finally {
       setGranting(false);
@@ -236,6 +303,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
         const expires = request.requestedExpiresAt ? new Date(request.requestedExpiresAt) : null;
         const pending = request.status === "pending";
         const impact = pending ? request.impact : undefined;
+        const currentQuota = impact?.currentBytes ?? request.currentQuotaBytes;
         const periodLabel = t("files.quota.requestedPeriod");
         const period = expires?.toLocaleString(i18n?.language) ?? t("settings.review.permanent");
         const amount = formatQuota(request.requestedQuotaBytes);
@@ -250,28 +318,31 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
           id: request.id,
           status: request.status,
           decidedAt: request.decidedAt,
+          decidedAtLabel: request.status === "cancelled" ? t("files.quota.withdrawnAt") : undefined,
           decisionNote: request.decisionNote,
           title: name,
           summary: (
             <div className="space-y-2 rounded-md bg-muted/60 px-4 py-3">
               <dl
                 className={
-                  impact
+                  currentQuota !== undefined
                     ? "kq-summary-grid grid-cols-2 sm:grid-cols-[1fr_1fr_1.25fr]"
                     : "kq-summary-grid grid-cols-[auto_1fr]"
                 }
               >
-                {impact && (
+                {currentQuota !== undefined && (
                   <div>
                     <dt>{t("files.quota.current")}</dt>
-                    <dd>{formatQuota(impact.currentBytes)}</dd>
+                    <dd>{formatQuota(currentQuota)}</dd>
                   </div>
                 )}
                 <div>
                   <dt>{t("files.quota.requestedTotal")}</dt>
                   <dd className="text-xl font-semibold leading-6 text-brand">{amount}</dd>
                 </div>
-                <div className={impact ? "col-span-2 sm:col-span-1" : undefined}>
+                <div
+                  className={currentQuota !== undefined ? "col-span-2 sm:col-span-1" : undefined}
+                >
                   <dt>{periodLabel}</dt>
                   <dd>{period}</dd>
                 </div>
@@ -295,7 +366,15 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
           identifiers: {
             [t("settings.review.requestId")]: request.id,
             [t("files.quota.applicantId")]: request.userId,
-            ...(request.decidedBy ? { [t("settings.review.reviewerId")]: request.decidedBy } : {}),
+            ...(request.decidedBy
+              ? {
+                  [t(
+                    request.status === "cancelled"
+                      ? "files.quota.withdrawnBy"
+                      : "settings.review.reviewerId",
+                  )]: request.decidedBy,
+                }
+              : {}),
           },
           reason: request.reason,
           createdAt: request.createdAt,
@@ -309,7 +388,12 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
       })}
       decide={async (requestId, decision, note) => {
         await api.post(`/admin/storage/quota-requests/${requestId}/decision`, { decision, note });
-        void queryClient.invalidateQueries({ queryKey: ["admin-storage-overview"] });
+        for (const key of [
+          "admin-storage-overview",
+          "admin-storage-grant-context",
+          "storage-summary",
+        ])
+          void queryClient.invalidateQueries({ queryKey: [key] });
       }}
       refresh={() => requestsQ.refetch()}
     />
@@ -355,11 +439,11 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          <Metric label="实时占用" value={formatBytes(overview?.usedBytes ?? 0)} />
+          <Metric label="实时占用" value={fmtBytes(overview?.usedBytes ?? 0)} />
           <Metric label="对象数量" value={`${overview?.fileCount ?? 0}`} />
           <Metric
             label="近 30 天传输"
-            value={formatBytes(
+            value={fmtBytes(
               (overview?.uploadedBytes30d ?? 0) + (overview?.downloadedBytes30d ?? 0),
             )}
           />
@@ -395,7 +479,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
           </div>
           <div className="kq-field-grid md:grid-cols-2 xl:grid-cols-4">
             <FormField
-              label="默认配额（GB）"
+              label="默认配额（GiB）"
               id="storage-policy-defaultQuotaGb"
               error={policyError?.field === "defaultQuotaGb" ? policyError.message : undefined}
             >
@@ -413,7 +497,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
               )}
             </FormField>
             <FormField
-              label="单用户上限（GB）"
+              label="单用户上限（GiB）"
               id="storage-policy-maxQuotaGb"
               error={policyError?.field === "maxQuotaGb" ? policyError.message : undefined}
             >
@@ -455,7 +539,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
               )}
             </FormField>
             <FormField
-              label="自动审批上限（GB）"
+              label="自动审批上限（GiB）"
               id="storage-policy-autoApproveLimitGb"
               error={policyError?.field === "autoApproveLimitGb" ? policyError.message : undefined}
             >
@@ -531,7 +615,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
               {usersQ.data?.data.moreUsers && <p>仅显示前 50 个匹配用户，请缩小搜索范围。</p>}
             </div>
             <div className="kq-field-grid sm:grid-cols-2">
-              <FormField label="总配额（GB）">
+              <FormField label="总配额（GiB）">
                 {(props) => (
                   <Input
                     {...props}
@@ -547,18 +631,71 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
                 {(props) => (
                   <Input
                     {...props}
+                    ref={expiryRef}
                     type="datetime-local"
                     value={grantExpiresAt}
-                    onChange={(event) => setGrantExpiresAt(event.target.value)}
+                    aria-invalid={!!invalidExpiry}
+                    onBlur={(event) => updateExpiry(event.currentTarget)}
+                    onKeyUp={(event) => updateExpiry(event.currentTarget)}
+                    onChange={(event) => updateExpiry(event.currentTarget)}
                   />
                 )}
               </FormField>
             </div>
-            <Button
-              className="w-full"
-              onClick={() => void createGrant()}
-              disabled={granting || !selectedUser || !(Number(grantQuotaGb) > 0)}
-            >
+            {incompleteExpiry && (
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                onClick={() => {
+                  if (!expiryRef.current) return;
+                  expiryRef.current.value = "";
+                  setGrantExpiresAt("");
+                  setIncompleteExpiry(false);
+                  expiryRef.current.focus();
+                }}
+              >
+                {t("files.quota.makePermanent")}
+              </Button>
+            )}
+            {selectedUser &&
+              (grantContext.error ? (
+                <div role="alert">
+                  {t("files.quota.summaryLoadFailed")}{" "}
+                  <Button size="sm" variant="outline" onClick={() => void grantContext.refetch()}>
+                    {t("common.retry")}
+                  </Button>
+                </div>
+              ) : (
+                <div role="status" className="space-y-1 text-sm">
+                  {grantInfo ? (
+                    <p>
+                      {t("files.quota.current")} ·{" "}
+                      {formatQuota(
+                        Math.max(
+                          grantInfo.defaultQuotaBytes,
+                          ...grantInfo.activePeriods.map((period) => period.quotaBytes),
+                        ),
+                      )}
+                    </p>
+                  ) : (
+                    t("common.loading")
+                  )}
+                  {grantError ? (
+                    <p className="text-status-failed">{grantError}</p>
+                  ) : impact && quotaBytes ? (
+                    <p>
+                      {impact.effectiveAfter
+                        ? t("files.quota.deferred", {
+                            date: new Date(impact.effectiveAfter).toLocaleString(i18n.language),
+                            value: formatQuota(quotaBytes),
+                          })
+                        : t("files.quota.grantAfter", { value: formatQuota(quotaBytes) })}
+                    </p>
+                  ) : null}
+                </div>
+              ))}
+            <Button className="w-full" onClick={() => void createGrant()} disabled={!canGrant}>
               {granting ? (
                 <Loader2 className="animate-spin" />
               ) : grantExpiresAt ? (
@@ -588,19 +725,14 @@ function gbInputToBytes(value: string): number | null {
   if (!value.trim()) return null;
   const number = Number(value);
   if (!Number.isFinite(number) || number < 0) return null;
-  return Math.round(number * GB);
+  const bytes = Math.round(number * GiB);
+  return Number.isSafeInteger(bytes) ? bytes : null;
 }
 
 function bytesToGbInput(value: number): string {
-  return `${Math.round((value / GB) * 100) / 100}`;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes >= GB) return `${(bytes / GB).toFixed(1)} GB`;
-  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  return `${Math.round(bytes / 1024)} KB`;
+  return String(value / GiB);
 }
 
 function formatByteHours(byteHours: number): string {
-  return `${(byteHours / GB).toFixed(1)} GB h`;
+  return `${fmtBytes(byteHours)} h`;
 }

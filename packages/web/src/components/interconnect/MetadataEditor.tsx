@@ -60,7 +60,7 @@ export function MetadataEditor({
   target: EditTarget;
   snapshot: InterconnectSnapshot;
   onClose: () => void;
-  onSave: (body: unknown) => Promise<void>;
+  onSave: (body: unknown) => Promise<void> | Promise<"continue" | undefined>;
   onDelete: () => Promise<void>;
 }) {
   const { t } = useTranslation();
@@ -68,7 +68,11 @@ export function MetadataEditor({
   const center = snapshot.centers.find((c) => c.id === target.id);
   const cluster = snapshot.clusters.find((c) => c.id === target.id);
   const link = snapshot.links.find((c) => c.id === target.id);
-  const [centerId, setCenterId] = useState(cluster?.centerId ?? snapshot.centers[0]?.id ?? "");
+  const [centerId, setCenterId] = useState(
+    cluster?.centerId ??
+      (snapshot.centers.length === 1 ? snapshot.centers[0]?.id : undefined) ??
+      "",
+  );
   const selectedCenter = snapshot.centers.find((c) => c.id === centerId);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -245,8 +249,11 @@ export function MetadataEditor({
             }
             setBusy(true);
             try {
-              await onSave(body.data);
-              onClose();
+              if (target.kind === "clusters" && !selectedCenter) {
+                setError(t("interconnect.chooseZoneAgain"));
+                return;
+              }
+              if ((await onSave(body.data)) !== "continue") onClose();
             } catch (e) {
               setError(toUserFacingError(e, t("interconnect.saveFailed")));
             } finally {
@@ -296,9 +303,15 @@ export function MetadataEditor({
                     resourceType="organizations"
                     name="orgId"
                     className="w-full"
-                    defaultValue={center?.orgId ?? snapshot.organizations[0]?.id}
+                    defaultValue={
+                      center?.orgId ??
+                      (snapshot.organizations.length === 1 ? snapshot.organizations[0]?.id : "")
+                    }
                     required
                   >
+                    {!center && snapshot.organizations.length !== 1 && (
+                      <option value="">{t("interconnect.chooseOrg")}</option>
+                    )}
                     {snapshot.organizations
                       .filter((o) => !center || o.id === center.orgId)
                       .map((o) => (
@@ -362,9 +375,13 @@ export function MetadataEditor({
                     onChange={(e) => setCenterId(e.target.value)}
                     required
                   >
+                    {!cluster && snapshot.centers.length !== 1 && (
+                      <option value="">{t("interconnect.chooseCenter")}</option>
+                    )}
                     {snapshot.centers.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.metadata.name}
+                        {snapshot.organizations.find((org) => org.id === c.orgId)?.name ?? c.orgId}{" "}
+                        · {c.metadata.name}
                       </option>
                     ))}
                   </ResourceSelectField>

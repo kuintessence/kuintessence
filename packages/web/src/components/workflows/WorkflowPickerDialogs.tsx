@@ -1,11 +1,13 @@
 import { Check, Star } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useActiveOrganizationId } from "../../lib/active-organization";
 import { formatVersion } from "../../lib/format";
 import type { UsecasePackage, WorkflowTemplate } from "../../lib/software-client";
+import { favoriteKey, useSoftwareFavorites } from "../../lib/software-favorites";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { parsePublishedWorkflowTemplate } from "../../lib/workflow-parser";
-import { softwareSummary } from "../software/spack-spec";
+import { softwareSummary, usecaseSearchTerms } from "../software/spack-spec";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -24,19 +26,6 @@ import { SearchInput } from "../ui/search-input";
 
 type UsecaseRuntime = "all" | "Spack" | "Singularity" | "Bare";
 type UsecaseInput = "all" | "Text" | "File";
-const TEMPLATE_FAVORITES_KEY = "kq_workflow_template_favorites";
-
-function storedTemplateIds(key: string): string[] {
-  try {
-    const value = JSON.parse(window.localStorage.getItem(key) ?? "[]");
-    return Array.isArray(value)
-      ? value.filter((item): item is string => typeof item === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
-
 export function WorkflowTemplatePickerDialog({
   error,
   hasNext,
@@ -71,9 +60,7 @@ export function WorkflowTemplatePickerDialog({
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState("");
-  const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
-    storedTemplateIds(TEMPLATE_FAVORITES_KEY),
-  );
+  const { favorites, toggleFavorite } = useSoftwareFavorites(useActiveOrganizationId());
   const [draftId, setDraftId] = useState<string | null>(selectedId);
   const templateValidity = useMemo(
     () =>
@@ -191,16 +178,14 @@ export function WorkflowTemplatePickerDialog({
                       type="button"
                       className="absolute right-2 top-2 z-10 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-brand"
                       aria-label={t("workflows.templates.toggleFavorite", { name: template.name })}
-                      aria-pressed={favoriteIds.includes(template.id)}
-                      onClick={() => {
-                        const next = favoriteIds.includes(template.id)
-                          ? favoriteIds.filter((id) => id !== template.id)
-                          : [...favoriteIds, template.id];
-                        setFavoriteIds(next);
-                        window.localStorage.setItem(TEMPLATE_FAVORITES_KEY, JSON.stringify(next));
-                      }}
+                      aria-pressed={favorites.has(favoriteKey("template", template.id))}
+                      onClick={() => toggleFavorite(favoriteKey("template", template.id))}
                     >
-                      <Star className={favoriteIds.includes(template.id) ? "fill-current" : ""} />
+                      <Star
+                        className={
+                          favorites.has(favoriteKey("template", template.id)) ? "fill-current" : ""
+                        }
+                      />
                     </button>
                     <p className="pointer-events-none relative z-[1] mt-1 [overflow-wrap:anywhere] font-mono text-[11px] fluent:text-xs text-muted-foreground">
                       {formatVersion(template.version)}
@@ -441,9 +426,7 @@ function usecaseMatches(
   const needle = query.trim().toLowerCase();
   const matchesQuery =
     needle.length === 0 ||
-    [pkg.name, pkg.version, pkg.description ?? "", softwareSummary(pkg)].some((value) =>
-      value.toLowerCase().includes(needle),
-    );
+    usecaseSearchTerms(pkg).some((value) => value.toLowerCase().includes(needle));
   const matchesRuntime = runtime === "all" || pkg.spec.software.kind === runtime;
   const matchesInput =
     input === "all" || pkg.spec.usecase.inputSlots.some((slot) => slot.kind === input);

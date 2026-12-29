@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Bell, Database, Folder, GitBranch, ListTodo, MailCheck } from "lucide-react";
+import {
+  ArrowRight,
+  Bell,
+  Database,
+  Folder,
+  GitBranch,
+  KeyRound,
+  ListTodo,
+  MailCheck,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -139,6 +148,7 @@ function DeliverySettings({ account }: { account: string }) {
 
 const eventIcons: Record<string, typeof Bell> = {
   "cloud-quota": Folder,
+  "execution-account": KeyRound,
   job: ListTodo,
   workflow: GitBranch,
   "data-access": Database,
@@ -161,7 +171,7 @@ function NotificationItem({
     defaultValue: item.message,
     amount: item.message,
   });
-  const detail = source === "workflow" ? item.message : subjectId;
+  const detail = source === "workflow" || source === "execution-account" ? item.message : subjectId;
   const open = !item.readAt && !saving ? onRead : undefined;
   return (
     <li className="flex min-w-0 items-start gap-3 py-4">
@@ -200,6 +210,14 @@ function NotificationItem({
             <Button variant="outline" size="sm" asChild>
               <Link to="/files" search={{ quotaRequest: subjectId }} onClick={open}>
                 {t("notifications.viewRequest")}
+                <ArrowRight aria-hidden />
+              </Link>
+            </Button>
+          )}
+          {subjectId && source === "execution-account" && (
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/settings" hash="personal/execution-accounts" onClick={open}>
+                {t("notifications.viewAccount")}
                 <ArrowRight aria-hidden />
               </Link>
             </Button>

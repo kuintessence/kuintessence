@@ -75,6 +75,11 @@ test("shows provider ownership and requires a reason before changing a user's st
   await waitFor(() =>
     expect(api.get).toHaveBeenCalledWith(expect.stringContaining("search=researcher")),
   );
+  expect(screen.getByText("当前范围为平台全局")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "清空筛选" }));
+  const input = nativeControl(screen.getByRole("textbox", { name: "搜索成员" }));
+  expect(input).toHaveProperty("value", "");
+  expect(document.activeElement).toBe(input);
   view.unmount();
   client.clear();
 });

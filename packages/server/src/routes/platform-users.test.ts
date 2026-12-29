@@ -88,6 +88,23 @@ describe("platform user operations", () => {
       total: 1,
       items: [{ id: userId, canManage: true, organizations: [{ id: orgId }] }],
     });
+    for (const [search, total] of [
+      [userId.toUpperCase(), 1],
+      [actorId, 0],
+      ["%", 0],
+    ] as const) {
+      const byIdentifier = await app().request(
+        `/api/platform/users?search=${encodeURIComponent(search)}`,
+        {
+          headers: { "X-KQ-Active-Organization": orgId },
+        },
+      );
+      expect(byIdentifier.status).toBe(200);
+      expect(await byIdentifier.json()).toMatchObject({
+        total,
+        items: total ? [{ id: userId }] : [],
+      });
+    }
     for (const role of ["org_admin", "user"])
       expect((await app(role).request("/api/platform/users")).status).toBe(403);
     expect((await status(userId, true, "org_admin")).status).toBe(403);

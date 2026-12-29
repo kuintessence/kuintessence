@@ -40,6 +40,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useRouterState: () => undefined,
   Link: ({ to, children, ...props }: { to: string; children: ReactNode }) => (
     <a href={to} {...props}>
       {children}
@@ -221,6 +222,7 @@ describe("WorkflowsPage", () => {
     fireEvent.click(screen.getByTestId("workflow-row-run-running"));
     expect(navigate).toHaveBeenCalledWith({
       to: "/workflows/$runId",
+      state: expect.any(Function),
       params: { runId: "run-running" },
     });
     navigate.mockClear();
@@ -263,6 +265,7 @@ describe("WorkflowsPage", () => {
     fireEvent.click(await screen.findByTestId("workflow-row-run-running"));
     expect(navigate).toHaveBeenCalledWith({
       to: "/workflows/$runId",
+      state: expect.any(Function),
       params: { runId: "run-running" },
     });
 

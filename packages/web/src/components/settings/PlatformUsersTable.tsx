@@ -2,7 +2,7 @@ import { ApiError } from "@kuintessence/shared/browser";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PaginationState, SortingState } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
@@ -43,6 +43,7 @@ type UserAction = { type: "create" } | { type: "edit" | "status" | "delete"; use
 export function PlatformUsersTable() {
   const { t } = useTranslation();
   const organizationId = useActiveOrganizationId();
+  const searchField = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 25 });
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -221,6 +222,11 @@ export function PlatformUsersTable() {
     <div className="space-y-4" data-testid="platform-users">
       <PageHeader
         title={t("operations.resources.users")}
+        subtitle={t("operations.users.listScope", {
+          scope: organizationId
+            ? organizationName(organizationId)
+            : t("operations.users.platformScope"),
+        })}
         actions={
           query.data?.canCreate &&
           !query.error &&
@@ -238,6 +244,7 @@ export function PlatformUsersTable() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Input
           className="w-full sm:max-w-sm"
+          ref={searchField}
           aria-label={t("cp.users.searchLabel")}
           placeholder={t("cp.users.searchPlaceholder")}
           maxLength={200}
@@ -276,6 +283,21 @@ export function PlatformUsersTable() {
           <option value="enabled">{t("cp.common.enabled")}</option>
           <option value="suspended">{t("cp.common.disabled")}</option>
         </NativeSelect>
+        {search || role || status ? (
+          <Button
+            variant="outline"
+            type="button"
+            onClick={() => {
+              setSearch("");
+              setStatus("");
+              setRole("");
+              resetPage();
+              searchField.current?.focus();
+            }}
+          >
+            {t("ui.clearFilters")}
+          </Button>
+        ) : null}
       </div>
       {query.error ? (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-status-failed">

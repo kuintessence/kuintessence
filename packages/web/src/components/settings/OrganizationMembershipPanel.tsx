@@ -3,8 +3,10 @@ import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { useActiveOrganizationId } from "../../lib/active-organization";
 import { ApiError, api } from "../../lib/api-client";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
+import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader } from "../ui/card";
@@ -48,6 +50,12 @@ const key = ["admin", "authz", "memberships"] as const;
 const PAGE_SIZE = 20;
 
 export function OrganizationMembershipPanel() {
+  const organizationId = useActiveOrganizationId();
+  return <Memberships key={organizationId ?? "all"} organizationId={organizationId} />;
+}
+
+function Memberships({ organizationId }: { organizationId: string | null }) {
+  const name = useOrganizationName(!!organizationId);
   const { t } = useTranslation();
   const client = useQueryClient();
   const mobileReadOnly = useMobileMutationBlocked("/admin/authz/memberships");
@@ -63,10 +71,10 @@ export function OrganizationMembershipPanel() {
   const [userSearch, setUserSearch] = useState("");
   const [orgSearch, setOrgSearch] = useState("");
   const list = useQuery({
-    queryKey: [...key, search, page],
+    queryKey: [...key, organizationId, search, page],
     queryFn: () =>
       api.get<{ data: Membership[]; hasMore: boolean }>(
-        `/admin/authz/memberships?${new URLSearchParams({ search, limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE) })}`,
+        `/admin/authz/memberships?${new URLSearchParams({ search, ...(organizationId ? { organizationId } : {}), limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE) })}`,
       ),
   });
   const options = useQuery({
@@ -97,6 +105,8 @@ export function OrganizationMembershipPanel() {
       toast.success(change.action === "save" ? t("adminAccess.saved") : t("adminAccess.removed"));
       if (change.action === "remove" && list.data?.data.length === 1 && page > 0) setPage(page - 1);
       await client.invalidateQueries({ queryKey: key });
+      await client.invalidateQueries({ queryKey: ["platform-users"] });
+      await client.invalidateQueries({ queryKey: ["compute-providers"] });
       await client.invalidateQueries({ queryKey: ["me"] });
       await client.invalidateQueries({ queryKey: ["federation", "grants"] });
       await client.invalidateQueries({ queryKey: ["federation", "current-capabilities"] });
@@ -109,7 +119,7 @@ export function OrganizationMembershipPanel() {
     setEditor({
       existing,
       userId: existing?.userId ?? "",
-      orgId: existing?.orgId ?? "",
+      orgId: existing?.orgId ?? organizationId ?? "",
       role: existing?.role ?? "member",
     });
   };
@@ -128,6 +138,12 @@ export function OrganizationMembershipPanel() {
           className="kq-section-title text-base font-semibold"
         >
           {t("adminAccess.members")}
+          {organizationId && (
+            <span className="text-sm font-normal text-muted-foreground [overflow-wrap:anywhere]">
+              {" "}
+              · {name(organizationId)}
+            </span>
+          )}
         </h2>
         <div className="flex gap-2">
           <Button
@@ -293,7 +309,7 @@ export function OrganizationMembershipPanel() {
                   />
                   <ResourceSelectField
                     searchable={false}
-                    resourceType="organizations"
+                    resourceType="users"
                     id="membership-user"
                     className="min-h-11 w-full"
                     disabled={mutation.isPending || options.isFetching || options.isError}
@@ -320,49 +336,55 @@ export function OrganizationMembershipPanel() {
                     <p className="text-xs text-muted-foreground">{t("adminAccess.moreUsers")}</p>
                   ) : null}
                 </div>
-                <div className="kq-form-field">
-                  <label htmlFor="membership-org" className="text-sm font-medium">
-                    {t("adminAccess.organization")}
-                  </label>
-                  <Input
-                    aria-label={t("adminAccess.findOrganization")}
-                    disabled={mutation.isPending}
-                    placeholder={t("adminAccess.orgHint")}
-                    value={orgSearch}
-                    onChange={(event) => {
-                      setOrgSearch(event.target.value);
-                      setEditor((current) => current && { ...current, orgId: "" });
-                    }}
-                  />
-                  <ResourceSelectField
-                    searchable={false}
-                    resourceType="organizations"
-                    id="membership-org"
-                    className="min-h-11 w-full"
-                    disabled={mutation.isPending || options.isFetching || options.isError}
-                    value={editor?.orgId ?? ""}
-                    onChange={(event) =>
-                      setEditor((current) => current && { ...current, orgId: event.target.value })
-                    }
-                  >
-                    <option value="">
-                      {options.isFetching
-                        ? t("adminAccess.searching")
-                        : options.data?.data.organizations.length === 0
-                          ? t("adminAccess.noOrgs")
-                          : t("adminAccess.chooseOrg")}
-                    </option>
-                    {!options.isError &&
-                      options.data?.data.organizations.map((org) => (
-                        <option key={org.id} value={org.id}>
-                          {org.name}
-                        </option>
-                      ))}
-                  </ResourceSelectField>
-                  {options.data?.data.moreOrganizations ? (
-                    <p className="text-xs text-muted-foreground">{t("adminAccess.moreOrgs")}</p>
-                  ) : null}
-                </div>
+                {organizationId ? (
+                  <p className="text-sm [overflow-wrap:anywhere]">
+                    {t("adminAccess.organization")} · {name(organizationId)}
+                  </p>
+                ) : (
+                  <div className="kq-form-field">
+                    <label htmlFor="membership-org" className="text-sm font-medium">
+                      {t("adminAccess.organization")}
+                    </label>
+                    <Input
+                      aria-label={t("adminAccess.findOrganization")}
+                      disabled={mutation.isPending}
+                      placeholder={t("adminAccess.orgHint")}
+                      value={orgSearch}
+                      onChange={(event) => {
+                        setOrgSearch(event.target.value);
+                        setEditor((current) => current && { ...current, orgId: "" });
+                      }}
+                    />
+                    <ResourceSelectField
+                      searchable={false}
+                      resourceType="organizations"
+                      id="membership-org"
+                      className="min-h-11 w-full"
+                      disabled={mutation.isPending || options.isFetching || options.isError}
+                      value={editor?.orgId ?? ""}
+                      onChange={(event) =>
+                        setEditor((current) => current && { ...current, orgId: event.target.value })
+                      }
+                    >
+                      <option value="">
+                        {options.isFetching
+                          ? t("adminAccess.searching")
+                          : options.data?.data.organizations.length === 0
+                            ? t("adminAccess.noOrgs")
+                            : t("adminAccess.chooseOrg")}
+                      </option>
+                      {!options.isError &&
+                        options.data?.data.organizations.map((org) => (
+                          <option key={org.id} value={org.id}>
+                            {org.name}
+                          </option>
+                        ))}
+                    </ResourceSelectField>
+                    {options.data?.data.moreOrganizations ? (
+                      <p className="text-xs text-muted-foreground">{t("adminAccess.moreOrgs")}</p>
+                    ) : null}
+                  </div>
+                )}
                 {options.isError ? (
                   <div role="alert" className="text-sm text-status-failed">
                     {toUserFacingError(options.error, t("adminAccess.optionsFailed"))}

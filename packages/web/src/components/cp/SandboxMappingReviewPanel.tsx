@@ -12,12 +12,12 @@ interface SandboxMappingReviewPanelProps {
 }
 
 export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingReviewPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const organizationId = useActiveOrganizationId();
   const queueQuery = useQuery({
     queryKey: ["sandbox-account-mapping-review-queue", organizationId],
-    queryFn: listSandboxMappingReviewQueue,
+    queryFn: () => listSandboxMappingReviewQueue("all"),
     retry: false,
     refetchInterval: 15_000,
     refetchOnWindowFocus: true,
@@ -33,14 +33,20 @@ export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingRe
   return (
     <RequestReviewQueue
       key={organizationId ?? "all"}
-      title={t("sandbox.accounts.pendingReviews")}
+      title={t("sandbox.accounts.reviewRecords")}
+      statusLabels={Object.fromEntries(
+        ["pending", "approved", "rejected", "revoked", "expired"].map((status) => [
+          status,
+          t(`sandbox.accounts.status.${status}`),
+        ]),
+      )}
       allowExpiry
       searchPlaceholder={t("sandbox.accounts.reviewSearch")}
       showIdentifiersInList
       loading={queueQuery.isPending}
       failed={queueQuery.isError}
       noteMode="hidden"
-      requests={rows.map(({ account, mapping, applicant, canReview }) => {
+      requests={rows.map(({ account, mapping, applicant, canReview, siteName }) => {
         const name = applicant?.displayName || applicant?.email || mapping.userId;
         const provider = organizationName?.(account.providerOrgId) ?? account.providerOrgId;
         const identity =
@@ -54,23 +60,44 @@ export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingRe
         return {
           id: mapping.id,
           title: account.displayName,
-          target: [provider, account.agentId].filter(Boolean).join(" · "),
+          status: mapping.status,
+          decidedAt: mapping.reviewedAt,
+          target: [provider, siteName, account.agentId].filter(Boolean).join(" · "),
           requester:
             applicant?.displayName && applicant.email ? `${name} · ${applicant.email}` : name,
           identifiers: [
             `${t("cp.accounts.identity")} · ${identity}`,
             `${t("cp.accounts.queues")} · ${queues}`,
+            ...(mapping.reviewedBy
+              ? [`${t("settings.review.reviewerId")} · ${mapping.reviewedBy}`]
+              : []),
+            ...(mapping.status === "approved" || mapping.status === "expired"
+              ? [
+                  mapping.expiresAt
+                    ? t("sandbox.accounts.validUntil", {
+                        time: new Date(mapping.expiresAt).toLocaleString(i18n?.language, {
+                          dateStyle: "medium",
+                          timeStyle: "long",
+                        }),
+                      })
+                    : t("settings.review.permanent"),
+                ]
+              : []),
           ],
           createdAt: mapping.requestedAt,
           reason: null,
-          reviewBlocked: canReview ? undefined : t("sandbox.accounts.delegationRequired"),
+          reviewBlocked:
+            mapping.status !== "pending" || canReview
+              ? undefined
+              : t("sandbox.accounts.delegationRequired"),
           approvalBlocked:
             account.enabled === false ? t("sandbox.accounts.disabledAccount") : undefined,
         };
       })}
       decide={async (id, decision, _note, expiresAt) => {
         const row = rows.find(({ mapping }) => mapping.id === id);
-        if (!row?.canReview) throw new Error(t("settings.review.unavailable"));
+        if (!row?.canReview || row.mapping.status !== "pending")
+          throw new Error(t("settings.review.unavailable"));
         await reviewSandboxAccountMapping(row.mapping, decision, expiresAt);
       }}
       refresh={refresh}

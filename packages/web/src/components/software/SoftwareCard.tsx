@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { formatVersion } from "../../lib/format";
 import { stashPendingTemplate, type WorkflowTemplate } from "../../lib/software-client";
+import { carryListReturn } from "../../lib/use-list-history";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { CardContent, CardHeader } from "../ui/card";
@@ -55,6 +56,7 @@ export function SoftwareCard({
       className={`flex h-full min-w-0 flex-col ${clickableCardClass}`}
     >
       <Link
+        state={carryListReturn}
         to="/software/workflow-templates/$templateId"
         params={{ templateId: template.id }}
         className={cardSurfaceLinkClass}
@@ -138,6 +140,7 @@ export function SoftwareCard({
         <div className={`mt-auto flex flex-wrap gap-1.5 pt-1 ${cardActionLayerClass}`}>
           <Button asChild variant="outline" size="sm" data-testid={`software-view-${template.id}`}>
             <Link
+              state={carryListReturn}
               to="/software/workflow-templates/$templateId"
               params={{ templateId: template.id }}
             >

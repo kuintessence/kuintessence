@@ -1,5 +1,8 @@
 {
   "federation": {
+    "serviceUnavailable": "本站未启用此项联邦服务。请联系平台管理员确认站点配置。",
+    "noMembership": "尚未加入任何机构。请联系机构管理员添加成员身份。",
+    "switchMember": "你不是当前机构的成员。请选择你已加入的机构。",
     "siteNameUnavailable": "站点名称不可用",
     "title": "联邦信任",
     "addSite": "登记机构",
@@ -243,8 +246,8 @@
           "import": "批准介质导入"
         },
         "asset": {
-          "read": "查看联邦材料",
-          "map": "管理联邦材料"
+          "read": "查看联邦资产与材料",
+          "map": "管理联邦资产与材料"
         },
         "delegation": {
           "read": "查看委派任务",
@@ -1759,6 +1762,7 @@
       "removeProfile": "移除执行映射",
       "placementNotice": "提交后由合作方确认执行授权、额度及队列状态。"
     },
+    "clusterPermissionRequired": "当前组织未授予你“管理联盟集群”权限。请联系组织管理员核对成员身份和联邦权限。",
     "selectOrganization": "请选择要管理集群队列的组织。",
     "submitFailed": "无法应用队列变更，请稍后重试。"
   }

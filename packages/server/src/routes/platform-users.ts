@@ -16,7 +16,7 @@ import {
   workflowDrafts,
 } from "@kuintessence/db";
 import { AppError, ErrorCode, hasRole, Role, type RoleName } from "@kuintessence/shared";
-import { and, asc, count, desc, eq, exists, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { insertAuthzOutboxRows } from "../authz/enqueue";
@@ -30,6 +30,7 @@ import {
 } from "../authz/projection";
 import type { AuthzService } from "../authz/service";
 import type { BoundPrincipal } from "../middleware/principal-binder";
+import { memberSearchFilter } from "../services/member-search";
 
 const Query = z.object({
   search: z.string().trim().max(200).default(""),
@@ -167,9 +168,7 @@ export function createPlatformUserRoutes(db: PgDb, authz?: AuthzService) {
     const filter = and(
       q.role ? eq(users.role, q.role) : undefined,
       q.status ? eq(users.suspended, q.status === "suspended") : undefined,
-      q.search
-        ? or(ilike(users.email, `%${q.search}%`), ilike(users.displayName, `%${q.search}%`))
-        : undefined,
+      memberSearchFilter(q.search),
       orgId
         ? exists(
             db

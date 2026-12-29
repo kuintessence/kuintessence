@@ -6,12 +6,25 @@ import { parsePublishedWorkflowTemplate } from "../../lib/workflow-parser";
 import { Button } from "../ui/button";
 import { FormField } from "../ui/form-field";
 import { Input, Textarea } from "../ui/input";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 import { optionalText, parseTagInput } from "./software-fields";
 
+const starterYaml = `name: first-workflow
+parameters: []
+spec:
+  nodeDrafts:
+    - type: NoAction
+      id: start
+      name: Start
+  nodeRelations: []
+`;
+
 export function WorkflowTemplateForm({
+  published,
   isPending = false,
   onSubmit,
 }: {
+  published: { readonly current: boolean };
   isPending?: boolean;
   onSubmit: (payload: WorkflowTemplateCreate) => void;
 }) {
@@ -58,6 +71,14 @@ export function WorkflowTemplateForm({
         });
       }}
     >
+      <UnsavedChangesDialog
+        title={t("software.manage.unsavedPublication")}
+        saving={isPending}
+        changed={() =>
+          !published.current &&
+          (isPending || Boolean(name || description || tags || yamlContent || version !== "0.1.0"))
+        }
+      />
       <div className="kq-field-grid md:grid-cols-[minmax(0,1fr)_10rem]">
         <FormField
           id={`${id}-name`}
@@ -98,6 +119,21 @@ export function WorkflowTemplateForm({
           />
         )}
       </FormField>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={isPending || !!yamlContent.trim()}
+          onClick={() => {
+            setYamlContent(starterYaml);
+            document.getElementById(`${id}-yamlContent`)?.focus();
+          }}
+        >
+          {t("software.manage.insertExample")}
+        </Button>
+        <span className="text-xs text-muted-foreground">{t("software.manage.exampleHint")}</span>
+      </div>
       <FormField
         id={`${id}-yamlContent`}
         error={attempted && yamlError}

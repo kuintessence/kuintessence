@@ -32,6 +32,7 @@ export interface ResourceOption {
   keywords?: string[];
   disabled?: boolean;
   disabledReason?: string;
+  hidden?: boolean;
 }
 
 type PickerTableQuery<T extends ResourceOption> = Pick<
@@ -369,7 +370,7 @@ export function ResourceSelect<T extends ResourceOption>({
   const { t } = useTranslation();
   // Native fields supply aria-required because the hidden select owns form validation.
   const mustSelect = required || aria["aria-required"];
-  const options = mustSelect
+  const fieldOptions = mustSelect
     ? suppliedOptions.filter((option) => option.value !== "")
     : suppliedOptions;
   const placeholder =
@@ -400,13 +401,18 @@ export function ResourceSelect<T extends ResourceOption>({
       ids: recent && userId ? readRecentSelections({ userId, organizationId, resourceType }) : [],
     });
   }, [recent, userId, organizationId, resourceType, scopeKey]);
-  const selected = options.find((option) => option.value === value);
+  // A selection retained across remote searches is still a field value, not a search result.
+  const selected = fieldOptions.find((option) => option.value === value);
+  const options = fieldOptions.filter((option) => !option.hidden);
   const visibleRecents =
     !query.trim() && recent
       ? recentIds.flatMap((key) =>
           options.filter((option) => option.value === key && !option.disabled),
         )
       : [];
+  const remainingOptions = options.filter(
+    (option) => !visibleRecents.some((recentOption) => recentOption.value === option.value),
+  );
   const choose = (key: string) => {
     if (mustSelect && !key) return;
     const option = options.find((candidate) => candidate.value === key);
@@ -508,8 +514,13 @@ export function ResourceSelect<T extends ResourceOption>({
           }}
         >
           <option value="" />
-          {options.map((option) => (
-            <option key={option.value} value={option.value} disabled={option.disabled}>
+          {fieldOptions.map((option) => (
+            <option
+              key={option.value}
+              value={option.value}
+              disabled={option.disabled}
+              hidden={option.hidden}
+            >
               {option.label}
             </option>
           ))}
@@ -560,7 +571,7 @@ export function ResourceSelect<T extends ResourceOption>({
                 <CommandList aria-label={title}>
                   <CommandEmpty className="px-3 py-8 text-center text-sm text-muted-foreground">
                     {t(
-                      query.trim() || options.some((option) => option.value)
+                      query.trim() || selected?.hidden || options.some((option) => option.value)
                         ? "ui.noMatches"
                         : "common.empty",
                     )}
@@ -568,11 +579,11 @@ export function ResourceSelect<T extends ResourceOption>({
                   {visibleRecents.length ? (
                     <CommandGroup heading={t("ui.recent")}>{visibleRecents.map(item)}</CommandGroup>
                   ) : null}
-                  <CommandGroup heading={visibleRecents.length ? t("ui.allOptions") : undefined}>
-                    {options
-                      .filter((option) => !visibleRecents.some((r) => r.value === option.value))
-                      .map(item)}
-                  </CommandGroup>
+                  {remainingOptions.length ? (
+                    <CommandGroup heading={visibleRecents.length ? t("ui.allOptions") : undefined}>
+                      {remainingOptions.map(item)}
+                    </CommandGroup>
+                  ) : null}
                 </CommandList>
               )}
             </Command>

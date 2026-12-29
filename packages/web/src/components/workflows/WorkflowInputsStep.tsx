@@ -42,6 +42,11 @@ import {
   type WorkflowFileCandidate,
   type WorkflowInputModel,
 } from "../../lib/workflow-input-config";
+import {
+  datasetLabel,
+  useDatasetScope,
+  useSelectedDatasetLabel,
+} from "../data-market/dataset-reference";
 import { type PathPickerSelection, PathPickerSheet } from "../files/PathPickerSheet";
 import { fmtBytes } from "../files/path-picker-utils";
 import { Badge } from "../ui/badge";
@@ -68,6 +73,7 @@ interface UploadProgress {
 }
 
 interface DatasetOption {
+  fileName?: string;
   assetId: string;
   assetKind: string;
   assetName: string;
@@ -1093,9 +1099,25 @@ function DatasetInputPicker({
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<DatasetOption>();
+  const remembered =
+    picked &&
+    value &&
+    picked.assetId === value.assetId &&
+    picked.versionId === value.versionId &&
+    picked.manifestDigest === value.manifestDigest
+      ? picked
+      : undefined;
   const reportedValidityRef = useRef<boolean | null>(null);
+  const scope = useDatasetScope();
   const optionsQ = useInfiniteQuery({
-    queryKey: ["workflow-dataset-options", requirement.key, requirement.usecaseVersionId, query],
+    queryKey: [
+      "workflow-dataset-options",
+      ...scope,
+      requirement.key,
+      requirement.usecaseVersionId,
+      query,
+    ],
     enabled: requirement.usecaseVersionId !== null,
     initialPageParam: 0,
     queryFn: ({ pageParam }) => {
@@ -1126,6 +1148,7 @@ function DatasetInputPicker({
   const validationQ = useQuery({
     queryKey: [
       "workflow-dataset-validation",
+      ...scope,
       requirement.key,
       requirement.usecaseVersionId,
       bindingKey,
@@ -1135,11 +1158,10 @@ function DatasetInputPicker({
       if (!requirement.usecaseVersionId || value === null) {
         throw new Error("Dataset binding is not available for validation");
       }
-      await api.post<DatasetValidationResp>(
+      return api.post<DatasetValidationResp>(
         `/jobs/usecase/${requirement.usecaseVersionId}/dataset-options/validate`,
         { descriptor: requirement.descriptor, input: value },
       );
-      return { valid: true };
     },
     retry: false,
   });
@@ -1171,22 +1193,28 @@ function DatasetInputPicker({
     value,
   ]);
 
+  useSelectedDatasetLabel(selectionValid ? selected : undefined);
+  const outsideSearch = Boolean(value && !selected && query.trim() && optionsQ.isSuccess);
   const displayedOptions =
     value && !selected
       ? [
           {
             assetId: value.assetId,
             assetKind: "",
-            assetName: selectionValid
-              ? t("workflows.creation.inputs.datasetSelectedCurrent")
-              : t("workflows.creation.inputs.datasetSelectedUnavailable"),
+            assetName:
+              selectionValid && remembered
+                ? remembered.assetName
+                : selectionValid
+                  ? t("workflows.creation.inputs.datasetSelectedCurrent")
+                  : t("workflows.creation.inputs.datasetSelectedUnavailable"),
             format: null,
             input: value,
             manifestDigest: value.manifestDigest,
             schemaUri: null,
             sizeBytes: null,
             tags: [],
-            version: value.versionId,
+            fileName: selectionValid ? remembered?.fileName : undefined,
+            version: remembered?.version ?? value.versionId.slice(-8),
             versionId: value.versionId,
           },
           ...options.filter((option) => option.versionId !== value.versionId),
@@ -1209,7 +1237,7 @@ function DatasetInputPicker({
 
   return (
     <section
-      className="space-y-2 rounded-lg border border-border bg-muted/10 p-3"
+      className="min-w-0 space-y-2 rounded-lg border border-border bg-muted/10 p-3"
       data-testid={`workflow-dataset-requirement-${requirement.key}`}
     >
       <div className="flex items-center justify-between gap-2">
@@ -1227,15 +1255,17 @@ function DatasetInputPicker({
         placeholder={t("workflows.creation.inputs.datasetSearchPlaceholder")}
         value={query}
       />
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         <ResourceSelectField
           searchable={false}
           resourceType="dataset-versions"
+          wrapLabel
           className="min-w-0 flex-1"
           data-testid={`workflow-dataset-select-${requirement.key}`}
           disabled={optionsQ.isLoading || optionsQ.isError || displayedOptions.length === 0}
           onChange={(event) => {
             const option = options.find((candidate) => candidate.versionId === event.target.value);
+            setPicked(option);
             onValidityChange(false);
             onChange(option?.input ?? null);
           }}
@@ -1251,8 +1281,16 @@ function DatasetInputPicker({
                   : t("workflows.creation.inputs.datasetPlaceholder")}
           </option>
           {displayedOptions.map((option) => (
-            <option key={option.versionId} value={option.versionId}>
-              {option.assetName} / {option.version}
+            <option
+              key={option.versionId}
+              value={option.versionId}
+              title={option.assetId}
+              hidden={outsideSearch && option.versionId === value?.versionId}
+            >
+              {outsideSearch && selectionValid && value?.versionId === option.versionId
+                ? `${t(options.length ? "dataMarket.outsideResults" : "dataMarket.noMatchRetained")} · `
+                : ""}
+              {datasetLabel(option)}
             </option>
           ))}
         </ResourceSelectField>
@@ -1303,7 +1341,12 @@ function DatasetInputPicker({
             : t("workflows.creation.inputs.datasetSelectionUnavailable")}
         </p>
       ) : null}
-      {!optionsQ.isLoading && !optionsQ.isError && options.length === 0 ? (
+      {outsideSearch && selectionValid ? (
+        <p role="status" className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          {t("dataMarket.retainedSelection")}
+        </p>
+      ) : null}
+      {!value && !optionsQ.isLoading && !optionsQ.isError && options.length === 0 ? (
         <p className="text-xs text-muted-foreground">
           {t("workflows.creation.inputs.datasetEmptyHint")}
         </p>

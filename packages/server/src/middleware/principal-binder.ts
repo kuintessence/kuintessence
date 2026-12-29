@@ -65,6 +65,15 @@ export function resolveActiveOrganization(
   return PLATFORM_ROLES.has(role) || membershipOrgIds.includes(sessionOrgId) ? sessionOrgId : null;
 }
 
+/** Scheduling may infer a single membership, but must never pick by DB row order. */
+export function schedulingOrganizationId(
+  principal: Pick<BoundPrincipal, "orgId" | "orgIds"> | undefined,
+): string | null {
+  return (
+    principal?.orgId ?? (principal?.orgIds?.length === 1 ? (principal.orgIds[0] ?? null) : null)
+  );
+}
+
 export function principalBinder(db: PgDb): MiddlewareHandler {
   return async (c, next) => {
     const automation = c.get("automation");

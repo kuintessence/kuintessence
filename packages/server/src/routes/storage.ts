@@ -112,6 +112,29 @@ export function createStorageRoutes(deps: StorageRoutesDeps): Hono {
     },
   );
 
+  routes.post("/storage/quota-requests/:id/withdraw", async (c) => {
+    const actor = requireActor(c);
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success)
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "Invalid storage quota request id", 400);
+    const request = await deps.service.withdrawRequest(actor.userId, id.data);
+    await writeAudit(deps.db, {
+      actor: actor.userId,
+      action: "storage.quota.request.cancelled",
+      target: request.id,
+      diff: {
+        before: { status: "pending" },
+        after: {
+          scope: request.scope,
+          scopeId: request.scopeId,
+          status: request.status,
+          requestedQuotaBytes: request.requestedQuotaBytes,
+        },
+      },
+    });
+    return c.json(request);
+  });
+
   routes.get("/admin/storage/overview", async (c) => {
     await requirePlatformPermission(c, deps.authz, "manage", "storage-quota");
     return c.json(await deps.service.getCloudOverview());
@@ -184,9 +207,21 @@ export function createStorageRoutes(deps: StorageRoutesDeps): Hono {
         actor: actor.userId,
         action: `storage.quota.request.${input.decision}`,
         target: requestId,
-        diff: { after: input },
+        diff: {
+          before: { quotaBytes: request.previousQuotaBytes },
+          after: { ...input, requestedQuotaBytes: request.requestedQuotaBytes },
+        },
       });
       return c.json(request);
+    },
+  );
+
+  routes.get(
+    "/admin/storage/cloud-grant-context",
+    kqValidator("query", z.object({ userId: z.uuid() }), "Invalid user"),
+    async (c) => {
+      await requirePlatformPermission(c, deps.authz, "manage", "storage-quota");
+      return c.json(await deps.service.cloudGrantContext(c.req.valid("query").userId));
     },
   );
 

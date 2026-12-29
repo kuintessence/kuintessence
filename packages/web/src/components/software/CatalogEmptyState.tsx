@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { PackagePlus } from "lucide-react";
 import type { ReactNode } from "react";
+import { carryListReturn } from "../../lib/use-list-history";
 import { Button } from "../ui/button";
 import { EmptyState } from "../ui/content-state";
 
@@ -36,7 +37,7 @@ export function CatalogEmptyState({
       actions={
         showAction ? (
           <Button asChild size="sm">
-            <Link to={actionTo}>
+            <Link state={carryListReturn} to={actionTo}>
               <PackagePlus />
               {actionLabel}
             </Link>

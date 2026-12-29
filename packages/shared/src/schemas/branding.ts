@@ -33,6 +33,8 @@ export const PlatformBrandingLocaleSchema = z.object({
   subtitle: z.string().trim().max(240).default(""),
   /** Optional message shown below the login controls. */
   welcome: z.string().trim().max(240).default(""),
+  /** Plain text, visible via the public branding endpoint. */
+  support: z.string().trim().max(240).optional(),
 });
 export type PlatformBrandingLocale = z.infer<typeof PlatformBrandingLocaleSchema>;
 
@@ -149,6 +151,7 @@ export function resolvePlatformBranding(
     title: primary.title || fallback.title || defaults.title,
     subtitle: primary.subtitle || fallback.subtitle || defaults.subtitle,
     welcome: primary.welcome || fallback.welcome || defaults.welcome,
+    support: primary.support || fallback.support,
     logoUrl: branding.logoUrl,
     faviconUrl: branding.faviconUrl,
   };

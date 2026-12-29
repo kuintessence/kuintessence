@@ -10,6 +10,7 @@ import type {
   UsecasePackage,
   UsecasePackageUpdate,
 } from "../../lib/software-client";
+import { carryListReturn } from "../../lib/use-list-history";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { FormField } from "../ui/form-field";
@@ -38,6 +39,7 @@ import { optionalText, suggestNextTemplateVersion } from "./software-fields";
 import { catalogPackageKey } from "./spack-catalog";
 import {
   canEditSingleArgument,
+  datasetSlots,
   emptySpackSpec,
   makeSingleArgument,
   makeSpackSoftwareSpec,
@@ -194,6 +196,7 @@ function UsecaseCard({
       data-testid={`software-usecase-card-${pkg.id}`}
     >
       <Link
+        state={carryListReturn}
         to="/software/usecases/$usecaseId"
         params={{ usecaseId: pkg.id }}
         className={cardSurfaceLinkClass}
@@ -227,7 +230,11 @@ function UsecaseCard({
       </div>
       <div className={`mt-auto flex flex-wrap gap-1.5 pt-1 ${cardActionLayerClass}`}>
         <Button asChild variant="outline" size="sm" data-testid={`software-view-usecase-${pkg.id}`}>
-          <Link to="/software/usecases/$usecaseId" params={{ usecaseId: pkg.id }}>
+          <Link
+            state={carryListReturn}
+            to="/software/usecases/$usecaseId"
+            params={{ usecaseId: pkg.id }}
+          >
             <Eye />
             {t("software.manage.view")}
           </Link>
@@ -273,7 +280,9 @@ function UsecasePackageEditForm({
   const initialPackage =
     currentSoftware.kind === "Spack" ? findCatalogPackage(packages, currentSoftware) : null;
   const [name, setName] = useState(pkg.name);
-  const [version, setVersion] = useState(() => suggestNextTemplateVersion(pkg.version));
+  const [version, setVersion] = useState(
+    () => pkg.suggestedVersion ?? suggestNextTemplateVersion(pkg.version),
+  );
   const [description, setDescription] = useState(pkg.description ?? "");
   const [commandFile, setCommandFile] = useState(pkg.spec.usecase.commandFile);
   const [confirmRemoval, setConfirmRemoval] = useState(false);
@@ -302,6 +311,7 @@ function UsecasePackageEditForm({
     (inputDescriptor.trim() !== (previousArgument?.descriptor ?? "") ||
       (inputDescriptor.trim() && argumentFormat !== previousArgument?.valueFormat));
   const changedSoftware =
+    !original.softwareRef &&
     selectedPackage &&
     (currentSoftware.kind !== "Spack" ||
       !initialPackage ||
@@ -372,34 +382,51 @@ function UsecasePackageEditForm({
           <Input {...field} value={commandFile} onChange={(e) => setCommandFile(e.target.value)} />
         )}
       </FormField>
-      <CatalogPackagePickerField selected={selectedPackage} onOpen={() => setPickerOpen(true)} />
-      <SpackCatalogPickerDialog
-        catalog={catalog}
-        open={pickerOpen}
-        onOpenChange={setPickerOpen}
-        onSelect={(nextPackage) => {
-          if (
-            !selectedPackage ||
-            catalogPackageKey(selectedPackage) !== catalogPackageKey(nextPackage)
-          ) {
-            setSpec(emptySpackSpec);
-          }
-          setSelectedPackage(nextPackage);
-        }}
-        search={catalogSearch}
-        selected={selectedPackage}
-        setPage={setCatalogPage}
-        setSearch={setCatalogSearch}
-        setSource={setCatalogSource}
-        source={catalogSource}
-      />
-      <SpackSpecPickerField selected={selectedPackage} config={specConfig} onApply={setSpec} />
+      {original.softwareRef ? (
+        <p className="text-sm [overflow-wrap:anywhere]">
+          {t("software.manage.boundSoftware")} · {original.softwareRef.name} @{" "}
+          {original.softwareRef.version}
+        </p>
+      ) : (
+        <>
+          {" "}
+          <CatalogPackagePickerField
+            selected={selectedPackage}
+            onOpen={() => setPickerOpen(true)}
+          />
+          <SpackCatalogPickerDialog
+            catalog={catalog}
+            open={pickerOpen}
+            onOpenChange={setPickerOpen}
+            onSelect={(nextPackage) => {
+              if (
+                !selectedPackage ||
+                catalogPackageKey(selectedPackage) !== catalogPackageKey(nextPackage)
+              ) {
+                setSpec(emptySpackSpec);
+              }
+              setSelectedPackage(nextPackage);
+            }}
+            search={catalogSearch}
+            selected={selectedPackage}
+            setPage={setCatalogPage}
+            setSearch={setCatalogSearch}
+            setSource={setCatalogSource}
+            source={catalogSource}
+          />
+          <SpackSpecPickerField selected={selectedPackage} config={specConfig} onApply={setSpec} />
+        </>
+      )}
       {canEditArgument ? (
         <div className="kq-field-grid md:grid-cols-2">
+          <p id={`${id}-inputKind`} className="text-xs text-muted-foreground md:col-span-2">
+            {t("software.manage.textSlotHint")}
+          </p>
           <FormField id={`${id}-inputDescriptor`} label={t("software.manage.inputDescriptor")}>
             {(field) => (
               <Input
                 {...field}
+                aria-describedby={`${id}-inputKind`}
                 value={inputDescriptor}
                 onChange={(e) => {
                   setInputDescriptor(e.target.value);
@@ -422,7 +449,12 @@ function UsecasePackageEditForm({
         <div className="rounded-md border bg-muted/30 p-3 text-sm">
           <p className="font-medium">{t("software.manage.preserveBindings")}</p>
           <p className="mt-1 break-words text-muted-foreground">
-            {original.usecase.inputSlots.map((slot) => slot.descriptor).join(" · ")}
+            {[
+              ...original.usecase.inputSlots.map((slot) => slot.descriptor),
+              ...datasetSlots(pkg).map(
+                (slot) => `${slot.descriptor} (${t("jobs.usecase.datasetInputs")})`,
+              ),
+            ].join(" · ")}
           </p>
         </div>
       )}
@@ -432,7 +464,9 @@ function UsecasePackageEditForm({
         </p>
         <p className="text-muted-foreground">
           {t("software.manage.specSummary", {
-            slots: changedArgument ? Number(!removing) : original.usecase.inputSlots.length,
+            slots: changedArgument
+              ? Number(!removing)
+              : original.usecase.inputSlots.length + datasetSlots(pkg).length,
             arguments: changedArgument ? Number(!removing) : original.arguments.length,
             env: original.environments.length,
             filesIn: original.filesomeInputs.length,

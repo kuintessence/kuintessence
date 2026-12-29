@@ -1827,8 +1827,8 @@ export const platformBranding = pgTable(
     singletonId: varchar("singleton_id", { length: 16 }).primaryKey().default("default"),
     locales: jsonb("locales")
       .$type<{
-        zh: { name: string; title: string; subtitle: string; welcome: string };
-        en: { name: string; title: string; subtitle: string; welcome: string };
+        zh: { name: string; title: string; subtitle: string; welcome: string; support?: string };
+        en: { name: string; title: string; subtitle: string; welcome: string; support?: string };
       }>()
       .notNull()
       .default({

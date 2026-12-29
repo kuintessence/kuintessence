@@ -41,6 +41,10 @@ export interface DataAssetSummary {
   sensitivity: DataSensitivity;
   tags: string[];
   elements?: string[];
+  privateVersions?: string[];
+  privateReadyVersions?: string[];
+  matchingPrivateVersions?: string[];
+  readyVersionCount?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -427,6 +431,8 @@ export const dataMarketClient = {
     request<{
       requests: MyDataAccessRequest[];
       activeUseAssetIds: string[];
+      directUseAssetIds?: string[];
+      readyVersions?: Record<string, { total: number; latest: string[] }>;
       activeUseExpiresAt?: Record<string, string | null>;
     }>(`/data-market/access-requests/mine?assetIds=${assetIds.join(",")}`),
   requestOwnerEntitlement: (assetId: string, reason: string) =>

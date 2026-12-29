@@ -3,6 +3,7 @@ import {
   type AuthorizationSubjectId,
   agentJobStatusEvents,
   agents,
+  auditLog,
   authzOutbox,
   dataAssets,
   dataAssetVersions,
@@ -166,6 +167,8 @@ export async function replayNativeRequest(
 }
 
 export interface JobSubmitOptions {
+  /** Only direct user submissions, never internal replay or workflow scheduling. */
+  auditSubmission?: true;
   nativeRequest?: NativeRequest;
   trial?: { orgId: string; agentId: string };
   nativeProfile?: NativeProfile;
@@ -817,6 +820,15 @@ export class JobService {
       })
       .returning();
     if (!created) throw new AppError(ErrorCode.INTERNAL_ERROR, "Insert returned no rows", 500);
+    if (options.auditSubmission) {
+      await tx.insert(auditLog).values({
+        actor: submittedBy,
+        orgId,
+        action: "job.submit",
+        target: created.id,
+        diff: { after: { status: created.status } },
+      });
+    }
     if (options.workflowOutputPublication && !restrictedNoEgress && !options.trustedSandboxScript) {
       await tx
         .insert(workflowOutputPublicationIntents)
@@ -1159,7 +1171,7 @@ export class JobService {
     return updated;
   }
 
-  async cancel(jobId: string) {
+  async cancel(jobId: string, actor?: { userId: string; orgId: string | null }) {
     const now = new Date();
     const cancelled = await this.db.transaction(async (tx) => {
       const [current] = await tx
@@ -1202,6 +1214,15 @@ export class JobService {
       await enqueueTerminalSandboxPvc(tx, written);
       await persistFederationTerminalEvidence(tx, jobId, current, "platform-cancellation");
       await persistJobCancellations(tx, written);
+      if (actor) {
+        await tx.insert(auditLog).values({
+          actor: actor.userId,
+          orgId: actor.orgId,
+          action: "job.cancel",
+          target: jobId,
+          diff: { before: { status: current.status }, after: { status: written.status } },
+        });
+      }
       return written;
     });
 

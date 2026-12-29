@@ -2,7 +2,7 @@ import { Check, Cloud, Copy, FileInput, FileOutput, Link2, UploadCloud } from "l
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { queueDisplayName } from "../../lib/queue-selection";
+import { queueTargetLabel } from "../../lib/queue-selection";
 import type { WorkflowEstimate } from "../../lib/workflow-estimate";
 import type {
   WorkflowDatasetCandidate,
@@ -11,6 +11,7 @@ import type {
 } from "../../lib/workflow-input-config";
 import { resolveWorkflowDatasetBinding } from "../../lib/workflow-input-config";
 import { type GraphEdge, type GraphNode, yamlToGraph } from "../../lib/yaml-graph-sync";
+import { DatasetReference } from "../data-market/dataset-reference";
 import { fmtBytes } from "../files/path-picker-utils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -213,7 +214,7 @@ export function WorkflowReviewStep({
                         }
                       >
                         {node.strategy === "Prefer" ? `${index + 1}. ` : ""}
-                        {queue ? queueDisplayName(queue) : queueId}
+                        {queue ? queueTargetLabel(queue) : queueId}
                         {issue ? ` · ${workflowQueueIssueText(issue, t)}` : null}
                         {skipped
                           ? ` · ${t("workflows.creation.resources.skipped", { defaultValue: "将跳过" })}`
@@ -507,9 +508,13 @@ function SlotSection({
                     </span>
                   </div>
                   <div className={`mt-2 space-y-1 px-2 py-1 text-[11px] ${stateClass}`}>
-                    <p className="[overflow-wrap:anywhere]">
-                      {t("workflows.creation.review.datasetVersion", { version: slot.value })}
-                    </p>
+                    {slot.dataset && slot.state === "configured" ? (
+                      <DatasetReference value={slot.dataset} />
+                    ) : (
+                      <p className="[overflow-wrap:anywhere]">
+                        {t("workflows.creation.review.datasetVersion", { version: slot.value })}
+                      </p>
+                    )}
                     <p className="[overflow-wrap:anywhere]">
                       {t("workflows.creation.review.datasetTargetPath", {
                         path:

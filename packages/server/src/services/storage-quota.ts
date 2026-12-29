@@ -41,7 +41,9 @@ async function notifyQuotaDecision(
       orgId: null,
       eventKey: `cloud-quota:${request.id}:${request.status}`,
       kind: `cloud-quota.${request.status}`,
-      message: Number.isInteger(gigabytes) ? `${gigabytes} GB` : `${request.requestedQuotaBytes} B`,
+      message: Number.isInteger(gigabytes)
+        ? `${gigabytes} GiB`
+        : `${request.requestedQuotaBytes} B`,
     },
     { inboxOnly: true },
   );
@@ -70,6 +72,12 @@ export async function lockCloudWrites(
 ) {
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${"cloud-storage:"} || ${userId}, 0))`,
+  );
+}
+
+function lockQuota(tx: PgTransaction, userId: string, scope: string, scopeId: string) {
+  return tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["storage-quota-request", userId, scope, scopeId])}, 0))`,
   );
 }
 
@@ -235,9 +243,7 @@ export class StorageQuotaService {
   async createRequest(userId: string, input: StorageQuotaRequestCreate) {
     return this.db.transaction(async (tx) => {
       const service = new StorageQuotaService(tx, this.now);
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["storage-quota-request", userId, input.scope, input.scopeId])}, 0))`,
-      );
+      await lockQuota(tx, userId, input.scope, input.scopeId);
       const policy = await service.getEffectivePolicy(input.scope, input.scopeId);
       if (policy.requestMode === "disabled") {
         throw new AppError(ErrorCode.FORBIDDEN, "当前存储范围暂不接受配额申请", 403);
@@ -321,6 +327,32 @@ export class StorageQuotaService {
     });
   }
 
+  async withdrawRequest(userId: string, requestId: string) {
+    // The conditional update serializes with the row lock taken by decideRequest.
+    const own = and(
+      eq(storageQuotaRequests.id, requestId),
+      eq(storageQuotaRequests.userId, userId),
+    );
+    const now = this.now();
+    const [request] = await this.db
+      .update(storageQuotaRequests)
+      .set({ status: "cancelled", updatedAt: now, decidedAt: now, decidedBy: userId })
+      .where(and(own, eq(storageQuotaRequests.status, "pending")))
+      .returning();
+    if (request) return request;
+    const [current] = await this.db
+      .select({ status: storageQuotaRequests.status })
+      .from(storageQuotaRequests)
+      .where(own)
+      .limit(1);
+    if (!current) throw new AppError(ErrorCode.NOT_FOUND, "Storage quota request not found", 404);
+    throw new AppError(
+      ErrorCode.VALIDATION_ERROR,
+      "Storage quota request is no longer pending",
+      409,
+    );
+  }
+
   async listUserRequests(userId: string) {
     return this.db
       .select()
@@ -340,30 +372,30 @@ export class StorageQuotaService {
       .leftJoin(users, eq(users.id, storageQuotaRequests.userId))
       .where(and(eq(storageQuotaRequests.scope, scope), eq(storageQuotaRequests.scopeId, scopeId)))
       .orderBy(desc(storageQuotaRequests.createdAt));
-    const pendingUsers = requests
-      .filter((request) => request.status === "pending")
-      .map((request) => request.userId);
-    if (!pendingUsers.length) return requests;
+    if (!requests.length) return requests;
+    const requestUsers = [...new Set(requests.map((request) => request.userId))];
     const policy = await this.getEffectivePolicy(scope, scopeId);
     const periods = new Map<string, QuotaPeriod[]>();
-    for (const grant of await this.activeGrants(scope, scopeId, pendingUsers)) {
+    for (const grant of await this.activeGrants(scope, scopeId, requestUsers)) {
       const userPeriods = periods.get(grant.userId) ?? [];
       userPeriods.push(quotaPeriod(grant));
       periods.set(grant.userId, userPeriods);
     }
-    return requests.map((request) =>
-      request.status === "pending"
-        ? {
-            ...request,
-            impact: quotaRequestImpact(
-              policy.defaultQuotaBytes,
-              periods.get(request.userId) ?? [],
-              request.requestedQuotaBytes,
-              request.requestedExpiresAt?.toISOString() ?? null,
-            ),
-          }
-        : request,
-    );
+    return requests.map((request) => {
+      const impact = quotaRequestImpact(
+        policy.defaultQuotaBytes,
+        periods.get(request.userId) ?? [],
+        request.requestedQuotaBytes,
+        request.requestedExpiresAt?.toISOString() ?? null,
+      );
+      // A past decision may have expired or been superseded. Report today's
+      // effective quota separately from the amount in the original request.
+      return {
+        ...request,
+        currentQuotaBytes: impact.currentBytes,
+        ...(request.status === "pending" ? { impact } : {}),
+      };
+    });
   }
 
   async getRequest(requestId: string) {
@@ -390,6 +422,7 @@ export class StorageQuotaService {
       if (request.status !== "pending") {
         throw new AppError(ErrorCode.VALIDATION_ERROR, "该配额申请已经处理", 409);
       }
+      await lockQuota(tx, request.userId, request.scope, request.scopeId);
       const policy = await service.getEffectivePolicy(
         request.scope as StorageScope,
         request.scopeId,
@@ -407,16 +440,15 @@ export class StorageQuotaService {
       if (input.decision === "approved" && expiresAt && expiresAt <= this.now()) {
         throw new AppError(ErrorCode.VALIDATION_ERROR, "临时配额到期时间必须晚于当前时间", 400);
       }
-      if (input.decision === "approved") {
-        await service.validateIncrease(
-          request.userId,
-          request.scope as StorageScope,
-          request.scopeId,
-          policy,
-          request.requestedQuotaBytes,
-          expiresAt,
-        );
-      }
+      const impact = await service.validateIncrease(
+        request.userId,
+        request.scope as StorageScope,
+        request.scopeId,
+        policy,
+        request.requestedQuotaBytes,
+        expiresAt,
+        input.decision === "approved",
+      );
       const timestamp = this.now();
       const [updated] = await tx
         .update(storageQuotaRequests)
@@ -443,7 +475,7 @@ export class StorageQuotaService {
         });
       }
       if (updated) await notifyQuotaDecision(tx, updated);
-      return updated;
+      return updated && { ...updated, previousQuotaBytes: impact.currentBytes };
     });
   }
 
@@ -486,7 +518,20 @@ export class StorageQuotaService {
     return row ?? null;
   }
 
+  async cloudGrantContext(userId: string) {
+    const { defaultQuotaBytes, maxQuotaBytes } = await this.getEffectivePolicy("cloud", "global");
+    const grants = await this.activeGrants("cloud", "global", [userId]);
+    return { defaultQuotaBytes, maxQuotaBytes, activePeriods: grants.map(quotaPeriod) };
+  }
+
   async createGrant(actorUserId: string, input: StorageQuotaGrantCreate) {
+    return this.db.transaction(async (tx) => {
+      await lockQuota(tx, input.userId, input.scope, input.scopeId);
+      return new StorageQuotaService(tx, this.now).grantUnderLock(actorUserId, input);
+    });
+  }
+
+  private async grantUnderLock(actorUserId: string, input: StorageQuotaGrantCreate) {
     const [targetUser] = await this.db
       .select({ id: users.id })
       .from(users)
@@ -502,6 +547,16 @@ export class StorageQuotaService {
     const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
     if (expiresAt && expiresAt <= this.now()) {
       throw new AppError(ErrorCode.VALIDATION_ERROR, "临时配额到期时间必须晚于当前时间", 400);
+    }
+    if (input.scope === "cloud") {
+      await this.validateIncrease(
+        input.userId,
+        input.scope,
+        input.scopeId,
+        policy,
+        input.quotaBytes,
+        expiresAt,
+      );
     }
     return this.createGrantRow({
       userId: input.userId,
@@ -606,6 +661,7 @@ export class StorageQuotaService {
     policy: EffectivePolicy,
     requestedBytes: number,
     expiresAt: Date | null,
+    requireIncrease = true,
   ) {
     const grants = await this.activeGrants(scope, scopeId, [userId]);
     const impact = quotaRequestImpact(
@@ -614,7 +670,7 @@ export class StorageQuotaService {
       requestedBytes,
       expiresAt?.toISOString() ?? null,
     );
-    if (impact.redundant) {
+    if (requireIncrease && impact.redundant) {
       throw new AppError(
         ErrorCode.VALIDATION_ERROR,
         "申请期间已有足够的总配额，批准后空间不会增加",
@@ -622,6 +678,7 @@ export class StorageQuotaService {
         { reason: "QUOTA_ALREADY_COVERED", currentBytes: impact.currentBytes },
       );
     }
+    return impact;
   }
 
   private async activeGrants(scope: StorageScope, scopeId: string, userIds: string[]) {

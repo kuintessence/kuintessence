@@ -8,7 +8,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { createPgDb, jobs, orgs, type PgDb, users } from "@kuintessence/db";
+import { auditLog, createPgDb, jobs, orgs, type PgDb, users } from "@kuintessence/db";
 import { testDatabaseUrl } from "@kuintessence/db/testing";
 import { eq, like } from "drizzle-orm";
 import { Hono } from "hono";
@@ -44,6 +44,8 @@ describe("Job cancel authz", () => {
       c.set("principal" as never, {
         sub: asEmail,
         role: principalRole,
+        orgId: testOrgId,
+        orgIds: [testOrgId],
         email: principalEmail,
         userId: asEmail === OWNER_EMAIL ? ownerId : asEmail === OTHER_EMAIL ? otherId : null,
       });
@@ -106,6 +108,7 @@ describe("Job cancel authz", () => {
   });
 
   afterAll(async () => {
+    await db.delete(auditLog).where(eq(auditLog.orgId, testOrgId));
     await db.delete(jobs).where(like(jobs.name, "test-cancelauthz-%"));
     await db.delete(users).where(eq(users.email, OWNER_EMAIL));
     await db.delete(users).where(eq(users.email, OTHER_EMAIL));
@@ -121,6 +124,7 @@ describe("Job cancel authz", () => {
 
     const [row] = await db.select().from(jobs).where(eq(jobs.id, jobId)).limit(1);
     expect(row?.status).not.toBe("cancelled");
+    expect(await db.select().from(auditLog).where(eq(auditLog.target, jobId))).toEqual([]);
   });
 
   test("the owner can cancel their own job (200 → cancelled)", async () => {
@@ -141,6 +145,8 @@ describe("Job cancel authz", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { status: string };
     expect(body.status).toBe("cancelled");
+    const events = await db.select().from(auditLog).where(eq(auditLog.target, jobId));
+    expect(events).toMatchObject([{ actor: otherId, orgId: testOrgId, action: "job.cancel" }]);
   });
 
   test("stale JWT platform_admin cannot cancel another user's job in local mode", async () => {

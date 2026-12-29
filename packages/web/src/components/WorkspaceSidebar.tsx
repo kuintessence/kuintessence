@@ -6,11 +6,19 @@ import {
 } from "@kuintessence/shared/browser";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, CircleHelp, ExternalLink, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import {
+  ChevronDown,
+  CircleHelp,
+  ExternalLink,
+  Headphones,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from "lucide-react";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { LocalCapabilities } from "../lib/local-mode";
 import { resolveBrandingForLanguage, resolveImageSource } from "../lib/platform-branding";
+import { useMediaQuery } from "../lib/use-media-query";
 import { cn } from "../lib/utils";
 import { ProviderOrganizationSelector } from "./cp/ProviderOrganizationSelector";
 import {
@@ -20,6 +28,15 @@ import {
   operationsHrefForRole,
 } from "./settings/operations-capabilities";
 import { Button } from "./ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "./ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -104,8 +121,12 @@ export function WorkspaceSidebar({
     <div
       className={cn(
         "flex w-full flex-col items-center gap-1 border-t border-sidebar-border py-2",
-        expanded && !fluent && "xl:flex-row xl:justify-center",
+        expanded && !fluent && "xl:flex-row xl:flex-wrap xl:justify-center",
         fluent && expanded && "flex-row justify-between border-0 px-3 pb-4",
+        fluent &&
+          expanded &&
+          localizedBranding.support &&
+          "grid grid-cols-[minmax(0,1fr)_auto] justify-items-start",
       )}
     >
       <Button
@@ -123,9 +144,46 @@ export function WorkspaceSidebar({
           data-testid="workspace-help-link"
         >
           <CircleHelp />
-          {fluent && expanded && t("workspace.helpShort")}
+          {fluent && expanded && (
+            <>
+              {t("workspace.helpShort")}
+              <ExternalLink aria-hidden className="size-3.5" />
+            </>
+          )}
         </a>
       </Button>
+      {localizedBranding.support && (
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button
+              variant="ghost"
+              size={expanded ? "default" : "icon"}
+              className={cn(
+                expanded && fluent && "col-start-1 px-2",
+                expanded &&
+                  !fluent &&
+                  "h-auto w-full flex-col gap-1 whitespace-normal px-1 text-[11px] [overflow-wrap:anywhere]",
+              )}
+              aria-label={t("workspace.support")}
+              title={t("workspace.support")}
+            >
+              <Headphones />
+              {expanded && t("workspace.support")}
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>{t("workspace.support")}</DialogTitle>
+              <DialogDescription className="select-text [overflow-wrap:anywhere]">
+                {localizedBranding.support}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody>
+              <p className="text-sm text-muted-foreground">{t("workspace.supportHint")}</p>
+            </DialogBody>
+          </DialogContent>
+        </Dialog>
+      )}
       <Button
         type="button"
         variant="ghost"
@@ -346,7 +404,7 @@ export function WorkspaceSidebar({
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            document.getElementById("workspace-navigation-toggle")?.focus();
+            document.getElementById("workspace-navigation-toggle")?.focus({ preventScroll: true });
           }}
         >
           {sidebar}
@@ -366,6 +424,7 @@ function WorkspaceContextHeader({
   serverCapabilities?: ReadonlySet<PlatformCapability>;
 }) {
   const { t } = useTranslation();
+  const roomBesideSidebar = useMediaQuery("(min-width: 1024px)");
   const Icon = domain.icon;
   const content = (
     <>
@@ -399,9 +458,10 @@ function WorkspaceContextHeader({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
-            side="right"
+            side={roomBesideSidebar ? "right" : "bottom"}
             align="start"
-            className="max-h-[min(38rem,calc(100vh-2rem))] w-[min(44rem,calc(100vw-2rem))] overflow-y-auto p-3"
+            sticky="always"
+            className="max-h-[min(38rem,var(--radix-dropdown-menu-content-available-height))] w-[min(44rem,calc(100vw-2rem))] overflow-y-auto p-3"
             data-testid="workspace-platform-capabilities-menu"
           >
             <div className="mb-2 px-1">

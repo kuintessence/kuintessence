@@ -20,6 +20,7 @@ import {
   submitLicenseEntitlementClaim,
 } from "../../lib/software-client";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
+import { useOrganizationContext } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -32,6 +33,7 @@ interface LicenseEntitlementPanelProps {
   mapAction?: React.ReactNode;
   canReview: boolean;
   canSubmit: boolean;
+  open?: boolean;
   defaultClaimantId?: string | null;
 }
 
@@ -40,15 +42,33 @@ export function LicenseEntitlementPanel({
   canReview,
   canSubmit,
   defaultClaimantId,
+  open = true,
 }: LicenseEntitlementPanelProps) {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const [licenseSubject, setLicenseSubject] = useState("");
+  const [assetId, setAssetId] = useState("");
+  const [assetPage, setAssetPage] = useState(1);
+  const [query, setQuery] = useState("");
+  const organizations = useOrganizationContext(canSubmit && open);
+  const choices =
+    organizations.data?.organizations.filter((org) =>
+      ["owner", "admin", "operator", "platform_admin", "super_admin"].includes(org.role),
+    ) ?? [];
+  const directory = useQuery({
+    queryKey: ["license-claim-software", query, assetPage],
+    queryFn: () => listSpackCatalog(query, 100, "official", assetPage),
+    enabled: canSubmit && open,
+    retry: false,
+  });
+  const assets = (directory.data?.packages ?? []).filter(
+    (item) => item.asset?.id && item.licensePolicy?.identifiers.length,
+  );
+  const selectedAsset = assets.find((item) => item.asset?.id === assetId);
+  const [attempted, setAttempted] = useState(false);
   const [claimantId, setClaimantId] = useState(defaultClaimantId ?? "");
   const [entitlement, setEntitlement] = useState<"provider-source-install" | "consumer-use">(
     "consumer-use",
   );
-  const [providerOrgId, setProviderOrgId] = useState("");
   const [evidenceReference, setEvidenceReference] = useState("");
   const [evidenceSummary, setEvidenceSummary] = useState("");
   const claimsQ = useQuery({
@@ -61,7 +81,8 @@ export function LicenseEntitlementPanel({
     mutationFn: submitLicenseEntitlementClaim,
     onSuccess: () => {
       toast.success(t("software.license.claimSubmitted"));
-      setLicenseSubject("");
+      setAssetId("");
+      setAttempted(false);
       setEvidenceReference("");
       setEvidenceSummary("");
       void client.invalidateQueries({ queryKey: ["ecosystem-license-entitlement-claims"] });
@@ -82,22 +103,30 @@ export function LicenseEntitlementPanel({
       toast.error(toUserFacingError(error, t("software.governance.actionFailed"))),
   });
 
+  const missing =
+    !selectedAsset || directory.isError
+      ? "asset"
+      : !choices.some((org) => org.orgId === claimantId) || organizations.isError
+        ? "claimant"
+        : !evidenceReference.trim()
+          ? "reference"
+          : !evidenceSummary.trim()
+            ? "summary"
+            : null;
   function submitClaim(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (
-      !licenseSubject.trim() ||
-      !claimantId.trim() ||
-      !evidenceReference.trim() ||
-      !evidenceSummary.trim()
-    ) {
+    if (submit.isPending) return;
+    setAttempted(true);
+    if (missing) {
+      document.getElementById(`claim-${missing}`)?.focus();
       return;
     }
     submit.mutate({
-      licenseSubject: licenseSubject.trim(),
+      assetId,
       entitlement,
       claimantKind: "org",
-      claimantId: claimantId.trim(),
-      ...(providerOrgId.trim() ? { providerOrgId: providerOrgId.trim() } : {}),
+      claimantId,
+      ...(entitlement === "provider-source-install" ? { providerOrgId: claimantId } : {}),
       evidenceReference: evidenceReference.trim(),
       evidenceSummary: evidenceSummary.trim(),
     });
@@ -127,58 +156,163 @@ export function LicenseEntitlementPanel({
         <Badge variant="outline">{t("software.license.metadataOnly")}</Badge>
       </div>
       {canSubmit ? (
-        <form className="grid gap-2 lg:grid-cols-2" onSubmit={submitClaim}>
-          <Input
-            data-flow-target="g18.n1"
-            value={licenseSubject}
-            onChange={(event) => setLicenseSubject(event.target.value)}
-            placeholder={t("software.license.subjectPlaceholder")}
-            aria-label={t("software.license.subject")}
-          />
-          <NativeSelect
-            aria-label={t("software.license.entitlement")}
-            className="flex w-full"
-            data-flow-target="g18.n3 g18.n4"
-            value={entitlement}
-            onChange={(event) =>
-              setEntitlement(event.target.value as "provider-source-install" | "consumer-use")
-            }
-          >
-            <option value="consumer-use">{t("software.license.consumerUse")}</option>
-            <option value="provider-source-install">
-              {t("software.license.providerSourceInstall")}
-            </option>
-          </NativeSelect>
-          <Input
-            value={providerOrgId}
-            onChange={(event) => setProviderOrgId(event.target.value)}
-            placeholder={t("software.license.providerOrgOptional")}
-            aria-label={t("software.license.providerOrg")}
-          />
-          <Input
-            value={claimantId}
-            onChange={(event) => setClaimantId(event.target.value)}
-            placeholder={t("software.license.claimantPlaceholder")}
-            aria-label={t("software.license.claimant")}
-          />
-          <Input
-            value={evidenceReference}
-            onChange={(event) => setEvidenceReference(event.target.value)}
-            placeholder={t("software.license.evidenceReference")}
-            aria-label={t("software.license.evidenceReference")}
-          />
-          <Textarea
-            value={evidenceSummary}
-            onChange={(event) => setEvidenceSummary(event.target.value)}
-            placeholder={t("software.license.evidenceSummary")}
-            aria-label={t("software.license.evidenceSummary")}
-          />
-          <div className="lg:col-span-2 flex justify-end">
-            <Button type="submit" size="sm" disabled={submit.isPending}>
-              <FileKey2 />
-              {t("software.license.submitClaim")}
-            </Button>
-          </div>
+        <form noValidate onSubmit={submitClaim}>
+          <fieldset disabled={submit.isPending} className="kq-field-grid lg:grid-cols-2">
+            <label className="kq-form-field">
+              {t("software.license.searchAsset")}
+              <Input
+                type="search"
+                value={query}
+                onChange={(event) => {
+                  setAssetId("");
+                  setAssetPage(1);
+                  setQuery(event.target.value);
+                }}
+              />
+            </label>
+            <div className="kq-form-field">
+              <label htmlFor="claim-asset">{t("software.license.subject")}</label>
+              <ResourceSelectField
+                resourceType="software-assets"
+                id="claim-asset"
+                aria-label={t("software.license.subject")}
+                data-flow-target="g18.n1"
+                value={assetId}
+                aria-invalid={attempted && missing === "asset"}
+                onChange={(event) => setAssetId(event.target.value)}
+                disabled={directory.isPending || directory.isError || !assets.length}
+              >
+                <option value="">{t("software.license.pickClaimAsset")}</option>
+                {assets.map((item) => (
+                  <option key={item.asset?.id} value={item.asset?.id}>
+                    {item.name} · {item.asset?.version} ·{" "}
+                    {item.licensePolicy?.identifiers[0]?.value}
+                  </option>
+                ))}
+              </ResourceSelectField>
+              {directory.isSuccess && !assets.length && (
+                <p className="text-sm text-muted-foreground">
+                  {t("software.license.noClaimAsset")}
+                </p>
+              )}
+              {(assetPage > 1 || directory.data?.hasNext) && (
+                <PaginationControls
+                  previous={{
+                    disabled: assetPage === 1 || directory.isPending,
+                    onClick: () => {
+                      setAssetId("");
+                      setAssetPage(assetPage - 1);
+                    },
+                  }}
+                  next={{
+                    disabled: !directory.data?.hasNext || directory.isPending,
+                    onClick: () => {
+                      setAssetId("");
+                      setAssetPage(assetPage + 1);
+                    },
+                  }}
+                />
+              )}
+            </div>
+            <label className="kq-form-field">
+              {t("software.license.entitlement")}
+              <NativeSelect
+                aria-label={t("software.license.entitlement")}
+                data-flow-target="g18.n3 g18.n4"
+                value={entitlement}
+                onChange={(event) =>
+                  setEntitlement(
+                    event.target.value === "provider-source-install"
+                      ? "provider-source-install"
+                      : "consumer-use",
+                  )
+                }
+              >
+                <option value="consumer-use">{t("software.license.consumerUse")}</option>
+                <option value="provider-source-install">
+                  {t("software.license.providerSourceInstall")}
+                </option>
+              </NativeSelect>
+            </label>
+            <label className="kq-form-field">
+              {t("software.license.claimant")}
+              <ResourceSelectField
+                wrapLabel
+                resourceType="organizations"
+                id="claim-claimant"
+                aria-label={t("software.license.claimant")}
+                value={claimantId}
+                aria-invalid={attempted && missing === "claimant"}
+                disabled={organizations.isPending || organizations.isError}
+                onChange={(event) => setClaimantId(event.target.value)}
+              >
+                <option value="">{t("software.license.claimantPlaceholder")}</option>
+                {choices.map((org) => (
+                  <option key={org.orgId} value={org.orgId}>
+                    {org.name}
+                  </option>
+                ))}
+              </ResourceSelectField>
+              {organizations.isSuccess && choices.length === 0 && (
+                <span className="text-sm">{t("software.manage.noPublishingOrganization")}</span>
+              )}
+            </label>
+            <label className="kq-form-field">
+              {t("software.license.evidenceReference")}
+              <Input
+                id="claim-reference"
+                value={evidenceReference}
+                maxLength={2048}
+                required
+                aria-invalid={attempted && missing === "reference"}
+                onChange={(event) => setEvidenceReference(event.target.value)}
+                aria-label={t("software.license.evidenceReference")}
+              />
+            </label>
+            <label className="kq-form-field">
+              {t("software.license.evidenceSummary")}
+              <Textarea
+                id="claim-summary"
+                value={evidenceSummary}
+                maxLength={10000}
+                required
+                aria-invalid={attempted && missing === "summary"}
+                onChange={(event) => setEvidenceSummary(event.target.value)}
+                aria-label={t("software.license.evidenceSummary")}
+              />
+            </label>
+            <div className="lg:col-span-2 flex flex-wrap items-center justify-end gap-2">
+              {directory.isError || organizations.isError ? (
+                <>
+                  <span role="alert">{t("software.license.loadFailed")}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      if (directory.isError) void directory.refetch();
+                      if (organizations.isError) void organizations.refetch();
+                    }}
+                  >
+                    {t("common.retry")}
+                  </Button>
+                </>
+              ) : attempted && missing ? (
+                <p role="alert" className="text-sm text-status-failed">
+                  {t("software.license.claimRequired")}
+                </p>
+              ) : null}
+              <Button
+                type="submit"
+                size="sm"
+                disabled={
+                  !assets.length || !choices.length || directory.isError || organizations.isError
+                }
+              >
+                <FileKey2 />
+                {t("software.license.submitClaim")}
+              </Button>
+            </div>
+          </fieldset>
         </form>
       ) : null}
       {canReview ? (

@@ -1,3 +1,4 @@
+import { ApiError, apiErrorReason } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Database, HardDriveDownload, Network, ShieldCheck } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -98,7 +99,9 @@ function DataWorkspace({
   const [openedForReview] = useState(() => window.location.hash === "#data-requests");
   const focusReview = useRef(openedForReview);
   const singleColumn = useMediaQuery("(max-width: 1279px)");
-  const [version, setVersion] = useState("v1");
+  const uploadInput = useRef<HTMLInputElement>(null);
+  const [versionConflict, setVersionConflict] = useState(false);
+  const [enteredVersion, setVersion] = useState<string | null>(null);
   const [managedRootId, setManagedRootId] = useState("");
   const [sourceKind, setSourceKind] = useState<"cp-local" | "platform-object" | "netdrive">(
     "cp-local",
@@ -152,6 +155,13 @@ function DataWorkspace({
     queryKey: ["cp-data", activeOrganizationId, "versions", asset?.id, versionPage],
     queryFn: () => dataMarketClient.cpVersions(asset?.id ?? "", pageBounds(versionPage)),
   });
+  // Only suggest a first version for an asset known to be empty. Refetches preserve edits.
+  const firstVersion =
+    versions.isSuccess &&
+    versionPage === 0 &&
+    !versions.data.total &&
+    !versions.data.versions.length;
+  const version = enteredVersion ?? (firstVersion ? "v1" : "");
   const selectedVersion = versions.isSuccess
     ? versions.data.versions.find((item) => item.id === versionId)
     : undefined;
@@ -181,6 +191,7 @@ function DataWorkspace({
       )
     )
       return;
+    void cache.invalidateQueries({ queryKey: ["cp-data", activeOrganizationId, "assets"] });
     void cache.invalidateQueries({ queryKey: ["cp-data", activeOrganizationId, "versions"] });
     void cache.invalidateQueries({ queryKey: ["cp-data", activeOrganizationId, "replicas"] });
   }, [activeOrganizationId, cache, imports.data]);
@@ -201,9 +212,15 @@ function DataWorkspace({
     selectedAssetIdRef.current = asset?.id ?? null;
   }, [asset]);
 
+  useEffect(() => {
+    if (versionConflict && !isImporting) document.getElementById("cp-data-version")?.focus();
+  }, [versionConflict, isImporting]);
+
   function selectAsset(id: string | null) {
     if (id === assetId) return;
     resetUpload();
+    setVersion(null);
+    setVersionConflict(false);
     setAssetId(id);
     setVersionPage(0);
     setVersionId(null);
@@ -235,6 +252,7 @@ function DataWorkspace({
   }
 
   function resetUpload() {
+    if (uploadInput.current) uploadInput.current.value = "";
     setUploadFile(null);
     setUploadSessionId("");
   }
@@ -321,13 +339,20 @@ function DataWorkspace({
       setImportPage(0);
       setVersionPage(0);
       setVersionId(result.version.id);
+      if (result.dataImport.status !== "failed" && result.dataImport.status !== "canceled") {
+        resetUpload();
+        setVersion("");
+        setVersionConflict(false);
+        void cache.invalidateQueries({ queryKey: ["cp-data", operationOrganizationId, "assets"] });
+        void cache.invalidateQueries({ queryKey: ["data-market", "catalog"] });
+      }
       setReplicaPage(0);
       if (result.replayed && result.dataImport.status === "failed") {
         toast.error(toUserFacingError(result.dataImport.errorMessage, t("cp.data.importFailed")));
         return;
       }
       if (result.dataImport.status === "completed") {
-        toast.success(t("cp.data.importAvailable"));
+        toast.success(t(result.replayed ? "cp.data.alreadyImported" : "cp.data.importAvailable"));
         return;
       }
       if (result.replayed && result.dataImport.status === "canceled") {
@@ -343,6 +368,10 @@ function DataWorkspace({
       );
     } catch (error) {
       if (!isCurrentView()) return;
+      if (error instanceof ApiError && apiErrorReason(error) === "DATA_VERSION_EXISTS") {
+        setVersionConflict(true);
+        return;
+      }
       const message = toUserFacingError(error, t("cp.data.failed"));
       toast.error(
         message.includes("DATA_IMPORT_UNAVAILABLE") ? t("cp.data.importUnavailable") : message,
@@ -469,11 +498,11 @@ function DataWorkspace({
             >
               <HardDriveDownload /> {t("cp.data.import")}
               {asset && (
-                <span
-                  className="truncate text-sm font-normal text-muted-foreground"
-                  title={asset.name}
-                >
-                  {asset.name}
+                <span className="min-w-0 text-sm font-normal text-muted-foreground [overflow-wrap:anywhere]">
+                  {asset.name} ·{" "}
+                  <span className="font-mono" title={asset.id}>
+                    {asset.id.slice(-8)}
+                  </span>
                 </span>
               )}
             </h2>
@@ -483,29 +512,39 @@ function DataWorkspace({
               <label className="kq-form-field">
                 <span className="kq-field-label">{t("dataMarket.version")}</span>
                 <Input
+                  id="cp-data-version"
                   value={version}
+                  aria-invalid={versionConflict}
+                  aria-describedby={versionConflict ? "cp-version-error" : undefined}
                   onChange={(event) => {
-                    resetUpload();
+                    setVersionConflict(false);
+                    setUploadSessionId("");
                     setVersion(event.target.value);
                   }}
                   disabled={isImporting}
-                  placeholder="v1"
+                  placeholder={t("dataMarket.enterNewVersion")}
                 />
+                {versionConflict && (
+                  <span role="alert" id="cp-version-error" className="text-sm text-status-failed">
+                    {t("cp.data.versionConflict")}
+                  </span>
+                )}
               </label>
               <label className="kq-form-field">
                 <span className="kq-field-label">{t("cp.data.importSource")}</span>
                 <NativeSelect
                   value={sourceKind}
                   disabled={isImporting}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    resetUpload();
                     setSourceKind(
                       event.target.value === "netdrive"
                         ? "netdrive"
                         : event.target.value === "platform-object"
                           ? "platform-object"
                           : "cp-local",
-                    )
-                  }
+                    );
+                  }}
                 >
                   <option value="cp-local">{t("cp.data.localSource")}</option>
                   <option value="platform-object">{t("cp.data.uploadSource")}</option>
@@ -529,7 +568,7 @@ function DataWorkspace({
                   {t("cp.data.platformFile")}
                   <Input
                     type="file"
-                    key={`${asset?.id}-${version}`}
+                    ref={uploadInput}
                     disabled={isImporting}
                     onChange={(e) => {
                       setUploadFile(e.target.files?.[0] ?? null);
@@ -610,11 +649,19 @@ function DataWorkspace({
                 </label>
               </>
             )}
+            {asset && (
+              <p className="text-sm text-muted-foreground">
+                {t("cp.data.publishScope", {
+                  scope: t(`dataMarket.visibility.${asset.visibility}`),
+                })}
+              </p>
+            )}
             <Button
               disabled={
                 !activeOrganizationId ||
                 !asset ||
                 !version.trim() ||
+                versionConflict ||
                 (sourceKind === "cp-local"
                   ? !agentId || !managedRootId || !relativePath.trim()
                   : sourceKind === "netdrive"
@@ -906,12 +953,16 @@ function AssetList({
           onClick={() => onSelect(asset)}
           type="button"
         >
-          <span className="min-w-0 truncate" title={asset.name}>
-            {asset.name}
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            <span>{asset.name}</span>
+            <span className="block font-mono text-muted-foreground" title={asset.id}>
+              {asset.id.slice(-8)}
+            </span>
           </span>
           <span className="shrink-0">
-            {selected === asset.id
-              ? t("cp.data.selected")
+            {selected === asset.id && <>{t("cp.data.selected")} · </>}
+            {asset.lifecycle === "published" && asset.readyVersionCount === 0
+              ? t("cp.data.awaitingVersion")
               : t(`dataMarket.lifecycleLabels.${asset.lifecycle}`, {
                   defaultValue: asset.lifecycle,
                 })}
@@ -1083,7 +1134,7 @@ function ImportList({
   canceling: boolean;
   imports: Awaited<ReturnType<typeof dataMarketClient.cpImports>>["imports"];
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <div className="space-y-1">
       {imports.length === 0 ? (
@@ -1104,7 +1155,11 @@ function ImportList({
           <div className="border-b px-2 py-3 text-sm" key={item.id}>
             <div className="flex flex-wrap items-center gap-3">
               <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <span className="font-medium">{assetNames.get(item.assetId) ?? item.assetId}</span>
+                <span className="font-medium" title={item.assetId}>
+                  {assetNames.has(item.assetId)
+                    ? `${assetNames.get(item.assetId)} · ${item.assetId.slice(-8)}`
+                    : item.assetId}
+                </span>
                 <p className="text-xs text-muted-foreground">
                   {item.version} ·{" "}
                   {t(
@@ -1114,6 +1169,10 @@ function ImportList({
                         ? "cp.data.objectSource"
                         : "cp.data.netdriveSource",
                   )}
+                  {" · "}
+                  <time dateTime={item.createdAt}>
+                    {new Date(item.createdAt).toLocaleString(i18n?.language)}
+                  </time>
                 </p>
               </div>
               <Badge variant={item.status === "failed" ? "failed" : "outline"}>

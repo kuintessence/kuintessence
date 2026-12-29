@@ -555,6 +555,7 @@ describe("NewWorkflowPage", () => {
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith({
         to: "/workflows/$runId",
+        state: expect.any(Function),
         ignoreBlocker: true,
         params: { runId: "workflow-run-1" },
       }),
@@ -659,7 +660,10 @@ describe("NewWorkflowPage", () => {
       "workflow-dataset-select-dataset:preprocess:trajectory",
     );
     const analyze = await screen.findByTestId("workflow-dataset-select-dataset:analyze:trajectory");
-    await screen.findAllByRole("option", { hidden: true, name: "Trajectory corpus / release-b" });
+    await screen.findAllByRole("option", {
+      hidden: true,
+      name: "Trajectory corpus / release-b · 33333303",
+    });
     fireEvent.change(nativeControl(preprocess), { target: { value: DATASET_OPTION.versionId } });
     fireEvent.change(nativeControl(analyze), { target: { value: DATASET_OPTION.versionId } });
     await waitFor(() =>
@@ -671,6 +675,9 @@ describe("NewWorkflowPage", () => {
 
     expect(screen.getByTestId("submit-workflow").hasAttribute("disabled")).toBe(false);
     expect(screen.getByTestId("workflow-review-io").textContent).toContain("Dataset");
+    expect(screen.getByTestId("workflow-review-io").textContent).toContain(
+      "Trajectory corpus / release-b · 33333303",
+    );
 
     datasetOptionsAvailable = false;
     fireEvent.click(screen.getByTestId("workflow-title-previous"));
@@ -719,7 +726,10 @@ describe("NewWorkflowPage", () => {
     const picker = await screen.findByTestId(
       "workflow-dataset-select-dataset:preprocess:trajectory",
     );
-    await screen.findAllByRole("option", { hidden: true, name: "Trajectory corpus / release-b" });
+    await screen.findAllByRole("option", {
+      hidden: true,
+      name: "Trajectory corpus / release-b · 33333303",
+    });
     fireEvent.change(nativeControl(picker), { target: { value: DATASET_OPTION.versionId } });
     await waitFor(() =>
       expect(screen.getByTestId("workflow-readiness").textContent).toContain(

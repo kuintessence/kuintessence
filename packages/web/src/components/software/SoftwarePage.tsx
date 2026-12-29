@@ -57,13 +57,18 @@ import {
   type WorkflowTemplate,
   type WorkflowTemplateUpdate,
 } from "../../lib/software-client";
+import { useSoftwareFavorites } from "../../lib/software-favorites";
 import {
   resolveSoftwareSection,
   SOFTWARE_SECTION_HASH,
   type SoftwareSection,
 } from "../../lib/software-navigation";
 import { useSoftwarePublishingAccess } from "../../lib/software-publishing-access";
-import { useListHistory, useRestoreListPosition } from "../../lib/use-list-history";
+import {
+  carryListReturn,
+  useListHistory,
+  useRestoreListPosition,
+} from "../../lib/use-list-history";
 import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
@@ -107,7 +112,6 @@ export { suggestNextTemplateVersion } from "./software-fields";
 export { describeTemplate, type TemplateView } from "./WorkflowTemplatesPanel";
 
 const REVIEW_PAGE_SIZE = 6;
-const SOFTWARE_FAVORITES_KEY = "kuintessence.software.favorites";
 
 type SoftwareTab = SoftwareSection;
 
@@ -117,37 +121,6 @@ const favoritePrefixes = {
   spack: favoriteKey("spack", ""),
   scripts: null,
 };
-
-function readFavoriteKeys(storageKey: string): Set<string> {
-  try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return new Set();
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return new Set();
-    return new Set(parsed.filter((item): item is string => typeof item === "string"));
-  } catch {
-    return new Set();
-  }
-}
-
-function useSoftwareFavorites(organizationId: string | null) {
-  const scope = JSON.stringify([getAuthState().email, organizationId]);
-  const storageKey = `${SOFTWARE_FAVORITES_KEY}.v2:${scope}`;
-  const [saved, setSaved] = useState(() => ({ storageKey, keys: readFavoriteKeys(storageKey) }));
-  const favorites = saved.storageKey === storageKey ? saved.keys : readFavoriteKeys(storageKey);
-  function toggleFavorite(key: string) {
-    const keys = new Set(favorites);
-    if (keys.has(key)) keys.delete(key);
-    else keys.add(key);
-    setSaved({ storageKey, keys });
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify([...keys]));
-    } catch {
-      // Browsers can block persistent storage. Keep favorites usable in this view.
-    }
-  }
-  return { favorites, toggleFavorite };
-}
 
 function getActiveCreateLink(tab: SoftwareTab): {
   labelKey: string;
@@ -211,6 +184,7 @@ export function SoftwarePage() {
   const { canPublish } = useSoftwarePublishingAccess();
   const canManagePlatform = role === "platform_admin" || role === "super_admin";
   const canManageOrganization = canPublish;
+  const [managementOpen, setManagementOpen] = useState(false);
   const management = useRef<HTMLDetailsElement>(null);
   const reviewRequested = softwareHash.replace(/^#/, "") === "access-requests";
   useEffect(() => {
@@ -221,17 +195,21 @@ export function SoftwarePage() {
   const [requestedAsset, setRequestedAsset] = useState<SoftwareAssetSummary | null>(null);
   const [requestReason, setRequestReason] = useState("");
   const activeTab = resolveSoftwareSection(softwarePathname, softwareHash) ?? "templates";
-  const { filters, setFilters, position } = useListHistory("/software", {
-    search: "",
-    favoritesFor: null as SoftwareTab | null,
-    activeTag: null as string | null,
-    templatePage: 1,
-    usecaseSearch: "",
-    usecasePage: 1,
-    spackCatalogSearch: "",
-    spackCatalogSource: "all" as SpackCatalogSourceFilter,
-    spackCatalogPage: 1,
-  });
+  const { filters, setFilters, position } = useListHistory(
+    "/software",
+    {
+      search: "",
+      favoritesFor: null as SoftwareTab | null,
+      activeTag: null as string | null,
+      templatePage: 1,
+      usecaseSearch: "",
+      usecasePage: 1,
+      spackCatalogSearch: "",
+      spackCatalogSource: "all" as SpackCatalogSourceFilter,
+      spackCatalogPage: 1,
+    },
+    activeTab !== "scripts",
+  );
   const {
     search,
     activeTag,
@@ -610,7 +588,7 @@ export function SoftwarePage() {
                 </Button>
               ) : (
                 <Button asChild size="sm" data-testid={activeCreateLink.testId}>
-                  <Link to={activeCreateLink.to}>
+                  <Link state={carryListReturn} to={activeCreateLink.to}>
                     <PackagePlus />
                     {t(activeCreateLink.labelKey)}
                   </Link>
@@ -660,6 +638,7 @@ export function SoftwarePage() {
 
       <details
         ref={management}
+        onToggle={(event) => setManagementOpen(event.currentTarget.open)}
         className="border-b border-border"
         data-testid="software-management"
       >
@@ -731,7 +710,9 @@ export function SoftwarePage() {
             mapAction={<FunctionMaps section ids={["G18"]} />}
             canReview={canManagePlatform}
             canSubmit={canManageOrganization}
-            defaultClaimantId={getAuthState().email}
+            key={activeOrganizationId}
+            open={managementOpen}
+            defaultClaimantId={activeOrganizationId}
           />
         </div>
       </details>

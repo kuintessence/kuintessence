@@ -51,11 +51,13 @@ import {
   parseVisibleQueues,
   queueDisplayName,
   queueEligibility,
+  queueTargetLabel,
   queueTargetMode,
 } from "../../lib/queue-selection";
 import { listUsecasePackages, type UsecasePackage } from "../../lib/software-client";
 import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
+import { DatasetLabels, DatasetReference } from "../data-market/dataset-reference";
 import { type PathPickerSelection, PathPickerSheet } from "../files/PathPickerSheet";
 import { fmtBytes } from "../files/path-picker-utils";
 import { PlacementPreviewPanel } from "../scheduler";
@@ -140,12 +142,11 @@ export function SubmitJobPage(props: SubmitJobPageProps) {
   const email = useSyncExternalStore(subscribeAuthState, () => getAuthState().email);
   const storageKey = jobSubmitDraftStorageKey({ email, organizationId });
   return (
-    <SubmitJobForm
+    <DatasetLabels
       key={JSON.stringify([email, organizationId, props.requestedUsecaseId, props.sourceJob?.id])}
-      {...props}
-      storageKey={storageKey}
-      activeOrganizationId={organizationId}
-    />
+    >
+      <SubmitJobForm {...props} storageKey={storageKey} activeOrganizationId={organizationId} />
+    </DatasetLabels>
   );
 }
 
@@ -245,6 +246,7 @@ function SubmitJobForm({
     () => `draft-${Date.now()}-${Math.random().toString(16).slice(2)}`,
   );
   const queryClient = useQueryClient();
+  const [draftAction, setDraftAction] = useState<"reset" | "discard" | null>(null);
   const draftCleared = useRef(false);
   const [edited, setEdited] = useState(false);
   const isCurrentView = useWorkspaceGuard();
@@ -1036,11 +1038,7 @@ function SubmitJobForm({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  onClick={() => {
-                    clearJobSubmitDraft(draftStorageKey);
-                    resetForm();
-                    setDraftRestored(false);
-                  }}
+                  onClick={() => setDraftAction("reset")}
                 >
                   {t("jobs.resetDraft", { defaultValue: "Clear form" })}
                 </Button>
@@ -1048,11 +1046,7 @@ function SubmitJobForm({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  onClick={() => {
-                    draftCleared.current = true;
-                    clearJobSubmitDraft(draftStorageKey);
-                    onClose();
-                  }}
+                  onClick={() => setDraftAction("discard")}
                 >
                   {t("jobs.discardDraft", { defaultValue: "Discard and close" })}
                 </Button>
@@ -1398,7 +1392,10 @@ function SubmitJobForm({
                         </p>
                       ) : null}
                       {datasetInputs(selectedUsecase).map((input) => (
-                        <div className="space-y-1 fluent:col-span-full" key={input.descriptor}>
+                        <div
+                          className="min-w-0 space-y-1 [overflow-wrap:anywhere] fluent:col-span-full"
+                          key={input.descriptor}
+                        >
                           <div className="flex items-center gap-2 text-xs font-medium uppercase text-muted-foreground">
                             <span>{input.descriptor}</span>
                             {input.required ? (
@@ -1934,6 +1931,30 @@ function SubmitJobForm({
               </div>
             </div>
           </div>
+          {mode === "usecase" &&
+            selectedUsecase &&
+            datasetInputs(selectedUsecase).map(({ descriptor }) => {
+              const binding = asDatasetInput(usecaseDataInputs[descriptor]);
+              if (!binding) return null;
+              return (
+                <div
+                  key={descriptor}
+                  className="min-w-0 text-sm [overflow-wrap:anywhere]"
+                  data-testid={`job-summary-dataset-${descriptor}`}
+                >
+                  <div className="text-xs text-muted-foreground">
+                    {t("jobs.usecase.datasetInputs")} · {descriptor}
+                  </div>
+                  {usecaseDataInputValidity[descriptor] ? (
+                    <DatasetReference value={binding} />
+                  ) : (
+                    <span className="text-status-failed">
+                      {t("jobs.usecase.datasetSelectionUnverified")}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
           <dl className="kq-job-totals">
             <div>
               <dt>
@@ -1960,7 +1981,14 @@ function SubmitJobForm({
                 <Server aria-hidden />
                 {t("jobs.queueLabel")}
               </dt>
-              <dd>{selectedQueue ? queueDisplayName(selectedQueue) : placementLabel}</dd>
+              <dd>{selectedQueue ? queueTargetLabel(selectedQueue) : placementLabel}</dd>
+            </div>
+            <div>
+              <dt>
+                <Server aria-hidden />
+                {t("jobs.compose.nodes")}
+              </dt>
+              <dd>{validNodeCount ? nodeCount : "—"}</dd>
             </div>
             {mode === "command" && (
               <div>
@@ -2026,6 +2054,51 @@ function SubmitJobForm({
           </section>
         </aside>
       </form>
+      <Dialog
+        open={draftAction !== null}
+        onOpenChange={(open) => {
+          if (!open) setDraftAction(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {t("jobs.removeDraftTitle", { defaultValue: "Delete this draft?" })}
+            </DialogTitle>
+            <DialogDescription>
+              {t("jobs.removeDraftDescription", {
+                defaultValue:
+                  "This removes the saved draft and unsent changes. You cannot undo this.",
+              })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" type="button" onClick={() => setDraftAction(null)}>
+              {t("jobs.keepDraft", { defaultValue: "Keep editing" })}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                if (!draftAction || !isCurrentView()) return;
+                clearJobSubmitDraft(draftStorageKey);
+                setDraftAction(null);
+                if (draftAction === "discard") {
+                  draftCleared.current = true;
+                  onClose();
+                } else {
+                  resetForm();
+                  setDraftRestored(false);
+                }
+              }}
+            >
+              {draftAction === "reset"
+                ? t("jobs.confirmResetDraft", { defaultValue: "Delete and start over" })
+                : t("jobs.confirmDiscardDraft", { defaultValue: "Delete and close" })}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <PathPickerSheet
         open={!!pickerSlot}
         onOpenChange={(next) => {

@@ -70,7 +70,10 @@ export function CapabilityLoadingOverlay({
         if (!target) return;
         event.preventDefault();
         target.focus({ preventScroll: true });
-        target.scrollIntoView({ block: "center", inline: "nearest" });
+        target.scrollIntoView({
+          block: target.dataset.pageFocus === "nearest" ? "nearest" : "center",
+          inline: "nearest",
+        });
       },
     },
     retried,

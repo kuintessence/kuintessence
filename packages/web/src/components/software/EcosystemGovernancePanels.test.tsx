@@ -21,6 +21,12 @@ const sandbox = vi.hoisted(() => ({
   listSandboxRuntimeProfiles: vi.fn(),
 }));
 const scope = vi.hoisted(() => ({ org: "provider-1", mobile: false }));
+vi.mock("../../lib/use-organization-name", () => ({
+  useOrganizationContext: () => ({
+    data: { organizations: [{ orgId: "org-1", name: "Research", role: "admin" }] },
+    isSuccess: true,
+  }),
+}));
 vi.mock("../../lib/active-organization", () => ({ useActiveOrganizationId: () => scope.org }));
 vi.mock("../../lib/use-mobile-mutation-blocked", () => ({
   useMobileMutationBlocked: () => scope.mobile,
@@ -98,12 +104,25 @@ afterEach(() => {
 });
 
 test("submits a metadata-only consumer entitlement claim", async () => {
+  softwareClient.listSpackCatalog.mockResolvedValue({
+    packages: [
+      {
+        name: "Solver",
+        asset: { id: "12b8e2e3-2f8d-419f-b656-ce6a1ba8dce1", version: "1.0" },
+        licensePolicy: { identifiers: [{ value: "License A" }] },
+      },
+    ],
+  });
   softwareClient.submitLicenseEntitlementClaim.mockResolvedValue({ id: "claim-1" });
   render(<LicenseEntitlementPanel canReview={false} canSubmit={true} defaultClaimantId="org-1" />, {
     wrapper: wrapper(),
   });
+  await screen.findByRole("option", { name: /Solver/, hidden: true });
+  fireEvent.click(screen.getByRole("button", { name: "software.license.submitClaim" }));
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(softwareClient.submitLicenseEntitlementClaim).not.toHaveBeenCalled();
   fireEvent.change(nativeControl(screen.getByLabelText("software.license.subject")), {
-    target: { value: "VASP-6.5.1" },
+    target: { value: "12b8e2e3-2f8d-419f-b656-ce6a1ba8dce1" },
   });
   fireEvent.change(nativeControl(screen.getByLabelText("software.license.evidenceReference")), {
     target: { value: "ticket-1024" },
@@ -117,7 +136,7 @@ test("submits a metadata-only consumer entitlement claim", async () => {
       expect.objectContaining({
         claimantId: "org-1",
         entitlement: "consumer-use",
-        licenseSubject: "VASP-6.5.1",
+        assetId: "12b8e2e3-2f8d-419f-b656-ce6a1ba8dce1",
       }),
       expect.anything(),
     ),

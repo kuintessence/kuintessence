@@ -14,6 +14,7 @@ import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
 import { statusLabel } from "../../lib/format";
+import { jobSubmitDraftStorageKey, loadJobSubmitDraft } from "../../lib/job-submit-draft";
 import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { ListPageHeader } from "../ListPageHeader";
@@ -174,6 +175,8 @@ export function JobsPage({
   const { t, i18n } = useTranslation();
   const fluent = useFluentAppearance();
   const organizationId = useActiveOrganizationId();
+  const draftKey = jobSubmitDraftStorageKey({ email: getAuthState().email, organizationId });
+  const localDraft = loadJobSubmitDraft(draftKey);
   const restored = origin?.owner === jobListOwner(organizationId) ? origin : undefined;
   const [search, setSearch] = useState(restored?.search ?? "");
   const [status, setStatus] = useState<StatusFilter>(() => {
@@ -361,6 +364,21 @@ export function JobsPage({
           )
         }
       />
+      {localDraft && onStartSubmission && (
+        <section
+          className="flex flex-wrap items-center justify-between gap-2 text-sm"
+          data-testid="jobs-local-draft"
+        >
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {t("jobs.compose.localDraft", {
+              name: localDraft.name.trim() || t("jobs.compose.title"),
+            })}
+          </span>
+          <Button type="button" variant="outline" size="sm" onClick={() => startSubmission()}>
+            {t("jobs.compose.resumeDraft")}
+          </Button>
+        </section>
+      )}
       {jobView && (
         <JobViewBanner
           filter={jobView}

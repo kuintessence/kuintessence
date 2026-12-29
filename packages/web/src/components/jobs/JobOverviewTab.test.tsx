@@ -14,6 +14,26 @@ beforeEach(() => {
 });
 
 describe("JobOverviewTab failure details", () => {
+  test("uses only the returned submitter and queue references for handoff", () => {
+    render(
+      <JobOverviewTab
+        loading={false}
+        job={{
+          id: "job-1",
+          name: "analysis",
+          status: "cancelled",
+          submittedAt: "2026-08-14T00:00:00.000Z",
+          submittedBy: "member-1",
+          queueId: "queue-1",
+          schedulerQueueName: "partition-1",
+        }}
+      />,
+    );
+    expect(screen.getByText("member-1")).toBeTruthy();
+    expect(screen.getByText("queue-1")).toBeTruthy();
+    expect(screen.getByText("partition-1")).toBeTruthy();
+  });
+
   test("shows persisted scientific diagnostics and exit code", () => {
     render(
       <JobOverviewTab

@@ -1,5 +1,6 @@
 import {
   AppError,
+  chemicalElementSymbol,
   type DataAccessMode,
   type DataAccessRequestStatus,
   DataAssetEntryPathSchema,
@@ -51,6 +52,10 @@ export interface DataAsset {
   sensitivity: DataSensitivity;
   tags: string[];
   elements?: string[];
+  privateVersions?: string[];
+  privateReadyVersions?: string[];
+  matchingPrivateVersions?: string[];
+  readyVersionCount?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -240,6 +245,9 @@ export interface DataMarketRepository {
     providerOrgIds: string[],
     query: DataAssetListQuery,
   ): Promise<{ assets: DataAsset[]; total: number }>;
+  readyVersionSummaries(
+    assetIds: string[],
+  ): Promise<Record<string, { total: number; latest: string[] }>>;
   listVersions(
     assetId: string,
     query: DataAssetPageQuery,
@@ -449,7 +457,18 @@ export class DataMarketService {
   async listProviderAssets(actor: DataMarketActor, query: DataAssetListQuery) {
     assertCpDataManager(actor);
     const result = await this.deps.repository.listProviderAssets(actor.orgIds, query);
-    return { ...result, limit: query.limit, offset: query.offset };
+    const ready = await this.deps.repository.readyVersionSummaries(
+      result.assets.map((asset) => asset.id),
+    );
+    return {
+      ...result,
+      assets: result.assets.map((asset) => ({
+        ...asset,
+        readyVersionCount: ready[asset.id]?.total ?? 0,
+      })),
+      limit: query.limit,
+      offset: query.offset,
+    };
   }
 
   async listProviderVersions(actor: DataMarketActor, assetId: string, query: DataAssetPageQuery) {
@@ -656,16 +675,36 @@ export class DataMarketService {
   }
 
   async getMyAccessState(actor: DataMarketActor, assetIds: string[]) {
-    const state = await this.deps.repository.getAccessState({
-      requesterUserId: actor.userId,
-      orgIds: actor.orgIds,
-      assetIds: [...new Set(assetIds)],
-    });
+    const ids = [...new Set(assetIds)];
+    // A grant record is neither necessary nor sufficient for access. Use the same
+    // check as requestAccess, including the federation and licensed-material rules.
+    const [state, activeUseAssetIds] = await Promise.all([
+      this.deps.repository.getAccessState({
+        requesterUserId: actor.userId,
+        orgIds: actor.orgIds,
+        assetIds: ids,
+      }),
+      filterAsync(ids, async (id) => {
+        const asset = await this.deps.repository.getAsset(id);
+        if (!asset || (asset.visibility === "private" && asset.kind !== "licensed-material"))
+          return false;
+        return (
+          (await this.authorize(actor, asset, "view")) &&
+          (await this.authorize(actor, asset, "use"))
+        );
+      }),
+    ]);
     // Only return the applicant-facing fields. Reviewer identity and notes
     // from other decisions do not belong on the applicant's screen.
     return {
-      activeUseAssetIds: state.activeUseAssetIds,
-      ...(state.activeUseExpiresAt ? { activeUseExpiresAt: state.activeUseExpiresAt } : {}),
+      activeUseAssetIds,
+      readyVersions: await this.deps.repository.readyVersionSummaries(activeUseAssetIds),
+      activeUseExpiresAt: Object.fromEntries(
+        Object.entries(state.activeUseExpiresAt ?? {}).filter(([id]) =>
+          activeUseAssetIds.includes(id),
+        ),
+      ),
+      directUseAssetIds: activeUseAssetIds.filter((id) => !state.activeUseAssetIds.includes(id)),
       requests: state.requests
         .filter((request) => request.requesterUserId === actor.userId)
         .map(({ id, assetId, status, createdAt, decisionReason, expiresAt }) => ({
@@ -1141,15 +1180,15 @@ export class DataMarketService {
 
 export function normalizeChemicalElements(elements: readonly string[]): string[] {
   const normalized = elements.map((element) => {
-    const value = element.trim();
-    if (!/^[A-Za-z]{1,2}$/.test(value)) {
+    const value = chemicalElementSymbol(element);
+    if (!value) {
       throw new AppError(
         ErrorCode.VALIDATION_ERROR,
         `Invalid chemical element symbol: ${element}`,
         400,
       );
     }
-    return `${value.slice(0, 1).toUpperCase()}${value.slice(1).toLowerCase()}`;
+    return value;
   });
   return [...new Set(normalized)];
 }

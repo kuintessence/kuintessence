@@ -73,6 +73,80 @@ export function makeUsecaseSpec(
   };
 }
 
+// Dataset inputs are versioned, governed resources. They must never be
+// materialized as a text argument, even if the descriptor happens to be "dataset".
+export function publishedSpackAsset(pkg: SpackCatalogPackage | null) {
+  const asset = pkg?.asset;
+  if (
+    asset?.lifecycle !== "published" ||
+    asset.kind !== "spack-package" ||
+    (asset.source === "cp-private" && !asset.providerOrgId)
+  )
+    return null;
+  return asset;
+}
+
+export function makeGovernedUsecaseSpec(
+  pkg: SpackCatalogPackage,
+  config: SpackSpecConfig,
+  input: {
+    commandFile: string;
+    domain: string;
+    description: string;
+    slot:
+      | { type: "String"; descriptor: string; argumentFormat: string }
+      | { type: "Dataset"; descriptor: string };
+  },
+) {
+  const asset = publishedSpackAsset(pkg);
+  if (!asset) return null;
+  const descriptor = input.slot.descriptor.trim();
+  const textSlot = input.slot.type === "String" && descriptor ? input.slot : null;
+  const policy = pkg.licensePolicy;
+  const requiredEntitlements: Array<
+    "acceptance" | "provider-source" | "provider-install" | "consumer-use"
+  > = [];
+  if (policy?.acceptanceRequired) requiredEntitlements.push("acceptance");
+  if (policy?.providerEntitlements?.includes("source-access"))
+    requiredEntitlements.push("provider-source");
+  if (policy?.providerEntitlements?.includes("install"))
+    requiredEntitlements.push("provider-install");
+  if (policy?.consumerEntitlements?.includes("use")) requiredEntitlements.push("consumer-use");
+  return {
+    ...makeUsecaseSpec(
+      input.commandFile.trim(),
+      textSlot?.descriptor ?? "",
+      textSlot?.argumentFormat ?? "",
+      pkg,
+      config,
+    ),
+    description: input.description.trim(),
+    domain: input.domain.trim(),
+    tags: [],
+    citations: [],
+    softwareRef: {
+      source: asset.source,
+      name: asset.name,
+      version: asset.version,
+      ...(asset.providerOrgId ? { providerOrgId: asset.providerOrgId } : {}),
+    },
+    inputs: descriptor ? [{ descriptor, type: input.slot.type, required: true }] : [],
+    outputs: [],
+    resources: {},
+    materialMappings: textSlot
+      ? [{ kind: "argv" as const, descriptor, template: textSlot.argumentFormat.trim() || "{}" }]
+      : [],
+    dataRequirements: [],
+    licensedMaterials: [],
+    licenseRequirements:
+      policy?.identifiers.map(({ value }) => ({ identifier: value, requiredEntitlements })) ?? [],
+  };
+}
+
+export function datasetSlots(pkg: UsecasePackage) {
+  return pkg.spec.inputs?.filter((input) => input.type === "Dataset") ?? [];
+}
+
 export function makeSingleArgument(
   commandFile: string,
   inputDescriptor: string,
@@ -112,6 +186,18 @@ export function canEditSingleArgument(spec: UsecasePackageSpec): boolean {
     reference.descriptor === argument.descriptor &&
     reference.sort === 0
   );
+}
+
+export function usecaseSearchTerms(pkg: UsecasePackage) {
+  return [
+    pkg.name,
+    pkg.version,
+    pkg.description ?? "",
+    pkg.spec.usecase.commandFile,
+    pkg.spec.softwareRef?.name ?? "",
+    softwareSummary(pkg),
+    pkg.spec.software.kind === "Spack" ? (pkg.spec.software.moduleName ?? "") : "",
+  ];
 }
 
 export function softwareSummary(pkg: UsecasePackage): string {

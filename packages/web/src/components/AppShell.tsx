@@ -31,7 +31,11 @@ import {
 } from "../lib/auth";
 import { takePostLoginRedirect } from "../lib/auth-redirect";
 import { isLocalMode, useLocalCapabilities } from "../lib/local-mode";
-import { applyPlatformBrandingDocument, usePlatformBranding } from "../lib/platform-branding";
+import {
+  applyPlatformBrandingDocument,
+  PlatformBrandingContext,
+  usePlatformBranding,
+} from "../lib/platform-branding";
 import { toCapabilitySet, useMeCapabilities } from "../lib/platform-capabilities";
 import { resolveSoftwareSection, softwareCatalogDestination } from "../lib/software-navigation";
 import { useMediaQuery } from "../lib/use-media-query";
@@ -39,8 +43,10 @@ import { cn } from "../lib/utils";
 
 const toasterOptions = { classNames: { toast: "kq-motion--toast font-sans" } };
 
+import { carryListReturn } from "../lib/use-list-history";
 import { canCreateWorkflow } from "../lib/workflow-access";
 import { CapabilityLoadingOverlay } from "./CapabilityLoadingOverlay";
+import { FederationContext } from "./federation/FederationLayout";
 import { NotificationBell } from "./NotificationBell";
 import { useTheme } from "./ThemeProvider";
 import { Button } from "./ui/button";
@@ -72,14 +78,22 @@ interface ParentDestination {
   hash?: string;
 }
 
-function getParentDestination(pathname: string): ParentDestination | null {
+function getParentDestination(pathname: string, hash: string): ParentDestination | null {
   if (pathname === "/") return null;
+  const section = hash.replace(/^#/, "");
+  if (pathname === "/operations" && section && section !== "overview") {
+    return { to: "/operations", hash: "overview" };
+  }
+  if (pathname === "/interconnect" || pathname === "/providers") {
+    return { to: "/operations", hash: "overview" };
+  }
   if (pathname.startsWith("/software/")) {
     const section = resolveSoftwareSection(pathname, "");
     if (section) return softwareCatalogDestination(section);
   }
   if (pathname.startsWith("/cp/") && pathname !== "/cp/") return { to: "/cp" };
-  if (pathname.startsWith("/workflows/") && pathname !== "/workflows/new") {
+  if (pathname.startsWith("/agents/")) return { to: "/agents" };
+  if (pathname.startsWith("/workflows/")) {
     return { to: "/workflows" };
   }
   if (pathname.startsWith("/jobs/")) return { to: "/jobs" };
@@ -152,10 +166,13 @@ export function AppShell() {
   const listPage =
     fluent && ["/jobs", "/workflows", "/files", "/agents", "/data-market"].includes(matchPath);
   const parentDestination =
-    fluent && matchPath === "/jobs/new" ? null : getParentDestination(matchPath);
+    fluent && matchPath === "/jobs/new" ? null : getParentDestination(matchPath, matchHash);
   const local = isLocalMode();
   const capabilities = useLocalCapabilities();
-  const branding = usePlatformBranding(auth.isAuthenticated && !local && matchPath !== "/login");
+  const platformBranding = usePlatformBranding(
+    auth.isAuthenticated && !local && matchPath !== "/login",
+  );
+  const { branding } = platformBranding;
   const brandingLanguage = i18n?.resolvedLanguage ?? i18n?.language ?? "zh";
   const capabilityState = useMeCapabilities(
     auth.isAuthenticated && !local && matchPath !== "/login",
@@ -291,7 +308,12 @@ export function AppShell() {
           canGoBack={parentDestination !== null}
           sidebarExpanded={expanded}
           onBack={() => {
-            if (parentDestination) navigate(parentDestination);
+            if (!parentDestination) return;
+            const returning =
+              parentDestination.to === "/software" || parentDestination.to === "/workflows";
+            navigate(
+              returning ? { ...parentDestination, state: carryListReturn } : parentDestination,
+            );
           }}
           onOpenSidebar={() => setExpanded(true)}
           theme={theme}
@@ -310,7 +332,11 @@ export function AppShell() {
           tabIndex={-1}
           className="kq-page-width kq-canvas flex min-w-0 flex-1 flex-col pb-6"
         >
-          <Outlet />
+          <FederationContext.Provider value={capabilityState.data}>
+            <PlatformBrandingContext.Provider value={platformBranding}>
+              <Outlet />
+            </PlatformBrandingContext.Provider>
+          </FederationContext.Provider>
         </main>
       </div>
 

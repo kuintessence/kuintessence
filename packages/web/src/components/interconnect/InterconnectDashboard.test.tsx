@@ -214,6 +214,37 @@ test("invalid metadata identifies the field in the selected language", () => {
   expect(onSave).not.toHaveBeenCalled();
 });
 
+test("applies organization filtering to the cluster owner before saving", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  api.get.mockResolvedValue(resources);
+  render(
+    <QueryClientProvider client={client}>
+      <InterconnectDashboard mode="operator" resource="clusters" />
+    </QueryClientProvider>,
+  );
+  await screen.findByRole("table");
+  fireEvent.change(nativeControl(screen.getByRole("combobox", { name: "所属算力中心" })), {
+    target: { value: resources.organizations[1]?.id },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "新增集群" }));
+  const dialog = await screen.findByRole("dialog");
+  const zone = nativeControl(within(dialog).getByRole("combobox", { name: "所属可用区" }));
+  expect(zone).toHaveProperty("value", resources.centers[1]?.id);
+  expect(zone.textContent).toContain("南方算力中心");
+  expect(zone.textContent).not.toContain("北京可用区");
+  fireEvent.change(nativeControl(within(dialog).getByLabelText("名称", { exact: true })), {
+    target: { value: "南方集群" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+  await waitFor(() =>
+    expect(api.post).toHaveBeenCalledWith(
+      "/interconnect/operator/clusters",
+      expect.objectContaining({ centerId: resources.centers[1]?.id }),
+    ),
+  );
+  client.clear();
+});
+
 for (const mode of ["operator", "provider"] as const) {
   test.each(["centers", "clusters", "links"] as const)(
     `${mode} resource page %s filters and supports edit/delete`,
@@ -236,6 +267,21 @@ for (const mode of ["operator", "provider"] as const) {
       fireEvent.change(nativeControl(screen.getByLabelText("名称", { exact: true })), {
         target: { value: "新增资源" },
       });
+      if (resource !== "links") {
+        const dialog = within(screen.getByRole("dialog"));
+        const owner = nativeControl(
+          dialog.getByRole("combobox", {
+            name: resource === "centers" ? "所属算力中心" : "所属可用区",
+          }),
+        );
+        expect(owner).toHaveProperty("value", "");
+        fireEvent.change(owner, {
+          target: {
+            value:
+              resource === "centers" ? resources.organizations[0]?.id : resources.centers[0]?.id,
+          },
+        });
+      }
       if (resource === "centers") {
         fireEvent.change(nativeControl(screen.getByLabelText("国家")), {
           target: { value: "中国" },

@@ -67,7 +67,7 @@ describe("QueueRegistryService", () => {
     expect(queue.providerOrgId).toBe(providerOrgId);
 
     const visible = await service.listVisible({ role: "user", orgId: consumerOrgId });
-    expect(visible.map((q) => q.queueId)).toContain("qr-batch");
+    expect(visible.find((q) => q.queueId === "qr-batch")?.clusterName).toBe("qr-site");
 
     const hidden = await service.listVisible({ role: "user", orgId: otherOrgId });
     expect(hidden.map((q) => q.queueId)).not.toContain("qr-batch");

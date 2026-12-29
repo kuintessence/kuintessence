@@ -8,6 +8,8 @@ import { getAuthState } from "../../lib/auth";
 import type { AuditEntry } from "../../lib/dashboard-data";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { describeEvent } from "../dashboard/EventsList";
+import { formatQuota } from "../files/path-picker-utils";
+import { AuditResourcePath } from "./audit-resource-path";
 import { Button } from "./button";
 import { Input } from "./input";
 import { PaginationControls } from "./pagination-controls";
@@ -15,9 +17,30 @@ import { RefreshButton } from "./refresh-button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table";
 
 interface LogPage {
-  entries: Partial<AuditEntry>[];
+  entries: (Partial<AuditEntry> & { actorEmail?: string })[];
   total: number;
   searchable?: AuditSearchFields;
+}
+function quotaChange(entry: Partial<AuditEntry>) {
+  if (!entry.action?.startsWith("storage.quota.request.")) return null;
+  const { before, after } = entry.diff ?? {};
+  if (
+    !after ||
+    typeof after !== "object" ||
+    !("requestedQuotaBytes" in after) ||
+    typeof after.requestedQuotaBytes !== "number"
+  )
+    return null;
+  return {
+    before:
+      before &&
+      typeof before === "object" &&
+      "quotaBytes" in before &&
+      typeof before.quotaBytes === "number"
+        ? formatQuota(before.quotaBytes)
+        : null,
+    requested: formatQuota(after.requestedQuotaBytes),
+  };
 }
 const PAGE_SIZE = 25;
 interface RelatedFilter {
@@ -40,6 +63,7 @@ export function LogViewer({
   const resultsStatus = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState(emptyFilter);
   const [filter, setFilter] = useState(emptyFilter);
+  const previousSearch = useRef("");
   const [page, setPage] = useState(0);
   const rangeError = Boolean(draft.from && draft.to && draft.from > draft.to);
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -54,7 +78,14 @@ export function LogViewer({
   }
   function showRelated(related: RelatedFilter | null) {
     resultsStatus.current?.focus();
-    applyFilter({ ...filter, related, search: "" });
+    // Explore the whole history of a resource, then return to the original
+    // keyword unless the user has submitted a new search in this scope.
+    if (related && (!filter.related || filter.search)) previousSearch.current = filter.search;
+    applyFilter({
+      ...filter,
+      related,
+      search: related ? "" : filter.search || previousSearch.current,
+    });
   }
   const query = useQuery({
     queryKey: [
@@ -114,7 +145,7 @@ export function LogViewer({
             resultsStatus.current?.focus();
             void query.refetch();
           }}
-          disabled={query.isFetching}
+          disabled={query.isFetching || rangeError}
           data-testid="platform-audit-refresh"
         />
       </div>
@@ -142,6 +173,8 @@ export function LogViewer({
             <Input
               type="datetime-local"
               className="max-w-full"
+              aria-invalid={rangeError}
+              aria-describedby={rangeError ? "audit-range-error" : undefined}
               disabled={fields?.createdAt === false}
               value={draft[key]}
               onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
@@ -186,19 +219,40 @@ export function LogViewer({
           tabIndex={-1}
           className="ml-auto tabular-nums focus-visible:outline-ring"
         >
-          {query.isFetching
-            ? t("common.loading")
-            : query.isSuccess
-              ? t("logViewer.total", { count: query.data.total })
-              : null}
+          {rangeError
+            ? null
+            : query.isFetching
+              ? t("common.loading")
+              : query.isSuccess
+                ? t("logViewer.total", { count: query.data.total })
+                : null}
         </div>
       </div>
       {rangeError && (
-        <p role="alert" className="text-sm text-status-failed">
-          {t("cp.metering.invalidRange")}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p id="audit-range-error" role="alert" className="text-sm text-status-failed">
+            {t("cp.metering.fromAfterTo")}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={searchUnavailable}
+            onClick={() => {
+              applyFilter({
+                ...draft,
+                search: draft.search.trim(),
+                from: draft.to,
+                to: draft.from,
+              });
+              resultsStatus.current?.focus();
+            }}
+          >
+            {t("logViewer.swapRange")}
+          </Button>
+        </div>
       )}
-      {query.error ? (
+      {rangeError ? null : query.error ? (
         <div role="alert" className="text-sm text-status-failed" data-testid="platform-audit-error">
           {toUserFacingError(query.error, t("settings.operations.auditLog.loadFailed"))}
         </div>
@@ -231,6 +285,7 @@ export function LogViewer({
                         target: entry.target ?? "",
                       })
                     : null;
+                  const quota = quotaChange(entry);
                   const timestamp = Date.parse(entry.createdAt ?? "");
                   const actionLabel = event
                     ? t(event.labelKey, { defaultValue: event.defaultLabel })
@@ -266,6 +321,11 @@ export function LogViewer({
                         <span className="mr-2 text-muted-foreground md:hidden">
                           {t("logViewer.actor")}
                         </span>
+                        {entry.actorEmail && (
+                          <span className="block font-medium">
+                            {t("logViewer.currentEmail", { email: entry.actorEmail })}
+                          </span>
+                        )}
                         {entry.actor || "—"}
                       </TableCell>
                       <TableCell className="flex items-center gap-2 px-3 py-2 break-words text-xs md:table-cell md:max-w-64">
@@ -286,6 +346,19 @@ export function LogViewer({
                           <summary className="cursor-pointer text-xs text-brand">
                             {t("logViewer.detail")}
                           </summary>
+                          <AuditResourcePath action={entry.action} diff={entry.diff} />
+                          {quota && (
+                            <div className="mt-2 space-y-1">
+                              {quota.before && (
+                                <p>
+                                  {t("files.quota.beforeDecision")} {quota.before}
+                                </p>
+                              )}
+                              <p>
+                                {t("logViewer.requestedQuota")} {quota.requested}
+                              </p>
+                            </div>
+                          )}
                           <pre className="mt-2 max-h-64 max-w-full overflow-auto md:max-w-md whitespace-pre-wrap break-all text-xs">
                             {JSON.stringify(entry, null, 2)}
                           </pre>

@@ -13,16 +13,19 @@ import { Button } from "../ui/button";
 import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 import { SpackSourceEditor } from "./SpackSourceEditor";
 import { optionalText, parseTagInput, sourceLabel } from "./software-fields";
 
 export function SpackCatalogPackageForm({
+  published,
   isPending = false,
   vendorOnly = false,
   organizationId,
   onOrganizationChange,
   onSubmit,
 }: {
+  published: { readonly current: boolean };
   isPending?: boolean;
   vendorOnly?: boolean;
   organizationId: string | null;
@@ -98,6 +101,21 @@ export function SpackCatalogPackageForm({
         });
       }}
     >
+      <UnsavedChangesDialog
+        title={t("software.manage.unsavedPublication")}
+        saving={isPending}
+        changed={() =>
+          !published.current &&
+          (isPending ||
+            Boolean(
+              name ||
+                description ||
+                tags ||
+                packageFile ||
+                source !== (vendorOnly ? "vendor" : "official"),
+            ))
+        }
+      />
       <div className="kq-field-grid md:grid-cols-[minmax(0,1fr)_10rem]">
         <FormField
           id={`${id}-name`}
@@ -191,6 +209,16 @@ export function SpackCatalogPackageForm({
           />
         )}
       </FormField>
+      <div className="space-y-1 text-sm text-muted-foreground" role="status">
+        <p>
+          {t(
+            source === "official"
+              ? "software.manage.catalogOfficialScope"
+              : "software.manage.catalogVendorScope",
+          )}
+        </p>
+        {!packageFile.trim() && <p>{t("software.manage.catalogMetadataHint")}</p>}
+      </div>
       <div className="flex justify-end border-t border-border pt-4">
         <Button
           type="submit"

@@ -54,6 +54,18 @@ export const MeCapabilitiesSchema = z.object({
   capabilities: z.array(PlatformCapabilitySchema),
   contexts: z.array(MeCapabilityContextSchema),
   activeContextId: z.string(),
+  // Omitted by older servers. These flags describe mounted routes, not user grants.
+  federationServices: z
+    .object({
+      tasks: z.boolean(),
+      market: z.boolean(),
+      agreements: z.boolean(),
+      commercial: z.boolean(),
+      cases: z.boolean(),
+      media: z.boolean(),
+      storage: z.boolean(),
+    })
+    .optional(),
   devicePolicy: z.object({
     highRiskMutations: z.literal("desktop-only"),
     mobileMode: z.literal("observe-approve"),

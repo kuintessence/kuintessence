@@ -42,14 +42,17 @@ type EventDetails = Pick<AuditEntry, "actor" | "action" | "target"> & {
 
 function subjectName(entry: EventDetails): string | null {
   const group = auditSubjectGroups.find(({ actions }) => actions.includes(entry.action));
+  const parts: string[] = [];
   for (const path of group?.paths ?? ["after.path", "before.path"]) {
     let value: unknown = entry.diff;
     for (const key of path.split(".")) {
       value = isRecord(value) ? value[key] : undefined;
     }
-    if (typeof value === "string" && value.length > 0) return value;
+    if (typeof value !== "string" || value.length === 0) continue;
+    if (!group?.separator) return value;
+    parts.push(value);
   }
-  return null;
+  return parts.length ? parts.join(group?.separator) : null;
 }
 
 function readableTarget(target: string): string | null {
@@ -77,7 +80,38 @@ export function describeEvent(entry: EventDetails): EventCopy {
       subject: compactUuid(entry.target) || subject,
     };
   }
-  const quota = /^storage\.quota\.request\.(create|approved|rejected)$/.exec(entry.action);
+  const mapping = /^sandbox\.account-mapping\.(request|approved|rejected|revoked|default)$/.exec(
+    entry.action,
+  );
+  if (mapping) {
+    return {
+      labelKey: `cp.audit.accountActions.${mapping[1]}`,
+      defaultLabel: entry.action,
+      categoryKey: "dashboard.events.categoryAccess",
+      defaultCategory: "访问",
+      subject: compactUuid(entry.target) || subject,
+    };
+  }
+  const userAction = /^platform\.user\.(create|update|status|delete)$/.exec(entry.action);
+  if (userAction) {
+    const after = isRecord(entry.diff) ? entry.diff.after : undefined;
+    const action =
+      userAction[1] === "status" && isRecord(after) && typeof after.suspended === "boolean"
+        ? after.suspended
+          ? "disable"
+          : "enable"
+        : userAction[1];
+    return {
+      labelKey: `dashboard.events.user_${action}`,
+      defaultLabel: entry.action,
+      categoryKey: "dashboard.events.categoryPlatform",
+      defaultCategory: "平台",
+      subject: compactUuid(entry.target) || subject,
+    };
+  }
+  const quota = /^storage\.quota\.request\.(create|approved|rejected|cancelled)$/.exec(
+    entry.action,
+  );
   if (quota) {
     return {
       labelKey: `dashboard.events.quota_${quota[1]}`,
@@ -164,6 +198,14 @@ export function describeEvent(entry: EventDetails): EventCopy {
         defaultCategory: "云盘",
         subject,
       };
+    case "netdrive.file.move":
+      return {
+        labelKey: "dashboard.events.netdriveFileMoved",
+        defaultLabel: "移动或重命名了云盘文件",
+        categoryKey: "dashboard.events.categoryFiles",
+        defaultCategory: "云盘",
+        subject,
+      };
     case "netdrive.file.delete":
       return {
         labelKey: "dashboard.events.netdriveFileDeleted",
@@ -179,7 +221,7 @@ export function describeEvent(entry: EventDetails): EventCopy {
         defaultLabel: "提交了作业",
         categoryKey: "dashboard.events.categoryJobs",
         defaultCategory: "作业",
-        subject,
+        subject: compactUuid(entry.target) || subject,
       };
     case "job.cancel":
       return {
@@ -187,7 +229,7 @@ export function describeEvent(entry: EventDetails): EventCopy {
         defaultLabel: "取消了作业",
         categoryKey: "dashboard.events.categoryJobs",
         defaultCategory: "作业",
-        subject,
+        subject: compactUuid(entry.target) || subject,
       };
     case "ssh.session_open":
       return {

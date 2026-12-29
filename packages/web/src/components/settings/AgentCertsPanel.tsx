@@ -108,6 +108,7 @@ export function AgentCertsPanel() {
           <Input
             value={agentId}
             onChange={(event) => setAgentId(event.target.value)}
+            aria-label={t("settings.agentCerts.agentPlaceholder")}
             placeholder={t("settings.agentCerts.agentPlaceholder")}
             data-testid="agent-certs-agent-id"
             data-flow-target="g30.n2 g30.n3"
@@ -123,7 +124,17 @@ export function AgentCertsPanel() {
           </RefreshButton>
         </form>
 
-        <p className="text-[11px] text-muted-foreground">{t("settings.agentCerts.description")}</p>
+        <p className="text-xs text-muted-foreground">
+          {t("settings.agentCerts.description")}{" "}
+          <a
+            className="text-brand underline underline-offset-4"
+            href="/agents"
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t("settings.agentCerts.findAgent")}
+          </a>
+        </p>
 
         {loadError ? (
           <div className="text-sm text-status-failed" data-testid="agent-certs-error">

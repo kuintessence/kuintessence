@@ -26,6 +26,7 @@ import {
   getWorkflowTemplate,
   listWorkflowTemplatePage,
 } from "../../lib/software-client";
+import { carryListReturn } from "../../lib/use-list-history";
 import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { estimateWorkflow } from "../../lib/workflow-estimate";
@@ -42,6 +43,7 @@ import {
 import { parseWorkflowYaml } from "../../lib/workflow-parser";
 import { graphToYaml, workflowConnectionCount, yamlToGraph } from "../../lib/yaml-graph-sync";
 import type { AgentRow } from "../agents/AgentCard";
+import { DatasetLabels } from "../data-market/dataset-reference";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -170,6 +172,14 @@ function emptyWorkflowYaml(name: string): string {
 }
 
 export function NewWorkflowPage() {
+  return (
+    <DatasetLabels>
+      <WorkflowForm />
+    </DatasetLabels>
+  );
+}
+
+function WorkflowForm() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const activeOrganizationId = useActiveOrganizationId();
@@ -702,7 +712,12 @@ export function NewWorkflowPage() {
           count: parsedNodeCount,
         }),
       );
-      navigate({ to: "/workflows/$runId", params: { runId: r.runId }, ignoreBlocker: true });
+      navigate({
+        to: "/workflows/$runId",
+        state: carryListReturn,
+        params: { runId: r.runId },
+        ignoreBlocker: true,
+      });
     } catch (err) {
       if (!isCurrentView()) return;
       if (err instanceof ApiError) setSubmissionBlocks(workflowPrerequisiteBlocks(err));
@@ -846,7 +861,11 @@ export function NewWorkflowPage() {
               {t("globalError.retry")}
             </Button>
           ) : null}
-          <Button type="button" variant="outline" onClick={() => navigate({ to: "/workflows" })}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => navigate({ to: "/workflows", state: carryListReturn })}
+          >
             {t("workflows.drafts.backToList")}
           </Button>
         </div>
@@ -924,7 +943,9 @@ export function NewWorkflowPage() {
                 disabled={Boolean(editIssue)}
                 data-testid="workflow-title-next"
               >
-                {t("common.next")}
+                {emptyWorkflow && !needsInputs
+                  ? t("workflows.creation.presetResources")
+                  : t("common.next")}
                 <ArrowRight />
               </Button>
             ) : null}

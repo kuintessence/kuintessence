@@ -22,6 +22,7 @@ import {
   type SpackCatalogPackage,
   type SpackCatalogPackageUpdate,
 } from "../../lib/software-client";
+import { carryListReturn } from "../../lib/use-list-history";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -236,6 +237,7 @@ function SpackCatalogPackageList({
                 data-testid={`software-spack-catalog-package-${pkg.source}-${pkg.name}`}
               >
                 <Link
+                  state={carryListReturn}
                   to="/software/spack/$source/$name"
                   params={{ name: pkg.name, source: pkg.source }}
                   className={cardSurfaceLinkClass}
@@ -246,6 +248,7 @@ function SpackCatalogPackageList({
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
                     <div className="min-w-0">
                       <Link
+                        state={carryListReturn}
                         to="/software/spack/$source/$name"
                         params={{ name: pkg.name, source: pkg.source }}
                         className={`block font-mono text-sm font-semibold text-foreground hover:text-brand [overflow-wrap:anywhere] ${cardActionLayerClass}`}
@@ -285,6 +288,9 @@ function SpackCatalogPackageList({
                     </p>
                   ) : null}
                   <div className="mt-2 flex min-h-6 flex-wrap gap-1 [overflow-wrap:anywhere]">
+                    {pkg.id && !pkg.metadata ? (
+                      <Badge variant="outline">{t("software.manage.catalogMetadataOnly")}</Badge>
+                    ) : null}
                     {pkg.metadata ? (
                       <>
                         <Badge variant="outline">
@@ -315,6 +321,7 @@ function SpackCatalogPackageList({
                     data-testid={`software-view-catalog-package-${pkg.source}-${pkg.name}`}
                   >
                     <Link
+                      state={carryListReturn}
                       to="/software/spack/$source/$name"
                       params={{ name: pkg.name, source: pkg.source }}
                     >

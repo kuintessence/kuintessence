@@ -343,6 +343,11 @@ describe("SubmitJobPage command workdir", () => {
 
     expect(screen.getByRole("button", { name: "Clear form" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Discard and close" }));
+    expect(closed).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByTestId("submit-job-name")).toHaveProperty("value", "resume-after-refresh");
+    fireEvent.click(screen.getByRole("button", { name: "Discard and close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete and close" }));
     expect(closed).toBe(true);
     expect(sessionStorage.length).toBe(0);
     localStorage.removeItem("kq_email");
@@ -797,6 +802,10 @@ describe("SubmitJobPage usecase picker", () => {
   });
 
   test("searches and loads Dataset options beyond the first page", async () => {
+    apiClient.api.post.mockImplementation(async (path: string) => {
+      if (path.endsWith("/dataset-options/validate")) return { valid: true };
+      throw new Error(`unexpected POST ${path}`);
+    });
     softwareClient.listUsecasePackages.mockResolvedValue([datasetUsecase()]);
     const firstPage = Array.from({ length: 25 }, (_, index) => ({
       ...datasetOption,
@@ -814,6 +823,7 @@ describe("SubmitJobPage usecase picker", () => {
       ...datasetOption,
       assetId: "asset-25",
       assetName: "Deep trajectory",
+      fileName: "observations.csv",
       versionId: "version-25",
       version: "25",
       input: { ...datasetOption.input, assetId: "asset-25", versionId: "version-25" },
@@ -855,6 +865,22 @@ describe("SubmitJobPage usecase picker", () => {
     await waitFor(() =>
       expect(screen.getByTestId("submit-job-confirm").hasAttribute("disabled")).toBe(false),
     );
+    fireEvent.change(
+      nativeControl(screen.getByTestId("submit-usecase-dataset-search-trajectoryDataset")),
+      { target: { value: "other" } },
+    );
+    expect(await screen.findByText("dataMarket.retainedSelection")).toBeTruthy();
+    expect(nativeControl(select)).toHaveProperty("value", lastOption.versionId);
+    expect(select.textContent).toContain("Deep trajectory / 25 · asset-25 · observations.csv");
+    await waitFor(() =>
+      expect(screen.getByTestId("job-summary-dataset-trajectoryDataset").textContent).toContain(
+        "Deep trajectory / 25 · asset-25 · observations.csv",
+      ),
+    );
+    fireEvent.click(screen.getByTestId("submit-usecase-dataset-clear-trajectoryDataset"));
+    expect(screen.queryByText("dataMarket.retainedSelection")).toBeNull();
+    expect(screen.queryByTestId("job-summary-dataset-trajectoryDataset")).toBeNull();
+    expect(screen.getByTestId("submit-job-confirm").hasAttribute("disabled")).toBe(true);
   });
 
   test("keeps a withdrawn Dataset selection visible and blocks submission after refresh", async () => {
@@ -912,7 +938,13 @@ describe("SubmitJobPage usecase picker", () => {
     );
 
     fireEvent.click(screen.getByTestId("submit-usecase-dataset-refresh-trajectoryDataset"));
-    expect(await screen.findByText("jobs.usecase.datasetSelectionUnverified")).toBeTruthy();
+    const input = screen.getByTestId("submit-usecase-dataset-trajectoryDataset");
+    const summary = screen.getByTestId("job-summary-dataset-trajectoryDataset");
+    expect(await within(input).findByText("jobs.usecase.datasetSelectionUnverified")).toBeTruthy();
+    expect(
+      await within(summary).findByText("jobs.usecase.datasetSelectionUnverified"),
+    ).toBeTruthy();
+    expect(summary.textContent).not.toContain(datasetOption.assetName);
     expect((select as HTMLSelectElement).value).toBe(datasetOption.versionId);
     expect(screen.getByTestId("submit-job-confirm").hasAttribute("disabled")).toBe(true);
   });

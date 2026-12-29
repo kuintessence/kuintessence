@@ -7,7 +7,7 @@ import {
   softwareAssets,
   usecasePackages,
 } from "@kuintessence/db";
-import { AppError, ErrorCode, usecase } from "@kuintessence/shared";
+import { AppError, ErrorCode, suggestNextTemplateVersion, usecase } from "@kuintessence/shared";
 import { and, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import type { RbacPrincipal } from "./namespace";
 import {
@@ -42,6 +42,7 @@ export interface UsecasePackagePage {
 }
 
 export type PublishedUsecasePackage = typeof usecasePackages.$inferSelect & {
+  suggestedVersion?: string;
   /** Immutable published software asset revision required by the workflow DSL. */
   publishedSoftwareRevisionId?: string;
 };
@@ -129,15 +130,21 @@ export class UsecasePackageService {
     const requestedPage = Math.max(1, input.page ?? 1);
     const query = input.q?.trim().toLowerCase() ?? "";
     const tag = input.tag?.trim() ?? "";
+    const pattern = `%${escapeLike(query)}%`;
     const filter = and(
       usecaseCatalogVisibility(),
       input.ids ? inArray(usecasePackages.id, input.ids) : undefined,
       usecaseReadScope(input.principal, input.orgId),
       query.length > 0
         ? or(
-            ilike(usecasePackages.name, `%${escapeLike(query)}%`),
-            ilike(usecasePackages.version, `%${escapeLike(query)}%`),
-            ilike(usecasePackages.description, `%${escapeLike(query)}%`),
+            ilike(usecasePackages.name, pattern),
+            ilike(usecasePackages.version, pattern),
+            ilike(usecasePackages.description, pattern),
+            ilike(sql`${usecasePackages.spec} #>> '{usecase,commandFile}'`, pattern),
+            ilike(sql`${usecasePackages.spec} #>> '{software,name}'`, pattern),
+            ilike(sql`${usecasePackages.spec} #>> '{software,moduleName}'`, pattern),
+            ilike(sql`${usecasePackages.spec} #>> '{software,image}'`, pattern),
+            ilike(sql`${usecasePackages.spec} #>> '{softwareRef,name}'`, pattern),
           )
         : undefined,
       tag.length > 0
@@ -172,8 +179,44 @@ export class UsecasePackageService {
         .limit(pageSize)
         .offset((page - 1) * pageSize),
     ]);
+    // Keep the same read scope as the catalog, independent of search, favorites and pagination.
+    const [published, related] = await Promise.all([
+      this.withPublishedSoftwareRevisions(packages),
+      packages.length
+        ? this.db
+            .select({
+              name: usecasePackages.name,
+              version: usecasePackages.version,
+              namespace: usecasePackages.namespace,
+              ownerOrgId: usecasePackages.ownerOrgId,
+              ownerSubject: usecasePackages.ownerSubject,
+            })
+            .from(usecasePackages)
+            .where(
+              and(
+                usecaseCatalogVisibility(),
+                usecaseReadScope(input.principal, input.orgId),
+                inArray(usecasePackages.name, [...new Set(packages.map((row) => row.name))]),
+              ),
+            )
+        : [],
+    ]);
     return {
-      packages: await this.withPublishedSoftwareRevisions(packages),
+      packages: published.map((pkg) => ({
+        ...pkg,
+        suggestedVersion: suggestNextTemplateVersion(
+          pkg.version,
+          related
+            .filter(
+              (row) =>
+                row.name === pkg.name &&
+                row.namespace === pkg.namespace &&
+                (pkg.namespace !== "org" || row.ownerOrgId === pkg.ownerOrgId) &&
+                (pkg.namespace !== "user" || row.ownerSubject === pkg.ownerSubject),
+            )
+            .map((row) => row.version),
+        ),
+      })),
       tags: tagRows.map((row) => row.tag),
       total,
       page,
@@ -583,6 +626,7 @@ function versionConflict(name: string, version: string): AppError {
     ErrorCode.VALIDATION_ERROR,
     `Usecase package ${name}@${version} already exists with different content. Choose a new version.`,
     409,
+    { reason: "PUBLISHED_VERSION_CONFLICT" },
   );
 }
 

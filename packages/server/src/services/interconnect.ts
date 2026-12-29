@@ -541,25 +541,10 @@ export class InterconnectService {
     return this.db.transaction(async (tx) => {
       // Serialize inventory edits so validation and bindings remain atomic across concurrent requests.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(725104202)`);
-      const table =
-        kind === "center"
-          ? computeCenters
-          : kind === "cluster"
-            ? computeClusters
-            : computeInterconnects;
-      const [before] = id
-        ? await tx
-            .select({ id: table.id, metadata: table.metadata })
-            .from(table)
-            .where(eq(table.id, id))
-        : [];
+      // Snapshot labels with the write so renames or deletions cannot change the history.
+      const before = id ? await inventoryAuditSnapshot(tx, kind, id) : undefined;
       const { id: result, orgId } = await write(tx);
-      const [after] = deleting
-        ? []
-        : await tx
-            .select({ id: table.id, metadata: table.metadata })
-            .from(table)
-            .where(eq(table.id, result));
+      const after = deleting ? undefined : await inventoryAuditSnapshot(tx, kind, result);
       await tx.insert(auditLog).values({
         orgId,
         actor: scope.userId,
@@ -570,4 +555,55 @@ export class InterconnectService {
       return { id: result };
     });
   }
+}
+
+async function inventoryAuditSnapshot(tx: Db, kind: "center" | "cluster" | "link", id: string) {
+  const fields = {
+    orgId: orgs.id,
+    organizationName: orgs.name,
+    centerId: computeCenters.id,
+    centerName: sql<string>`${computeCenters.metadata}->>'name'`,
+  };
+  if (kind === "center") {
+    const [row] = await tx
+      .select({
+        id: computeCenters.id,
+        metadata: computeCenters.metadata,
+        orgId: orgs.id,
+        organizationName: orgs.name,
+      })
+      .from(computeCenters)
+      .innerJoin(orgs, eq(orgs.id, computeCenters.orgId))
+      .where(eq(computeCenters.id, id));
+    return row;
+  }
+  if (kind === "cluster") {
+    const [row] = await tx
+      .select({ id: computeClusters.id, metadata: computeClusters.metadata, ...fields })
+      .from(computeClusters)
+      .innerJoin(computeCenters, eq(computeCenters.id, computeClusters.centerId))
+      .innerJoin(orgs, eq(orgs.id, computeCenters.orgId))
+      .where(eq(computeClusters.id, id));
+    return row;
+  }
+  const [link] = await tx
+    .select({
+      id: computeInterconnects.id,
+      metadata: computeInterconnects.metadata,
+      fromCenterId: computeInterconnects.fromCenterId,
+      toCenterId: computeInterconnects.toCenterId,
+    })
+    .from(computeInterconnects)
+    .where(eq(computeInterconnects.id, id));
+  if (!link) return undefined;
+  const endpoints = await tx
+    .select(fields)
+    .from(computeCenters)
+    .innerJoin(orgs, eq(orgs.id, computeCenters.orgId))
+    .where(inArray(computeCenters.id, [link.fromCenterId, link.toCenterId]));
+  return {
+    ...link,
+    from: endpoints.find((item) => item.centerId === link.fromCenterId),
+    to: endpoints.find((item) => item.centerId === link.toCenterId),
+  };
 }

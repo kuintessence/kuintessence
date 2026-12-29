@@ -15,6 +15,7 @@ export interface QuotaRequestRow {
   requestedExpiresAt: string | null;
   status: StorageQuotaRequestStatus;
   decisionNote?: string | null;
+  decidedAt?: string | null;
   reason: string;
   createdAt: string;
 }
@@ -100,6 +101,22 @@ export function StorageQuotaHistory({
               </summary>
               <div className="space-y-3 pb-3 pl-6 pt-1 text-sm leading-5">
                 <dl className="grid grid-cols-[fit-content(36%)_minmax(0,1fr)] gap-x-4 gap-y-2 [overflow-wrap:anywhere]">
+                  {request.decidedAt && (
+                    <>
+                      <dt className="text-muted-foreground">
+                        {t(
+                          request.status === "cancelled"
+                            ? "files.quota.withdrawnAt"
+                            : "files.quota.decidedAt",
+                        )}
+                      </dt>
+                      <dd>
+                        <time dateTime={request.decidedAt}>
+                          {new Date(request.decidedAt).toLocaleString(i18n?.language)}
+                        </time>
+                      </dd>
+                    </>
+                  )}
                   {request.decisionNote?.trim() && (
                     <>
                       <dt className="text-muted-foreground">{t("files.quota.decisionNote")}</dt>

@@ -22,7 +22,8 @@ export function buildCloudBrowserRows(
   prefix: string,
   query = "",
 ): CloudBrowserRow[] {
-  const search = query.trim().toLowerCase();
+  const typed = query.trim().replace(/^\/+/, "").toLowerCase();
+  const search = typed.startsWith(prefix.toLowerCase()) ? typed.slice(prefix.length) : typed;
   const folders = new Map<string, CloudFolderRow>();
   const files: CloudFileRow[] = [];
   for (const entry of entries) {
@@ -104,16 +105,16 @@ export function basenameFromPath(value: string): string {
   return value.split("/").filter(Boolean).pop() ?? "";
 }
 
-// Quota requests are entered in GB. Rounding to TB can hide a 1 GB change.
+// Quota requests are entered in GiB. Rounding to TiB can hide a 1 GiB change.
 export function formatQuota(bytes: number): string {
   const gigabytes = bytes / 1024 ** 3;
-  return Number.isInteger(gigabytes) ? `${gigabytes} GB` : fmtBytes(bytes);
+  return Number.isInteger(gigabytes) ? `${gigabytes} GiB` : fmtBytes(bytes);
 }
 
 export function fmtBytes(bytes: number | null | undefined): string {
   if (bytes == null) return "-";
   if (bytes === 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
   let index = 0;
   let value = bytes;
   while (value >= 1024 && index < units.length - 1) {

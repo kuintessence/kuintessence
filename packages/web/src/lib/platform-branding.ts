@@ -4,7 +4,7 @@ import {
   PlatformBrandingSchema,
   resolvePlatformBranding,
 } from "@kuintessence/shared/browser";
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useMemo, useState } from "react";
 import { api } from "./api-client";
 
 export function normalizePlatformBranding(value: unknown): PlatformBranding {
@@ -25,7 +25,12 @@ export function resolveImageSource(value: string, fallback: string): string {
   return PlatformBrandingSchema.shape.logoUrl.safeParse(candidate).success ? candidate : fallback;
 }
 
-export function usePlatformBranding(enabled: boolean): PlatformBranding {
+export const PlatformBrandingContext = createContext<{
+  branding: PlatformBranding;
+  updateBranding?: (saved: PlatformBranding) => void;
+}>({ branding: EMPTY_PLATFORM_BRANDING });
+
+export function usePlatformBranding(enabled: boolean) {
   const [branding, setBranding] = useState<PlatformBranding>(() =>
     structuredClone(EMPTY_PLATFORM_BRANDING),
   );
@@ -47,7 +52,7 @@ export function usePlatformBranding(enabled: boolean): PlatformBranding {
     };
   }, [enabled]);
 
-  return branding;
+  return useMemo(() => ({ branding, updateBranding: setBranding }), [branding]);
 }
 
 export function applyPlatformBrandingDocument(

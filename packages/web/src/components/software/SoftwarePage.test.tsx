@@ -127,6 +127,7 @@ const router = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useBlocker: () => ({ status: "idle" }),
   Link: ({
     children,
     hash,
@@ -246,6 +247,9 @@ vi.mock("react-i18next", () => ({
         "software.manage.editUsecase": "Edit software usecase",
         "software.manage.usecaseName": "Usecase name",
         "software.manage.commandFile": "commandFile",
+        "software.manage.inputType": "Input type",
+        "software.manage.datasetDomain": "Domain",
+        "software.manage.datasetPackageRequired": "Select a published asset",
         "software.manage.inputDescriptor": "input descriptor",
         "software.manage.argumentFormat": "argument format",
         "software.manage.noSoftwareOption": "Select a catalog package first",
@@ -921,6 +925,30 @@ describe("SoftwarePage", () => {
     expect(
       within(empty).getByRole("link", { name: "New Spack software" }).getAttribute("href"),
     ).toBe("/software/spack/new");
+  });
+
+  test("distinguishes an empty search from an empty template library", async () => {
+    softwareClient.listWorkflowTemplatePage.mockImplementation((raw: unknown) => {
+      const input = raw as { q?: string };
+      return Promise.resolve({
+        templates: input.q ? [] : [template({ id: "hello" })],
+        total: input.q ? 0 : 1,
+        tags: [],
+        page: 1,
+        pageSize: 24,
+        totalPages: 1,
+        hasNext: false,
+      });
+    });
+    render(<SoftwarePage />, { wrapper: wrapper() });
+    await screen.findByTestId("software-card-hello");
+    fireEvent.change(nativeControl(screen.getByTestId("software-search")), {
+      target: { value: "unmatched" },
+    });
+    const feedback = await screen.findByTestId("software-no-matches");
+    expect(screen.queryByTestId("software-empty")).toBeNull();
+    fireEvent.click(within(feedback).getByRole("button"));
+    expect(await screen.findByTestId("software-card-hello")).toBeTruthy();
   });
 
   test("searches and filters templates through server pagination", async () => {
@@ -1609,6 +1637,9 @@ advanced:
 
   test("suggests the next patch only for unambiguous semantic versions", () => {
     expect(suggestNextTemplateVersion("1.2.3")).toBe("1.2.4");
+    expect(suggestNextTemplateVersion("1.2.3", ["1.2.4", "1.2.10", "1.3.15", "1.2.99-rc"])).toBe(
+      "1.2.11",
+    );
     expect(suggestNextTemplateVersion("01.2.3")).toBe("");
     expect(suggestNextTemplateVersion("draft")).toBe("");
     expect(suggestNextTemplateVersion("1.2.3-rc.1")).toBe("");
@@ -1647,6 +1678,44 @@ advanced:
     });
     expect(await screen.findByTestId("software-template-edit-sheet")).toBeDefined();
     expect((nameInput as HTMLInputElement).value).toBe("Unsaved replacement");
+  });
+
+  test("a dataset requires a published asset and never serializes a text slot", async () => {
+    softwareClient.createUsecasePackage.mockResolvedValueOnce({});
+    render(<SoftwareUsecaseCreatePage />, { wrapper: wrapper() });
+    const form = await screen.findByTestId("software-usecase-form");
+    fireEvent.change(screen.getByRole("combobox", { name: "Input type" }), {
+      target: { value: "Dataset" },
+    });
+    expect(screen.getByText("Select a published asset")).toBeTruthy();
+    fireEvent.submit(form);
+    expect(softwareClient.createUsecasePackage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("software-usecase-open-package-picker"));
+    fireEvent.click(
+      await screen.findByTestId("software-usecase-catalog-package-upstream-openfoam"),
+    );
+    expect(screen.queryByText("Select a published asset")).toBeNull();
+    for (const [label, value] of Object.entries({
+      "Usecase name": "Process data",
+      commandFile: "convert",
+      Description: "Read measurements",
+      Domain: "Geology",
+      "input descriptor": "measurements",
+    })) {
+      fireEvent.change(nativeControl(screen.getByRole("textbox", { name: label })), {
+        target: { value },
+      });
+    }
+    fireEvent.submit(form);
+    await waitFor(() => expect(softwareClient.createUsecasePackage).toHaveBeenCalledTimes(1));
+    expect(softwareClient.createUsecasePackage.mock.calls[0]?.[0].spec).toMatchObject({
+      description: "Read measurements",
+      domain: "Geology",
+      inputs: [{ type: "Dataset", descriptor: "measurements", required: true }],
+      arguments: [],
+      usecase: { inputSlots: [] },
+      softwareRef: { source: "official-upstream", name: "openfoam", version: "upstream" },
+    });
   });
 
   test("keeps an imported software spec when creating a usecase without overrides", async () => {
