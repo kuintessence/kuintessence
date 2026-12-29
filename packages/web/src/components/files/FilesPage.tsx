@@ -246,7 +246,9 @@ export function FilesPage({
         !path.endsWith(`/${file.name}`) || !NetDrivePathSchema.safeParse(path).success,
     );
     if (invalid) {
-      toast.error(t("files.uploadInvalidPath", { path: invalid.path }));
+      toast.error(t("files.uploadInvalidPath", { path: invalid.path }), {
+        description: t("files.invalidFolder"),
+      });
       return;
     }
     uploadPendingRef.current = true;

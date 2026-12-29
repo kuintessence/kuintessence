@@ -108,6 +108,13 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
   const [versionTarget, setVersionTarget] = useState<DataAssetSummary | null>(null);
   const [sameName, setSameName] = useState<DataAssetSummary[]>([]);
   const conflictHeading = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const heading = conflictHeading.current;
+    if (sameName.length === 0 || !heading) return;
+    // Leave room for the matching asset and both choices below the warning.
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView?.({ block: "center", inline: "nearest" });
+  }, [sameName]);
   const versionInput = useRef<HTMLInputElement>(null);
   const [privateName, setPrivateName] = useState("");
   const [lastUpload, setLastUpload] = useState<DataAssetVersion | null>(null);
@@ -238,7 +245,6 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
           if (!isCurrentView()) return;
           if (matches.length) {
             setSameName(matches);
-            requestAnimationFrame(() => conflictHeading.current?.focus());
             return;
           }
         }
@@ -754,7 +760,7 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
                       {t("dataMarket.samePrivateName", { name: privateName.trim() })}
                     </p>
                     {sameName.map((asset) => (
-                      <div key={asset.id} className="space-y-1 rounded border p-2">
+                      <div key={asset.id} className="space-y-1 py-1">
                         <p>
                           {asset.name} · {asset.id.slice(-8)} ·{" "}
                           {new Date(asset.updatedAt).toLocaleString(i18n?.language)}
@@ -987,12 +993,9 @@ function DataAssetDetail({
                             shown: readyVersions.latest.length,
                           })}
                         </p>
-                        <ul className="flex flex-wrap gap-2">
+                        <ul className="flex list-disc flex-wrap gap-x-6 gap-y-1 pl-5">
                           {readyVersions.latest.map((version) => (
-                            <li
-                              key={version}
-                              className="min-w-0 rounded border px-2 text-xs [overflow-wrap:anywhere]"
-                            >
+                            <li key={version} className="min-w-0 text-xs [overflow-wrap:anywhere]">
                               {version}
                             </li>
                           ))}

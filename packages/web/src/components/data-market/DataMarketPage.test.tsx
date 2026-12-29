@@ -230,7 +230,8 @@ describe("DataMarketPage", () => {
       target: { files: [file] },
     });
     fireEvent.click(screen.getByText("dataMarket.privateUpload"));
-    await screen.findByText("dataMarket.samePrivateName");
+    const warning = await screen.findByText("dataMarket.samePrivateName");
+    expect(document.activeElement).toBe(warning);
     expect(screen.getByText(/12345678/)).toBeTruthy();
     expect(screen.getByText(/87654321/)).toBeTruthy();
     expect(createPrivateAsset).not.toHaveBeenCalled();

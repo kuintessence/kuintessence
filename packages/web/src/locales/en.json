@@ -2757,7 +2757,7 @@
     "subfolder": "Subfolder path",
     "subfolderExample": "E.g. observations/raw",
     "folderHint": "Choose files to create the folder on upload.",
-    "invalidFolder": "Use a single / between folders. Use letters, digits, spaces, parentheses, periods, hyphens or underscores. Avoid . and .. as names or spaces at either end.",
+    "invalidFolder": "Separate folders with one /. Use letters, digits, spaces, round brackets (including full-width brackets), periods, hyphens or underscores. Avoid . and .. names or spaces at either end. Keep the full path within 2048 bytes.",
     "fileInPath": "A file already uses this path. Choose a different folder name.",
     "lookupDataset": "Looking for a dataset file? Search my private data",
     "uploadTarget": "Upload target: {{prefix}}",

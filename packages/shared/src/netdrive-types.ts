@@ -14,7 +14,7 @@ export const NetDrivePathSchema = z
   .string()
   .min(1)
   .max(2048)
-  .regex(/^[\p{L}\p{M}\p{N}._/ ()-]+$/u, "Unsupported character in file path")
+  .regex(/^[\p{L}\p{M}\p{N}._/ ()（）-]+$/u, "Unsupported character in file path")
   // The indexed owner/path pair must still fit in one PostgreSQL B-tree entry.
   .refine((path) => new TextEncoder().encode(path).length <= 2048, "Path exceeds 2048 UTF-8 bytes")
   .refine((s) => !s.startsWith("/"), "Must not start with /")

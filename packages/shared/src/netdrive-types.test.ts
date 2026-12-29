@@ -15,6 +15,11 @@ describe("NetDrive multipart schemas", () => {
     expect(parsed.size).toBe(5_000_000_000);
   });
 
+  test("preserves Chinese parentheses in personal folder and file names", () => {
+    const path = "users/me/观察（春）/样品（复核） (1).csv";
+    expect(NetDriveMultipartInitRequestSchema.parse({ path, size: 2 }).path).toBe(path);
+  });
+
   test("init request rejects unsafe components and overlong UTF-8 paths", () => {
     for (const path of [
       "../etc/passwd",

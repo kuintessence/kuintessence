@@ -47,6 +47,12 @@ export function FileContextMenu({
   const { present, snapshot, state } = useMotionPresence(target, "--kq-motion-fast");
   const menuRef = useRef<HTMLDivElement | null>(null);
 
+  // Polling refreshes the parent callbacks while the same menu stays open.
+  useEffect(() => {
+    if (!target || !present) return;
+    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
+  }, [target, present]);
+
   useEffect(() => {
     if (!target || !present) return;
     const close = () => {
@@ -79,7 +85,6 @@ export function FileContextMenu({
     window.addEventListener("pointerdown", close);
     window.addEventListener("scroll", close, true);
     window.addEventListener("keydown", onKey);
-    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
     return () => {
       window.removeEventListener("pointerdown", close);
       window.removeEventListener("scroll", close, true);
