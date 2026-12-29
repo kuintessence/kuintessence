@@ -7,7 +7,7 @@ import { ApiError, api } from "../../lib/api-client";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
+import { Card, CardContent, CardHeader } from "../ui/card";
 import {
   Dialog,
   DialogBody,
@@ -121,8 +121,14 @@ export function OrganizationMembershipPanel() {
   );
   return (
     <Card data-testid="organization-membership-panel">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-        <CardTitle>{t("adminAccess.members")}</CardTitle>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pt-0">
+        <h2
+          data-flow-target="t01.n1 g12.n1 g13.n3 g29.n3"
+          tabIndex={-1}
+          className="kq-section-title text-base font-semibold"
+        >
+          {t("adminAccess.members")}
+        </h2>
         <div className="flex gap-2">
           <Button
             variant="outline"
@@ -171,7 +177,7 @@ export function OrganizationMembershipPanel() {
             {list.data.data.map((member) => (
               <li
                 key={member.id}
-                className="flex min-w-0 flex-wrap items-center gap-3 p-3"
+                className="flex min-w-0 flex-wrap items-center gap-3 py-3"
                 data-testid={`membership-${member.id}`}
               >
                 <div className="min-w-0 flex-1 basis-48">

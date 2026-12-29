@@ -111,7 +111,6 @@ export function OperationsPage() {
             area={isOperationsResourceArea(resourceArea) ? resourceArea : "overview"}
           />
         </OrganizationQueryScope>
-        {resourceArea === "accounts" ? <FunctionMaps ids={["G29"]} /> : null}
       </PageShell>
     );
   }
@@ -124,11 +123,13 @@ export function OperationsPage() {
           title={t(
             activeArea ? `settings.operations.area.${activeArea}` : "settings.operations.pageTitle",
           )}
+          mapAction={
+            activeArea === "audit" && capabilities.has("audit.view") ? (
+              <FunctionMaps ids={["G16"]} />
+            ) : null
+          }
         />
       )}
-      {activeArea === "audit" && capabilities.has("audit.view") ? (
-        <FunctionMaps ids={["G16"]} />
-      ) : null}
       {activeArea ? null : <OperationsAttentionCards />}
       <OperationsConfiguration area={activeArea} role={auth.role} capabilities={capabilities} />
       {activeArea && activeArea !== "metering" && activeArea !== "audit" ? (
@@ -173,7 +174,7 @@ function OperationsConfiguration({
             className="border-b border-border py-4"
             data-testid="operations-metering-configuration"
           >
-            <summary className="cursor-pointer font-medium">
+            <summary className="cursor-pointer font-medium" data-flow-target="g15.n2">
               {t("settings.operations.meteringSettings")}
             </summary>
             <div className="mt-4 space-y-4">
@@ -189,7 +190,7 @@ function OperationsConfiguration({
     return (
       <div className="space-y-4" data-testid="operations-audit-configuration">
         <details className="border-b border-border py-4" data-testid="audit-policy-settings">
-          <summary className="cursor-pointer font-medium">
+          <summary className="cursor-pointer font-medium" data-flow-target="g15.n3 g16.n4">
             {t("settings.operations.auditSettings")}
           </summary>
           <div className="mt-4">

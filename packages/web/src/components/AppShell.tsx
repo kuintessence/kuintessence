@@ -302,7 +302,7 @@ export function AppShell() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="kq-page-width kq-canvas flex flex-1 flex-col py-5 md:py-6 fluent:py-2"
+          className="kq-page-width kq-canvas flex min-w-0 flex-1 flex-col pb-6"
         >
           <Outlet />
         </main>

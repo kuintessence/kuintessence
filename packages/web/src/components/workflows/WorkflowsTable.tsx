@@ -114,7 +114,7 @@ export function WorkflowsTable({
     return (
       <div ref={measure} className="divide-y divide-border">
         {runs.length === 0 ? (
-          <div className=" border-border px-4 py-10 text-center text-sm text-muted-foreground">
+          <div className="px-4 py-10 text-balance text-center text-sm text-muted-foreground">
             {emptyState ?? t("workflows.noMatches")}
           </div>
         ) : (

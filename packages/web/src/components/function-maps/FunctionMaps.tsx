@@ -1,7 +1,7 @@
 import { FederationCurrentCapabilitiesSchema } from "@kuintessence/shared/federation";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
@@ -15,12 +15,11 @@ import { FUNCTION_MAPS } from "./catalog";
 import { FunctionMapRegion } from "./FunctionMapRegion";
 import { FunctionMapView } from "./FunctionMapView";
 import { type MapNode, type MapRuntime, mapText } from "./model";
-import type { MapDisplay } from "./preferences";
 
 export { FUNCTION_MAPS };
 
 // Destination panels own their form state and can mount after the route resolves.
-function focusProcessTarget(node: MapNode) {
+function focusMapTarget(node: MapNode) {
   const destination = window.location.href;
   requestAnimationFrame(() => {
     const main = document.getElementById("main-content");
@@ -59,10 +58,8 @@ export interface FunctionMapsProps {
   runtime?: MapRuntime;
   onOpen?: (node: MapNode) => boolean;
   hiddenNodeIds?: readonly string[];
-  dashboard?: ReactNode;
-  common?: ReactNode;
-  recommended?: MapDisplay;
-  hideEmpty?: boolean;
+  /** Nested sections only open from a link to one of their own nodes. */
+  section?: boolean;
 }
 export function FunctionMaps(props: FunctionMapsProps) {
   useSyncExternalStore(
@@ -83,22 +80,9 @@ export function FunctionMaps(props: FunctionMapsProps) {
   const auth = getAuthState();
   if (!auth.isAuthenticated) return null;
   // Scope changes reset selection and explanation before another organization's data can render.
-  return (
-    <div className="function-maps min-w-0">
-      <ScopedMaps key={`${organizationId}:${auth.revision}:${auth.role}:${entry}`} {...props} />
-    </div>
-  );
+  return <ScopedMaps key={`${organizationId}:${auth.revision}:${auth.role}:${entry}`} {...props} />;
 }
-function ScopedMaps({
-  ids,
-  runtime,
-  onOpen,
-  hiddenNodeIds = [],
-  dashboard,
-  common,
-  recommended,
-  hideEmpty,
-}: FunctionMapsProps) {
+function ScopedMaps({ ids, runtime, onOpen, hiddenNodeIds = [], section }: FunctionMapsProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useRouterState({ select: (state) => state.location });
@@ -149,51 +133,26 @@ function ScopedMaps({
   });
   const [chosen, setChosen] = useState(() => {
     const target = models.find((model) => model.nodes.some((node) => node.id === search.mapNode));
-    return target?.id ?? ids[0];
+    return target?.id ?? models.find((model) => model.type === "process")?.id ?? ids[0];
   });
   const model = allowed.find((item) => item.id === chosen) ?? allowed[0];
-  let unavailable: ReactNode;
   if (!model) {
-    if (platform.status === "error" || (needsFederation && federation.isError))
-      unavailable = (
-        <div role="alert" className="border-b border-border py-3 text-sm">
-          {t("functionMaps.permissionFailed")}
-          <Button
-            variant="link"
-            onClick={() => {
-              platform.retry();
-              void federation.refetch();
-            }}
-          >
-            {t("common.retry")}
-          </Button>
-        </div>
-      );
-    else if (
-      hideEmpty &&
-      dashboard === undefined &&
-      access.ready &&
-      (!needsFederation || federation.isSuccess)
-    )
-      return null;
-    else
-      unavailable = (
-        <p role="status" className="py-2 text-sm text-muted-foreground">
-          {t(access.ready ? "functionMaps.noAccess" : "common.loading")}
-        </p>
-      );
-    return dashboard !== undefined ? (
-      <FunctionMapRegion
-        page={ids.join("+")}
-        title={mapText(models[0]?.title ?? { zh: "数据概览", en: "Data overview" }, i18n.language)}
-        type={models[0]?.type ?? "dependency"}
-        diagram={unavailable}
-        dashboard={dashboard}
-        common={common}
-        diagramAvailable={false}
-      />
-    ) : (
-      unavailable
+    if (platform.status !== "error" && !(needsFederation && federation.isError)) return null;
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-1 text-sm text-status-failed">
+        {t("functionMaps.permissionFailed")}
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          onClick={() => {
+            if (platform.status === "error") platform.retry();
+            if (federation.isError) void federation.refetch();
+          }}
+        >
+          {t("common.retry")}
+        </Button>
+      </div>
     );
   }
   const graph = visibleMap(
@@ -206,6 +165,11 @@ function ScopedMaps({
       : model,
     access,
   );
+  const target = graph.nodes.find((node) => node.id === search.mapNode);
+  const pageLink =
+    !section &&
+    search.mapNode === undefined &&
+    (search.mapView === "diagram" || search.mapExpanded === true || search.mapExpanded === "true");
   return (
     <FunctionMapRegion
       key={ids.join("+")}
@@ -228,23 +192,9 @@ function ScopedMaps({
         ) : null
       }
       type={model.type}
-      dashboard={dashboard}
-      common={common}
-      recommended={
-        recommended ??
-        (dashboard === undefined && model.type !== "runtime" ? "collapsed" : undefined)
-      }
-      nodeTarget={graph.nodes.some((node) => node.id === search.mapNode)}
-      urlDisplay={
-        dashboard !== undefined
-          ? search.mapView
-          : search.mapExpanded === "true" || search.mapExpanded === true
-            ? "expanded"
-            : search.mapExpanded === "false" || search.mapExpanded === false
-              ? "collapsed"
-              : undefined
-      }
-      diagram={
+      initiallyOpen={!!target || pageLink}
+    >
+      {(openDestination, initialVisit) => (
         <section aria-label={t("functionMaps.portal")} data-function-maps={ids.join(" ")}>
           {needsFederation && (federation.isPending || federation.isError) ? (
             <p role="status" className="mb-2 text-sm text-muted-foreground">
@@ -255,25 +205,25 @@ function ScopedMaps({
             key={`${model.id}:${graph.nodes.map((node) => node.id).join(",")}`}
             model={graph}
             embedded
-            initialNodeId={graph.nodes.find((node) => node.id === search.mapNode)?.id}
+            inDialog
+            initialNodeId={initialVisit ? target?.id : undefined}
             language={i18n.language}
             runtime={model.type === "runtime" ? runtime : undefined}
             onOpen={(node) => {
+              openDestination();
               const handled = onOpen?.(node);
               const destination = mapDestination(node, location.search);
               const samePage =
                 destination.to === location.pathname && destination.hash === location.hash;
-              if (model.type !== "process") {
-                if (!handled) void navigate(destination);
-              } else if (handled || samePage) {
-                focusProcessTarget(node);
+              if (handled || samePage) {
+                focusMapTarget(node);
               } else {
-                void navigate(destination).then(() => focusProcessTarget(node));
+                void navigate(destination).then(() => focusMapTarget(node));
               }
             }}
           />
         </section>
-      }
-    />
+      )}
+    </FunctionMapRegion>
   );
 }

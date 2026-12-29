@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
@@ -39,7 +39,7 @@ function readAccountsView() {
     : "accounts";
 }
 
-export function CpAccountsPage() {
+export function CpAccountsPage({ mapAction }: { mapAction?: ReactNode }) {
   const { t } = useTranslation();
   const activeOrganizationId = useActiveOrganizationId();
   const queryClient = useQueryClient();
@@ -196,9 +196,10 @@ export function CpAccountsPage() {
   );
 
   return (
-    <div className="min-w-0 space-y-4" data-testid="cp-accounts-page">
+    <div className="min-w-0 space-y-5" data-testid="cp-accounts-page">
       <PageHeader
         title={t("cp.accounts.title")}
+        mapAction={mapAction}
         actions={
           view === "accounts" && (
             <>
@@ -219,8 +220,12 @@ export function CpAccountsPage() {
       />
       <Tabs value={view} onValueChange={changeView}>
         <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="accounts">{t("cp.accounts.poolTitle")}</TabsTrigger>
-          <TabsTrigger value="requests">{t("sandbox.accounts.reviewTitle")}</TabsTrigger>
+          <TabsTrigger value="accounts" data-flow-target="g06.n2 g07.n2 g29.n1">
+            {t("cp.accounts.poolTitle")}
+          </TabsTrigger>
+          <TabsTrigger value="requests" data-flow-target="g07.n4">
+            {t("sandbox.accounts.reviewTitle")}
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="accounts" className="min-w-0 space-y-3">
           {!activeOrganizationId && (

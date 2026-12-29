@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { JobFilesTab } from "../components/jobs/JobFilesTab";
 import { JobLogsTab } from "../components/jobs/JobLogsTab";
 import { JobOverviewTab } from "../components/jobs/JobOverviewTab";
+import { JobResourceMap } from "../components/jobs/JobResourceMap";
 import { JobResourcesTab } from "../components/jobs/JobResourcesTab";
 import type { JobDetail } from "../components/jobs/types";
 import { ProtectedRoute } from "../components/ProtectedRoute";
@@ -89,6 +90,9 @@ export function JobDetailPage({
     <PageShell data-testid="job-detail-page">
       <PageHeader
         title={job.name}
+        mapAction={
+          <JobResourceMap job={job} placement={traceQ.isSuccess ? traceQ.data : undefined} />
+        }
         meta={
           <>
             <Badge variant={statusToBadgeVariant(job.status)}>
@@ -131,12 +135,7 @@ export function JobDetailPage({
           ) : null}
         </TabsList>
         <TabsContent value="overview">
-          <JobOverviewTab
-            job={job}
-            onReuse={onReuse}
-            loading={false}
-            placement={traceQ.isSuccess ? traceQ.data : undefined}
-          />
+          <JobOverviewTab job={job} onReuse={onReuse} loading={false} />
         </TabsContent>
         {!job.federationRunId ? (
           <TabsContent value="logs">

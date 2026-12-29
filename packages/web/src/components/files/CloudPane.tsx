@@ -139,6 +139,8 @@ export function CloudPane({
     <section
       className={cn("kq-file-pane", isDragging && "text-brand")}
       data-testid="files-cloud-pane"
+      data-flow-target="g03.n1"
+      tabIndex={-1}
       aria-label={title}
       onDragOver={(event) => {
         if (!onUpload) return;

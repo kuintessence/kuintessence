@@ -10,6 +10,7 @@ import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { PageHeader } from "../ui/page";
 import { PaginationControls } from "../ui/pagination-controls";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 
@@ -70,43 +71,32 @@ export function UsersTable() {
   }, []);
 
   return (
-    <div className="space-y-4" data-testid="cp-users-table">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between">
-        <div className="min-w-0 flex-1">
-          <h1 className="break-words text-2xl font-semibold tracking-tight">
-            {t("cp.users.title")}
-          </h1>
-          <p
-            className="mt-1 break-words text-xs text-muted-foreground"
-            title={activeOrganizationId ?? undefined}
-            data-testid="cp-users-org"
-          >
-            {activeOrganizationId
-              ? t("cp.users.currentOrganization", {
-                  organizationId: organizationName(activeOrganizationId),
-                })
-              : t("cp.users.organizationRequired")}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
-          <span
-            className="font-mono text-[11px] text-muted-foreground tabular-nums"
-            data-testid="cp-users-count"
-          >
-            {t("cp.users.countHint", {
-              visible: canShowMembers && q.data ? items.length : "—",
-              total: canShowMembers && q.data ? total : "—",
-            })}
-          </span>
-          <Button asChild variant="outline" size="sm" className="min-h-11 min-w-11">
+    <div className="space-y-5" data-testid="cp-users-table">
+      <PageHeader
+        title={t("cp.users.title")}
+        mapAction={<FunctionMaps ids={["G07"]} />}
+        meta={
+          activeOrganizationId ? (
+            <span
+              className="break-words text-sm text-muted-foreground"
+              title={activeOrganizationId}
+              data-testid="cp-users-org"
+            >
+              {t("cp.users.currentOrganization", {
+                organizationId: organizationName(activeOrganizationId),
+              })}
+            </span>
+          ) : null
+        }
+        actions={
+          <Button asChild variant="outline" className="max-sm:min-h-11">
             <a href="/cp/accounts">
               <KeyRound className="h-4 w-4" />
               {t("cp.users.manageAccounts")}
             </a>
           </Button>
-        </div>
-      </div>
-      <FunctionMaps ids={["G07"]} />
+        }
+      />
 
       {showLegacy ? (
         <div className=" border-border p-3 text-sm" data-testid="cp-users-readonly-notice">
@@ -115,29 +105,43 @@ export function UsersTable() {
         </div>
       ) : null}
 
-      <label className="grid max-w-sm gap-1 text-sm font-medium" htmlFor="cp-users-search">
-        {t("cp.users.searchLabel")}
-        <Input
-          id="cp-users-search"
-          placeholder={t("cp.users.searchPlaceholder")}
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(0);
-          }}
-          className="min-h-11"
-          data-testid="cp-users-search"
-        />
-      </label>
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+        <label
+          className="grid min-w-0 max-w-sm flex-[1_1_18rem] gap-1.5 text-sm font-medium"
+          htmlFor="cp-users-search"
+        >
+          {t("cp.users.searchLabel")}
+          <Input
+            id="cp-users-search"
+            placeholder={t("cp.users.searchPlaceholder")}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(0);
+            }}
+            className="max-sm:min-h-11"
+            data-testid="cp-users-search"
+          />
+        </label>
 
-      <label className="flex items-center gap-2 text-sm text-muted-foreground">
-        <input
-          type="checkbox"
-          checked={showLegacy}
-          onChange={(event) => setShowLegacy(event.target.checked)}
-        />
-        {t("cp.users.showLegacy")}
-      </label>
+        <label className="flex min-h-9 items-center gap-2 text-sm text-muted-foreground max-sm:min-h-11">
+          <input
+            type="checkbox"
+            checked={showLegacy}
+            onChange={(event) => setShowLegacy(event.target.checked)}
+          />
+          {t("cp.users.showLegacy")}
+        </label>
+        <span
+          className="ml-auto flex min-h-9 items-center text-sm text-muted-foreground tabular-nums max-sm:min-h-11"
+          data-testid="cp-users-count"
+        >
+          {t("cp.users.countHint", {
+            visible: canShowMembers && q.data ? items.length : "—",
+            total: canShowMembers && q.data ? total : "—",
+          })}
+        </span>
+      </div>
 
       {activeOrganizationId === null ? (
         <div

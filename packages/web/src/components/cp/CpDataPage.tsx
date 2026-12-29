@@ -21,10 +21,10 @@ import { PathPickerField, type PathPickerSelection } from "../files/PathPickerSh
 import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { CardContent, CardHeader, CardTitle } from "../ui/card";
+import { CardContent, CardHeader } from "../ui/card";
 import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
-import { PageHeader, PageShell } from "../ui/page";
+import { PageHeader } from "../ui/page";
 import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
 import { ResourceSelectField } from "../ui/resource-select-field";
@@ -386,15 +386,15 @@ function DataWorkspace({
   const assetPanel = (
     <div key="assets" className="min-w-0 space-y-5">
       <section>
-        <CardHeader>
-          <CardTitle
+        <CardHeader className="pt-0">
+          <h2
             tabIndex={-1}
             data-flow-target="g09.n2"
             data-flow-fallback="g09.n1 g09.n3"
-            className="flex items-center gap-2 [&_svg]:size-5"
+            className="kq-section-title flex min-h-9 items-center gap-2 text-base font-semibold [&_svg]:size-5"
           >
             <Database /> {t("cp.data.assets")}
-          </CardTitle>
+          </h2>
         </CardHeader>
         <CardContent className="space-y-3">
           {!mobileReadOnly && (
@@ -443,8 +443,10 @@ function DataWorkspace({
               setAssetPage(page);
             }}
           />
-          {assetQuery && assets.isSuccess && !assets.data.total && (
-            <p className="text-sm text-muted-foreground">{t("dataMarket.noMatches")}</p>
+          {activeOrganizationId && assets.isSuccess && !assets.data.total && (
+            <p className="text-sm text-muted-foreground">
+              {t(assetQuery ? "dataMarket.noMatches" : "common.empty")}
+            </p>
           )}
           <QueryFeedback query={assets} onRetry={() => void assets.refetch()} />
           {!assets.isError ? (
@@ -459,11 +461,11 @@ function DataWorkspace({
       </section>
       {!mobileReadOnly && (
         <section>
-          <CardHeader>
-            <CardTitle
+          <CardHeader className="pt-0">
+            <h2
               tabIndex={-1}
               data-flow-target={asset ? "g09.n1" : undefined}
-              className="flex items-center gap-2 [&_svg]:size-5"
+              className="kq-section-title flex items-center gap-2 text-base font-semibold [&_svg]:size-5"
             >
               <HardDriveDownload /> {t("cp.data.import")}
               {asset && (
@@ -474,41 +476,43 @@ function DataWorkspace({
                   {asset.name}
                 </span>
               )}
-            </CardTitle>
+            </h2>
           </CardHeader>
           <CardContent className="space-y-3">
-            <label className="grid gap-1 text-sm">
-              {t("dataMarket.version")}
-              <Input
-                value={version}
-                onChange={(event) => {
-                  resetUpload();
-                  setVersion(event.target.value);
-                }}
-                disabled={isImporting}
-                placeholder="v1"
-              />
-            </label>
-            <label className="grid gap-1 text-sm">
-              {t("cp.data.importSource")}
-              <NativeSelect
-                value={sourceKind}
-                disabled={isImporting}
-                onChange={(event) =>
-                  setSourceKind(
-                    event.target.value === "netdrive"
-                      ? "netdrive"
-                      : event.target.value === "platform-object"
-                        ? "platform-object"
-                        : "cp-local",
-                  )
-                }
-              >
-                <option value="cp-local">{t("cp.data.localSource")}</option>
-                <option value="platform-object">{t("cp.data.uploadSource")}</option>
-                <option value="netdrive">NetDrive</option>
-              </NativeSelect>
-            </label>
+            <div className="kq-field-grid sm:grid-cols-2">
+              <label className="kq-form-field">
+                <span className="kq-field-label">{t("dataMarket.version")}</span>
+                <Input
+                  value={version}
+                  onChange={(event) => {
+                    resetUpload();
+                    setVersion(event.target.value);
+                  }}
+                  disabled={isImporting}
+                  placeholder="v1"
+                />
+              </label>
+              <label className="kq-form-field">
+                <span className="kq-field-label">{t("cp.data.importSource")}</span>
+                <NativeSelect
+                  value={sourceKind}
+                  disabled={isImporting}
+                  onChange={(event) =>
+                    setSourceKind(
+                      event.target.value === "netdrive"
+                        ? "netdrive"
+                        : event.target.value === "platform-object"
+                          ? "platform-object"
+                          : "cp-local",
+                    )
+                  }
+                >
+                  <option value="cp-local">{t("cp.data.localSource")}</option>
+                  <option value="platform-object">{t("cp.data.uploadSource")}</option>
+                  <option value="netdrive">NetDrive</option>
+                </NativeSelect>
+              </label>
+            </div>
             {sourceKind === "netdrive" ? (
               <PathPickerField
                 mode="file"
@@ -521,7 +525,7 @@ function DataWorkspace({
               />
             ) : sourceKind === "platform-object" ? (
               <>
-                <label className="grid gap-1 text-sm">
+                <label className="kq-form-field">
                   {t("cp.data.platformFile")}
                   <Input
                     type="file"
@@ -533,7 +537,7 @@ function DataWorkspace({
                     }}
                   />
                 </label>
-                <label className="grid gap-1 text-sm">
+                <label className="kq-form-field">
                   {t("cp.data.committedSession")}
                   <Input
                     value={uploadSessionId}
@@ -544,7 +548,7 @@ function DataWorkspace({
               </>
             ) : (
               <>
-                <label className="grid gap-1 text-sm">
+                <label className="kq-form-field">
                   <span className="font-medium">{t("cp.data.agent")}</span>
                   <ResourceSelectField
                     resourceType="organizations"
@@ -569,7 +573,7 @@ function DataWorkspace({
                 {!agents.isLoading && !agents.isError && (agents.data?.length ?? 0) === 0 ? (
                   <p className="text-xs text-muted-foreground">{t("cp.data.agentEmpty")}</p>
                 ) : null}
-                <label className="grid gap-1 text-sm">
+                <label className="kq-form-field">
                   <span className="font-medium">{t("cp.data.managedRoot")}</span>
                   <ResourceSelectField
                     resourceType="cluster-file-roots"
@@ -595,7 +599,7 @@ function DataWorkspace({
                 {agentId && !roots.isLoading && !roots.isError && enabledRoots.length === 0 ? (
                   <p className="text-xs text-muted-foreground">{t("cp.data.managedRootEmpty")}</p>
                 ) : null}
-                <label className="grid gap-1 text-sm">
+                <label className="kq-form-field">
                   {t("cp.data.relativePath")}
                   <Input
                     value={relativePath}
@@ -627,14 +631,14 @@ function DataWorkspace({
         </section>
       )}
       <section>
-        <CardHeader>
-          <CardTitle
+        <CardHeader className="pt-0">
+          <h2
             tabIndex={-1}
             data-flow-target={asset ? "g09.n3" : undefined}
-            className="flex items-center gap-2 [&_svg]:size-5"
+            className="kq-section-title flex items-center gap-2 text-base font-semibold [&_svg]:size-5"
           >
             <Network /> {t("cp.data.replica")}
-          </CardTitle>
+          </h2>
         </CardHeader>
         <CardContent className="space-y-3">
           {!asset ? (
@@ -698,17 +702,17 @@ function DataWorkspace({
 
   const requestPanel = (
     <section key="requests" className="min-w-0">
-      <CardHeader className="gap-3">
+      <CardHeader className="gap-3 pt-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle
+          <h2
             id="data-requests"
             data-flow-target="g04.n3 g09.n4"
             tabIndex={-1}
             ref={requestsTitle}
-            className="flex scroll-mt-20 items-center gap-2 [&_svg]:size-5"
+            className="kq-section-title flex min-h-9 scroll-mt-20 items-center gap-2 text-base font-semibold [&_svg]:size-5"
           >
             <ShieldCheck /> {t("cp.data.permissions")}
-          </CardTitle>
+          </h2>
           <NativeSelect
             aria-label={t("cp.data.reviewStatus")}
             value={requestStatus ?? ""}
@@ -754,9 +758,8 @@ function DataWorkspace({
   );
 
   return (
-    <PageShell data-testid="cp-data-page">
-      <PageHeader title={t("cp.data.title")} />
-      <FunctionMaps ids={["G09"]} />
+    <div className="min-w-0 space-y-5" data-testid="cp-data-page">
+      <PageHeader mapAction={<FunctionMaps ids={["G09"]} />} title={t("cp.data.title")} />
       {!activeOrganizationId ? (
         <p className="text-sm text-muted-foreground">{t("cp.data.organizationRequired")}</p>
       ) : null}
@@ -769,8 +772,8 @@ function DataWorkspace({
           : [assetPanel, requestPanel]}
       </div>
       <section>
-        <CardHeader>
-          <CardTitle>{t("cp.data.imports")}</CardTitle>
+        <CardHeader className="pt-0">
+          <h2 className="kq-section-title text-base font-semibold">{t("cp.data.imports")}</h2>
         </CardHeader>
         <CardContent className="space-y-3">
           <DataPagination
@@ -791,7 +794,7 @@ function DataWorkspace({
           ) : null}
         </CardContent>
       </section>
-    </PageShell>
+    </div>
   );
 }
 

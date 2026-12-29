@@ -20,7 +20,6 @@ import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { authorizationRuntime } from "../function-maps/runtime";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Textarea } from "../ui/input";
 import { PageHeader } from "../ui/page";
 import { PaginationControls } from "../ui/pagination-controls";
@@ -247,6 +246,7 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
       {alert !== "dead" && (
         <SectionTable
           title={alert ? undefined : t("adminAccess.recentDiffs")}
+          flowTarget="t01.n4"
           headers={[
             t("adminAccess.resource"),
             t("adminAccess.permission"),
@@ -300,6 +300,7 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
       {alert !== "diffs" && (
         <SectionTable
           title={alert ? undefined : t("adminAccess.recentSync")}
+          flowTarget="t01.n2 t01.n5 g12.n2"
           headers={[
             alert ? t("settings.review.operation") : t("adminAccess.syncStatus"),
             t("adminAccess.resourceRelation"),
@@ -429,161 +430,155 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <OrganizationMembershipPanel />
-      <FunctionMaps
-        ids={["T01"]}
-        dashboard={
-          <div className="space-y-5">
-            <div className="grid gap-3 md:grid-cols-5">
-              <Metric
-                label={t("adminAccess.mode")}
-                value={
-                  health
-                    ? t(
-                        {
-                          off: "adminAccess.off",
-                          shadow: "adminAccess.shadow",
-                          enforce: "adminAccess.enforced",
-                        }[health.mode],
-                      )
-                    : t("adminAccess.unknown")
-                }
-                badge={healthTone}
-              />
-              <Metric
-                label={t("adminAccess.health")}
-                value={
-                  health
-                    ? health.healthy
-                      ? t("adminAccess.healthy")
-                      : t("adminAccess.unhealthy")
-                    : t("adminAccess.unknown")
-                }
-                badge={healthTone}
-              />
-              <Metric
-                label={t("adminAccess.schema")}
-                value={
-                  health === null
-                    ? t("adminAccess.unknown")
-                    : health.schemaWritten
-                      ? health.schemaMatches
-                        ? t("adminAccess.loaded")
-                        : t("adminAccess.mismatch")
-                      : t("adminAccess.notLoaded")
-                }
-                badge={health?.schemaWritten && health.schemaMatches ? "brand" : "failed"}
-              />
-              <Metric
-                label={t("adminAccess.enforce")}
-                value={
-                  readiness
-                    ? readiness.enforceReady
-                      ? t("adminAccess.ready")
-                      : t("adminAccess.notReady")
-                    : t("adminAccess.unknown")
-                }
-                badge={readiness?.enforceReady ? "brand" : "failed"}
-              />
-              <Metric
-                label={t("adminAccess.diffs")}
-                value={readiness ? String(readiness.shadowDiffs) : t("adminAccess.unknown")}
-              />
-            </div>
-            <div className="grid gap-3 md:grid-cols-3">
-              <Metric
-                label={t("adminAccess.pending")}
-                value={readiness ? String(readiness.outbox.pending) : t("adminAccess.unknown")}
-              />
-              <Metric
-                label={t("adminAccess.processing")}
-                value={readiness ? String(readiness.outbox.processing) : t("adminAccess.unknown")}
-              />
-              <Metric
-                label={t("adminAccess.failed")}
-                value={readiness ? String(readiness.outbox.dead) : t("adminAccess.unknown")}
-              />
-            </div>
-          </div>
-        }
-        common={
-          <>
-            {health?.error ? (
-              <div className=" p-3 text-sm text-status-failed">{t("adminAccess.unavailable")}</div>
-            ) : null}
-            {loadError ? (
-              <div className=" p-3 text-sm text-status-failed" data-testid="authz-refresh-error">
-                {loadError}
-              </div>
-            ) : null}
-            {readiness?.blockers.length ? (
-              <div className=" p-3 text-sm text-status-failed">
-                <div className="font-medium">{t("adminAccess.conditions")}</div>
-                <ul className="mt-2 list-disc space-y-1 pl-5">
-                  {readiness.blockers.map((blocker) => (
-                    <li key={blocker}>{friendlyAuthzBlocker(blocker, t)}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            {readiness?.externalSmokeRequired ? (
-              <div className=" p-3 text-sm text-muted-foreground">
-                {t("adminAccess.verifyEnforcement")}
-              </div>
-            ) : null}
-          </>
-        }
-        runtime={{
-          ...authorizationRuntime({
-            health,
-            readiness,
-            state: loading
-              ? "loading"
-              : loadError
-                ? loadForbidden
-                  ? "forbidden"
-                  : "error"
-                : health && readiness
-                  ? "ready"
-                  : "no-data",
-            fetchedAt,
-          }),
-          refresh: () => void refresh(),
-          refreshing: loading,
-        }}
-        onOpen={() => {
-          const details = document.getElementById("authz-existing-controls");
-          if (details instanceof HTMLDetailsElement) {
-            details.open = true;
-            details.scrollIntoView({ block: "start" });
-          }
-          return true;
-        }}
-      />
-      <details className="border-b" id="authz-existing-controls">
-        <summary className="cursor-pointer py-4 text-sm font-medium">
-          {t("adminAccess.advancedTitle")}
-        </summary>
-        <Card data-testid="authz-admin-panel" className="">
-          <CardHeader className="flex-row items-center justify-between space-y-0">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <ShieldAlert className="h-4 w-4" />
-
-                {t("adminAccess.serviceTitle")}
-              </CardTitle>
-            </div>
-            <RefreshButton
-              variant="outline"
-              onClick={refresh}
-              disabled={loading}
-              label={t("adminAccess.refresh")}
+      <section
+        aria-labelledby="authz-service-title"
+        className="space-y-4 border-t border-border pt-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+            <h2
+              id="authz-service-title"
+              data-flow-target="t01.n3 g12.n3"
+              tabIndex={-1}
+              className="kq-section-title text-base font-semibold"
             >
-              {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-            </RefreshButton>
-          </CardHeader>
-          <CardContent className="space-y-5">
+              {t("adminAccess.serviceTitle")}
+            </h2>
+            <FunctionMaps
+              section
+              ids={["T01"]}
+              runtime={{
+                ...authorizationRuntime({
+                  health,
+                  readiness,
+                  state: loading
+                    ? "loading"
+                    : loadError
+                      ? loadForbidden
+                        ? "forbidden"
+                        : "error"
+                      : health && readiness
+                        ? "ready"
+                        : "no-data",
+                  fetchedAt,
+                }),
+                refresh: () => void refresh(),
+                refreshing: loading,
+              }}
+              // Keep the current organization and host when opened from Operations.
+              onOpen={() => true}
+            />
+          </div>
+          <RefreshButton
+            variant="outline"
+            onClick={refresh}
+            disabled={loading}
+            label={t("adminAccess.refresh")}
+          >
+            {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+          </RefreshButton>
+        </div>
+        {health?.error ? (
+          <p role="alert" className="text-sm text-status-failed">
+            {t("adminAccess.unavailable")}
+          </p>
+        ) : null}
+        {loadError ? (
+          <p role="alert" className="text-sm text-status-failed" data-testid="authz-refresh-error">
+            {loadError}
+          </p>
+        ) : null}
+        <div className="grid grid-cols-2 gap-4 rounded-lg bg-muted/50 p-4 lg:grid-cols-4">
+          <Metric
+            label={t("adminAccess.mode")}
+            value={
+              health
+                ? t(
+                    {
+                      off: "adminAccess.off",
+                      shadow: "adminAccess.shadow",
+                      enforce: "adminAccess.enforced",
+                    }[health.mode],
+                  )
+                : t("adminAccess.unknown")
+            }
+            badge={healthTone}
+          />
+          <Metric
+            label={t("adminAccess.health")}
+            value={
+              health
+                ? health.healthy
+                  ? t("adminAccess.healthy")
+                  : t("adminAccess.unhealthy")
+                : t("adminAccess.unknown")
+            }
+            badge={healthTone}
+          />
+          <Metric
+            label={t("adminAccess.schema")}
+            value={
+              health === null
+                ? t("adminAccess.unknown")
+                : health.schemaWritten
+                  ? health.schemaMatches
+                    ? t("adminAccess.loaded")
+                    : t("adminAccess.mismatch")
+                  : t("adminAccess.notLoaded")
+            }
+            badge={health?.schemaWritten && health.schemaMatches ? "brand" : "failed"}
+          />
+          <Metric
+            label={t("adminAccess.enforce")}
+            value={
+              readiness
+                ? readiness.enforceReady
+                  ? t("adminAccess.ready")
+                  : t("adminAccess.notReady")
+                : t("adminAccess.unknown")
+            }
+            badge={readiness?.enforceReady ? "brand" : "failed"}
+          />
+          <Metric
+            label={t("adminAccess.diffs")}
+            value={readiness ? String(readiness.shadowDiffs) : t("adminAccess.unknown")}
+          />
+          <Metric
+            label={t("adminAccess.pending")}
+            value={readiness ? String(readiness.outbox.pending) : t("adminAccess.unknown")}
+          />
+          <Metric
+            label={t("adminAccess.processing")}
+            value={readiness ? String(readiness.outbox.processing) : t("adminAccess.unknown")}
+          />
+          <Metric
+            label={t("adminAccess.failed")}
+            value={readiness ? String(readiness.outbox.dead) : t("adminAccess.unknown")}
+          />
+        </div>
+        {readiness?.blockers.length ? (
+          <div className="space-y-2 text-sm">
+            <div className="flex items-center gap-2 font-medium text-status-failed">
+              <ShieldAlert className="size-4 shrink-0" aria-hidden />
+              {t("adminAccess.conditions")}
+            </div>
+            <ul className="list-disc space-y-1 pl-6">
+              {readiness.blockers.map((blocker) => (
+                <li key={blocker}>{friendlyAuthzBlocker(blocker, t)}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {readiness?.externalSmokeRequired ? (
+          <p className="text-sm text-muted-foreground">{t("adminAccess.verifyEnforcement")}</p>
+        ) : null}
+        <details className="border-y border-border" id="authz-existing-controls">
+          <summary className="cursor-pointer py-3 text-sm font-medium">
+            {t("adminAccess.advancedTitle")}
+          </summary>
+          <div data-testid="authz-admin-panel" className="space-y-5 pb-4">
             <Button
               variant="outline"
               size="sm"
@@ -652,9 +647,9 @@ function ScopedAuthzAdminPanel({ showBreakGlass = false, alert }: AuthzPanelProp
             </div>
 
             <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">{tables}</div>
-          </CardContent>
-        </Card>
-      </details>
+          </div>
+        </details>
+      </section>
     </div>
   );
 }
@@ -669,9 +664,9 @@ function Metric({
   badge?: "brand" | "outline" | "failed";
 }) {
   return (
-    <div className=" p-3">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <Badge variant={badge} className="mt-2">
+    <div className="flex min-w-0 flex-col items-start justify-between gap-1.5">
+      <div className="text-sm text-muted-foreground">{label}</div>
+      <Badge variant={badge} className="tabular-nums">
         {value}
       </Badge>
     </div>
@@ -680,12 +675,14 @@ function Metric({
 
 function SectionTable({
   title,
+  flowTarget,
   headers,
   action,
   rows,
   empty,
 }: {
   title?: string;
+  flowTarget: string;
   headers: string[];
   action?: ReactNode;
   rows: ReactNode[][];
@@ -695,7 +692,9 @@ function SectionTable({
     <div className="min-w-0 space-y-2">
       {title && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold">{title}</h3>
+          <h3 data-flow-target={flowTarget} tabIndex={-1} className="font-semibold">
+            {title}
+          </h3>
           {action}
         </div>
       )}

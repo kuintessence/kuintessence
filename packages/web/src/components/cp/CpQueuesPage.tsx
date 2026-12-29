@@ -1033,8 +1033,9 @@ export function CpQueuesPage({
     !discoveredQueues.some((fact) => fact.queueName === form.queueName);
 
   return (
-    <div className="min-w-0 space-y-4" data-testid="cp-queues-page">
+    <div className="min-w-0 space-y-5" data-testid="cp-queues-page">
       <PageHeader
+        mapAction={<FunctionMaps ids={["G06"]} />}
         title={t("cp.nav.queues")}
         actions={
           !readOnly &&
@@ -1128,7 +1129,7 @@ export function CpQueuesPage({
             </div>
           )}
           {(!target || view !== "managed") && (!agentTarget || targetAgent) && (
-            <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+            <div className="flex flex-wrap items-center gap-2 border-border sm:border-b sm:pb-3">
               {view === "managed" && (
                 <label
                   htmlFor="cp-queues-search"
@@ -1137,6 +1138,7 @@ export function CpQueuesPage({
                   <span className="sr-only">{t("cp.queues.search")}</span>
                   <Input
                     id="cp-queues-search"
+                    className="max-sm:h-11"
                     value={search}
                     onChange={(event) => setSearch(event.currentTarget.value)}
                     placeholder={t("cp.queues.search")}
@@ -1166,7 +1168,7 @@ export function CpQueuesPage({
                   aria-label={t("cp.queues.col.publication")}
                   value={publication}
                   onChange={(event) => setPublication(event.currentTarget.value)}
-                  className="h-9"
+                  className="max-sm:h-11"
                 >
                   <option value="">{t("cp.queues.allPublicationStates")}</option>
                   <option value="enabled">{t("cp.common.enabled")}</option>
@@ -1174,7 +1176,7 @@ export function CpQueuesPage({
                 </NativeSelect>
               )}
               <div className="contents fluent:flex fluent:items-center fluent:gap-2">
-                <label className="flex min-h-9 items-center gap-2 text-sm">
+                <label className="flex min-h-9 items-center gap-2 text-sm max-sm:min-h-11">
                   <input
                     type="checkbox"
                     checked={onlyAttention}
@@ -1263,7 +1265,6 @@ export function CpQueuesPage({
         </Tabs>
       )}
 
-      <FunctionMaps ids={["G06"]} />
       <Dialog
         open={!readOnly && dialogMode !== null && !loadError}
         onOpenChange={(open) => !open && closeDialog()}

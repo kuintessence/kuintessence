@@ -27,6 +27,7 @@
   background: var(--muted);
 }
 .function-map-node:focus-visible {
+  scroll-margin: 12px;
   outline: 2px solid var(--ring);
   outline-offset: -3px;
 }
@@ -44,6 +45,22 @@
   width: 100%;
   height: auto;
   max-height: min(360px, 46dvh);
+}
+[data-map-dialog] .function-map-canvas:has(> svg) {
+  overflow: auto;
+  /* The shadows only appear on an edge when more of the graph is offscreen. */
+  background:
+    linear-gradient(to right, var(--card) 50%, transparent) left / 2rem 100% local,
+    linear-gradient(to left, var(--card) 50%, transparent) right / 2rem 100% local,
+    linear-gradient(to right, color-mix(in srgb, var(--foreground) 12%, transparent), transparent)
+    left / 0.75rem 100% scroll,
+    linear-gradient(to left, color-mix(in srgb, var(--foreground) 12%, transparent), transparent)
+    right / 0.75rem 100% scroll;
+  background-repeat: no-repeat;
+}
+[data-map-dialog] .function-map-canvas > svg {
+  width: auto;
+  max-height: none;
 }
 .function-map-connection,
 .function-map-flow {
@@ -78,12 +95,7 @@
   color: var(--foreground);
 }
 @media (width < 768px) {
-  .map-region-data[data-state] {
-    display: block;
-  }
-  .function-map,
-  .map-region-single,
-  .map-region-diagram {
+  .function-map {
     display: none;
   }
 }

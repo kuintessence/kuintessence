@@ -2909,7 +2909,7 @@
     "saving": "保存中…",
     "saveFailed": "保存失败",
     "deleteFailed": "删除失败",
-    "centerStates": "{{operational}} 个正常，{{other}} 个处于其他状态",
+    "centerStates": "正常 {{operational}} · 其他 {{other}}",
     "registeredClusters": "{{known}}/{{total}} 集群已登记",
     "missingClusters": "{{total}} 集群未提供",
     "inventoryClusters": "{{total}} 集群有上报清单",
@@ -3175,7 +3175,7 @@
     "input": "输入",
     "output": "输出／结果",
     "pageSection": "已有页面内位置",
-    "open": "打开已有入口",
+    "open": "前往页面",
     "evidence": "查看实现依据",
     "selectHint": "点击节点查看解释、依据与入口；也可用 Tab 与 Enter 操作。",
     "roles": "适用角色",
@@ -3254,30 +3254,13 @@
     "views": {
       "process": "业务流程",
       "dependency": "资源关系",
-      "runtime": "运行状态",
-      "data": "数据概览"
+      "runtime": "运行状态"
     },
     "preferences": {
-      "title": "示意图与视图偏好",
-      "scope": "视图偏好按账号保存在此浏览器。",
-      "mode": "下次进入时",
-      "memory": "记住上次手动选择",
-      "fixed": "固定默认",
-      "recommended": "跟随页面推荐",
-      "default": "默认显示",
-      "default_data": "默认打开数据概览",
-      "default_diagram": "默认打开示意图",
-      "default_expanded": "默认展开示意图",
-      "default_collapsed": "默认折叠示意图",
-      "saved": "已保存，下次打开页面时生效",
-      "nextEntry": "下次打开页面时生效",
-      "saveFailed": "无法保存偏好，请检查浏览器存储权限后重试",
-      "viewSettings": "视图设置",
-      "inherit": "使用统一设置",
-      "centralAppearance": "连线样式见「个人中心 → 外观与界面」。",
-      "dual": "有示意图与数据概览的页面",
-      "single": "仅有示意图的页面",
-      "overrides": "单页设置优先。要恢复默认值，在该页选择「使用统一设置」。"
+      "title": "示意图连线",
+      "scope": "按账号保存在当前浏览器。",
+      "saved": "连线样式已保存",
+      "saveFailed": "无法保存偏好，请检查浏览器存储权限后重试"
     },
     "scopeFunction": "{{names}}"
   },

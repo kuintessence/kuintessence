@@ -1,216 +1,96 @@
-import { ChevronDown, ChevronUp, Settings2 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { Activity, Boxes, Network } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
 import { useMediaQuery } from "../../lib/use-media-query";
 import { Button } from "../ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
-import { MapPreferenceFields } from "./MapPreferenceFields";
 import {
-  initialMapDisplay,
-  type MapDisplay,
-  type MapRule,
-  mapRule,
-  useMapPreferences,
-} from "./preferences";
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "../ui/dialog";
+
+const icons = { process: Network, dependency: Boxes, runtime: Activity };
+
+interface FunctionMapRegionProps {
+  page: string;
+  title: string;
+  selector?: ReactNode;
+  type: keyof typeof icons;
+  initiallyOpen?: boolean;
+  children: (openDestination: () => void, initialVisit: boolean) => ReactNode;
+}
 
 export function FunctionMapRegion({
   page,
   title,
   selector,
   type,
-  diagram,
-  dashboard,
-  common,
-  recommended = dashboard !== undefined ? "data" : "expanded",
-  nodeTarget = false,
-  urlDisplay,
-  diagramAvailable = true,
-}: {
-  page: string;
-  title: string;
-  selector?: ReactNode;
-  type: "process" | "dependency" | "runtime";
-  diagram: ReactNode;
-  dashboard?: ReactNode;
-  common?: ReactNode;
-  recommended?: MapDisplay;
-  nodeTarget?: boolean;
-  urlDisplay?: unknown;
-  diagramAvailable?: boolean;
-}) {
+  initiallyOpen = false,
+  children,
+}: FunctionMapRegionProps) {
   const { t } = useTranslation();
-  const { prefs, update } = useMapPreferences();
-  const presentation = dashboard !== undefined ? "dual" : "single";
-  const [current, setCurrent] = useState(() =>
-    initialMapDisplay({
-      prefs,
-      page,
-      presentation,
-      recommended,
-      nodeTarget,
-      url: urlDisplay,
-    }),
-  );
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const mobile = useMediaQuery("(max-width: 767px)");
+  const [openedBy, setOpenedBy] = useState<"link" | "button" | null>(initiallyOpen ? "link" : null);
+  const navigating = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const Icon = icons[type];
+
+  function changeOpen(next: boolean) {
+    if (next) navigating.current = false;
+    setOpenedBy(next ? "button" : null);
+  }
+
+  function openDestination() {
+    navigating.current = true;
+    changeOpen(false);
+  }
+
   useEffect(() => {
-    if (mobile) setSettingsOpen(false);
+    if (mobile) setOpenedBy(null);
   }, [mobile]);
-  const [draft, setDraft] = useState<MapRule>(() => mapRule(prefs, page, presentation));
-  const panelId = useId();
-  const diagramLabel = t(`functionMaps.views.${type}`);
-  function change(value: MapDisplay) {
-    setCurrent(value);
-    if (mapRule(prefs, page, presentation).mode === "memory") {
-      try {
-        update((stored) => ({
-          ...stored,
-          pages: {
-            ...stored.pages,
-            [page]: { ...stored.pages[page], last: value },
-          },
-        }));
-      } catch {
-        toast.error(t("functionMaps.preferences.saveFailed"));
-      }
-    }
-  }
-  const settings = (
-    <Popover
-      open={settingsOpen}
-      onOpenChange={(open) => {
-        if (open) setDraft(mapRule(prefs, page, presentation));
-        setSettingsOpen(open);
-      }}
-    >
-      <PopoverTrigger asChild>
-        <Button size="sm" variant="ghost" title={t("functionMaps.preferences.viewSettings")}>
-          <Settings2 aria-hidden="true" />
-          <span className={common && presentation === "single" ? "sr-only" : undefined}>
-            {t("functionMaps.preferences.viewSettings")}
-          </span>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] space-y-4 p-4">
-        <MapPreferenceFields value={draft} presentation={presentation} onChange={setDraft} />
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              try {
-                update((stored) => ({
-                  ...stored,
-                  pages: { ...stored.pages, [page]: { last: stored.pages[page]?.last } },
-                }));
-                setSettingsOpen(false);
-                toast.success(t("functionMaps.preferences.saved"));
-              } catch {
-                toast.error(t("functionMaps.preferences.saveFailed"));
-              }
-            }}
-          >
-            {t("functionMaps.preferences.inherit")}
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => {
-              try {
-                update((stored) => ({
-                  ...stored,
-                  pages: { ...stored.pages, [page]: { ...stored.pages[page], ...draft } },
-                }));
-                setSettingsOpen(false);
-                toast.success(t("functionMaps.preferences.saved"));
-              } catch {
-                toast.error(t("functionMaps.preferences.saveFailed"));
-              }
-            }}
-          >
-            {t("common.save")}
-          </Button>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {t("functionMaps.preferences.centralAppearance")}
-        </p>
-      </PopoverContent>
-    </Popover>
-  );
-  if (presentation === "dual") {
-    const visible = diagramAvailable ? current : "data";
-    return (
-      <section className="map-region min-w-0 space-y-4" data-map-region={page}>
-        {common}
-        <Tabs value={visible} onValueChange={(value) => change(value as MapDisplay)}>
-          <div className="map-region-toolbar mb-4 hidden items-center justify-between gap-3 md:flex">
-            {diagramAvailable ? (
-              <TabsList aria-label={title}>
-                <TabsTrigger value="diagram">{diagramLabel}</TabsTrigger>
-                <TabsTrigger value="data">{t("functionMaps.views.data")}</TabsTrigger>
-              </TabsList>
-            ) : (
-              <h2 className="text-sm font-semibold">{t("functionMaps.views.data")}</h2>
-            )}
-            {settings}
-          </div>
-          {diagramAvailable ? (
-            <TabsContent
-              forceMount
-              value="diagram"
-              className="map-region-diagram data-[state=inactive]:hidden"
-            >
-              {selector && <div className="mb-2">{selector}</div>}
-              {diagram}
-            </TabsContent>
-          ) : null}
-          <TabsContent
-            forceMount
-            value="data"
-            className="map-region-data data-[state=inactive]:hidden"
-          >
-            {dashboard}
-          </TabsContent>
-        </Tabs>
-      </section>
-    );
-  }
-  const expanded = current === "expanded";
-  const heading =
-    expanded && selector ? selector : <h2 className="text-sm font-semibold">{title}</h2>;
+
+  if (mobile) return null;
+
   return (
-    <section
-      className={
-        common
-          ? "map-region map-region-single min-w-0"
-          : "map-region map-region-single min-w-0 border-b border-border pb-3"
-      }
-      data-map-region={page}
-    >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        {common ?? heading}
-        <div className="flex items-center gap-1">
-          {settings}
-          <Button
-            size="sm"
-            variant="ghost"
-            title={title}
-            aria-expanded={expanded}
-            aria-controls={panelId}
-            onClick={() => change(expanded ? "collapsed" : "expanded")}
-          >
-            {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-            {common && !expanded
-              ? diagramLabel
-              : t(expanded ? "functionMaps.collapse" : "functionMaps.expand")}
-          </Button>
-        </div>
-      </div>
-      <div id={panelId} hidden={!expanded} className="pt-3">
-        {common && heading}
-        {diagram}
-      </div>
-    </section>
+    <Dialog open={openedBy !== null} onOpenChange={changeOpen}>
+      <DialogTrigger asChild>
+        <Button
+          ref={trigger}
+          type="button"
+          variant="ghost"
+          data-map-region={page}
+          className="h-9 shrink-0 rounded-lg bg-brand/10 px-3 font-semibold text-brand hover:bg-brand/15 active:bg-brand/20 fluent:text-[var(--brand-hover)]"
+        >
+          <Icon aria-hidden="true" />
+          {t(`functionMaps.views.${type}`)}
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        className={
+          type === "process"
+            ? "w-[min(76rem,calc(100vw-3rem))]"
+            : "w-max min-w-[32rem] max-w-[calc(100vw-3rem)]"
+        }
+        data-map-dialog={page}
+        aria-describedby={undefined}
+        onOpenAutoFocus={() => {
+          const disclosure = trigger.current?.closest("details");
+          if (disclosure) disclosure.open = true;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (!navigating.current) trigger.current?.focus({ preventScroll: true });
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle className={selector ? "sr-only" : undefined}>{title}</DialogTitle>
+          {selector}
+        </DialogHeader>
+        <DialogBody>{children(openDestination, openedBy === "link")}</DialogBody>
+      </DialogContent>
+    </Dialog>
   );
 }

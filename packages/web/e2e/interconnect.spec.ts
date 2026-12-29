@@ -137,11 +137,11 @@ test("resource drilldown, map defaults, metadata and responsive layout", async (
       contentType: contentTypes[extname(path)] ?? "application/octet-stream",
     });
   });
-  await page.goto("/interconnect");
+  await page.goto("/interconnect#overview");
   await expect(page.getByRole("heading", { name: "算网一览" })).toBeVisible();
   await expect(page.locator("canvas").first()).toBeVisible();
   // Locate the amber portion of the aggregate ring on the real canvas, then click it.
-  const mapCanvas = page.getByRole("region", { name: "算力中心地图" }).locator("canvas").first();
+  const mapCanvas = page.getByRole("region", { name: "可用区地图" }).locator("canvas").first();
   const aggregatePosition = async () =>
     mapCanvas.evaluate((canvas: HTMLCanvasElement) => {
       const ctx = canvas.getContext("2d");
@@ -243,6 +243,8 @@ test("resource drilldown, map defaults, metadata and responsive layout", async (
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /CPU 核心 128/ }).click();
   const details = page.getByRole("region", { name: "资源明细" });
+  await expect(details).toBeInViewport();
+  await expect(details).toBeFocused();
   await expect(details.getByText("计算集群 1", { exact: true })).toBeVisible();
   await expect(details.getByText("未提供", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: /24 小时作业成功率/ }).click();
@@ -251,15 +253,17 @@ test("resource drilldown, map defaults, metadata and responsive layout", async (
   await expect(details.getByRole("columnheader", { name: "在线健康 / Agent" })).toBeVisible();
   await page.getByRole("button", { name: /应用软件 1/ }).click();
   await expect(details.getByText("1 种软件，3 条集群关联")).toBeVisible();
-  await details.getByLabel("筛选算力中心").selectOption(uuid(2));
+  await details.getByRole("combobox", { name: "筛选可用区" }).click();
+  await page.getByRole("option", { name: "北京一号中心", exact: true }).click();
   await expect(details.getByText("1 种软件，1 条集群关联")).toBeVisible();
-  await page.getByRole("button", { name: /互联链路 1/ }).click();
+  await page.getByRole("button", { name: /传输链路 1/ }).click();
   await details.getByRole("button", { name: "北京—上海" }).click();
   await expect(page.getByRole("dialog").getByText("1000 Mbps")).toBeVisible();
   await expect(page.getByRole("dialog").getByText("未采集")).toHaveCount(2);
   await page.keyboard.press("Escape");
   await page.getByLabel("地图层级").selectOption("province");
-  await page.getByLabel("省份", { exact: true }).selectOption("北京");
+  await page.getByRole("combobox", { name: "省份", exact: true }).click();
+  await page.getByRole("option", { name: "北京", exact: true }).click();
   await page.getByRole("button", { name: "放大地图", exact: true }).click();
   await page.getByRole("button", { name: "保存默认视图" }).click();
   await expect.poll(() => snapshot.defaultView?.level).toBe("province");
@@ -278,8 +282,8 @@ test("resource drilldown, map defaults, metadata and responsive layout", async (
   await expect.poll(() => JSON.stringify(snapshot.defaultView?.center)).not.toBe(beforePan);
   await page.reload();
   await expect(page.getByLabel("地图层级")).toHaveValue("province");
-  await expect(page.getByLabel("省份", { exact: true })).toHaveValue("北京");
-  await page.getByRole("button", { name: "新增中心", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "省份", exact: true })).toHaveText("北京");
+  await page.getByRole("button", { name: "新增可用区", exact: true }).click();
   await page.getByRole("dialog").getByLabel("名称", { exact: true }).fill("新建测试中心");
   await page.getByRole("dialog").getByRole("button", { name: "保存", exact: true }).click();
   await expect.poll(() => writes.length).toBe(1);

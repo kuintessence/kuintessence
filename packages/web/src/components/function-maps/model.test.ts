@@ -91,6 +91,7 @@ describe("fixed-scope catalog", () => {
       "cp/CpDataPage.tsx",
       "cp/MeteringPage.tsx",
       "settings/OperationsPage.tsx",
+      "settings/OperationsResources.tsx",
       "settings/AuthzAdminPanel.tsx",
       "federation/CommercialPanel.tsx",
     ];

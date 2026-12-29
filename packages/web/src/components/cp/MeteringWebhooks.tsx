@@ -10,7 +10,7 @@ import {
 } from "../../lib/use-metering-webhooks";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
+import { Card, CardContent, CardHeader } from "../ui/card";
 import { Input } from "../ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 
@@ -89,7 +89,13 @@ export function MeteringWebhooks({ organizationId = null }: { organizationId?: s
   return (
     <Card data-testid="metering-webhooks">
       <CardHeader>
-        <CardTitle>{t("cp.metering.webhooks.title")}</CardTitle>
+        <h2
+          className="kq-section-title text-base font-semibold"
+          data-flow-target="g10.n4"
+          tabIndex={-1}
+        >
+          {t("cp.metering.webhooks.title")}
+        </h2>
         <p className="text-sm text-muted-foreground">{t("cp.metering.webhooks.subtitle")}</p>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -103,7 +109,7 @@ export function MeteringWebhooks({ organizationId = null }: { organizationId?: s
             {t("cp.metering.loading")}
           </div>
         ) : items.length === 0 ? (
-          <p className="text-[11px] text-muted-foreground" data-testid="webhooks-empty">
+          <p className="text-sm text-muted-foreground" data-testid="webhooks-empty">
             {t("cp.metering.webhooks.empty")}
           </p>
         ) : (
@@ -166,40 +172,41 @@ export function MeteringWebhooks({ organizationId = null }: { organizationId?: s
           </div>
         )}
 
-        <form className="space-y-3" onSubmit={onSubmit}>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="webhook-url" className="text-xs font-medium">
-              {t("cp.metering.webhooks.urlLabel")}
-            </label>
-            <Input
-              id="webhook-url"
-              data-testid="webhook-url"
-              type="url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://billing.example/hook"
-              disabled={hasListError}
-            />
+        <form className="@container space-y-4" onSubmit={onSubmit}>
+          <div className="kq-field-grid @min-[34rem]:grid-cols-2">
+            <div className="kq-form-field">
+              <label htmlFor="webhook-url">{t("cp.metering.webhooks.urlLabel")}</label>
+              <Input
+                id="webhook-url"
+                data-testid="webhook-url"
+                type="url"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://billing.example/hook"
+                disabled={hasListError}
+              />
+            </div>
+            <div className="kq-form-field">
+              <label htmlFor="webhook-secret">{t("cp.metering.webhooks.secretLabel")}</label>
+              <Input
+                id="webhook-secret"
+                aria-describedby="webhook-secret-hint"
+                data-testid="webhook-secret"
+                type="password"
+                value={secret}
+                onChange={(e) => setSecret(e.target.value)}
+                disabled={hasListError}
+              />
+              <p id="webhook-secret-hint" className="text-xs text-muted-foreground">
+                {t("cp.metering.webhooks.secretHint")}
+              </p>
+            </div>
           </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="webhook-secret" className="text-xs font-medium">
-              {t("cp.metering.webhooks.secretLabel")}
-            </label>
-            <Input
-              id="webhook-secret"
-              data-testid="webhook-secret"
-              type="password"
-              value={secret}
-              onChange={(e) => setSecret(e.target.value)}
-              disabled={hasListError}
-            />
-            <p className="text-[11px] text-muted-foreground">
-              {t("cp.metering.webhooks.secretHint")}
-            </p>
-          </div>
-          <fieldset className="flex flex-col gap-1">
-            <legend className="text-xs font-medium">{t("cp.metering.webhooks.eventsLabel")}</legend>
-            <label className="flex items-center gap-2 text-sm">
+          <fieldset className="flex flex-wrap gap-x-5 gap-y-1">
+            <legend className="mb-1 text-sm font-medium">
+              {t("cp.metering.webhooks.eventsLabel")}
+            </legend>
+            <label className="flex min-h-9 items-center gap-2 text-sm max-sm:min-h-11">
               <input
                 type="checkbox"
                 data-testid="webhook-event-daily"
@@ -209,7 +216,7 @@ export function MeteringWebhooks({ organizationId = null }: { organizationId?: s
               />
               usage.daily
             </label>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex min-h-9 items-center gap-2 text-sm max-sm:min-h-11">
               <input
                 type="checkbox"
                 data-testid="webhook-event-monthly"
@@ -220,29 +227,30 @@ export function MeteringWebhooks({ organizationId = null }: { organizationId?: s
               usage.monthly
             </label>
           </fieldset>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              data-testid="webhook-enabled"
-              checked={enabled}
-              onChange={(e) => setEnabled(e.target.checked)}
-              disabled={hasListError}
-            />
-            {t("cp.metering.webhooks.enabledLabel")}
-          </label>
-          <Button
-            type="submit"
-            size="sm"
-            data-testid="webhook-add"
-            disabled={hasListError || create.isPending}
-          >
-            {create.isPending ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Plus className="h-3.5 w-3.5" />
-            )}
-            {create.isPending ? t("cp.metering.webhooks.adding") : t("cp.metering.webhooks.add")}
-          </Button>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <label className="flex min-h-9 items-center gap-2 text-sm max-sm:min-h-11">
+              <input
+                type="checkbox"
+                data-testid="webhook-enabled"
+                checked={enabled}
+                onChange={(e) => setEnabled(e.target.checked)}
+                disabled={hasListError}
+              />
+              {t("cp.metering.webhooks.enabledLabel")}
+            </label>
+            <Button
+              type="submit"
+              data-testid="webhook-add"
+              disabled={hasListError || create.isPending}
+            >
+              {create.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" />
+              )}
+              {create.isPending ? t("cp.metering.webhooks.adding") : t("cp.metering.webhooks.add")}
+            </Button>
+          </div>
         </form>
       </CardContent>
     </Card>

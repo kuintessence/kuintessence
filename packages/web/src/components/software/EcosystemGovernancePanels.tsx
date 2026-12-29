@@ -29,12 +29,14 @@ import { PaginationControls } from "../ui/pagination-controls";
 import { ResourceSelectField } from "../ui/resource-select-field";
 
 interface LicenseEntitlementPanelProps {
+  mapAction?: React.ReactNode;
   canReview: boolean;
   canSubmit: boolean;
   defaultClaimantId?: string | null;
 }
 
 export function LicenseEntitlementPanel({
+  mapAction,
   canReview,
   canSubmit,
   defaultClaimantId,
@@ -111,10 +113,13 @@ export function LicenseEntitlementPanel({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <FileKey2 className="h-4 w-4" />
-            {t("software.license.claimsTitle")}
-          </h2>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <FileKey2 className="h-4 w-4" />
+              {t("software.license.claimsTitle")}
+            </h2>
+            {mapAction}
+          </div>
           <p className="mt-1 text-xs text-muted-foreground">
             {t("software.license.claimsDescription")}
           </p>
@@ -464,7 +469,7 @@ function RuntimeAndMaterialEditor({
           ) : (
             <div className="grid gap-3 xl:grid-cols-2">
               <form
-                className="grid gap-2 border-b border-border p-3"
+                className="grid content-start gap-2 border-b border-border p-3"
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (baseReady && profile && runtimeDigest)
@@ -523,7 +528,7 @@ function RuntimeAndMaterialEditor({
                 />
               </form>
               <form
-                className="grid gap-2 border-b border-border p-3"
+                className="grid content-start gap-2 border-b border-border p-3"
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (materialReady)

@@ -47,7 +47,7 @@ export function ControlChannelBadge({ online }: { online: boolean }) {
 export function PolicyDigest({ policy }: { policy: PolicyOverlayInput }) {
   const { t } = useTranslation();
   return (
-    <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
+    <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
       <DigestCell label={t("cp.software.col.installMode")}>
         {t(`cp.software.installMode.${policy.installMode}`)}
       </DigestCell>
@@ -72,15 +72,15 @@ export function PolicyDigest({ policy }: { policy: PolicyOverlayInput }) {
       <DigestCell label={t("cp.software.usecase.denyList")}>
         {policy.usecaseDenyList.length}
       </DigestCell>
-    </div>
+    </dl>
   );
 }
 
 function DigestCell({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-10 items-center justify-between gap-2 border-border px-3 py-1">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="shrink-0 text-sm font-semibold tabular-nums">{children}</div>
+    <div className="grid min-w-0 grid-cols-[minmax(0,7rem)_minmax(0,1fr)] items-baseline gap-2 py-1 text-sm [overflow-wrap:anywhere]">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-semibold tabular-nums">{children}</dd>
     </div>
   );
 }

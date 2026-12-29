@@ -2,6 +2,7 @@ import dagre from "@dagrejs/dagre";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useMediaQuery } from "../../lib/use-media-query";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -27,22 +28,26 @@ import { ProcessFlow } from "./ProcessFlow";
 import { useMapPreferences } from "./preferences";
 import "./function-maps.css";
 
+const detailGrid =
+  "grid items-baseline gap-x-4 gap-y-3 break-words text-sm leading-6 sm:grid-cols-[7rem_minmax(0,1fr)] [&>dt]:text-muted-foreground";
 const WIDTH = 208;
 const EDGE_LABEL = { width: 106, height: 64, labelpos: "c" } as const;
 const MARGIN = 12;
 
-function layout(model: FunctionMap, height: number) {
+function layout(model: FunctionMap, height: number, compact: boolean, vertical: boolean) {
   const graph = new dagre.graphlib.Graph({ multigraph: true });
   const hasLabels = model.edges.some((edge) => edge.kind !== "contains");
+  // Keep node text at reading size. On a tablet prefer a vertical sequence to a wide row.
+  const nodeWidth = hasLabels && compact ? (vertical ? 138 : 152) : WIDTH;
   graph.setGraph({
-    rankdir: "LR",
-    ranksep: hasLabels ? 32 : 56,
-    nodesep: 24,
+    rankdir: hasLabels && vertical ? "TB" : "LR",
+    ranksep: hasLabels ? 24 : 56,
+    nodesep: vertical && hasLabels ? 16 : 24,
     marginx: MARGIN,
     marginy: MARGIN,
   });
   graph.setDefaultEdgeLabel(() => ({}));
-  for (const node of model.nodes) graph.setNode(node.id, { width: WIDTH, height: height });
+  for (const node of model.nodes) graph.setNode(node.id, { width: nodeWidth, height });
   model.edges.forEach((edge, index) => {
     // Dagre positions labels and nodes together. Each edge needs its own mutable bounds.
     const label = edge.kind === "contains" ? {} : { ...EDGE_LABEL };
@@ -121,6 +126,7 @@ export function FunctionMapView({
   runtime,
   onOpen,
   embedded = false,
+  inDialog = false,
   initialNodeId,
 }: {
   model: FunctionMap;
@@ -128,6 +134,7 @@ export function FunctionMapView({
   runtime?: MapRuntime;
   onOpen?: (node: MapNode) => void;
   embedded?: boolean;
+  inDialog?: boolean;
   initialNodeId?: string;
 }) {
   const { t } = useTranslation();
@@ -135,6 +142,7 @@ export function FunctionMapView({
   const { prefs } = useMapPreferences();
   const { flow, color, lineWidth, duration } = prefs.appearance;
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const canvas = useRef<HTMLElement>(null);
   const openingDestination = useRef(false);
   const [flowKey, setFlowKey] = useState(0);
   const [selected, setSelected] = useState<string | null>(() =>
@@ -151,9 +159,11 @@ export function FunctionMapView({
     return () => media.removeEventListener("change", closeOnSmallScreen);
   }, []);
   const height = model.type === "runtime" ? 112 : 96;
+  const tablet = useMediaQuery("(max-width: 1151px)");
+  const compact = inDialog && model.type === "dependency" && language.startsWith("zh");
   const diagram = useMemo(
-    () => (model.type === "process" ? null : layout(model, height)),
-    [model, height],
+    () => (model.type === "process" ? null : layout(model, height, compact, inDialog && tablet)),
+    [model, height, compact, inDialog, tablet],
   );
   const node = model.nodes.find((item) => item.id === selected);
   const observations = new Map(runtime?.observations.map((item) => [item.nodeId, item]));
@@ -183,14 +193,11 @@ export function FunctionMapView({
   }
   return (
     <section className="function-map" data-map-id={model.id}>
-      <div
-        className={
-          embedded && !runtime?.refresh ? "hidden" : "mb-2 flex items-center justify-between gap-3"
-        }
-      >
-        {!embedded ? <h2 className="text-sm font-semibold">{text(model.title)}</h2> : null}
-        <div className="flex shrink-0 items-center gap-1">
-          {runtime?.refresh ? (
+      {!embedded ? <h2 className="mb-2 text-sm font-semibold">{text(model.title)}</h2> : null}
+      {runtime && (text(runtime.notice) || runtime.refresh) ? (
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          {text(runtime.notice) ? <p role="status">{text(runtime.notice)}</p> : null}
+          {runtime.refresh ? (
             <RefreshButton
               variant="ghost"
               disabled={runtime.refreshing}
@@ -201,16 +208,12 @@ export function FunctionMapView({
             </RefreshButton>
           ) : null}
         </div>
-      </div>
-      {runtime && text(runtime.notice) ? (
-        <p role="status" className="mb-3 text-sm">
-          {text(runtime.notice)}
-        </p>
       ) : null}
       {model.nodes.length === 0 ? (
         <p role="status">{t("functionMaps.noData")}</p>
       ) : (
         <section
+          ref={canvas}
           className="function-map-canvas"
           data-flow={flow}
           style={
@@ -229,7 +232,11 @@ export function FunctionMapView({
             <svg
               width={diagram.width}
               height={diagram.height}
-              style={{ maxWidth: diagram.width, marginInline: "auto" }}
+              style={{
+                width: inDialog ? diagram.width : undefined,
+                maxWidth: diagram.width,
+                marginInline: "auto",
+              }}
               viewBox={`${diagram.left} ${diagram.top} ${diagram.width} ${diagram.height}`}
               aria-label={text(model.title)}
             >
@@ -309,30 +316,40 @@ export function FunctionMapView({
               })}
               {model.nodes.map((item) => {
                 const position = diagram.graph.node(item.id);
-                const x = position.x - WIDTH / 2;
+                const x = position.x - position.width / 2;
                 const y = position.y - height / 2;
                 return (
                   <g key={item.id}>
-                    <foreignObject x={x} y={y} width={WIDTH} height={height}>
+                    <foreignObject x={x} y={y} width={position.width} height={height}>
                       <button
                         type="button"
                         className="function-map-node h-full w-full text-left"
                         aria-haspopup="dialog"
+                        data-map-node={item.id}
                         aria-expanded={selected === item.id}
+                        onFocus={(event) => {
+                          // Keyboard focus on an SVG foreignObject can leave most of it offscreen.
+                          if (inDialog && event.currentTarget.matches(":focus-visible")) {
+                            event.currentTarget.scrollIntoView({
+                              block: "nearest",
+                              inline: "nearest",
+                            });
+                          }
+                        }}
                         onClick={() => setSelected(item.id)}
                       >
                         <FunctionMapIcon name={item.icon} />
                         <span className="function-map-node-content">
                           {observations.has(item.id) ? (
                             <>
-                              <span className="line-clamp-2 text-sm font-semibold leading-tight">
+                              <span className="line-clamp-2 text-balance text-sm font-semibold leading-tight">
                                 {text(item.name)}
                               </span>
                               <ObservationSummary observation={observations.get(item.id)} />
                             </>
                           ) : (
                             <>
-                              <span className="line-clamp-2 text-sm font-semibold leading-tight">
+                              <span className="line-clamp-2 text-balance text-sm font-semibold leading-tight">
                                 {text(item.name)}
                               </span>
                               {item.summary ? (
@@ -352,6 +369,7 @@ export function FunctionMapView({
           ) : (
             <ProcessFlow
               key={flowKey}
+              inDialog={inDialog}
               model={model}
               language={language}
               appearance={prefs.appearance}
@@ -370,7 +388,15 @@ export function FunctionMapView({
           <DialogContent
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              if (!openingDestination.current) trigger.current?.focus();
+              if (!openingDestination.current) {
+                // A deep link opens the detail without a click on its node.
+                const source =
+                  trigger.current ??
+                  canvas.current
+                    ?.querySelector(`[data-map-node="${CSS.escape(node.id)}"]`)
+                    ?.closest("button");
+                source?.focus();
+              }
               openingDestination.current = false;
             }}
           >
@@ -379,8 +405,8 @@ export function FunctionMapView({
               <DialogDescription>{text(model.title)}</DialogDescription>
             </DialogHeader>
             <DialogBody className="space-y-4">
-              <dl className="grid items-baseline gap-x-4 gap-y-3 text-balance text-sm leading-6 sm:grid-cols-[7rem_minmax(0,1fr)]">
-                <dt className="text-muted-foreground">{t("functionMaps.mainFunction")}</dt>
+              <dl className={detailGrid}>
+                <dt>{t("functionMaps.mainFunction")}</dt>
                 <dd className="leading-6">
                   {node.id.endsWith(".scope")
                     ? t("functionMaps.scopeFunction", {
@@ -391,23 +417,23 @@ export function FunctionMapView({
                       })
                     : text(node.purpose)}
                 </dd>
-                <dt className="text-muted-foreground">{t("functionMaps.entrance")}</dt>
+                <dt>{t("functionMaps.entrance")}</dt>
                 <dd className="leading-6">{entrance(node)}</dd>
                 {node.prerequisites ? (
                   <>
-                    <dt className="text-muted-foreground">{t("functionMaps.preconditions")}</dt>
+                    <dt>{t("functionMaps.preconditions")}</dt>
                     <dd>{text(node.prerequisites)}</dd>
                   </>
                 ) : null}
                 {node.input ? (
                   <>
-                    <dt className="text-muted-foreground">{t("functionMaps.input")}</dt>
+                    <dt>{t("functionMaps.input")}</dt>
                     <dd>{text(node.input)}</dd>
                   </>
                 ) : null}
                 {node.output ? (
                   <>
-                    <dt className="text-muted-foreground">{t("functionMaps.output")}</dt>
+                    <dt>{t("functionMaps.output")}</dt>
                     <dd>{text(node.output)}</dd>
                   </>
                 ) : null}
@@ -477,7 +503,7 @@ function ObservationDetails({
       ? new Date(value).toLocaleString(language)
       : t("functionMaps.notProvided");
   return (
-    <dl className="grid gap-2 break-words text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
+    <dl className={detailGrid}>
       <dt>{t("functionMaps.acquisitionLabel")}</dt>
       <dd>{t(`functionMaps.acquisition.${observation.acquisition}`)}</dd>
       <dt>{t("functionMaps.lifecycle")}</dt>

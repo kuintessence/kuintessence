@@ -345,7 +345,7 @@ try {
     .first();
   await openFull.click();
   await fullNode.click();
-  const entrance = page.getByRole("button", { name: "Open existing entrance" });
+  const entrance = page.getByRole("button", { name: "Go to page" });
   await entrance.waitFor();
   await page.keyboard.press("Escape");
   await entrance.waitFor({ state: "hidden" });

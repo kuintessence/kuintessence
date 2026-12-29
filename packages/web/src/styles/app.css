@@ -250,23 +250,55 @@
   background: linear-gradient(120deg, var(--canvas-tint), var(--background) 60%);
 }
 
-.kq-fluent .kq-canvas,
 .kq-fluent .kq-login {
   box-shadow: var(--shadow4, 0 2px 4px #0001);
 }
 
-.kq-fluent .kq-canvas {
-  width: min(calc(100% - 1rem), 80rem);
-  margin-block: 0.5rem 1rem;
-  background: var(--card);
-  border-radius: var(--borderRadiusXLarge, 8px);
+/* A lone icon action should not take a row away from a long title or scope. */
+.kq-canvas .kq-heading-row:has(> .kq-heading-actions > button:only-child[aria-label]) {
+  flex-wrap: nowrap;
 }
 
-@media (min-width: 768px) {
-  .kq-fluent .kq-canvas {
-    width: min(calc(100% - 2.5rem), 80rem);
-    margin-block: 1rem 1.5rem;
+.kq-canvas .kq-heading-actions:has(> button:only-child[aria-label]) {
+  width: auto;
+  flex: none;
+}
+
+/* PageShell also works on its own. Inside the workspace only the canvas adds page padding. */
+.kq-canvas .kq-page-shell {
+  padding-block: 0;
+}
+
+.kq-canvas {
+  --page-gutter: 1rem;
+  --page-top: 1rem;
+  padding-inline: var(--page-gutter);
+  padding-top: var(--page-top);
+}
+
+@media (width >= 640px) {
+  .kq-canvas {
+    --page-gutter: 1.5rem;
   }
+}
+
+@media (width >= 768px) {
+  .kq-canvas {
+    --page-gutter: 2rem;
+    --page-top: 1.75rem;
+  }
+}
+
+/* Split the gutter between the outside and inside of a raised surface. */
+.kq-fluent .kq-canvas:where(:not(:has(> .kq-list-page, > .kq-job-page, > .workflow-creation))) {
+  --surface-inset: calc(var(--page-gutter) / 2);
+  width: calc(100% - var(--page-gutter));
+  max-width: calc(80rem - var(--page-gutter));
+  margin-block: var(--surface-inset) 1.5rem;
+  padding: calc(var(--page-top) - var(--surface-inset)) var(--surface-inset) 1.5rem;
+  background: var(--card);
+  border-radius: var(--borderRadiusXLarge, 8px);
+  box-shadow: var(--shadow4);
 }
 
 .kq-fluent .kq-nav-active::before {
@@ -335,10 +367,6 @@
 
 .federation-content > :is(div, section):only-child {
   @apply flex flex-1 flex-col;
-}
-
-.federation-content > .function-maps:not(:empty) {
-  @apply md:mb-4;
 }
 
 .federation-content > [role="tabpanel"] {
@@ -709,13 +737,6 @@ details[open] > .kq-motion--disclosure {
   filter: brightness(0) saturate(100%) invert(32%) sepia(98%) saturate(1341%) hue-rotate(181deg);
 }
 
-.kq-fluent .kq-canvas:has(> .kq-list-page, > .kq-job-page) {
-  width: 100%;
-  margin-block: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
 .kq-fluent .kq-stats > *,
 .kq-fluent .kq-list-page .kq-file-pane {
   border-radius: var(--borderRadiusXLarge, 8px);
@@ -832,14 +853,6 @@ details[open] > .kq-motion--disclosure {
 }
 
 @media (width < 768px) {
-  .kq-fluent .kq-list-page {
-    padding-top: 0.5rem;
-  }
-
-  .kq-fluent .kq-list-page > .function-maps:has(.map-region-single) {
-    display: none;
-  }
-
   .kq-fluent .kq-list-surface {
     padding: 1rem;
   }

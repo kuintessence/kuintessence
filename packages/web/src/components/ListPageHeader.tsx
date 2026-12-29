@@ -11,7 +11,7 @@ function ListBreadcrumb({ title }: { title: string }) {
   return (
     <nav
       aria-label={t("workspace.navigation")}
-      className="hidden md:flex items-center gap-2 text-sm"
+      className="mb-2 hidden items-center gap-2 text-sm text-muted-foreground md:flex"
     >
       <Link
         to="/"
@@ -35,16 +35,12 @@ interface ListPageHeaderProps extends ComponentProps<typeof PageHeader> {
 export function ListPageHeader({ title, mapId, onOpen, ...props }: ListPageHeaderProps) {
   const fluent = useFluentAppearance();
   const breadcrumb = fluent ? <ListBreadcrumb title={title} /> : undefined;
-  const navigation = mapId ? (
-    <FunctionMaps ids={[mapId]} onOpen={onOpen} common={breadcrumb} />
-  ) : (
-    breadcrumb
-  );
   return (
-    <>
-      {fluent && navigation}
-      <PageHeader title={title} {...props} />
-      {!fluent && navigation}
-    </>
+    <PageHeader
+      title={title}
+      breadcrumb={breadcrumb}
+      mapAction={mapId ? <FunctionMaps ids={[mapId]} onOpen={onOpen} /> : undefined}
+      {...props}
+    />
   );
 }

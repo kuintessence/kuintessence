@@ -25,6 +25,7 @@ import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
+import { PageHeader } from "../ui/page";
 import { ResourceSelectField } from "../ui/resource-select-field";
 
 interface IssuedToken extends AgentRegistrationToken {
@@ -202,19 +203,13 @@ export function AgentRegistrationPage() {
   };
 
   return (
-    <div className="space-y-4" data-testid="cp-agent-registration-page">
-      <div className="flex items-baseline justify-between gap-4">
-        <div>
-          <h1 className="break-words text-2xl font-semibold tracking-tight">
-            {t("cp.agentRegistration.title")}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {t(
-              mobileReadOnly ? "cp.agentRegistration.desktopOnly" : "cp.agentRegistration.subtitle",
-            )}
-          </p>
-        </div>
-      </div>
+    <div className="space-y-5" data-testid="cp-agent-registration-page">
+      <PageHeader
+        title={t("cp.agentRegistration.title")}
+        subtitle={t(
+          mobileReadOnly ? "cp.agentRegistration.desktopOnly" : "cp.agentRegistration.subtitle",
+        )}
+      />
 
       {revokeToken.error ? (
         <div

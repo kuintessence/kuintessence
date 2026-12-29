@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import {
   AlertCircle,
+  ArrowUpRight,
   Boxes,
   Container,
   DatabaseZap,
@@ -15,6 +16,8 @@ import { useCpSoftwareOverview } from "../../lib/use-cp-software";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { acquisitionState, infrastructureRuntime } from "../function-maps/runtime";
 import { Button } from "../ui/button";
+import { PageHeader } from "../ui/page";
+import { KpiTile } from "./KpiTile";
 
 const LINKS = [
   { to: "/cp/software", key: "software", icon: DatabaseZap },
@@ -40,30 +43,30 @@ export function CpInfrastructurePage() {
   };
 
   return (
-    <div className="space-y-4" data-testid="cp-infrastructure-page">
-      <div>
-        <h1 className="break-words text-2xl font-semibold tracking-tight">
-          {t("cp.infrastructure.title")}
-        </h1>
-        <p className="text-sm text-muted-foreground">{t("cp.infrastructure.subtitle")}</p>
-      </div>
-      <FunctionMaps
-        ids={["G05"]}
-        runtime={{
-          ...infrastructureRuntime({
-            agents: agentsQuery.data,
-            overview: softwareQuery.data,
-            state: acquisitionState(agentsQuery),
-            overviewState: acquisitionState(softwareQuery),
-            fetchedAt: agentsQuery.dataUpdatedAt,
-            overviewFetchedAt: softwareQuery.dataUpdatedAt,
-          }),
-          refresh: () => {
-            void agentsQuery.refetch();
-            void softwareQuery.refetch();
-          },
-          refreshing: agentsQuery.isFetching || softwareQuery.isFetching,
-        }}
+    <div className="space-y-5" data-testid="cp-infrastructure-page">
+      <PageHeader
+        title={t("cp.infrastructure.title")}
+        subtitle={t("cp.infrastructure.subtitle")}
+        mapAction={
+          <FunctionMaps
+            ids={["G05"]}
+            runtime={{
+              ...infrastructureRuntime({
+                agents: agentsQuery.data,
+                overview: softwareQuery.data,
+                state: acquisitionState(agentsQuery),
+                overviewState: acquisitionState(softwareQuery),
+                fetchedAt: agentsQuery.dataUpdatedAt,
+                overviewFetchedAt: softwareQuery.dataUpdatedAt,
+              }),
+              refresh: () => {
+                void agentsQuery.refetch();
+                void softwareQuery.refetch();
+              },
+              refreshing: agentsQuery.isFetching || softwareQuery.isFetching,
+            }}
+          />
+        }
       />
       {hasError ? (
         <div
@@ -86,31 +89,29 @@ export function CpInfrastructurePage() {
           </Button>
         </div>
       ) : null}
-      <div className="grid gap-2 sm:grid-cols-3">
-        <Metric
-          label={t("cp.infrastructure.agents")}
-          value={agentsQuery.isSuccess ? agents.length : null}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <KpiTile
+          title={t("cp.infrastructure.agents")}
+          value={agentsQuery.isSuccess ? agents.length : "--"}
         />
-        <Metric
-          label={t("cp.infrastructure.clusters")}
-          value={softwareQuery.isSuccess ? (summary?.clusters ?? 0) : null}
+        <KpiTile
+          title={t("cp.infrastructure.clusters")}
+          value={softwareQuery.isSuccess ? (summary?.clusters ?? 0) : "--"}
         />
-        <Metric
-          label={t("cp.infrastructure.software")}
-          value={softwareQuery.isSuccess ? (summary?.installedSpecs ?? 0) : null}
+        <KpiTile
+          title={t("cp.infrastructure.software")}
+          value={softwareQuery.isSuccess ? (summary?.installedSpecs ?? 0) : "--"}
         />
       </div>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
         {LINKS.map(({ to, key, icon: Icon }) =>
           key === "sandbox" && !canManagePlatform ? (
             <div
               key={key}
-              className="group flex min-h-20 items-center gap-3 p-4"
+              className="flex min-h-16 items-center gap-3 border-b border-border py-3 text-muted-foreground"
               data-testid="cp-infrastructure-sandbox-restricted"
             >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center border-border ">
-                <Icon className="h-4 w-4" />
-              </span>
+              <Icon className="size-5 shrink-0" aria-hidden />
               <span className="min-w-0">
                 <span className="block text-sm font-semibold">
                   {t(`cp.infrastructure.link.${key}.title`)}
@@ -125,29 +126,17 @@ export function CpInfrastructurePage() {
               key={key}
               to={to}
               hash={key === "sandbox" ? "security/sandbox-security" : undefined}
-              className="group flex min-h-20 items-center gap-3 border-b border-border p-4 transition-colors"
+              className="flex min-h-16 items-center gap-3 border-b border-border py-3 transition-colors hover:text-brand"
             >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center border-border ">
-                <Icon className="h-4 w-4" />
+              <Icon className="size-5 shrink-0 text-brand" aria-hidden />
+              <span className="min-w-0 text-sm font-semibold">
+                {t(`cp.infrastructure.link.${key}.title`)}
               </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold">
-                  {t(`cp.infrastructure.link.${key}.title`)}
-                </span>
-              </span>
+              <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             </Link>
           ),
         )}
       </div>
-    </div>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: number | null }) {
-  return (
-    <div className=" border-border px-4 py-3">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tabular-nums">{value ?? "--"}</div>
     </div>
   );
 }

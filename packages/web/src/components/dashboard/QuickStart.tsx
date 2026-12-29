@@ -109,12 +109,12 @@ export function QuickStart({ onSubmitted, checkResources = false }: QuickStartPr
 
   return (
     <Card data-testid="quick-start">
-      <CardHeader>
+      <CardHeader className="py-0">
         <CardTitle>{t("quickStart.title")}</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="pb-0">
         <p
-          className="mb-4 max-w-prose text-sm text-muted-foreground fluent:text-base"
+          className="mb-3 max-w-prose text-sm text-muted-foreground fluent:text-base"
           role="status"
         >
           {t(

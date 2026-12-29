@@ -99,7 +99,7 @@
 
 .kq-job-page {
   min-width: 0;
-  padding-block: 0.75rem 2rem;
+  padding-bottom: 2rem;
   container: job-page / inline-size;
 }
 

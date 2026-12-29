@@ -31,7 +31,7 @@ import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
-import { PageHeader, PageShell } from "../ui/page";
+import { PageHeader } from "../ui/page";
 import { RefreshButton } from "../ui/refresh-button";
 import { ResourceSelectField } from "../ui/resource-select-field";
 import {
@@ -241,8 +241,9 @@ export function SoftwarePolicyTable({
   };
 
   return (
-    <PageShell data-testid="cp-software-policy-table">
+    <div className="min-w-0 space-y-5" data-testid="cp-software-policy-table">
       <PageHeader
+        mapAction={<FunctionMaps ids={["G08"]} />}
         title={t("cp.software.title")}
         actions={
           <RefreshButton
@@ -256,7 +257,6 @@ export function SoftwarePolicyTable({
           </RefreshButton>
         }
       />
-      <FunctionMaps ids={["G08"]} />
       {mobileReadOnly && (
         <p className="text-sm text-muted-foreground">{t("cp.software.desktopManage")}</p>
       )}
@@ -339,7 +339,7 @@ export function SoftwarePolicyTable({
           isSaving={saveProvider.isPending || saveCluster.isPending || saveAgent.isPending}
         />
       ) : null}
-    </PageShell>
+    </div>
   );
 }
 
@@ -375,9 +375,9 @@ function SummaryCards({ overview }: { overview: CpSoftwareOverview }) {
     { key: "overrides", value: overview.summary.overrides },
   ];
   return (
-    <dl className="kq-ops-summary grid grid-cols-2 gap-x-6 gap-y-3 border-y border-border py-4 sm:grid-cols-3">
+    <dl className="kq-ops-summary grid grid-cols-2 gap-x-4 gap-y-3 border-y border-border py-4 sm:grid-cols-3 xl:grid-cols-6">
       {items.map((item) => (
-        <div key={item.key} className="flex min-w-0 items-baseline justify-between gap-2">
+        <div key={item.key} className="flex min-w-0 flex-col justify-between gap-1">
           <dt className="text-sm text-muted-foreground">{t(`cp.software.summary.${item.key}`)}</dt>
           <dd className="text-lg font-semibold tabular-nums">{item.value}</dd>
         </div>

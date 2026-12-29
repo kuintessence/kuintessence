@@ -7,7 +7,7 @@ import {
 } from "@kuintessence/shared/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import ReactECharts from "echarts-for-react";
+import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -19,7 +19,7 @@ import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked"
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { ModuleInventoryPanel } from "../cp/ModuleInventoryPanel";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
-import { useTheme } from "../ThemeProvider";
+import "./interconnect.css";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Input } from "../ui/input";
@@ -67,7 +67,7 @@ function UnboundAgents({ data, onSave }: { data: InterconnectSnapshot; onSave: (
         {t("cp.modules.unbound")} ({agents.length})
       </summary>
       {agents.map((a) => (
-        <div className="flex flex-wrap items-center gap-2" key={a.id}>
+        <div className="mt-2 flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]" key={a.id}>
           {a.id}
           {data.canManage && (
             <>
@@ -118,7 +118,7 @@ function Table({
   const { t } = useTranslation();
   return (
     <div className="overflow-x-auto">
-      <UiTable className="kq-ops-table w-full min-w-[48rem] text-left text-sm">
+      <UiTable className="kq-ops-table w-full min-w-[48rem] text-left text-sm tabular-nums [overflow-wrap:anywhere]">
         <TableHeader className="border-b border-border ">
           <TableRow>
             {headers.map((h) => (
@@ -144,105 +144,44 @@ function Distribution({
   title,
   items,
   onClick,
-  unit = "",
   format,
 }: {
   title: string;
   items: { id: string; name: string; value: number; missing?: boolean }[];
   onClick: (id: string) => void;
-  unit?: string;
-  format?: (n: number) => string;
+  format?: (value: number) => string;
 }) {
   const { t, i18n } = useTranslation();
-  const { resolved } = useTheme();
-  const textColor = resolved === "dark" ? "#cbd5e1" : "#4a5060";
-  const gridColor = resolved === "dark" ? "#334155" : "#e2e8f0";
+  if (!items.length) return null;
+  const maximum = items.reduce((max, item) => Math.max(max, item.value), 0);
   return (
-    <section className="min-w-0 border-border py-4">
-      <h2 className="font-semibold">{title}</h2>
-      {items.length ? (
-        <>
-          <ReactECharts
-            style={{ height: Math.max(140, Math.min(320, items.length * 32 + 50)) }}
-            option={{
-              animation: false,
-              grid: { left: 12, right: 45, top: 18, bottom: 10, containLabel: true },
-              tooltip: {
-                trigger: "item",
-                renderMode: "richText",
-                formatter: (p: { dataIndex: number }) => {
-                  const row = items[p.dataIndex];
-                  return row
-                    ? `${row.name}: ${row.missing ? t("interconnect.missing") : format ? format(row.value) : `${row.value}${unit}`}`
-                    : "";
-                },
-              },
-              xAxis: {
-                type: "value",
-                minInterval: 1,
-                splitNumber: 3,
-                splitLine: { lineStyle: { color: gridColor } },
-                axisLabel: {
-                  color: textColor,
-                  hideOverlap: true,
-                  formatter: (value: number) =>
-                    format
-                      ? format(value)
-                      : new Intl.NumberFormat(i18n.language, { notation: "compact" }).format(value),
-                },
-              },
-              yAxis: {
-                type: "category",
-                data: items.map((i) => i.name),
-                inverse: true,
-                axisLabel: { width: 90, overflow: "truncate", color: textColor },
-                axisLine: { lineStyle: { color: gridColor } },
-              },
-              series: [
-                {
-                  type: "bar",
-                  data: items.map((i) => i.value),
-                  itemStyle: { color: "#3b6cf2", borderRadius: [0, 4, 4, 0] },
-                  barMaxWidth: 18,
-                },
-              ],
-              dataZoom:
-                items.length > 8
-                  ? [{ type: "inside", yAxisIndex: 0, start: 0, end: (8 / items.length) * 100 }]
-                  : [],
-            }}
-            onEvents={{
-              click: (p: { dataIndex: number }) => {
-                const item = items[p.dataIndex];
-                if (item) onClick(item.id);
-              },
-            }}
-          />
-          <div className="sr-only focus-within:not-sr-only text-xs text-muted-foreground">
-            <div className="mt-2 max-h-48 overflow-auto">
-              {items.map((i) => (
-                <button
-                  key={i.id}
-                  type="button"
-                  className="flex w-full justify-between gap-3 px-2 py-1.5 text-left "
-                  onClick={() => onClick(i.id)}
-                >
-                  <span>{i.name}</span>
-                  <span>
-                    {i.missing
-                      ? t("interconnect.missing")
-                      : format
-                        ? format(i.value)
-                        : `${i.value}${unit}`}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </>
-      ) : (
-        <p className="py-12 text-center text-sm text-muted-foreground">{t("interconnect.empty")}</p>
-      )}
+    <section className="min-w-0">
+      <h3 className="mb-2 font-semibold">{title}</h3>
+      <div className="max-h-80 overflow-y-auto">
+        {items.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className="flex min-h-10 w-full cursor-pointer flex-wrap items-baseline justify-between gap-x-2 gap-y-1 py-1.5 text-left text-sm hover:bg-muted focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand"
+            onClick={() => onClick(item.id)}
+          >
+            <span className="min-w-0 [overflow-wrap:anywhere]">{item.name}</span>
+            <span className="ml-auto font-medium tabular-nums">
+              {item.missing
+                ? t("interconnect.missing")
+                : format
+                  ? format(item.value)
+                  : item.value.toLocaleString(i18n.language)}
+            </span>
+            <span className="h-1 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
+              <span
+                className="block h-full rounded-full bg-brand"
+                style={{ width: maximum ? `${(item.value / maximum) * 100}%` : 0 }}
+              />
+            </span>
+          </button>
+        ))}
+      </div>
     </section>
   );
 }
@@ -299,7 +238,7 @@ function DashboardContent({
     value ? new Date(value).toLocaleString(i18n.language) : t("interconnect.missing");
   const status = (value: keyof typeof statusLabels) => (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      <span className="h-2 w-2 " style={{ backgroundColor: STATUS_COLORS[value] }} />
+      <span className="size-2 rounded-full" style={{ backgroundColor: STATUS_COLORS[value] }} />
       {statusLabels[value]}
     </span>
   );
@@ -319,10 +258,26 @@ function DashboardContent({
   const [filterOrganization, setFilterOrganization] = useState("");
   const [networkType, setNetworkType] = useState("");
   const [page, setPage] = useState(1);
-  const setFilter = (value: ResourceFilter) => {
+  const setFilter = (value: ResourceFilter, pageNumber = 1) => {
     updateFilter(value);
-    setPage(1);
+    setPage(pageNumber);
   };
+  const detailsRef = useRef<HTMLElement>(null);
+  const [parentList, setParentList] = useState<{ filter: ResourceFilter; page: number } | null>(
+    null,
+  );
+  const showDetails = (nextFilter: ResourceFilter) => {
+    if (resource && !parentList && nextFilter.kind !== resource) {
+      setParentList({ filter, page });
+    }
+    setFilter(nextFilter);
+    requestAnimationFrame(() => {
+      detailsRef.current?.focus({ preventScroll: true });
+      detailsRef.current?.scrollIntoView({ block: "start" });
+    });
+  };
+  const mapAction =
+    !resource && mode === "operator" ? <FunctionMaps ids={["D03", "G11"]} /> : undefined;
   const title = t(resource ? `interconnect.${resource}` : "workspace.nav.interconnect");
   const resourceHash = resource === "centers" ? "availability-zones" : resource;
   const [groupBy, setGroupBy] = useState<"center" | "cluster">("center");
@@ -349,7 +304,7 @@ function DashboardContent({
     const status = query.isPending ? (
       <p role="status">{t("interconnect.loadingResources")}</p>
     ) : (
-      <div role="alert" className="py-4">
+      <div role="alert" className="flex flex-wrap items-center gap-3 py-4">
         {toUserFacingError(query.error, t("interconnect.loadFailed"))}{" "}
         <Button variant="outline" onClick={() => void query.refetch()}>
           {t("interconnect.retry")}
@@ -358,12 +313,8 @@ function DashboardContent({
     );
     return (
       <div className="space-y-5" data-testid="interconnect-dashboard">
-        <PageHeader title={title} />
-        {!resource && mode === "operator" ? (
-          <FunctionMaps ids={["D03", "G11"]} dashboard={status} />
-        ) : (
-          status
-        )}
+        <PageHeader title={title} mapAction={mapAction} />
+        {status}
       </div>
     );
   }
@@ -387,13 +338,16 @@ function DashboardContent({
   const clusterName = (id: string) => data.clusters.find((c) => c.id === id)?.metadata.name ?? id;
   const organizationName = (id: string) =>
     data.organizations.find((org) => org.id === id)?.name ?? id;
+  // A link or cluster can open a related list. Its parent search only applies on return.
+  const viewingRelated = parentList !== null;
   const matchesSearch = (...values: string[]) =>
+    viewingRelated ||
     values
       .join(" ")
       .toLocaleLowerCase(i18n.language)
       .includes(search.trim().toLocaleLowerCase(i18n.language));
   const availableCenters = data.centers.filter(
-    (center) => !filterOrganization || center.orgId === filterOrganization,
+    (center) => viewingRelated || !filterOrganization || center.orgId === filterOrganization,
   );
   const availableCenterIds = new Set(availableCenters.map((center) => center.id));
   const clusters = filterClusters(data.clusters, filter).filter(
@@ -439,22 +393,24 @@ function DashboardContent({
         centerName(link.toCenterId),
       ),
   );
-  const total =
-    filter.kind === "centers"
-      ? centers.length
-      : filter.kind === "links"
-        ? links.length
-        : clusters.length;
-  const pageSize = 25;
-  const pages = Math.max(1, Math.ceil(total / pageSize));
-  const currentPage = Math.min(page, pages);
-  const pageRows = <T,>(items: T[]): T[] =>
-    resource ? items.slice((currentPage - 1) * pageSize, currentPage * pageSize) : items;
   const applications = clusters.flatMap((c) =>
     c.software
       .filter((s) => !filter.application || s.name === filter.application)
       .map((software) => ({ cluster: c, software })),
   );
+  const total =
+    filter.kind === "applications"
+      ? applications.length
+      : filter.kind === "centers"
+        ? centers.length
+        : filter.kind === "links"
+          ? links.length
+          : clusters.length;
+  const pageSize = 25;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, pages);
+  const pageRows = <T,>(items: T[]): T[] =>
+    resource ? items.slice((currentPage - 1) * pageSize, currentPage * pageSize) : items;
   const grouped =
     groupBy === "center"
       ? data.centers.map((c) => ({
@@ -468,7 +424,7 @@ function DashboardContent({
           clusters: [c],
         }));
   const chooseGroup = (id: string, extra: Partial<ResourceFilter> = {}) =>
-    setFilter({
+    showDetails({
       kind: "clusters",
       ...(groupBy === "center" ? { centerId: id } : { clusterId: id }),
       ...extra,
@@ -491,127 +447,109 @@ function DashboardContent({
   const healthyAgents = boundAgents.filter(
     (a) => a.status === "online" && !isObservationStale(a.observedAt),
   ).length;
-  const metricCards: { label: string; value: ReactNode; state: string; filter: ResourceFilter }[] =
-    [
-      {
-        label: t("interconnect.centers"),
-        value: summary.centers,
-        state: t("interconnect.centerStates", {
-          operational: summary.operational,
-          other: summary.centers - summary.operational,
-        }),
-        filter: { kind: "centers" },
-      },
-      {
-        label: t("interconnect.cpu"),
-        value: data.clusters.length > summary.missingCpu ? summary.cpuCores.toLocaleString() : "—",
-        state: t("interconnect.registeredClusters", {
-          known: data.clusters.length - summary.missingCpu,
-          total: data.clusters.length,
-        }),
-        filter: { kind: "clusters", metric: "cpu" },
-      },
-      {
-        label: t("interconnect.computeTypes"),
-        value: summary.computeTypes,
-        state: t("interconnect.missingClusters", {
-          total: data.clusters.filter((c) => c.metadata.computeTypes.length === 0).length,
-        }),
-        filter: { kind: "clusters" },
-      },
-      {
-        label: t("interconnect.storage"),
-        value:
-          data.clusters.length > summary.missingStorage
-            ? formatCapacity(summary.storageBytes)
-            : "—",
-        state: t("interconnect.registeredClusters", {
-          known: data.clusters.length - summary.missingStorage,
-          total: data.clusters.length,
-        }),
-        filter: { kind: "clusters", metric: "storage" },
-      },
-      {
-        label: t("interconnect.storageTypes"),
-        value: summary.storageTypes,
-        state: t("interconnect.missingClusters", {
-          total: data.clusters.filter((c) => c.metadata.storageTypes.length === 0).length,
-        }),
-        filter: { kind: "clusters" },
-      },
-      {
-        label: t("interconnect.applications"),
-        value: summary.applications,
-        state: t("interconnect.inventoryClusters", {
-          total: data.clusters.filter((c) => c.software.some((s) => s.source === "inventory"))
-            .length,
-        }),
-        filter: { kind: "applications" },
-      },
-    ];
+  const metrics: {
+    label: string;
+    value: number | string;
+    state: string;
+    filter: ResourceFilter;
+  }[] = [
+    {
+      label: t("interconnect.centers"),
+      value: summary.centers,
+      state: t("interconnect.centerStates", {
+        operational: summary.operational,
+        other: summary.centers - summary.operational,
+      }),
+      filter: { kind: "centers" },
+    },
+    {
+      label: t("interconnect.cpu"),
+      value:
+        data.clusters.length > summary.missingCpu
+          ? summary.cpuCores.toLocaleString(i18n.language)
+          : "—",
+      state: t("interconnect.registeredClusters", {
+        known: data.clusters.length - summary.missingCpu,
+        total: data.clusters.length,
+      }),
+      filter: { kind: "clusters", metric: "cpu" },
+    },
+    {
+      label: t("interconnect.computeTypes"),
+      value: summary.computeTypes,
+      state: t("interconnect.missingClusters", {
+        total: data.clusters.filter((c) => c.metadata.computeTypes.length === 0).length,
+      }),
+      filter: { kind: "clusters" },
+    },
+    {
+      label: t("interconnect.storage"),
+      value:
+        data.clusters.length > summary.missingStorage ? formatCapacity(summary.storageBytes) : "—",
+      state: t("interconnect.registeredClusters", {
+        known: data.clusters.length - summary.missingStorage,
+        total: data.clusters.length,
+      }),
+      filter: { kind: "clusters", metric: "storage" },
+    },
+    {
+      label: t("interconnect.storageTypes"),
+      value: summary.storageTypes,
+      state: t("interconnect.missingClusters", {
+        total: data.clusters.filter((c) => c.metadata.storageTypes.length === 0).length,
+      }),
+      filter: { kind: "clusters" },
+    },
+    {
+      label: t("interconnect.applications"),
+      value: summary.applications,
+      state: t("interconnect.inventoryClusters", {
+        total: data.clusters.filter((c) => c.software.some((s) => s.source === "inventory")).length,
+      }),
+      filter: { kind: "applications" },
+    },
+    {
+      label: t("interconnect.jobSuccess"),
+      value: terminals ? `${((summary.succeeded / terminals) * 100).toFixed(1)}%` : "—",
+      state: terminals
+        ? t("interconnect.jobCounts", { succeeded: summary.succeeded, failed: summary.failed })
+        : t("interconnect.noFinishedJobs"),
+      filter: { kind: "clusters", metric: "jobs" },
+    },
+    {
+      label: t("interconnect.agentHealth"),
+      value: boundAgents.length
+        ? `${((healthyAgents / boundAgents.length) * 100).toFixed(1)}%`
+        : "—",
+      state: boundAgents.length
+        ? t("interconnect.heartbeatCounts", { healthy: healthyAgents, total: boundAgents.length })
+        : t("interconnect.noAgents"),
+      filter: { kind: "clusters", metric: "agents" },
+    },
+    {
+      label: t("interconnect.links"),
+      value: data.links.length,
+      state: t("interconnect.staleLinks", {
+        total: data.links.filter((link) => isObservationStale(link.metadata.observedAt)).length,
+      }),
+      filter: { kind: "links" },
+    },
+  ];
   const overview = (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
-        {metricCards.map((card) => (
+    <div className="interconnect-overview space-y-6">
+      <div className="interconnect-metrics">
+        {metrics.map((metric) => (
           <button
-            key={card.label}
+            key={metric.label}
             type="button"
-            onClick={() => setFilter(card.filter)}
-            className="min-w-0 border-border py-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-brand"
+            onClick={() => showDetails(metric.filter)}
+            className="min-w-0 cursor-pointer text-left tabular-nums transition-colors hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
           >
-            <div className="text-sm text-muted-foreground">{card.label}</div>
-            <div className="my-2 break-words text-2xl font-semibold tabular-nums">{card.value}</div>
-            <div className="text-xs text-muted-foreground">{card.state}</div>
+            <span className="text-sm font-medium">{metric.label}</span>
+            <span className="text-2xl font-semibold">{metric.value}</span>
+            <span className="text-xs text-muted-foreground">{metric.state}</span>
           </button>
         ))}
-      </div>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <button
-          type="button"
-          onClick={() => setFilter({ kind: "clusters", metric: "jobs" })}
-          className="border-b border-border px-4 py-3 text-left text-sm hover:border-brand"
-        >
-          {t("interconnect.jobSuccess")}{" "}
-          <strong className="block mt-1 text-base tabular-nums">
-            {terminals
-              ? `${((summary.succeeded / terminals) * 100).toFixed(1)}%`
-              : t("interconnect.noFinishedJobs")}
-          </strong>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {t("interconnect.jobCounts", { succeeded: summary.succeeded, failed: summary.failed })}
-          </p>
-        </button>
-        <button
-          type="button"
-          onClick={() => setFilter({ kind: "clusters", metric: "agents" })}
-          className="border-b border-border px-4 py-3 text-left text-sm hover:border-brand"
-        >
-          {t("interconnect.agentHealth")}{" "}
-          <strong className="block mt-1 text-base tabular-nums">
-            {boundAgents.length
-              ? `${((healthyAgents / boundAgents.length) * 100).toFixed(1)}%`
-              : t("interconnect.noAgents")}
-          </strong>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {t("interconnect.heartbeatCounts", {
-              healthy: healthyAgents,
-              total: boundAgents.length,
-            })}
-          </p>
-        </button>
-        <button
-          type="button"
-          onClick={() => setFilter({ kind: "links" })}
-          className="border-b border-border px-4 py-3 text-left text-sm hover:border-brand"
-        >
-          {t("interconnect.links")}{" "}
-          <strong className="block mt-1 text-base tabular-nums">{data.links.length}</strong>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {t("interconnect.staleLinks", {
-              total: data.links.filter((l) => isObservationStale(l.metadata.observedAt)).length,
-            })}
-          </p>
-        </button>
       </div>
       {viewLoaded && (
         <InterconnectMap
@@ -620,180 +558,203 @@ function DashboardContent({
           onView={setView}
           onSave={() => saveView.mutate()}
           saving={saveView.isPending}
-          onCenters={(ids) =>
-            setFilter(
-              ids.length === 1
-                ? { kind: "clusters", centerId: ids[0] }
-                : { kind: "centers", centerIds: ids },
-            )
-          }
+          onCenters={(ids) => {
+            if (ids.length === 1) showDetails({ kind: "clusters", centerId: ids[0] });
+            else setFilter({ kind: "centers", centerIds: ids });
+          }}
+          onUnlocated={(ids) => showDetails({ kind: "centers", centerIds: ids })}
           onLink={(id) => setSelection({ kind: "link", id })}
         />
       )}
-      <div className="kq-fill-row">
-        <h2 className="mr-auto font-semibold">{t("interconnect.distributions")}</h2>
-        {(
-          [
-            ["center", t("interconnect.byCenter")],
-            ["cluster", t("interconnect.byCluster")],
-          ] as const
-        ).map(([value, label]) => (
-          <Button
-            key={value}
-            variant={groupBy === value ? "default" : "outline"}
-            size="sm"
-            onClick={() => setGroupBy(value)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <Distribution
-          title={t("interconnect.centerStatus")}
-          items={Object.entries(statusLabels).map(([id, name]) => ({
-            id,
-            name,
-            value: data.centers.filter((c) => c.metadata.status === id).length,
-          }))}
-          onClick={(status) => setFilter({ kind: "centers", status })}
-        />
-        <Distribution
-          title={t("interconnect.cpuDistribution")}
-          items={grouped.map((g) => ({
-            id: g.id,
-            name: g.name,
-            value: g.clusters.reduce((n, c) => n + (c.metadata.cpuCores ?? 0), 0),
-            missing: !g.clusters.some((c) => c.metadata.cpuCores !== null),
-          }))}
-          onClick={(id) => chooseGroup(id, { metric: "cpu" })}
-        />
-        <Distribution
-          title={t("interconnect.storageDistribution")}
-          items={grouped.map((g) => ({
-            id: g.id,
-            name: g.name,
-            value: g.clusters.reduce((n, c) => n + (c.metadata.storageBytes ?? 0), 0),
-            missing: !g.clusters.some((c) => c.metadata.storageBytes !== null),
-          }))}
-          format={formatCapacity}
-          onClick={(id) => chooseGroup(id, { metric: "storage" })}
-        />
-        <Distribution
-          title={t("interconnect.computeDistribution")}
-          items={typeRows("computeTypes")}
-          onClick={(computeType) => setFilter({ kind: "clusters", computeType })}
-        />
-        <Distribution
-          title={t("interconnect.storageTypeDistribution")}
-          items={typeRows("storageTypes")}
-          onClick={(storageType) => setFilter({ kind: "clusters", storageType })}
-        />
-        <Distribution
-          title={t("interconnect.applicationDistribution")}
-          items={grouped.map((g) => ({
-            id: g.id,
-            name: g.name,
-            value: new Set(g.clusters.flatMap((c) => c.software.map((s) => s.name))).size,
-          }))}
-          onClick={(id) => chooseGroup(id, { kind: "applications" })}
-        />
-      </div>
+      <section className="space-y-3 border-t border-border pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="kq-section-title text-lg font-semibold">
+            {t("interconnect.distributions")}
+          </h2>
+          {data.clusters.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ["center", t("interconnect.byCenter")],
+                  ["cluster", t("interconnect.byCluster")],
+                ] as const
+              ).map(([value, label]) => (
+                <Button
+                  key={value}
+                  aria-pressed={groupBy === value}
+                  variant={groupBy === value ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setGroupBy(value)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+        {data.centers.length ? (
+          <div className="grid gap-x-6 gap-y-4 md:grid-cols-2 xl:grid-cols-3">
+            <Distribution
+              title={t("interconnect.centerStatus")}
+              items={Object.entries(statusLabels).map(([id, name]) => ({
+                id,
+                name,
+                value: data.centers.filter((c) => c.metadata.status === id).length,
+              }))}
+              onClick={(status) => showDetails({ kind: "centers", status })}
+            />
+            <Distribution
+              title={t("interconnect.cpuDistribution")}
+              items={grouped.map((g) => ({
+                id: g.id,
+                name: g.name,
+                value: g.clusters.reduce((n, c) => n + (c.metadata.cpuCores ?? 0), 0),
+                missing: !g.clusters.some((c) => c.metadata.cpuCores !== null),
+              }))}
+              onClick={(id) => chooseGroup(id, { metric: "cpu" })}
+            />
+            <Distribution
+              title={t("interconnect.storageDistribution")}
+              items={grouped.map((g) => ({
+                id: g.id,
+                name: g.name,
+                value: g.clusters.reduce((n, c) => n + (c.metadata.storageBytes ?? 0), 0),
+                missing: !g.clusters.some((c) => c.metadata.storageBytes !== null),
+              }))}
+              format={formatCapacity}
+              onClick={(id) => chooseGroup(id, { metric: "storage" })}
+            />
+            <Distribution
+              title={t("interconnect.computeDistribution")}
+              items={typeRows("computeTypes")}
+              onClick={(computeType) => showDetails({ kind: "clusters", computeType })}
+            />
+            <Distribution
+              title={t("interconnect.storageTypeDistribution")}
+              items={typeRows("storageTypes")}
+              onClick={(storageType) => showDetails({ kind: "clusters", storageType })}
+            />
+            <Distribution
+              title={t("interconnect.applicationDistribution")}
+              items={grouped.map((g) => ({
+                id: g.id,
+                name: g.name,
+                value: new Set(g.clusters.flatMap((c) => c.software.map((s) => s.name))).size,
+              }))}
+              onClick={(id) => chooseGroup(id, { kind: "applications" })}
+            />
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">{t("interconnect.empty")}</p>
+        )}
+      </section>
     </div>
   );
+  const scope = organizationId
+    ? (data.organizations[0]?.name ?? organizationId)
+    : data.organizations.length === 1
+      ? data.organizations[0]?.name
+      : t("interconnect.platformScope");
   return (
     <div className="space-y-5" data-testid="interconnect-dashboard">
-      {readOnly && query.data.canManage && (
-        <p className="text-sm text-muted-foreground">{t("cp.common.desktopManage")}</p>
-      )}
       <PageHeader
-        title={title}
+        title={viewingRelated ? t(`interconnect.${filter.kind}`) : title}
+        mapAction={mapAction}
+        breadcrumb={
+          parentList && (
+            <button
+              type="button"
+              className="mb-2 inline-flex cursor-pointer items-center gap-1.5 text-sm text-muted-foreground hover:text-brand"
+              onClick={() => {
+                setFilter(parentList.filter, parentList.page);
+                setParentList(null);
+                requestAnimationFrame(() => detailsRef.current?.focus({ preventScroll: true }));
+              }}
+            >
+              <ArrowLeft className="size-4" aria-hidden />
+              {title}
+            </button>
+          )
+        }
         meta={
-          organizationId ? (
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-              <span>{data.organizations[0]?.name ?? organizationId}</span>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+            <span>{scope}</span>
+            {organizationId && (
               <a
                 className="text-brand underline underline-offset-4"
                 href={`${mode === "operator" ? "/interconnect" : "/cp/interconnect"}${resourceHash ? `#${resourceHash}` : ""}`}
               >
                 {t("interconnect.allOrganizations")}
               </a>
-            </div>
-          ) : undefined
+            )}
+            {readOnly && query.data.canManage && <span>{t("cp.common.desktopManage")}</span>}
+          </div>
+        }
+        actions={
+          <>
+            <RefreshButton
+              variant="outline"
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
+              label={t("interconnect.refresh")}
+            />
+            {data.canManage &&
+              !viewingRelated &&
+              (
+                [
+                  ["centers", t("interconnect.addCenter")],
+                  ["clusters", t("interconnect.addCluster")],
+                  ["links", t("interconnect.addLink")],
+                ] as const
+              )
+                .filter(([kind]) => !resource || kind === resource)
+                .map(([kind, label]) => (
+                  <Button
+                    key={kind}
+                    variant="outline"
+                    disabled={kind !== "centers" && data.centers.length < 1}
+                    onClick={() => setEditor({ kind })}
+                  >
+                    {label}
+                  </Button>
+                ))}
+          </>
         }
       />
-      <div
-        className={resource ? "flex flex-wrap items-center gap-2 text-sm" : "kq-fill-row text-sm"}
+      {!resource && overview}
+      <section
+        ref={detailsRef}
+        tabIndex={-1}
+        className="scroll-mt-20 space-y-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
+        aria-label={t("interconnect.details")}
       >
-        <span className="mr-auto text-muted-foreground">
-          {data.organizations.length === 1
-            ? data.organizations[0]?.name
-            : t("interconnect.platformScope")}
-        </span>
-        <RefreshButton
-          variant="outline"
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
-          label={t("interconnect.refresh")}
-        ></RefreshButton>
-        {data.canManage &&
-          (
-            [
-              ["centers", t("interconnect.addCenter")],
-              ["clusters", t("interconnect.addCluster")],
-              ["links", t("interconnect.addLink")],
-            ] as const
-          )
-            .filter(([kind]) => !resource || kind === resource)
-            .map(([kind, label]) => (
-              <Button
-                key={kind}
-                variant="outline"
-                size="sm"
-                disabled={kind !== "centers" && data.centers.length < 1}
-                onClick={() => setEditor({ kind })}
-              >
-                {label}
-              </Button>
-            ))}
-      </div>
-      {!resource &&
-        (mode === "operator" ? (
-          <FunctionMaps ids={["D03", "G11"]} dashboard={overview} />
-        ) : (
-          overview
-        ))}
-      <section className=" border-border " aria-label={t("interconnect.details")}>
         {!resource && (
-          <div className="kq-fill-row border-b border-border py-4">
-            <h2 className="mr-auto font-semibold">{t("interconnect.details")}</h2>
-            {(
-              [
-                ["centers", t("interconnect.centers")],
-                ["clusters", t("interconnect.clusters")],
-                ["applications", t("interconnect.applications")],
-                ["links", t("interconnect.link")],
-              ] as const
-            ).map(([kind, label]) => (
-              <Button
-                key={kind}
-                size="sm"
-                variant={filter.kind === kind ? "default" : "outline"}
-                onClick={() => setFilter({ kind })}
-              >
-                {label}
-              </Button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+            <h2 className="kq-section-title text-lg font-semibold">{t("interconnect.details")}</h2>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ["centers", t("interconnect.centers")],
+                  ["clusters", t("interconnect.clusters")],
+                  ["applications", t("interconnect.applications")],
+                  ["links", t("interconnect.link")],
+                ] as const
+              ).map(([kind, label]) => (
+                <Button
+                  key={kind}
+                  size="sm"
+                  aria-pressed={filter.kind === kind}
+                  variant={filter.kind === kind ? "default" : "outline"}
+                  onClick={() => setFilter({ kind })}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
           </div>
         )}
-        <div
-          className={
-            resource
-              ? "flex flex-wrap items-center gap-2 border-b border-border py-4 text-sm"
-              : "kq-fill-row border-b border-border py-4 text-sm"
-          }
-        >
-          {resource && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {resource && !viewingRelated && (
             <>
               <Input
                 type="search"
@@ -826,6 +787,7 @@ function DashboardContent({
                 </ResourceSelectField>
               )}
               <NativeSelect
+                className="w-full sm:w-auto"
                 aria-label={t("interconnect.statusLabel")}
                 value={filter.status ?? ""}
                 onChange={(event) =>
@@ -841,6 +803,7 @@ function DashboardContent({
               </NativeSelect>
               {resource === "links" && (
                 <NativeSelect
+                  className="w-full sm:w-auto"
                   aria-label={t("interconnect.connectionType")}
                   value={networkType}
                   onChange={(event) => {
@@ -856,11 +819,10 @@ function DashboardContent({
               )}
             </>
           )}
-          {!resource && <span>{t("interconnect.filter")}</span>}
           <ResourceSelectField
             resourceType="compute-centers"
             aria-label={t("interconnect.filterCenter")}
-            className="w-full max-w-full sm:w-36"
+            className="min-w-0 max-w-full flex-[1_0_9rem] sm:w-44 sm:flex-none"
             value={filter.centerId ?? ""}
             onChange={(e) =>
               setFilter({
@@ -886,7 +848,9 @@ function DashboardContent({
             filter.computeType ? computeTypeLabel(filter.computeType, t) : null,
             filter.storageType,
             filter.application,
-            filter.status ? statusLabels[filter.status as keyof typeof statusLabels] : null,
+            !resource && filter.status
+              ? statusLabels[filter.status as keyof typeof statusLabels]
+              : null,
             filter.metric
               ? {
                   cpu: t("interconnect.cpu"),
@@ -898,18 +862,19 @@ function DashboardContent({
           ]
             .filter(Boolean)
             .map((label) => (
-              <span key={label} className=" px-2 py-1">
+              <span key={label} className="rounded bg-muted px-2 py-1 [overflow-wrap:anywhere]">
                 {label}
               </span>
             ))}
           <Button
-            size="sm"
             variant="ghost"
             onClick={() => {
               setFilter({ kind: filter.kind });
-              setSearch("");
-              setFilterOrganization("");
-              setNetworkType("");
+              if (!viewingRelated) {
+                setSearch("");
+                setFilterOrganization("");
+                setNetworkType("");
+              }
             }}
           >
             {t("interconnect.clearFilters")}
@@ -924,7 +889,7 @@ function DashboardContent({
           />
         )}
         {selectedCenter && (
-          <div className="flex flex-wrap items-center gap-3 border-b border-border py-3 text-sm">
+          <div className="flex flex-wrap items-center gap-3 border-b border-border pb-3 text-sm [overflow-wrap:anywhere]">
             <strong>{selectedCenter.metadata.name}</strong>
             {status(selectedCenter.metadata.status)}
             <span>
@@ -974,7 +939,7 @@ function DashboardContent({
                 <TableRow key={c.id}>
                   <TableCell data-label={t("interconnect.centers")}>
                     <button
-                      className="text-left text-brand underline-offset-4 hover:underline"
+                      className="text-balance text-left text-brand underline-offset-4 hover:underline [overflow-wrap:anywhere]"
                       type="button"
                       onClick={() =>
                         resource
@@ -1001,7 +966,7 @@ function DashboardContent({
                     {children.some((r) => r.metadata.cpuCores !== null)
                       ? children
                           .reduce((n, r) => n + (r.metadata.cpuCores ?? 0), 0)
-                          .toLocaleString()
+                          .toLocaleString(i18n.language)
                       : t("interconnect.missing")}
                   </TableCell>
                   <TableCell data-label={t("interconnect.storageShort")}>
@@ -1012,7 +977,10 @@ function DashboardContent({
                     )}
                   </TableCell>
                   {data.canManage && (
-                    <TableCell data-label={t("interconnect.actions")}>
+                    <TableCell
+                      data-label={t("interconnect.actions")}
+                      className="lg:[&>button]:-ml-3"
+                    >
                       <Button
                         size="sm"
                         variant="ghost"
@@ -1051,23 +1019,23 @@ function DashboardContent({
           >
             {pageRows(clusters).map((c) => (
               <TableRow key={c.id}>
-                <TableCell data-label={t("interconnect.clusters")} className="min-w-32">
+                <TableCell data-label={t("interconnect.clusters")} className="min-w-40">
                   <button
                     type="button"
-                    className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
+                    className="text-balance text-left text-brand hover:underline [overflow-wrap:anywhere]"
                     onClick={() => setSelection({ kind: "cluster", id: c.id })}
                   >
                     {c.metadata.name}
                   </button>
                 </TableCell>
-                <TableCell data-label={t("interconnect.centers")} className="min-w-32">
+                <TableCell data-label={t("interconnect.centers")} className="min-w-28 text-balance">
                   {centerName(c.centerId)}
                 </TableCell>
                 <TableCell data-label={t("interconnect.statusLabel")}>
                   {status(c.metadata.status)}
                 </TableCell>
                 <TableCell data-label={t("interconnect.cpu")}>
-                  {c.metadata.cpuCores?.toLocaleString() ?? t("interconnect.missing")}
+                  {c.metadata.cpuCores?.toLocaleString(i18n.language) ?? t("interconnect.missing")}
                 </TableCell>
                 <TableCell data-label={t("interconnect.computeTypes")}>
                   {c.metadata.computeTypes.map((type) => computeTypeLabel(type, t)).join(", ") ||
@@ -1076,28 +1044,31 @@ function DashboardContent({
                 <TableCell data-label={t("interconnect.storageCapacity")}>
                   {formatCapacity(c.metadata.storageBytes)}
                 </TableCell>
-                <TableCell data-label={t("interconnect.storageTypes")}>
+                <TableCell data-label={t("interconnect.storageTypes")} className="min-w-24">
                   {c.metadata.storageTypes.join(", ") || t("interconnect.missing")}
                 </TableCell>
                 <TableCell data-label={t("interconnect.software")}>
                   <button
                     type="button"
-                    className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
+                    className="text-balance text-left text-brand hover:underline [overflow-wrap:anywhere]"
                     onClick={() =>
                       resource
                         ? setSelection({ kind: "cluster", id: c.id })
                         : setFilter({ ...filter, kind: "applications", clusterId: c.id })
                     }
                   >
-                    {c.moduleCount != null
-                      ? t("cp.modules.count", {
-                          count: c.moduleCount,
-                          external: c.externalCount ?? 0,
-                        })
-                      : t("cp.modules.uncollected")}
-                    {" · "}
-                    {t("cp.modules.discovered")} {c.discoveredCount ?? "—"} ·{" "}
-                    {t("cp.modules.verifiedProfiles")} {c.verifiedCount ?? "—"}
+                    <span className="block">
+                      {c.moduleCount != null
+                        ? t("cp.modules.count", {
+                            count: c.moduleCount,
+                            external: c.externalCount ?? 0,
+                          })
+                        : t("cp.modules.uncollected")}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {t("cp.modules.discovered")} {c.discoveredCount ?? "—"} ·{" "}
+                      {t("cp.modules.verifiedProfiles")} {c.verifiedCount ?? "—"}
+                    </span>
                   </button>
                 </TableCell>
                 {filter.metric === "jobs" && (
@@ -1122,7 +1093,7 @@ function DashboardContent({
                   {time(c.updatedAt)}
                 </TableCell>
                 {data.canManage && (
-                  <TableCell data-label={t("interconnect.actions")}>
+                  <TableCell data-label={t("interconnect.actions")} className="lg:[&>button]:-ml-3">
                     <Button
                       size="sm"
                       variant="ghost"
@@ -1154,12 +1125,12 @@ function DashboardContent({
               ]}
               empty={!applications.length}
             >
-              {applications.map(({ cluster: c, software: s }) => (
+              {pageRows(applications).map(({ cluster: c, software: s }) => (
                 <TableRow key={`${c.id}:${s.name}`}>
                   <TableCell data-label={t("interconnect.applications")}>
                     <button
                       type="button"
-                      className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
+                      className="text-balance text-left text-brand hover:underline [overflow-wrap:anywhere]"
                       onClick={() => setFilter({ ...filter, application: s.name })}
                     >
                       {s.name}
@@ -1171,7 +1142,7 @@ function DashboardContent({
                   <TableCell data-label={t("interconnect.clusters")}>
                     <button
                       type="button"
-                      className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
+                      className="text-balance text-left text-brand hover:underline [overflow-wrap:anywhere]"
                       onClick={() => setSelection({ kind: "cluster", id: c.id })}
                     >
                       {c.metadata.name}
@@ -1210,7 +1181,7 @@ function DashboardContent({
                 <TableCell data-label={t("interconnect.link")}>
                   <button
                     type="button"
-                    className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
+                    className="text-balance text-left text-brand hover:underline [overflow-wrap:anywhere]"
                     onClick={() => setSelection({ kind: "link", id: l.id })}
                   >
                     {l.metadata.name}
@@ -1252,7 +1223,7 @@ function DashboardContent({
                   {time(l.metadata.observedAt)}
                 </TableCell>
                 {data.canManage && (
-                  <TableCell data-label={t("interconnect.actions")}>
+                  <TableCell data-label={t("interconnect.actions")} className="lg:[&>button]:-ml-3">
                     <Button
                       size="sm"
                       variant="ghost"
@@ -1303,7 +1274,7 @@ function DashboardContent({
                 {selectedCluster?.metadata.name ?? selectedLink?.metadata.name}
               </DialogTitle>
             </DialogHeader>
-            <div className="space-y-4 overflow-y-auto p-5 text-sm">
+            <div className="space-y-4 overflow-y-auto p-5 text-sm [overflow-wrap:anywhere]">
               <p className="break-all text-xs text-muted-foreground">{selection.id}</p>
               {selectedCluster && (
                 <>
@@ -1332,7 +1303,7 @@ function DashboardContent({
                   </dl>
                   {mode === "provider" && data.canManage && (
                     <a
-                      className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
+                      className="text-balance text-left text-brand hover:underline [overflow-wrap:anywhere]"
                       href={`/cp/agent-registration?organizationId=${data.centers.find((c) => c.id === selectedCluster.centerId)?.orgId}&resourceClusterId=${selectedCluster.id}`}
                     >
                       {t("cp.agentRegistration.form.enroll")}
@@ -1370,7 +1341,7 @@ function DashboardContent({
                   <Button
                     variant="outline"
                     onClick={() => {
-                      setFilter({
+                      showDetails({
                         kind: "applications",
                         centerId: selectedCluster.centerId,
                         clusterId: selectedCluster.id,
@@ -1387,9 +1358,9 @@ function DashboardContent({
                   <p>
                     <button
                       type="button"
-                      className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
+                      className="text-balance text-left text-brand hover:underline [overflow-wrap:anywhere]"
                       onClick={() => {
-                        setFilter({ kind: "clusters", centerId: selectedLink.fromCenterId });
+                        showDetails({ kind: "clusters", centerId: selectedLink.fromCenterId });
                         setSelection(null);
                       }}
                     >
@@ -1398,9 +1369,9 @@ function DashboardContent({
                     ↔{" "}
                     <button
                       type="button"
-                      className="text-left text-brand hover:underline [overflow-wrap:anywhere]"
+                      className="text-balance text-left text-brand hover:underline [overflow-wrap:anywhere]"
                       onClick={() => {
-                        setFilter({ kind: "clusters", centerId: selectedLink.toCenterId });
+                        showDetails({ kind: "clusters", centerId: selectedLink.toCenterId });
                         setSelection(null);
                       }}
                     >

@@ -1,17 +1,14 @@
-import type { PlacementTrace } from "@kuintessence/shared/browser";
 import { Link } from "@tanstack/react-router";
 import { CircleAlert, CopyPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { relativeFromNow } from "../../lib/format";
 import { toUserFacingExecutionFailure } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
-import { JobResourceMap } from "./JobResourceMap";
 import { canReuseJob, type JobDetail } from "./types";
 
 interface JobOverviewTabProps {
   job: JobDetail | undefined;
   loading: boolean;
-  placement?: PlacementTrace;
   onReuse?: (job: JobDetail) => void;
 }
 
@@ -40,7 +37,7 @@ function CommandValue({ value }: { value: string }) {
   );
 }
 
-export function JobOverviewTab({ job, loading, placement, onReuse }: JobOverviewTabProps) {
+export function JobOverviewTab({ job, loading, onReuse }: JobOverviewTabProps) {
   const { t, i18n } = useTranslation();
   const language = i18n?.resolvedLanguage ?? i18n?.language;
   if (loading || !job) {
@@ -101,7 +98,6 @@ export function JobOverviewTab({ job, loading, placement, onReuse }: JobOverview
           ) : null}
         </section>
       ) : null}
-      <JobResourceMap job={job} placement={placement} />
       {!failed && job.exitCode !== null && job.exitCode !== undefined ? (
         <p className="text-sm">{t("jobs.overview.exitCode", { value: job.exitCode })}</p>
       ) : null}

@@ -204,7 +204,6 @@ export function DataMarketPage() {
   return (
     <PageShell className="kq-list-page" data-testid="data-market-page">
       <ListPageHeader
-        className="fluent:[&>div]:flex-nowrap fluent:[&>div]:items-start fluent:[&_.kq-fill-row]:flex-none"
         mapId="G04"
         title={t("dataMarket.title")}
         actions={
@@ -393,7 +392,7 @@ export function DataMarketPage() {
         </section>
         <div className="kq-list-surface min-w-0 space-y-5">
           <section>
-            <CardHeader>
+            <CardHeader className="fluent:pt-1.5">
               <CardTitle className="kq-section-title">{t("dataMarket.createPrivate")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">

@@ -286,7 +286,7 @@ export function DataTable<TData extends RowData>({
             {table.getRowModel().rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={columns.length} className="p-0">
-                  <div className="sticky left-0 flex w-[100cqi] max-w-full items-center justify-center px-4 py-10 text-center text-sm text-muted-foreground [overflow-wrap:anywhere] sm:py-12">
+                  <div className="sticky left-0 flex w-[100cqi] max-w-full items-center justify-center px-4 py-10 text-balance text-center text-sm text-muted-foreground [overflow-wrap:anywhere] sm:py-12">
                     {emptyState ?? t("common.empty")}
                   </div>
                 </TableCell>

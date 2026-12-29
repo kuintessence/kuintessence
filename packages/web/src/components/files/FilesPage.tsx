@@ -411,6 +411,11 @@ export function FilesPage() {
     <PageShell className="kq-list-page" data-testid="files-page">
       <ListPageHeader
         mapId="G03"
+        onOpen={(node) => {
+          if (node.id !== "g03.n3") return false;
+          setShowTransfers(true);
+          return true;
+        }}
         title={t("files.title")}
         actions={
           <>
@@ -607,6 +612,7 @@ export function FilesPage() {
           onClick={() => setShowTransfers((value) => !value)}
           aria-expanded={showTransfers}
           data-testid="files-transfers-toggle"
+          data-flow-target="g03.n3"
         >
           <span className="flex items-center gap-2">
             <ListChecks className="h-4 w-4 text-muted-foreground" />

@@ -97,7 +97,9 @@ export function MaterialCatalog({
 
   return (
     <div className="min-w-0 space-y-3 py-2">
-      <h3 className="text-sm font-semibold">{t("materials.catalogTitle")}</h3>
+      <h3 className="text-sm font-semibold" tabIndex={-1} data-flow-target="g19.n2">
+        {t("materials.catalogTitle")}
+      </h3>
       <form
         className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end"
         onSubmit={(event) => {

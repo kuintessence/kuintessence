@@ -30,7 +30,13 @@ function getRecipeSessionKey(): string | null {
   return JSON.stringify([auth.email, auth.revision, auth.role, auth.expiresAt]);
 }
 
-export function RecipeRepositoriesPanel({ canManage }: { canManage: boolean }) {
+export function RecipeRepositoriesPanel({
+  canManage,
+  mapAction,
+}: {
+  canManage: boolean;
+  mapAction?: React.ReactNode;
+}) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const mobileReadOnly = useMobileMutationBlocked("/software/spack/recipe-repositories");
@@ -65,6 +71,7 @@ export function RecipeRepositoriesPanel({ canManage }: { canManage: boolean }) {
   return (
     <RepositoryPanel
       key={scope}
+      mapAction={mapAction}
       sessionKey={sessionKey}
       accessKey={accessKey}
       organizationId={organizationId}
@@ -76,6 +83,7 @@ export function RecipeRepositoriesPanel({ canManage }: { canManage: boolean }) {
 }
 
 function RepositoryPanel({
+  mapAction,
   sessionKey,
   accessKey,
   organizationId,
@@ -83,6 +91,7 @@ function RepositoryPanel({
   capabilities,
   isCurrent,
 }: {
+  mapAction?: React.ReactNode;
   sessionKey: string;
   accessKey: string;
   organizationId: string | null;
@@ -153,9 +162,14 @@ function RepositoryPanel({
       aria-label={t("recipes.title")}
       className="min-w-0 space-y-3 py-4"
       data-testid="recipe-repositories-panel"
+      data-flow-target="g19.n1"
+      tabIndex={-1}
     >
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">{t("recipes.title")}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h2 className="text-base font-semibold">{t("recipes.title")}</h2>
+          {mapAction}
+        </div>
         <Button
           size="icon"
           variant="ghost"

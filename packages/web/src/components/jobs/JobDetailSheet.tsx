@@ -22,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { JobFilesTab } from "./JobFilesTab";
 import { JobLogsTab } from "./JobLogsTab";
 import { JobOverviewTab } from "./JobOverviewTab";
+import { JobResourceMap } from "./JobResourceMap";
 import { JobResourcesTab } from "./JobResourcesTab";
 import type { JobDetail } from "./types";
 
@@ -146,10 +147,18 @@ export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetail
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent data-testid="job-detail-sheet">
         <SheetHeader className="max-h-[45dvh] min-w-0 space-y-2 overflow-y-auto">
-          <SheetTitle>
-            {visibleJob?.name ??
-              t(detailQ.error ? "jobs.error.generic" : "jobs.detail.loadingTitle")}
-          </SheetTitle>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+            <SheetTitle>
+              {visibleJob?.name ??
+                t(detailQ.error ? "jobs.error.generic" : "jobs.detail.loadingTitle")}
+            </SheetTitle>
+            {visibleJob && (
+              <JobResourceMap
+                job={visibleJob}
+                placement={traceQ.isSuccess ? traceQ.data : undefined}
+              />
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
             {visibleJob?.status ? (
               <Badge variant={statusToBadgeVariant(visibleJob.status)}>
@@ -209,12 +218,7 @@ export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetail
                 ) : null}
               </TabsList>
               <TabsContent value="overview">
-                <JobOverviewTab
-                  job={detailQ.data}
-                  onReuse={onReuse}
-                  loading={detailQ.isLoading}
-                  placement={traceQ.isSuccess ? traceQ.data : undefined}
-                />
+                <JobOverviewTab job={detailQ.data} onReuse={onReuse} loading={detailQ.isLoading} />
               </TabsContent>
               <TabsContent value="logs">
                 <JobLogsTab jobId={jobId} status={detailQ.data?.status} />
