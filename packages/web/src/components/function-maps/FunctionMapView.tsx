@@ -145,9 +145,13 @@ export function FunctionMapView({
   const canvas = useRef<HTMLElement>(null);
   const openingDestination = useRef(false);
   const [flowKey, setFlowKey] = useState(0);
-  const [selected, setSelected] = useState<string | null>(() =>
-    window.matchMedia("(min-width: 768px)").matches ? (initialNodeId ?? null) : null,
-  );
+  const [selected, setSelected] = useState<string | null>(null);
+  useEffect(() => {
+    if (!initialNodeId || !window.matchMedia("(min-width: 768px)").matches) return;
+    // Let the parent dialog enter the portal before opening its nested detail.
+    const frame = requestAnimationFrame(() => setSelected(initialNodeId));
+    return () => cancelAnimationFrame(frame);
+  }, [initialNodeId]);
   useEffect(() => {
     const media = window.matchMedia("(min-width: 768px)");
     const closeOnSmallScreen = () => {

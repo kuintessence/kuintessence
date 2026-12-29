@@ -297,6 +297,7 @@
     "status": "Status",
     "agentStatus": {
       "online": "Online",
+      "unhealthy": "Unhealthy",
       "offline": "Offline",
       "draining": "Draining"
     },

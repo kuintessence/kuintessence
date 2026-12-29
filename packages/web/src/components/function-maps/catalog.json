@@ -1344,7 +1344,7 @@
       },
       "g01.n3": {
         "labelEn": "Review",
-        "descriptionEn": "Check resources, queue and quota before submitting.",
+        "descriptionEn": "Review the queue and requested resources. Run a scheduling preview if needed.",
         "section": {
           "zh": "提交作业",
           "en": "Submit job"

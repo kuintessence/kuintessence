@@ -81,7 +81,9 @@ export function AttentionOverviewCard({
             {emptyLabel}
           </div>
         ) : null}
-        <div className="kq-attention-links grid gap-2 sm:grid-cols-2">
+        <div
+          className={`kq-attention-links grid gap-2 ${items.length === 3 ? "sm:grid-cols-[1.5fr_1fr_1fr]" : "sm:grid-cols-2"}`}
+        >
           {items.map((item) =>
             item.href ? (
               <a

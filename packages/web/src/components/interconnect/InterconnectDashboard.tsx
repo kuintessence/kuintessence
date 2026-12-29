@@ -21,7 +21,14 @@ import { ModuleInventoryPanel } from "../cp/ModuleInventoryPanel";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
 import "./interconnect.css";
 import { Button } from "../ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { PageHeader } from "../ui/page";
@@ -277,7 +284,9 @@ function DashboardContent({
     });
   };
   const mapAction =
-    !resource && mode === "operator" ? <FunctionMaps ids={["D03", "G11"]} /> : undefined;
+    !resource && mode === "operator" ? (
+      <FunctionMaps ids={["D03", "G11"]} onOpen={(node) => node.route === "/interconnect"} />
+    ) : undefined;
   const title = t(resource ? `interconnect.${resource}` : "workspace.nav.interconnect");
   const resourceHash = resource === "centers" ? "availability-zones" : resource;
   const [groupBy, setGroupBy] = useState<"center" | "cluster">("center");
@@ -658,6 +667,7 @@ function DashboardContent({
   return (
     <div className="space-y-5" data-testid="interconnect-dashboard">
       <PageHeader
+        flowTarget="d03.scope g11.scope d03.n1 g11.n2"
         title={viewingRelated ? t(`interconnect.${filter.kind}`) : title}
         mapAction={mapAction}
         breadcrumb={
@@ -1274,12 +1284,12 @@ function DashboardContent({
                 {selectedCluster?.metadata.name ?? selectedLink?.metadata.name}
               </DialogTitle>
             </DialogHeader>
-            <div className="space-y-4 overflow-y-auto p-5 text-sm [overflow-wrap:anywhere]">
-              <p className="break-all text-xs text-muted-foreground">{selection.id}</p>
+            <DialogBody className="space-y-4 text-sm [overflow-wrap:anywhere]">
               {selectedCluster && (
                 <>
                   <p>
-                    {centerName(selectedCluster.centerId)},{" "}
+                    {centerName(selectedCluster.centerId)}
+                    {" · "}
                     {status(selectedCluster.metadata.status)}
                   </p>
                   <dl className="grid grid-cols-2 gap-3">
@@ -1319,10 +1329,10 @@ function DashboardContent({
                       {t("cp.queues.title")} · {selectedCluster.queueIds.join(", ")}
                     </p>
                   )}
-                  <h3 className="font-semibold">Agent</h3>
+                  <h3 className="font-semibold">{t("dashboard.agents")}</h3>
                   {selectedCluster.agents.length ? (
                     selectedCluster.agents.map((a) => (
-                      <div key={a.id} className="break-words border-border p-2">
+                      <div key={a.id} className="break-words border-border">
                         {a.id} · {a.schedulerType} · {a.queueIds?.join(", ")} ·{" "}
                         {isObservationStale(a.observedAt)
                           ? t("interconnect.staleHeartbeat")
@@ -1338,19 +1348,6 @@ function DashboardContent({
                   ) : (
                     <p>{t("interconnect.noAgents")}</p>
                   )}
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      showDetails({
-                        kind: "applications",
-                        centerId: selectedCluster.centerId,
-                        clusterId: selectedCluster.id,
-                      });
-                      setSelection(null);
-                    }}
-                  >
-                    {t("interconnect.viewSoftware", { total: selectedCluster.software.length })}
-                  </Button>
                 </>
               )}
               {selectedLink && (
@@ -1384,7 +1381,9 @@ function DashboardContent({
                         ? "unknown"
                         : selectedLink.metadata.status,
                     )}
-                    {isObservationStale(selectedLink.metadata.observedAt) &&
+                    {selectedLink.metadata.observedAt &&
+                      selectedLink.metadata.status !== "unknown" &&
+                      isObservationStale(selectedLink.metadata.observedAt) &&
                       t("interconnect.lastStatus", {
                         status: statusLabels[selectedLink.metadata.status],
                       })}
@@ -1440,21 +1439,43 @@ function DashboardContent({
                   </dl>
                 </>
               )}
-              {data.canManage && (
-                <Button
-                  onClick={() => {
-                    setEditor({
-                      kind: selection.kind === "cluster" ? "clusters" : "links",
-                      id: selection.id,
-                      returnFocusTo: detailTrigger.current,
-                    });
-                    setSelection(null);
-                  }}
-                >
-                  {t("interconnect.editRecord")}
-                </Button>
-              )}
-            </div>
+              <p className="select-all font-mono text-xs text-muted-foreground [text-wrap:balance]">
+                ID · {selection.id}
+              </p>
+            </DialogBody>
+            {(selectedCluster || data.canManage) && (
+              <DialogFooter className="gap-2">
+                {selectedCluster && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      showDetails({
+                        kind: "applications",
+                        centerId: selectedCluster.centerId,
+                        clusterId: selectedCluster.id,
+                      });
+                      setSelection(null);
+                    }}
+                  >
+                    {t("interconnect.viewSoftware", { total: selectedCluster.software.length })}
+                  </Button>
+                )}
+                {data.canManage && (
+                  <Button
+                    onClick={() => {
+                      setEditor({
+                        kind: selection.kind === "cluster" ? "clusters" : "links",
+                        id: selection.id,
+                        returnFocusTo: detailTrigger.current,
+                      });
+                      setSelection(null);
+                    }}
+                  >
+                    {t("interconnect.editRecord")}
+                  </Button>
+                )}
+              </DialogFooter>
+            )}
           </DialogContent>
         </Dialog>
       )}

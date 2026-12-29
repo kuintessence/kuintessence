@@ -1,7 +1,15 @@
 import { decideSpackPolicy } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, Pencil, Play, Search, ShieldAlert, Upload, X } from "lucide-react";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -123,6 +131,7 @@ function formatBatchOperationFailure(
 
 export function AgentDetailSheet({
   agent,
+  initialMappingId,
   initialAction = "install",
   canManage,
   open,
@@ -130,6 +139,7 @@ export function AgentDetailSheet({
   onEdit,
 }: {
   agent: CpSoftwareAgentView | null;
+  initialMappingId?: string;
   initialAction?: BulkSoftwareOperationAction;
   canManage: boolean;
   open: boolean;
@@ -142,6 +152,7 @@ export function AgentDetailSheet({
   const requestOperation = useCpRequestSoftwareOperation();
   const requestBatchOperation = useCpRequestSoftwareOperationsBatch();
   const reviewMapping = useCpReviewPreinstalledMapping();
+  const initialMapping = useRef<HTMLDivElement>(null);
   const [operationStatusFilter, setOperationStatusFilter] = useState<
     SoftwareOperation["status"] | null
   >(null);
@@ -503,7 +514,12 @@ export function AgentDetailSheet({
         onOpenAutoFocus={(event) => {
           if (!(event.target instanceof HTMLElement)) return;
           event.preventDefault();
-          event.target.focus({ preventScroll: true });
+          if (initialMapping.current) {
+            initialMapping.current.focus({ preventScroll: true });
+            initialMapping.current.scrollIntoView({ block: "center" });
+          } else {
+            event.target.focus({ preventScroll: true });
+          }
         }}
       >
         <SheetHeader>
@@ -785,11 +801,13 @@ export function AgentDetailSheet({
                     {t("cp.software.agent.noMappings")}
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="divide-y divide-border">
                     {agent.preinstalledMappings.map((mapping) => (
                       <div
                         key={mapping.id}
-                        className=" border-border p-2 text-xs"
+                        ref={initialMappingId === mapping.id ? initialMapping : undefined}
+                        tabIndex={-1}
+                        className="py-3 text-sm [overflow-wrap:anywhere] focus:outline-2 focus:outline-offset-2 focus:outline-brand"
                         data-testid={`cp-software-preinstalled-mapping-${mapping.id}`}
                       >
                         <div className="font-mono">{mapping.localSpec}</div>

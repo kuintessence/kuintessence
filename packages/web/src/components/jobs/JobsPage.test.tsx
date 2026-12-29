@@ -349,6 +349,10 @@ test("the map opens the job submission page with the current Agent filter and pe
   });
   fireEvent.click(screen.getByRole("button", { name: "Map resource selection" }));
   expect(startSubmission).toHaveBeenCalledTimes(1);
+  expect(startSubmission).toHaveBeenCalledWith(
+    {},
+    expect.objectContaining({ mapSection: "resources" }),
+  );
   expect(screen.getByTestId("jobs-agent-filter").textContent).toContain("agent-a/b");
   expect(fetchMock.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(
     true,

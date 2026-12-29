@@ -253,6 +253,7 @@ export function useCpReviewPreinstalledMapping() {
     onSuccess: (overview) => {
       qc.setQueriesData({ queryKey: [...OVERVIEW_KEY, activeOrganizationId ?? "all"] }, overview);
       qc.invalidateQueries({ queryKey: KEY });
+      qc.invalidateQueries({ queryKey: ["cp-operations-attention", activeOrganizationId] });
     },
   });
 }

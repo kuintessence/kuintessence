@@ -60,6 +60,7 @@ export interface JobListOrigin {
   scope: AccessScopeFilter;
   pageIndex: number;
   scrollTop: number;
+  mapSection?: "resources" | "summary";
 }
 
 function jobListOwner(organizationId: string | null) {
@@ -205,8 +206,10 @@ export function JobsPage({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const submitButton = useRef<HTMLButtonElement>(null);
-  const listScroll = useRef<{ scrollTop: number; showReceipt: boolean } | null>(
-    restored ? { scrollTop: restored.scrollTop, showReceipt: false } : null,
+  const listScroll = useRef<{ scrollTop: number; showReceipt: boolean; fromMap?: boolean } | null>(
+    restored
+      ? { scrollTop: restored.scrollTop, showReceipt: false, fromMap: !!restored.mapSection }
+      : null,
   );
   const receiptButton = useRef<HTMLButtonElement>(null);
   const handleOpenJob = useCallback((job: Pick<JobRow, "id">) => {
@@ -272,7 +275,12 @@ export function JobsPage({
     const frame = requestAnimationFrame(() => {
       window.scrollTo({ top: scrollTop, behavior: "instant" });
       if (showReceipt) receiptButton.current?.focus();
-      else submitButton.current?.focus({ preventScroll: true });
+      else {
+        const mapButton = listScroll.current?.fromMap
+          ? document.querySelector<HTMLButtonElement>('[data-map-region="G01"]')
+          : null;
+        (mapButton ?? submitButton.current)?.focus({ preventScroll: true });
+      }
       listScroll.current = null;
     });
     return () => cancelAnimationFrame(frame);
@@ -287,9 +295,12 @@ export function JobsPage({
     );
   }
 
-  function startSubmission(options: { picker?: true; retryId?: string } = {}) {
+  function startSubmission(
+    options: { picker?: true; retryId?: string } = {},
+    mapSection?: JobListOrigin["mapSection"],
+  ) {
     const scrollTop = window.scrollY;
-    listScroll.current = { scrollTop, showReceipt: false };
+    listScroll.current = { scrollTop, showReceipt: false, fromMap: !!mapSection };
     onStartSubmission?.(options, {
       owner: submissionScope,
       search,
@@ -297,6 +308,7 @@ export function JobsPage({
       scope,
       pageIndex,
       scrollTop,
+      mapSection,
     });
   }
 
@@ -333,7 +345,7 @@ export function JobsPage({
         mapId="G01"
         onOpen={(node) => {
           if (node.id === "g01.n2" || node.id === "g01.n3") {
-            actions.onSubmitJob();
+            if (!loadError) startSubmission({}, node.id === "g01.n2" ? "resources" : "summary");
             return true;
           }
           return false;

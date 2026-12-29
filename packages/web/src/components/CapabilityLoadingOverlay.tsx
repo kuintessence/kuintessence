@@ -60,6 +60,15 @@ export function CapabilityLoadingOverlay({
         if (retryButton.current) retryButton.current.focus();
         else if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
       },
+      onCloseAutoFocus(event) {
+        // A deep link can mount behind the initial focus trap. Other dialogs keep priority.
+        if (document.activeElement !== document.body) return;
+        const target = document.querySelector<HTMLElement>("#main-content [data-page-focus]");
+        if (!target) return;
+        event.preventDefault();
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "center", inline: "nearest" });
+      },
     },
     retried,
   );

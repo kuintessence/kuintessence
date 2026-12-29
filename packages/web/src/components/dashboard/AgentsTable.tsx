@@ -7,16 +7,17 @@ export interface AgentsTableProps {
   agents: AgentRow[];
 }
 
-function statusVariant(status: string): "running" | "cancelled" | "default" {
+function statusVariant(status: string): "running" | "failed" | "cancelled" | "default" {
   const s = status.toUpperCase();
   if (s === "ONLINE") return "running";
+  if (s === "UNHEALTHY") return "failed";
   if (s === "OFFLINE" || s === "DRAINING") return "cancelled";
   return "default";
 }
 
 function statusLabel(status: string, translate: (key: string) => string): string {
   const normalized = status.toLowerCase();
-  if (normalized === "online" || normalized === "offline" || normalized === "draining") {
+  if (["online", "offline", "unhealthy", "draining"].includes(normalized)) {
     return translate(`dashboard.agentStatus.${normalized}`);
   }
   return status;

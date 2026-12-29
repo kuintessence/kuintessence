@@ -99,9 +99,10 @@ function ScopedMaps({ ids, runtime, onOpen, hiddenNodeIds = [], section }: Funct
   const needsFederation = models.some((model) =>
     model.nodes.some((node) => node.route.startsWith("/federation#")),
   );
+  const checkFederation = needsFederation && !!organizationId && auth.isAuthenticated && !local;
   const federation = useQuery({
     queryKey: ["federation", "current-capabilities", organizationId, auth.revision],
-    enabled: needsFederation && !!organizationId && auth.isAuthenticated && !local,
+    enabled: checkFederation,
     queryFn: async ({ signal }) =>
       FederationCurrentCapabilitiesSchema.parse(
         (
@@ -115,7 +116,7 @@ function ScopedMaps({ ids, runtime, onOpen, hiddenNodeIds = [], section }: Funct
     retry: false,
   });
   const grants =
-    !federation.isError && federation.data?.orgId === organizationId
+    checkFederation && !federation.isError && federation.data?.orgId === organizationId
       ? federation.data.effectiveCapabilities
       : [];
   const access = {
@@ -137,7 +138,7 @@ function ScopedMaps({ ids, runtime, onOpen, hiddenNodeIds = [], section }: Funct
   });
   const model = allowed.find((item) => item.id === chosen) ?? allowed[0];
   if (!model) {
-    if (platform.status !== "error" && !(needsFederation && federation.isError)) return null;
+    if (platform.status !== "error" && !(checkFederation && federation.isError)) return null;
     return (
       <div role="alert" className="flex flex-wrap items-center gap-1 text-sm text-status-failed">
         {t("functionMaps.permissionFailed")}
@@ -147,7 +148,7 @@ function ScopedMaps({ ids, runtime, onOpen, hiddenNodeIds = [], section }: Funct
           size="sm"
           onClick={() => {
             if (platform.status === "error") platform.retry();
-            if (federation.isError) void federation.refetch();
+            if (checkFederation && federation.isError) void federation.refetch();
           }}
         >
           {t("common.retry")}
@@ -196,7 +197,7 @@ function ScopedMaps({ ids, runtime, onOpen, hiddenNodeIds = [], section }: Funct
     >
       {(openDestination, initialVisit) => (
         <section aria-label={t("functionMaps.portal")} data-function-maps={ids.join(" ")}>
-          {needsFederation && (federation.isPending || federation.isError) ? (
+          {checkFederation && (federation.isPending || federation.isError) ? (
             <p role="status" className="mb-2 text-sm text-muted-foreground">
               {t("functionMaps.partialAccess")}
             </p>

@@ -26,6 +26,7 @@ export function CpSoftwarePage({
       <SoftwarePolicyTable
         key={agentId}
         initialAgentId={agentId}
+        showPendingReviews={hash === "preinstalled-reviews"}
         canManage={management.allowed}
         view={view}
         onViewChange={onViewChange}
