@@ -33,10 +33,12 @@ export function FunctionMapRegion({
 }: FunctionMapRegionProps) {
   const { t } = useTranslation();
   const mobile = useMediaQuery("(max-width: 767px)");
+  const hidden = mobile && type !== "process";
   const [openedBy, setOpenedBy] = useState<"link" | "button" | null>(initiallyOpen ? "link" : null);
   const navigating = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const Icon = icons[type];
+  const separator = type === "process" ? title.indexOf("：") : -1;
 
   function changeOpen(next: boolean) {
     if (next) navigating.current = false;
@@ -49,10 +51,10 @@ export function FunctionMapRegion({
   }
 
   useEffect(() => {
-    if (mobile) setOpenedBy(null);
-  }, [mobile]);
+    if (hidden) setOpenedBy(null);
+  }, [hidden]);
 
-  if (mobile) return null;
+  if (hidden) return null;
 
   return (
     <Dialog open={openedBy !== null} onOpenChange={changeOpen}>
@@ -71,7 +73,7 @@ export function FunctionMapRegion({
       <DialogContent
         className={
           type === "process"
-            ? "w-[min(76rem,calc(100vw-3rem))]"
+            ? "w-[min(76rem,calc(100vw-1rem))] md:w-[min(76rem,calc(100vw-3rem))]"
             : "w-max min-w-[32rem] max-w-[calc(100vw-3rem)]"
         }
         data-map-dialog={page}
@@ -86,7 +88,16 @@ export function FunctionMapRegion({
         }}
       >
         <DialogHeader>
-          <DialogTitle className={selector ? "sr-only" : undefined}>{title}</DialogTitle>
+          <DialogTitle className={selector ? "sr-only" : undefined} aria-label={title}>
+            {separator < 0 ? (
+              title
+            ) : (
+              <>
+                <span className="inline-block">{title.slice(0, separator + 1)}</span>
+                <span className="inline-block max-w-full">{title.slice(separator + 1)}</span>
+              </>
+            )}
+          </DialogTitle>
           {selector}
         </DialogHeader>
         <DialogBody>{children(openDestination, openedBy === "link")}</DialogBody>

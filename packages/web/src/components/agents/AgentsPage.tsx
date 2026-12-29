@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
@@ -15,7 +16,8 @@ export function AgentsPage() {
   const auth = getAuthState();
   const local = isLocalMode();
   const capabilityState = useMeCapabilities(auth.isAuthenticated && !local);
-  const canOpenSsh = !local && toCapabilitySet(capabilityState.data).has("terminal.open");
+  const capabilities = toCapabilitySet(capabilityState.data);
+  const canOpenSsh = !local && capabilities.has("terminal.open");
   const agentsQ = useQuery({
     queryKey: ["agents-list"],
     queryFn: () => api.get<{ agents: AgentRow[] }>("/agents"),
@@ -47,7 +49,19 @@ export function AgentsPage() {
         <CollectionView
           errorTestId="agents-list-error"
           emptyTestId="agents-empty"
-          emptyDescription={t("quickStart.noAgents")}
+          emptyTitle={t("dashboard.noAgents")}
+          emptyDescription={!local && t("quickStart.noAgents")}
+          emptyActions={
+            !local && capabilities.has("workspace.personal.access") ? (
+              <Link
+                to="/settings"
+                hash="personal/execution-accounts"
+                className="text-sm text-brand underline underline-offset-4"
+              >
+                {t("quickStart.checkAccounts")}
+              </Link>
+            ) : undefined
+          }
           data={agents}
           columns={[{ accessorKey: "siteName", header: t("ui.name") }]}
           table={{ pageSize: 10 }}

@@ -278,10 +278,12 @@ export async function listSandboxMappingReviewQueue(): Promise<SandboxMappingRev
 export async function reviewSandboxAccountMapping(
   mapping: Pick<SandboxAccountMappingView["mapping"], "id" | "requestedAt">,
   status: "approved" | "rejected" | "revoked",
+  expiresAt?: string,
 ): Promise<void> {
   await api.patch(`/sandbox/account-mappings/${mapping.id}`, {
     status,
     expectedRequestedAt: mapping.requestedAt,
+    ...(status === "approved" && expiresAt ? { expiresAt } : {}),
   });
 }
 

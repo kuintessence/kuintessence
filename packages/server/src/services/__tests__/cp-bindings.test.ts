@@ -472,6 +472,7 @@ describeIfPg("cp-bindings (PG)", () => {
 
     const approved = await bindings.software.reviewPreinstalledMapping(scope, {
       agentId: AGENT_X,
+      expectedStatus: "pending",
       mappingId: mapping.id,
       decision: "approve",
       reviewedBy: USER_A2,
@@ -483,6 +484,16 @@ describeIfPg("cp-bindings (PG)", () => {
     expect(approvedMapping?.confidence).toBe("platform-locked");
     expect(approvedMapping?.auditedBy).toBe(USER_A2);
     expect(approvedMapping?.auditedAt).not.toBeNull();
+
+    await expect(
+      bindings.software.reviewPreinstalledMapping(scope, {
+        agentId: AGENT_X,
+        mappingId: mapping.id,
+        expectedStatus: "pending",
+        decision: "reject",
+        reviewedBy: USER_A2,
+      }),
+    ).rejects.toMatchObject({ statusCode: 409 });
 
     const rejected = await bindings.software.reviewPreinstalledMapping(scope, {
       agentId: AGENT_X,

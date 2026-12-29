@@ -452,18 +452,26 @@ function makeSoftwarePort(deps: CpBindingsDeps): SoftwareGovernancePort {
       const where = and(
         eq(preinstalledSoftwareMappings.id, input.mappingId),
         eq(preinstalledSoftwareMappings.agentId, input.agentId),
+        // The review queue must not undo a decision from a different session.
+        input.expectedStatus === "pending"
+          ? isNull(preinstalledSoftwareMappings.auditedAt)
+          : undefined,
       );
-      if (input.decision === "approve") {
-        await db
-          .update(preinstalledSoftwareMappings)
-          .set({
-            confidence: "platform-locked",
-            auditedBy: input.reviewedBy,
-            auditedAt: new Date(),
-          })
-          .where(where);
-      } else {
-        await db.delete(preinstalledSoftwareMappings).where(where);
+      const change =
+        input.decision === "approve"
+          ? db.update(preinstalledSoftwareMappings).set({
+              confidence: "platform-locked",
+              auditedBy: input.reviewedBy,
+              auditedAt: new Date(),
+            })
+          : db.delete(preinstalledSoftwareMappings);
+      const changed = await change.where(where).returning();
+      if (input.expectedStatus && changed.length === 0) {
+        throw new AppError(
+          ErrorCode.VALIDATION_ERROR,
+          "Preinstalled mapping already reviewed or removed",
+          409,
+        );
       }
       return buildSoftwareOverview(deps, scope);
     },

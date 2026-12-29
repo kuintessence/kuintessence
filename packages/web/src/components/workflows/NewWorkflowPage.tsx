@@ -53,7 +53,10 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input } from "../ui/input";
-import { WorkflowEditorShell } from "../workflow/WorkflowEditorShell";
+import {
+  WorkflowEditorShell,
+  type WorkflowEditorShellHandle,
+} from "../workflow/WorkflowEditorShell";
 import { WorkflowCreationLayout } from "./WorkflowCreationLayout";
 import { type WorkflowCreationStep, WorkflowCreationStepper } from "./WorkflowCreationStepper";
 import { WorkflowInputsStep, type WorkflowInputsStepHandle } from "./WorkflowInputsStep";
@@ -207,10 +210,12 @@ export function NewWorkflowPage() {
   }, []);
   const [fileDraftId, setFileDraftId] = useState(() => crypto.randomUUID());
   const [showMissingValues, setShowMissingValues] = useState(false);
+  const editorRef = useRef<WorkflowEditorShellHandle>(null);
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
   useEffect(() => {
     if (!focusTarget) return;
-    document.getElementById(focusTarget)?.focus();
+    if (focusTarget === "workflow-node-palette") editorRef.current?.focusPalette();
+    else document.getElementById(focusTarget)?.focus();
     setFocusTarget(null);
   }, [focusTarget]);
   const [draftRequest, setDraftRequest] = useState(() => ({
@@ -477,25 +482,21 @@ export function NewWorkflowPage() {
   );
   const branchIncomplete =
     !parsed.ok && parsed.issues?.some((issue) => issue.path.includes("cases"));
+  const editIssue = parsed.ok
+    ? invalidNode
+    : t(
+        branchIncomplete
+          ? "workflows.creation.incompleteBranch"
+          : "workflows.creation.readiness.fixYaml",
+      );
+  const emptyWorkflow = parsed.ok && parsedNodeCount === 0;
   const budgetValid = isWorkflowBudgetValid(placementDraft.budgetCap);
   const warnAboutBudget =
     !queuesQ.isLoading &&
     workflowBudgetWarning(workflowEstimate, placementDraft.budgetCap) !== null;
   const checkingInputs =
     byVersionInputsQ.isLoading || ((needsQueuePricing || hasQueueReferences) && queuesQ.isLoading);
-  function submissionBlocker() {
-    if (draftLoading || draftLoadError || checkingInputs)
-      return t("workflows.creation.readinessChecking");
-    if (!workflowName.trim()) return t("workflows.creation.nameRequired");
-    if (!budgetValid) return t("workflows.creation.resources.checkBudget");
-    if (!parsed.ok)
-      return t(
-        branchIncomplete
-          ? "workflows.creation.incompleteBranch"
-          : "workflows.creation.readiness.fixYaml",
-      );
-    if (parsedNodeCount === 0) return t("workflows.creation.readiness.addNode");
-    if (invalidNode) return invalidNode;
+  function inputBlocker() {
     if (malformedValues.length) {
       return t("workflows.creation.readiness.invalidParameters", { count: invalidValues.length });
     }
@@ -524,6 +525,17 @@ export function NewWorkflowPage() {
         versions: unresolvedSubworkflowRefs.map((block) => block.workflowVersionId).join(", "),
       });
     }
+    return null;
+  }
+  const inputIssue = inputBlocker();
+  function submissionBlocker() {
+    if (draftLoading || draftLoadError || checkingInputs)
+      return t("workflows.creation.readinessChecking");
+    if (!workflowName.trim()) return t("workflows.creation.nameRequired");
+    if (!budgetValid) return t("workflows.creation.resources.checkBudget");
+    if (editIssue) return editIssue;
+    if (emptyWorkflow) return t("workflows.creation.readiness.addNode");
+    if (inputIssue) return inputIssue;
     if (hasQueueReferences && queuesQ.error) return t("workflows.creation.readiness.loadQueues");
     if (unavailableQueues.length) {
       return t("workflows.creation.readiness.chooseQueue", { count: unavailableQueues.length });
@@ -747,24 +759,25 @@ export function NewWorkflowPage() {
     setActiveStep(step);
   }
 
+  function addFirstNode() {
+    setActiveStep("edit");
+    setFocusTarget("workflow-node-palette");
+  }
+
   function goToStep(step: WorkflowCreationStep) {
     if (startOverlayOpen || step === activeStep) return;
     if (step === "edit") {
       setActiveStep(step);
       return;
     }
-    if (!parsed.ok) {
-      toast.error(
-        t(
-          branchIncomplete
-            ? "workflows.creation.incompleteBranch"
-            : "workflows.creation.readiness.fixYaml",
-        ),
-      );
+    if (editIssue) {
+      toast.error(editIssue);
       return;
     }
-    if (invalidNode) {
-      toast.error(invalidNode);
+    // An empty draft can hold parameters and a budget, but has nothing to preview.
+    if (step === "review" && emptyWorkflow) {
+      toast.error(t("workflows.creation.readiness.reviewNeedsNode"));
+      addFirstNode();
       return;
     }
     if (step === "inputs") {
@@ -861,7 +874,9 @@ export function NewWorkflowPage() {
           >
             {(!startOverlayOpen || !workflowName.trim()) && (
               <SubmissionReadinessStatus
-                emptyCanvas={parsed.ok && parsedNodeCount === 0 && Boolean(workflowName.trim())}
+                onAddNode={
+                  emptyWorkflow && workflowName.trim() && budgetValid ? addFirstNode : undefined
+                }
                 blocking={
                   !budgetValid ||
                   !parsed.ok ||
@@ -891,7 +906,7 @@ export function NewWorkflowPage() {
                 type="button"
                 size="sm"
                 onClick={() => void goToStep(needsInputs ? "inputs" : "resources")}
-                disabled={!parsed.ok || parsedNodeCount === 0 || Boolean(invalidNode)}
+                disabled={Boolean(editIssue)}
                 data-testid="workflow-title-next"
               >
                 {t("common.next")}
@@ -974,6 +989,15 @@ export function NewWorkflowPage() {
       steps={
         <WorkflowCreationStepper
           blocked={startOverlayOpen}
+          completed={{
+            edit: !emptyWorkflow && !editIssue && Boolean(workflowName.trim()),
+            inputs: !emptyWorkflow && !inputIssue && !byVersionInputsQ.isFetching,
+            resources:
+              budgetValid &&
+              !checkingInputs &&
+              !unavailableQueues.length &&
+              !(hasQueueReferences && queuesQ.error),
+          }}
           current={activeStep}
           embedded
           onChange={(step) => void goToStep(step)}
@@ -1194,6 +1218,7 @@ export function NewWorkflowPage() {
           <div className="relative min-h-80">
             {!startOverlayOpen ? (
               <WorkflowEditorShell
+                ref={editorRef}
                 value={yaml}
                 getExportYaml={() => configuredYaml()}
                 onImport={(yamlContent, name) => chooseTemplate({ yamlContent, name })}
@@ -1311,26 +1336,20 @@ export function NewWorkflowPage() {
 }
 
 function SubmissionReadinessStatus({
-  emptyCanvas,
+  onAddNode,
   ready,
   blocking,
   loading,
   message,
   t,
 }: {
-  emptyCanvas: boolean;
+  onAddNode?: () => void;
   ready: boolean;
   blocking: boolean;
   loading: boolean;
   message: string;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
-  if (emptyCanvas)
-    return (
-      <span className="text-sm fluent:sr-only" data-testid="workflow-readiness">
-        {message}
-      </span>
-    );
   if (loading) {
     return (
       <Badge
@@ -1343,6 +1362,21 @@ function SubmissionReadinessStatus({
       </Badge>
     );
   }
+  if (onAddNode)
+    return (
+      <span className="inline-flex">
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="px-0"
+          onClick={onAddNode}
+          data-testid="workflow-readiness"
+        >
+          {message}
+        </Button>
+      </span>
+    );
   return (
     <Badge
       variant={ready ? "succeeded" : blocking ? "failed" : "pending"}

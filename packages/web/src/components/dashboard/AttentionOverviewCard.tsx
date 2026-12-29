@@ -20,7 +20,6 @@ interface AttentionOverviewCardProps {
   partialFailure?: boolean;
   tone: "pending" | "failed";
   testId: string;
-  compact?: boolean;
   note?: string;
 }
 
@@ -33,7 +32,6 @@ export function AttentionOverviewCard({
   partialFailure = false,
   tone,
   testId,
-  compact = false,
   note,
 }: AttentionOverviewCardProps) {
   const knownCounts = items.flatMap((item) => (item.count == null ? [] : [item.count]));
@@ -42,21 +40,9 @@ export function AttentionOverviewCard({
   const quiet = total === 0 && !hasUnknown && !partialFailure;
   const badgeVariant = total > 0 ? tone : "outline";
 
-  if (compact && quiet) {
-    return (
-      <a
-        href={items[0]?.href}
-        data-testid={testId}
-        className="flex items-center gap-2 rounded-md py-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        <CheckCircle2 className="h-4 w-4 shrink-0 text-status-succeeded" />
-        {emptyLabel}
-      </a>
-    );
-  }
   return (
     <Card data-testid={testId} data-attention={total > 0 ? tone : "neutral"}>
-      <CardHeader className={compact ? "p-0 pb-3" : undefined}>
+      <CardHeader>
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <Icon className="h-5 w-5 shrink-0 text-brand" />
@@ -74,7 +60,7 @@ export function AttentionOverviewCard({
           )}
         </div>
       </CardHeader>
-      <CardContent className={compact ? "space-y-2 p-0" : "space-y-2"}>
+      <CardContent className="space-y-2">
         {quiet ? (
           <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
             <CheckCircle2 className="h-4 w-4 text-[var(--status-succeeded)]" />
@@ -91,10 +77,10 @@ export function AttentionOverviewCard({
                 href={item.href}
                 target={item.external ? "_blank" : undefined}
                 rel={item.external ? "noreferrer" : undefined}
-                className="group flex min-w-0 items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2 transition-colors hover:border-brand/45 hover:bg-muted/35"
+                className="group flex min-w-0 only:col-span-full items-center justify-between gap-3 rounded-md border border-border bg-background px-3 py-2 transition-colors hover:border-brand/45 hover:bg-muted/35"
                 data-testid={`${testId}-${item.key}`}
               >
-                <span className="truncate text-xs text-muted-foreground group-hover:text-foreground">
+                <span className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere] group-hover:text-foreground">
                   {item.label}
                 </span>
                 <span className="flex shrink-0 items-center gap-2">

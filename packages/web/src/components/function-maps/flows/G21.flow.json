@@ -9,31 +9,31 @@
     {
       "id": "g21.n1",
       "label": "准备材料",
-      "description": "协议、快照与环境锁",
+      "description": "核对输入版本和摘要",
       "href": "/federation#assets"
     },
     {
       "id": "g21.n2",
       "label": "提交委派",
-      "description": "核对资源与费用上限",
+      "description": "确认资源和费用上限",
       "href": "/federation#tasks"
     },
     {
       "id": "g21.n3",
       "label": "送达与执行",
-      "description": "分开显示接收和计算",
+      "description": "核查远端接收和执行",
       "href": "/federation#tasks"
     },
     {
       "id": "g21.n4",
       "label": "取回云盘",
-      "description": "复制、校验和可用",
+      "description": "核对复制结果和摘要",
       "href": "/federation#tasks"
     },
     {
       "id": "g21.n5",
       "label": "交付确认",
-      "description": "确认原结果回执",
+      "description": "导入后核对并确认回执",
       "href": "/federation#tasks"
     }
   ],

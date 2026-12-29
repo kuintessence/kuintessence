@@ -432,8 +432,17 @@
         "installedShowLess": "收起到前 {{count}} 个",
         "mappings": "预装映射",
         "noMappings": "暂无预装映射。",
-        "mappingApprove": "审核通过",
-        "mappingReject": "拒绝",
+        "mappingAsset": "软件资产 ID {{id}}",
+        "confidence": {
+          "declared": "手动声明",
+          "metadata-match": "元数据匹配",
+          "hash-match": "文件哈希匹配",
+          "platform-locked": "平台已锁定"
+        },
+        "mappingApprove": "通过并锁定",
+        "mappingReject": "拒绝关联",
+        "confirmRemoveMapping": "移除 {{spec}} 与软件资产 {{asset}} 的关联？已安装的软件将保留。",
+        "mappingChanged": "这条关联已被处理或移除。请查看最新审核列表。",
         "mappingApproved": "预装映射已审核通过。",
         "mappingRejected": "预装映射已拒绝。",
         "mappingReviewFailed": "预装映射审核失败",
@@ -852,7 +861,9 @@
         "status": "状态",
         "actions": "操作"
       },
-      "empty": "范围内暂无注册接入代理。",
+      "empty": "当前范围内尚未注册接入代理",
+      "register": "注册接入代理",
+      "registerOnDesktop": "请在电脑上完成注册。",
       "noSick": "当前没有异常接入代理",
       "noOffline": "当前没有离线接入代理",
       "checked": "最近更新 {{time}}",
@@ -902,10 +913,10 @@
           "revoked": "已撤销"
         }
       },
-      "noHealthy": "暂无健康集群"
+      "noHealthy": "当前没有健康接入代理"
     },
     "agentRegistration": {
-      "title": "集群注册",
+      "title": "接入代理注册",
       "subtitle": "注册凭证仅可使用一次。",
       "form": {
         "title": "签发注册凭证",
@@ -925,7 +936,7 @@
         "ttlHint": "60 至 2,592,000 秒（30 天）",
         "resourceCluster": "资源集群",
         "selectCluster": "选择目标集群",
-        "manageClusters": "管理集群",
+        "manageClusters": "配置可用区与集群",
         "bindCluster": "绑定到所选集群",
         "enroll": "接入 Agent",
         "pending": "待接入"

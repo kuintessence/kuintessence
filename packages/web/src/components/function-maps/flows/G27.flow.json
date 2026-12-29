@@ -9,31 +9,31 @@
     {
       "id": "g27.n1",
       "label": "登记案件",
-      "description": "绑定既有案件与合同",
+      "description": "关联原案件和合同",
       "href": "/federation#cases"
     },
     {
       "id": "g27.n2",
       "label": "获准证据",
-      "description": "按当前授权读取字段",
+      "description": "只查看获准披露的字段",
       "href": "/federation#cases"
     },
     {
       "id": "g27.n3",
       "label": "核对并裁决",
-      "description": "理由、结果与精确金额",
+      "description": "核实证据、理由和金额",
       "href": "/federation#cases"
     },
     {
       "id": "g27.n4",
       "label": "送达与存证",
-      "description": "分别跟踪双方和链",
+      "description": "核对送达和存证回执",
       "href": "/federation#cases"
     },
     {
       "id": "g27.n5",
       "label": "双方执行",
-      "description": "各机构独立批准入账",
+      "description": "双方各自批准后入账",
       "href": "/federation#commercial"
     }
   ],

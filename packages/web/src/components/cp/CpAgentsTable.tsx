@@ -9,7 +9,7 @@ import {
   ShieldX,
   X,
 } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api } from "../../lib/api-client";
@@ -21,6 +21,7 @@ import {
   useCpAgents,
   useRevokeCpAgentCert,
 } from "../../lib/use-cp-agents";
+import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { AgentCertRevokeDialog } from "../agent/AgentCertRevokeDialog";
@@ -58,13 +59,21 @@ export function CpAgentsTable({
 }) {
   const { t } = useTranslation();
   const q = useCpAgents();
+  const registrationReadOnly = useMobileMutationBlocked("/cp/agent-registration-tokens");
   const organizationName = useOrganizationName();
+  const agentList = useRef<HTMLDivElement>(null);
+  const statusFilter = useRef<HTMLButtonElement>(null);
   const [alert, setAlert] = useState(() => readClusterFilter(embedded));
   useEffect(() => {
     const syncFilter = () => setAlert(readClusterFilter(embedded));
     window.addEventListener("popstate", syncFilter);
     return () => window.removeEventListener("popstate", syncFilter);
   }, [embedded]);
+  useEffect(() => {
+    if (alert && !window.location.hash && document.activeElement === document.body) {
+      statusFilter.current?.focus();
+    }
+  }, [alert]);
   const items = (q.data ?? []).filter((agent) => {
     if (!alert) return true;
     const status = agent.status.toLowerCase();
@@ -73,6 +82,7 @@ export function CpAgentsTable({
     return status === "offline";
   });
   function clearFilter() {
+    agentList.current?.querySelector("h1")?.focus();
     setAlert(null);
     const url = new URL(window.location.href);
     url.searchParams.delete("status");
@@ -97,26 +107,32 @@ export function CpAgentsTable({
     setRootsAgentId(null);
   }, [q.error]);
 
+  const registration =
+    !embedded && registrationHref && !registrationReadOnly ? (
+      <Button asChild>
+        <a href={registrationHref}>{t("cp.agents.register")}</a>
+      </Button>
+    ) : null;
+
   return (
-    <div className="kq-agent-list space-y-5" data-testid="cp-agents-table">
+    <div className="kq-agent-list space-y-5" data-testid="cp-agents-table" ref={agentList}>
       {embedded ? (
         <h2 className="kq-section-title text-base font-semibold">{t("cp.agents.title")}</h2>
       ) : (
         <PageHeader
           title={t("cp.agents.title")}
-          tabIndex={-1}
-          data-flow-target="g05.collection g05.n2"
-          actions={
-            registrationHref ? (
-              <Button asChild>
-                <a href={registrationHref}>{t("cp.nav.agentRegistration")}</a>
-              </Button>
-            ) : null
-          }
+          flowTarget="g05.collection g05.n2"
+          actions={q.data?.length ? registration : null}
         />
       )}
       {alert && (
-        <Button type="button" variant="outline" onClick={clearFilter}>
+        <Button
+          ref={statusFilter}
+          data-page-focus={!window.location.hash || undefined}
+          type="button"
+          variant="outline"
+          onClick={clearFilter}
+        >
           {t(`cp.common.agentStatus.${alert}`)}
           <X aria-label={t("interconnect.clearFilters")} />
         </Button>
@@ -163,7 +179,13 @@ export function CpAgentsTable({
               </Button>
             </>
           ) : (
-            t("cp.agents.empty")
+            <>
+              <p className="text-base font-medium text-foreground">{t("cp.agents.empty")}</p>
+              {registration}
+              {!embedded && registrationHref && registrationReadOnly && (
+                <p>{t("cp.agents.registerOnDesktop")}</p>
+              )}
+            </>
           )}
         </div>
       ) : (

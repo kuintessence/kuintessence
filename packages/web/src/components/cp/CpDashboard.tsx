@@ -1,6 +1,16 @@
-import { Activity, AlertTriangle, CheckCircle2, HardDrive, Layers, ServerOff } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  HardDrive,
+  Layers,
+  ServerOff,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { usePlatformCapability } from "../../lib/platform-capabilities";
 import { useCpDashboard } from "../../lib/use-cp-dashboard";
+import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -21,9 +31,17 @@ function formatBytes(bytes: number) {
   return { amount: amount.toFixed(decimals), unit: units[unitIndex] };
 }
 
+const agentMetrics = [
+  { key: "agentsHealthy", status: "healthy", icon: Layers, tone: "succeeded" },
+  { key: "agentsSick", status: "sick", icon: AlertTriangle, tone: "failed" },
+  { key: "agentsOffline", status: "offline", icon: ServerOff, tone: "default" },
+] as const;
+
 export function CpDashboard() {
   const { t } = useTranslation();
   const dashboard = useCpDashboard();
+  const management = usePlatformCapability("workspace.provider.manage");
+  const registrationReadOnly = useMobileMutationBlocked("/cp/agent-registration-tokens");
 
   const metrics = dashboard.error ? undefined : dashboard.data;
   const isLoading = dashboard.isLoading || !metrics;
@@ -113,38 +131,53 @@ export function CpDashboard() {
           <h2 id="cp-health-heading" className="kq-section-title text-sm font-semibold">
             {t("cp.dashboard.groups.agents")}
           </h2>
-          <OperationalSummary
-            label={t("cp.dashboard.summary.healthyAgentRate")}
-            value={
-              isLoading
-                ? "—"
-                : agentTotal > 0
-                  ? `${healthyAgentRate}%`
-                  : t("cp.dashboard.summary.noAgents")
-            }
-          />
+          {isLoading || agentTotal > 0 ? (
+            <OperationalSummary
+              label={t("cp.dashboard.summary.healthyAgentRate")}
+              value={isLoading ? "—" : `${healthyAgentRate}%`}
+            />
+          ) : (
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-muted-foreground">
+              <span>{t("cp.dashboard.summary.noAgents")}</span>
+              {management.allowed &&
+                (registrationReadOnly ? (
+                  <span>{t("cp.agents.registerOnDesktop")}</span>
+                ) : (
+                  <a
+                    className="inline-flex items-center gap-1 text-brand hover:underline"
+                    href="/cp/agent-registration"
+                  >
+                    {t("cp.agents.register")}
+                    <ArrowUpRight aria-hidden="true" className="size-4" />
+                  </a>
+                ))}
+            </div>
+          )}
         </div>
         <div className="kq-ops-health grid grid-cols-1 gap-x-3 gap-y-1 border-y border-border py-2 sm:grid-cols-3">
-          <KpiTile
-            title={t("cp.dashboard.kpi.agentsHealthy")}
-            icon={Layers}
-            tone={!isLoading && metrics.agentsHealthy > 0 ? "succeeded" : "default"}
-            value={isLoading ? "—" : metrics.agentsHealthy}
-            testId="cp-kpi-agentsHealthy"
-          />
-          <KpiTile
-            title={t("cp.dashboard.kpi.agentsSick")}
-            icon={AlertTriangle}
-            tone={!isLoading && metrics.agentsSick > 0 ? "failed" : "default"}
-            value={isLoading ? "—" : metrics.agentsSick}
-            testId="cp-kpi-agentsSick"
-          />
-          <KpiTile
-            title={t("cp.dashboard.kpi.agentsOffline")}
-            icon={ServerOff}
-            value={isLoading ? "—" : metrics.agentsOffline}
-            testId="cp-kpi-agentsOffline"
-          />
+          {agentMetrics.map(({ key, status, icon, tone }) => {
+            const value = isLoading ? null : metrics[key];
+            const tile = (
+              <KpiTile
+                key={key}
+                title={t(`cp.dashboard.kpi.${key}`)}
+                icon={icon}
+                tone={value ? tone : "default"}
+                value={value ?? "—"}
+                testId={`cp-kpi-${key}`}
+              />
+            );
+            if (!management.allowed || isLoading || agentTotal === 0) return tile;
+            return (
+              <a
+                key={key}
+                href={`/cp/agents?status=${status}`}
+                className="grid min-w-0 rounded-lg text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                {tile}
+              </a>
+            );
+          })}
         </div>
       </section>
 

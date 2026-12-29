@@ -9,31 +9,31 @@
     {
       "id": "g09.n2",
       "label": "数据资产",
-      "description": "先创建或选择数据资产，再为它导入版本。",
+      "description": "新建或选择所属资产",
       "href": "/cp/data"
     },
     {
       "id": "g09.n1",
       "label": "选择来源",
-      "description": "选择集群文件、上传文件或网盘中的文件。",
+      "description": "指定待导入的文件",
       "href": "/cp/data"
     },
     {
       "id": "g09.n3",
       "label": "数据版本",
-      "description": "内容与不可变标识",
+      "description": "核对版本号和导入状态",
       "href": "/cp/data"
     },
     {
       "id": "g09.n4",
       "label": "发布与审批",
-      "description": "可见范围、访问申请",
+      "description": "设置范围并审核申请",
       "href": "/cp/data#data-requests"
     },
     {
       "id": "g09.n5",
       "label": "消费目录",
-      "description": "用户发现与申请",
+      "description": "查看目标机构可见版本",
       "href": "/data-market"
     }
   ],

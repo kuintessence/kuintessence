@@ -66,7 +66,8 @@ describe("SandboxAccountMappingsPanel", () => {
     expect(await screen.findByText("sandbox.accounts.noPublishedTitle")).toBeTruthy();
     const manageLink = screen.getByText("sandbox.accounts.manageCatalog").closest("a");
     expect(manageLink?.getAttribute("href")).toBe("/cp/accounts");
-    expect(screen.getByLabelText("sandbox.accounts.candidate").hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByLabelText("sandbox.accounts.candidate")).toBeNull();
+    expect(screen.queryByText("sandbox.accounts.request")).toBeNull();
   });
 
   test("offers catalog management to a provider membership capability", async () => {
@@ -130,8 +131,9 @@ describe("SandboxAccountMappingsPanel", () => {
     sandboxClient.listCandidates.mockResolvedValue([candidate]);
     render(<SandboxAccountMappingsPanel />, { wrapper: Wrapper });
     expect(await screen.findByText("sandbox.accounts.status.pending")).toBeTruthy();
+    const expiresAt = "2099-04-12T10:15:00.000Z";
     sandboxClient.listMappings.mockResolvedValue([
-      { account: candidate, mapping: { ...mapping, status: "approved" } },
+      { account: candidate, mapping: { ...mapping, status: "approved", expiresAt } },
     ]);
     try {
       act(() => {
@@ -140,11 +142,12 @@ describe("SandboxAccountMappingsPanel", () => {
       });
       expect(await screen.findByText("sandbox.accounts.status.approved")).toBeTruthy();
       expect(screen.queryByText("sandbox.accounts.status.pending")).toBeNull();
+      expect(screen.getByText("settings.review.until").getAttribute("datetime")).toBe(expiresAt);
     } finally {
       focusManager.setFocused(undefined);
     }
   });
-  test("disables a selected candidate after another session gets it approved", async () => {
+  test("hides a selected candidate after another session gets it approved", async () => {
     sandboxClient.listMappings.mockResolvedValue([]);
     sandboxClient.listCandidates.mockResolvedValue([candidate]);
     render(<SandboxAccountMappingsPanel />, { wrapper: Wrapper });
@@ -172,9 +175,9 @@ describe("SandboxAccountMappingsPanel", () => {
         focusManager.setFocused(true);
       });
       await screen.findByText("sandbox.accounts.status.approved");
-      expect((screen.getByText("sandbox.accounts.request") as HTMLButtonElement).disabled).toBe(
-        true,
-      );
+      expect(screen.queryByText("sandbox.accounts.request")).toBeNull();
+      expect(screen.getByText("sandbox.accounts.noMoreCandidates")).toBeTruthy();
+      expect(screen.getByText("settings.review.permanent")).toBeTruthy();
       expect(sandboxClient.requestMapping).not.toHaveBeenCalled();
     } finally {
       focusManager.setFocused(undefined);

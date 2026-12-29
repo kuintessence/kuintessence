@@ -182,6 +182,7 @@ const preview: SoftwareAvailabilityPreview = {
 afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   sessionStorage.clear();
 });
 
@@ -1595,7 +1596,7 @@ describe("SoftwarePolicyTable", () => {
         decision: "approve",
       });
     });
-    expect(await screen.findByText("platform-locked")).toBeTruthy();
+    expect(await screen.findByText("cp.software.agent.confidence.platform-locked")).toBeTruthy();
     expect(screen.queryByTestId("cp-software-preinstalled-approve-mapping-approve-1")).toBeNull();
   });
 
@@ -1652,7 +1653,11 @@ describe("SoftwarePolicyTable", () => {
 
     render(<SoftwarePolicyTable />, { wrapper: makeWrapper() });
     fireEvent.click(await screen.findByText("cp.software.agent.inspect"));
-    fireEvent.click(await screen.findByTestId("cp-software-preinstalled-reject-mapping-reject-1"));
+    const reject = await screen.findByTestId("cp-software-preinstalled-reject-mapping-reject-1");
+    vi.stubGlobal("confirm", vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true));
+    fireEvent.click(reject);
+    expect(cpClient.reviewPreinstalledMapping).not.toHaveBeenCalled();
+    fireEvent.click(reject);
 
     await waitFor(() => {
       expect(cpClient.reviewPreinstalledMapping).toHaveBeenCalledWith({

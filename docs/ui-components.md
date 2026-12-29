@@ -158,6 +158,6 @@ bun packages/web/visual/verify-job-controls.mjs
 
 ### 示意图展示与统一偏好
 
-`PageHeader` 的 `mapAction` 将图表入口放在标题旁边。`FunctionMaps` 过滤权限、定位节点并导航到业务控件。`FunctionMapRegion` 按需打开弹窗，同一区域有多张图时在弹窗内选择。页面本身始终保留数据、筛选与操作。从作业流程进入资源选择或提交确认时，焦点分别落在“资源与调度”和“作业概览”，不自动预检或提交。算网一览的同页入口保留机构范围和当前筛选。`MapPreferencesPanel` 在个人中心「外观与界面」配置连线效果。账号隔离和旧链接兼容规则见[功能示意图说明](architecture/function-maps.md)。
+`PageHeader` 的 `mapAction` 将图表入口放在标题旁边。`FunctionMaps` 过滤权限、定位节点并导航到业务控件。`FunctionMapRegion` 按需打开弹窗，同一区域有多张图时在弹窗内选择。业务流程按步骤展示名称与简介，窄屏改用带前序条件的列表，资源关系与运行状态图仅在 768px 及以上显示。页面本身始终保留数据、筛选与操作。从作业流程进入资源选择或提交确认时，焦点分别落在“资源与调度”和“作业概览”，不自动预检或提交。算网一览的同页入口保留机构范围和当前筛选。`MapPreferencesPanel` 在个人中心「外观与界面」配置连线效果。账号隔离和旧链接兼容规则见[功能示意图说明](architecture/function-maps.md)。
 
 浏览器夹具 `e2e/map-workflow.spec.ts` 使用正式组件和构建 CSS，离线检查工作流编辑、输入、资源、预览四步，以及标题入口、节点详情、逐层回焦和全局外观；不启动平台服务或提交业务变更。

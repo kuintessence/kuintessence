@@ -42,9 +42,39 @@ test("identifies the applicant by name and email and removes a reviewed request"
   expect(screen.queryByText(/internal-user-id/)).toBeNull();
   fireEvent.click(screen.getByText("settings.review.open"));
   expect(mocks.review).not.toHaveBeenCalled();
+  expect((screen.getByLabelText("settings.review.permanent") as HTMLInputElement).checked).toBe(
+    true,
+  );
   fireEvent.click(await screen.findByText("settings.review.approve"));
-  await waitFor(() => expect(mocks.review).toHaveBeenCalledWith(row.mapping, "approved"));
+  await waitFor(() =>
+    expect(mocks.review).toHaveBeenCalledWith(row.mapping, "approved", undefined),
+  );
   expect(await screen.findByText("settings.review.empty")).toBeTruthy();
+});
+
+test("checks a custom deadline in local time and sends the selected instant", async () => {
+  mocks.list.mockResolvedValue([row]);
+  render(<SandboxMappingReviewPanel />, { wrapper: wrapper() });
+  fireEvent.click(await screen.findByText("settings.review.open"));
+  fireEvent.click(screen.getByLabelText("settings.review.setExpiry"));
+  const approve = screen.getByText("settings.review.approve").closest("button");
+  const deadline = screen.getByLabelText("settings.review.expiresAt");
+  expect(approve?.disabled).toBe(true);
+  fireEvent.change(deadline, { target: { value: "2020-01-01T10:00" } });
+  expect(screen.getByText("settings.review.invalidExpiry")).toBeTruthy();
+  expect(approve?.disabled).toBe(true);
+  expect(screen.getByText("settings.review.reject").closest("button")?.disabled).toBe(false);
+  const localTime = "2099-04-12T18:15";
+  fireEvent.change(deadline, { target: { value: localTime } });
+  expect(screen.getByText("settings.review.approvalSummary")).toBeTruthy();
+  fireEvent.click(screen.getByText("settings.review.approve"));
+  await waitFor(() =>
+    expect(mocks.review).toHaveBeenCalledWith(
+      row.mapping,
+      "approved",
+      new Date(localTime).toISOString(),
+    ),
+  );
 });
 
 test("cannot review without delegation and switches the cached queue with the organization", async () => {

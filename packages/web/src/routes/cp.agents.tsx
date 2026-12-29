@@ -7,7 +7,7 @@ export const Route = createFileRoute("/cp/agents")({
   component: () => (
     <CpManageBoundary>
       <OrganizationQueryScope>
-        <CpAgentsTable showQueueLinks />
+        <CpAgentsTable showQueueLinks registrationHref="/cp/agent-registration" />
       </OrganizationQueryScope>
     </CpManageBoundary>
   ),

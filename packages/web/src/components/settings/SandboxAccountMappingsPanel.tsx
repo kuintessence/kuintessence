@@ -73,11 +73,8 @@ export function SandboxAccountMappingsPanel() {
   const allCandidates = candidatesQuery.data ?? [];
   const candidates = allCandidates.filter((candidate) => !activeAccountIds.has(candidate.id));
   const canManageCatalog = providerManagement.allowed;
-  const candidateUnavailable =
-    candidatesQuery.isLoading ||
-    candidatesQuery.isError ||
-    mappingsQuery.isLoading ||
-    mappingsQuery.isError;
+  const loading = candidatesQuery.isLoading || mappingsQuery.isLoading;
+  const loadError = candidatesQuery.error ?? mappingsQuery.error;
   const selectedCandidate = candidates.find((candidate) => candidate.id === candidateId);
 
   return (
@@ -89,72 +86,82 @@ export function SandboxAccountMappingsPanel() {
         </CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">
-        {candidates.length > 0 ? (
-          <p className="text-sm text-muted-foreground">{t("sandbox.accounts.subtitle")}</p>
-        ) : null}
-        <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
-          <ResourceSelectField
-            resourceType="execution-account-mappings"
-            recent
-            expandable
-            value={selectedCandidate?.id ?? ""}
-            onChange={(event) => setCandidateId(event.target.value)}
-            aria-label={t("sandbox.accounts.candidate")}
-            disabled={candidateUnavailable || candidates.length === 0}
-            className="min-w-0"
-          >
-            <option value="">
-              {t(
-                !candidateUnavailable && candidates.length === 0
-                  ? "sandbox.accounts.noMoreCandidates"
-                  : "sandbox.accounts.selectCandidate",
+        {loadError ? (
+          <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+            <p className="text-status-failed">
+              {toUserFacingError(
+                loadError,
+                t(
+                  candidatesQuery.error
+                    ? "sandbox.accounts.candidateLoadFailed"
+                    : "sandbox.accounts.mappingLoadFailed",
+                ),
               )}
-            </option>
-            {candidates.map((candidate) => (
-              <option key={candidate.id} value={candidate.id}>
-                {candidate.siteName}, {candidate.displayName}, {candidate.schedulerType}
-              </option>
-            ))}
-          </ResourceSelectField>
-          <Button
-            size="sm"
-            onClick={() => selectedCandidate && requestMutation.mutate(selectedCandidate.id)}
-            disabled={candidateUnavailable || !selectedCandidate || requestMutation.isPending}
-          >
-            {t("sandbox.accounts.request")}
-          </Button>
-        </div>
-        {candidatesQuery.isLoading ? (
-          <div className="flex items-center gap-2 p-3 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" />
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={refresh}
+              disabled={candidatesQuery.isFetching || mappingsQuery.isFetching}
+            >
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : loading ? (
+          <div role="status" className="flex items-center gap-2 py-3 text-sm text-muted-foreground">
+            <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
             {t("sandbox.accounts.loadingCandidates")}
           </div>
-        ) : candidatesQuery.error instanceof Error ? (
-          <div className=" p-3 text-sm text-[var(--status-failed)]">
-            {toUserFacingError(candidatesQuery.error, t("sandbox.accounts.candidateLoadFailed"))}
+        ) : candidates.length > 0 ? (
+          <div className="grid gap-2">
+            <p className="text-sm text-muted-foreground">{t("sandbox.accounts.subtitle")}</p>
+            <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
+              <ResourceSelectField
+                resourceType="execution-account-mappings"
+                recent
+                expandable
+                value={selectedCandidate?.id ?? ""}
+                onChange={(event) => setCandidateId(event.target.value)}
+                aria-label={t("sandbox.accounts.candidate")}
+                disabled={requestMutation.isPending}
+                className="min-w-0"
+              >
+                <option value="">{t("sandbox.accounts.selectCandidate")}</option>
+                {candidates.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {candidate.siteName}, {candidate.displayName}, {candidate.schedulerType}
+                  </option>
+                ))}
+              </ResourceSelectField>
+              <Button
+                size="sm"
+                onClick={() => selectedCandidate && requestMutation.mutate(selectedCandidate.id)}
+                disabled={!selectedCandidate || requestMutation.isPending}
+              >
+                {t("sandbox.accounts.request")}
+              </Button>
+            </div>
           </div>
-        ) : allCandidates.length === 0 &&
-          !candidateUnavailable &&
-          (mappings.length === 0 || canManageCatalog) ? (
-          <div className="flex flex-col gap-3 py-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-            <div className="font-medium">{t("sandbox.accounts.noPublishedTitle")}</div>
-            {canManageCatalog ? (
-              <Button asChild variant="outline" size="sm" className="shrink-0">
+        ) : (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <p className="text-muted-foreground">
+              {t(
+                allCandidates.length
+                  ? "sandbox.accounts.noMoreCandidates"
+                  : "sandbox.accounts.noPublishedTitle",
+              )}
+            </p>
+            {canManageCatalog && (
+              <Button asChild variant="outline" size="sm">
                 <a href="/cp/accounts" target="_blank" rel="noreferrer">
                   {t("sandbox.accounts.manageCatalog")}
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               </Button>
-            ) : null}
+            )}
           </div>
-        ) : null}
-        {mappingsQuery.error instanceof Error ? (
-          <div className="text-sm text-[var(--status-failed)]">
-            {toUserFacingError(mappingsQuery.error, t("sandbox.accounts.mappingLoadFailed"))}
-          </div>
-        ) : mappingsQuery.isLoading ? (
-          <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
-        ) : mappings.length > 0 ? (
+        )}
+        {!mappingsQuery.isError && mappings.length > 0 ? (
           <div className="divide-y divide-border border-t border-border" aria-live="polite">
             {mappings.map(({ account, mapping }) => (
               <div
@@ -184,6 +191,17 @@ export function SandboxAccountMappingsPanel() {
                       <span>
                         {t("jobs.queueLabel")} · {account.allowedQueues.join(", ")}
                       </span>
+                    ) : null}
+                    {mapping.expiresAt ? (
+                      <time dateTime={mapping.expiresAt} className="tabular-nums">
+                        {t("settings.review.until", {
+                          date: new Date(mapping.expiresAt).toLocaleString(i18n?.language, {
+                            timeZoneName: "short",
+                          }),
+                        })}
+                      </time>
+                    ) : mapping.status === "approved" ? (
+                      <span>{t("settings.review.permanent")}</span>
                     ) : null}
                     {mapping.requestedAt ? (
                       <time dateTime={mapping.requestedAt} className="tabular-nums">

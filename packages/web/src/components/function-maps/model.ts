@@ -34,7 +34,11 @@ export interface MapNode {
   symbol?: "task" | "condition" | "wait" | "end";
   capability?: string;
   applicantSection?: MapText;
-  reviewStatus?: Pick<MapNode, "route" | "name" | "section" | "purpose" | "prerequisites">;
+  applicantSummary?: MapText;
+  reviewStatus?: Pick<
+    MapNode,
+    "route" | "name" | "section" | "purpose" | "summary" | "prerequisites"
+  >;
 }
 export interface MapEdge {
   dashed?: boolean;

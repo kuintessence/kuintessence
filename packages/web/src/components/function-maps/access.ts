@@ -88,7 +88,12 @@ export function visibleMap(model: FunctionMap, access: MapAccess): FunctionMap {
     if (node.capability && !access.federation.has(node.capability)) continue;
     if (canSeeMapRoute(node.route, access)) {
       if (node.applicantSection && !canReviewSoftware) {
-        nodes.push({ ...node, section: node.applicantSection });
+        nodes.push({
+          ...node,
+          section: node.applicantSection,
+          summary: node.applicantSummary ?? node.summary,
+          purpose: node.applicantSummary ?? node.purpose,
+        });
       } else {
         nodes.push(node);
       }

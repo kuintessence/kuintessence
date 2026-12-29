@@ -111,6 +111,12 @@ test("a wrapped process exposes all steps and conditions to keyboard users", () 
   expect(Array.from(buttons, (button) => button.getAttribute("data-id"))).toEqual(
     model.nodes.map((node) => node.id),
   );
+  const summaries = Array.from(
+    buttons,
+    (button) => button.querySelector(".function-map-step-description")?.textContent,
+  );
+  expect(summaries).toEqual(model.nodes.map((node) => node.summary?.zh));
+  expect(summaries.every(Boolean)).toBe(true);
   for (const edge of model.edges) {
     const button = container.querySelector(`[data-id="${edge.source}"]`);
     const description = document.getElementById(button?.getAttribute("aria-describedby") ?? "");
