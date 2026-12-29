@@ -801,13 +801,13 @@ export function AgentDetailSheet({
                     {t("cp.software.agent.noMappings")}
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="divide-y divide-border">
                     {agent.preinstalledMappings.map((mapping) => (
                       <div
                         key={mapping.id}
                         ref={initialMappingId === mapping.id ? initialMapping : undefined}
                         tabIndex={-1}
-                        className="rounded-md border border-border p-3 text-sm [overflow-wrap:anywhere] focus:outline-2 focus:outline-brand"
+                        className="py-3 text-sm [overflow-wrap:anywhere] focus:outline-2 focus:outline-offset-2 focus:outline-brand"
                         data-testid={`cp-software-preinstalled-mapping-${mapping.id}`}
                       >
                         <div className="font-mono">{mapping.localSpec}</div>
