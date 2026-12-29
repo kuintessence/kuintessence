@@ -669,6 +669,6 @@ K3s graceful shutdown 后只清理无进程的特定空 cgroup；不要为释放
 
 ### 通知投递
 
-Server 在 PostgreSQL 中保存收件箱与投递队列。邮件通道需同时配置 `NOTIFICATION_SMTP_URL` 和 `NOTIFICATION_MAIL_FROM`，SMTP 凭据通过 Secret 注入。用户在个人中心开启邮件后，通知发往其登录邮箱。Webhook 只接受公开 HTTPS 端点，以用户设置的密钥对原始请求体计算 HMAC-SHA256，签名位于 `x-kq-signature`。接收端使用 `payload.id` 去重。每个通道重试最多 12 次，邮件重试复用 Message-ID。
+Server 在 PostgreSQL 中保存收件箱与投递队列。邮件通道需同时配置 `NOTIFICATION_SMTP_URL` 和 `NOTIFICATION_MAIL_FROM`，SMTP 凭据通过 Secret 注入。用户在个人中心的“通知”页开启邮件后，支持邮件投递的通知发往其登录邮箱。云存储配额审批结果仅写入站内收件箱，不进入外部投递队列。Webhook 只接受公开 HTTPS 端点，以用户设置的密钥对原始请求体计算 HMAC-SHA256，签名位于 `x-kq-signature`。接收端使用 `payload.id` 去重。每个通道重试最多 12 次，邮件重试复用 Message-ID。
 
 Redis 是可选组件。Compose 使用 `--profile redis`（或 `COMPOSE_PROFILES=redis`）启用；单容器 AIO 使用 `KQ_AIO_REDIS_ENABLED=true`。已有外部调用方的部署可继续启用原实例及数据卷。

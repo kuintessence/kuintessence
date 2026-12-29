@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { downloadAuthedFile } from "../../lib/api-client";
@@ -18,24 +18,10 @@ import { PageHeader } from "../ui/page";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { MeteringChart } from "./MeteringChart";
 import { MeteringWebhooks } from "./MeteringWebhooks";
+import { recentRange, reportBoundary } from "./report-time-range";
 
 const PERIODS: MeteringPeriod[] = ["raw", "hourly", "daily", "monthly"];
 const GROUPINGS: MeteringGrouping[] = ["user", "org", "cluster", "app"];
-
-function pad(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
-/** Format a Date as a `datetime-local` input value (`YYYY-MM-DDTHH:mm`). */
-function toLocalInput(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function localToIso(local: string): string | null {
-  const t = Date.parse(local);
-  if (Number.isNaN(t)) return null;
-  return new Date(t).toISOString();
-}
 
 const QUERY_LIMIT = 1000;
 
@@ -54,33 +40,30 @@ export function MeteringPage({
 }: MeteringPageProps) {
   const { t } = useTranslation();
 
-  const now = useMemo(() => new Date(), []);
-  const weekAgo = useMemo(() => new Date(now.getTime() - 7 * 24 * 3600 * 1000), [now]);
-
-  const [from, setFrom] = useState<string>(() => toLocalInput(weekAgo));
-  const [to, setTo] = useState<string>(() => toLocalInput(now));
+  const [range, setRange] = useState(() => recentRange(7));
   const [period, setPeriod] = useState<MeteringPeriod>("raw");
   const [grouping, setGrouping] = useState<MeteringGrouping>("org");
   const activeOrganizationId = useActiveOrganizationId(scopeToActiveOrganization);
 
-  const fromIso = localToIso(from);
-  const toIso = localToIso(to);
+  const fromIso = reportBoundary(range.from, "from");
+  const toIso = reportBoundary(range.to, "to");
   const rangeError =
     !fromIso || !toIso
       ? t("cp.metering.invalidRange")
       : Date.parse(fromIso) > Date.parse(toIso)
         ? t("cp.metering.fromAfterTo")
         : null;
+  // Rollups retain organization, user and cluster, but no application key.
+  const unsupportedGrouping = grouping === "app" && period !== "raw";
+  const filtersValid = !rangeError && !unsupportedGrouping;
+  const filters = { from: fromIso ?? "", to: toIso ?? "", period, grouping };
   const q = useMeteringQuery(
     {
-      from: fromIso ?? "",
-      to: toIso ?? "",
-      period,
-      grouping,
+      ...filters,
       limit: QUERY_LIMIT,
       ...(activeOrganizationId ? { orgIds: [activeOrganizationId] } : {}),
     },
-    !rangeError,
+    filtersValid,
   );
   const rows = q.data?.rows ?? [];
   const organizationName = useOrganizationName(grouping === "org");
@@ -88,43 +71,49 @@ export function MeteringPage({
 
   const [format, setFormat] = useState("csv");
   const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<{ path: string; message: string } | null>(null);
+  const exportParams = new URLSearchParams({ ...filters, format });
+  if (activeOrganizationId) exportParams.set("orgIds", activeOrganizationId);
+  const exportPath = `/metering/export?${exportParams.toString()}`;
+  const canExport = filtersValid && !exporting && !q.error && rows.length > 0;
 
   async function onExport(): Promise<void> {
-    if (!fromIso || !toIso || rangeError) return;
+    if (!canExport) return;
     setExporting(true);
     setExportError(null);
     try {
-      const qs = new URLSearchParams({
-        from: fromIso,
-        to: toIso,
-        period,
-        grouping,
-        format,
-      });
-      if (activeOrganizationId) qs.set("orgIds", activeOrganizationId);
-      await downloadAuthedFile(
-        `/metering/export?${qs.toString()}`,
-        `metering-${period}-${grouping}.${format}`,
-      );
+      await downloadAuthedFile(exportPath, `metering-${period}-${grouping}.${format}`);
     } catch (err) {
-      setExportError(toUserFacingError(err, t("cp.metering.loadFailed")));
+      setExportError({
+        path: exportPath,
+        message: toUserFacingError(err, t("cp.metering.loadFailed")),
+      });
     } finally {
       setExporting(false);
     }
   }
 
-  const hideOverview = q.error || rangeError;
+  function showRawRecords() {
+    setPeriod("raw");
+    document.getElementById("metering-period")?.focus();
+  }
+
+  const hideOverview = q.error || !filtersValid;
   const overview = hideOverview ? null : q.isLoading ? (
     <div className="text-sm text-muted-foreground">{t("cp.metering.loading")}</div>
   ) : rows.length === 0 ? (
     <div
-      className="flex h-32 items-center justify-center border-border text-sm text-muted-foreground"
+      className="flex min-h-32 flex-col items-center justify-center gap-2 py-4 text-center text-sm text-muted-foreground"
       data-testid="metering-empty"
       data-flow-target="g10.n2"
       tabIndex={-1}
     >
-      {t("cp.metering.empty")}
+      <p>{t("cp.metering.empty", { level: t(`cp.metering.period.${period}`) })}</p>
+      {period !== "raw" && (
+        <Button type="button" variant="link" size="sm" onClick={showRawRecords}>
+          {t("cp.metering.switchToRaw")}
+        </Button>
+      )}
     </div>
   ) : (
     <>
@@ -221,7 +210,7 @@ export function MeteringPage({
             <Button
               variant="outline"
               data-testid="metering-export"
-              disabled={exporting || rows.length === 0 || Boolean(rangeError)}
+              disabled={!canExport}
               onClick={onExport}
             >
               {exporting ? t("cp.metering.exporting") : t("cp.metering.export")}
@@ -230,9 +219,13 @@ export function MeteringPage({
         }
       />
 
-      {exportError ? (
-        <div className="text-xs text-status-failed" data-testid="metering-export-error">
-          {t("cp.metering.exportFailed")}: {exportError}
+      {exportError?.path === exportPath ? (
+        <div
+          role="alert"
+          className="text-xs text-status-failed"
+          data-testid="metering-export-error"
+        >
+          {t("cp.metering.exportFailed")}: {exportError.message}
         </div>
       ) : null}
 
@@ -244,6 +237,8 @@ export function MeteringPage({
               id="metering-period"
               data-testid="metering-period"
               data-flow-target="g10.n1"
+              aria-invalid={unsupportedGrouping}
+              aria-describedby={unsupportedGrouping ? "metering-grouping-error" : undefined}
               value={period}
               onChange={(e) => setPeriod(e.target.value as MeteringPeriod)}
             >
@@ -259,6 +254,8 @@ export function MeteringPage({
             <NativeSelect
               id="metering-grouping"
               data-testid="metering-grouping"
+              aria-invalid={unsupportedGrouping}
+              aria-describedby={unsupportedGrouping ? "metering-grouping-error" : undefined}
               value={grouping}
               onChange={(e) => setGrouping(e.target.value as MeteringGrouping)}
             >
@@ -269,6 +266,22 @@ export function MeteringPage({
               ))}
             </NativeSelect>
           </div>
+          {unsupportedGrouping && (
+            <div className="col-span-full flex flex-wrap items-center gap-x-3 @min-[55rem]:col-span-2 @min-[55rem]:col-start-1 @min-[55rem]:row-start-2">
+              <p id="metering-grouping-error" className="text-xs text-status-failed" role="alert">
+                {t("cp.metering.noAppBreakdown")}
+              </p>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="px-0 max-sm:min-h-11"
+                onClick={showRawRecords}
+              >
+                {t("cp.metering.switchToRaw")}
+              </Button>
+            </div>
+          )}
           <div className="kq-form-field">
             <label htmlFor="metering-from">{t("cp.metering.from")}</label>
             <Input
@@ -277,8 +290,8 @@ export function MeteringPage({
               aria-invalid={!!rangeError}
               aria-describedby={rangeError ? "metering-range-error" : undefined}
               type="datetime-local"
-              value={from}
-              onChange={(e) => setFrom(e.target.value)}
+              value={range.from}
+              onChange={(event) => setRange({ ...range, from: event.target.value })}
             />
           </div>
           <div className="kq-form-field">
@@ -289,24 +302,38 @@ export function MeteringPage({
               aria-invalid={!!rangeError}
               aria-describedby={rangeError ? "metering-range-error" : undefined}
               type="datetime-local"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
+              value={range.to}
+              onChange={(event) => setRange({ ...range, to: event.target.value })}
             />
           </div>
           {rangeError && (
-            <p
-              id="metering-range-error"
-              className="col-span-full text-xs text-status-failed @min-[55rem]:col-start-3"
-              data-testid="metering-range-error"
-              role="alert"
-            >
-              {rangeError}
-            </p>
+            <div className="col-span-full flex flex-wrap items-center gap-x-3 @min-[55rem]:col-start-3">
+              <p
+                id="metering-range-error"
+                className="text-xs text-status-failed"
+                data-testid="metering-range-error"
+                role="alert"
+              >
+                {rangeError}
+              </p>
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="px-0 max-sm:min-h-11"
+                onClick={() => {
+                  setRange(recentRange(7));
+                  document.getElementById("metering-from")?.focus();
+                }}
+              >
+                {t("cp.metering.resetRange")}
+              </Button>
+            </div>
           )}
         </CardContent>
       </section>
 
-      {q.error ? (
+      {q.error && filtersValid ? (
         <div
           className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"
           data-testid="metering-error"
@@ -317,7 +344,7 @@ export function MeteringPage({
             type="button"
             variant="outline"
             size="sm"
-            disabled={q.isFetching || Boolean(rangeError)}
+            disabled={q.isFetching}
             onClick={() => void q.refetch()}
           >
             {t("common.retry")}

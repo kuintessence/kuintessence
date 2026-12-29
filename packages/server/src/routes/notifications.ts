@@ -30,19 +30,20 @@ const preferenceSchema = z.strictObject({
 
 export function createNotificationRoutes(service: NotificationService) {
   const r = new Hono();
-  r.get("/notifications", async (c) =>
-    c.json({
-      items: await service.inbox(
-        recipient(c),
-        z.coerce
-          .number()
-          .int()
-          .min(0)
-          .max(2147483647)
-          .parse(c.req.query("offset") ?? 0),
-      ),
-    }),
+  r.get("/notifications/unread-count", async (c) =>
+    c.json({ count: await service.unreadCount(recipient(c)) }),
   );
+  r.get("/notifications", async (c) => {
+    const userId = recipient(c);
+    const offset = z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(2147483647)
+      .parse(c.req.query("offset") ?? 0);
+    const unread = z.enum(["true", "false"]).default("false").parse(c.req.query("unread"));
+    return c.json(await service.inbox(userId, offset, unread === "true"));
+  });
   r.get("/notifications/preferences", async (c) => c.json(await service.preferences(recipient(c))));
   r.put(
     "/notifications/preferences",

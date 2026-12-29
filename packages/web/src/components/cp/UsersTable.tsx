@@ -16,7 +16,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 
 export function UsersTable() {
   const { t } = useTranslation();
-  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const search = searchInput.trim();
   const activeOrganizationId = useActiveOrganizationId();
   const [pagination, setPagination] = useState({ organizationId: activeOrganizationId, page: 0 });
   if (pagination.organizationId !== activeOrganizationId) {
@@ -114,9 +115,10 @@ export function UsersTable() {
           <Input
             id="cp-users-search"
             placeholder={t("cp.users.searchPlaceholder")}
-            value={search}
+            type="search"
+            value={searchInput}
             onChange={(e) => {
-              setSearch(e.target.value);
+              setSearchInput(e.target.value);
               setPage(0);
             }}
             className="max-sm:min-h-11"
@@ -191,7 +193,7 @@ export function UsersTable() {
                 size="sm"
                 className="min-h-11"
                 onClick={() => {
-                  setSearch("");
+                  setSearchInput("");
                   setPage(0);
                   document.getElementById("cp-users-search")?.focus();
                 }}

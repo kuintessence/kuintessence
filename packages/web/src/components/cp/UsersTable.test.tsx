@@ -123,7 +123,7 @@ describe("UsersTable read-only governance", () => {
     fireEvent.click(await screen.findByText("cp.users.nextPage"));
     await screen.findByText("page-50@example.test");
     fireEvent.change(nativeControl(screen.getByTestId("cp-users-search")), {
-      target: { value: "Alice" },
+      target: { value: "  Alice  " },
     });
     await waitFor(() => expect(urls.at(-1)).toContain("search=Alice&limit=50&offset=0"));
     await screen.findByText("page-0@example.test");

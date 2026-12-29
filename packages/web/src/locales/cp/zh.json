@@ -849,7 +849,12 @@
         "revokedAt": "撤销于：{{value}}",
         "expiresAt": "过期于：{{value}}"
       },
-      "totalCount": "共 {{total}} 条事件"
+      "totalCount": "共 {{total}} 条事件",
+      "appliedWindow": "上次查询 · {{from}} 至 {{to}}",
+      "allActions": "全部动作和目标",
+      "restoreFilters": "还原查询条件",
+      "resetRange": "恢复最近 24 小时",
+      "eventId": "审计编号"
     },
     "agents": {
       "title": "接入代理",
@@ -1085,7 +1090,7 @@
     "metering": {
       "title": "用量计量",
       "subtitle": "按所选机构汇总",
-      "periodLabel": "周期",
+      "periodLabel": "记录层级",
       "groupingLabel": "分组维度",
       "from": "起始",
       "to": "结束",
@@ -1094,7 +1099,7 @@
       "partialResult": "当前显示 {{total}} 条中的前 {{shown}} 条。导出包含全部匹配记录。",
       "loading": "加载使用量…",
       "loadFailed": "加载用量数据失败",
-      "empty": "该时间窗口内暂无使用量。",
+      "empty": "该时段暂无{{level}}。",
       "exportFormat": "导出格式",
       "export": "导出",
       "exporting": "导出中…",
@@ -1107,10 +1112,10 @@
         "jobCount": "作业数"
       },
       "period": {
-        "raw": "原始",
-        "hourly": "按小时",
-        "daily": "按天",
-        "monthly": "按月"
+        "raw": "原始记录",
+        "hourly": "小时汇总",
+        "daily": "日汇总",
+        "monthly": "月汇总"
       },
       "grouping": {
         "user": "用户",
@@ -1146,7 +1151,10 @@
           "failures": "失败次数",
           "actions": "操作"
         }
-      }
+      },
+      "resetRange": "恢复最近 7 天",
+      "noAppBreakdown": "汇总记录未保留应用信息。",
+      "switchToRaw": "切换为原始记录"
     }
   }
 }

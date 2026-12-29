@@ -68,6 +68,10 @@ vi.mock("./cp/ProviderOrganizationSelector", () => ({
   ProviderOrganizationSelector: () => <div data-testid="sidebar-organization-selector" />,
 }));
 
+vi.mock("./NotificationBell", () => ({
+  NotificationBell: () => <a href="/settings#personal/notifications">Notifications</a>,
+}));
+
 vi.mock("./ThemeProvider", () => ({
   useTheme: () => ({ theme: "light", setTheme: vi.fn(), resolved: "light" as const }),
 }));

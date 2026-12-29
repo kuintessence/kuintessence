@@ -1,4 +1,8 @@
-import type { CloudStorageOverview } from "@kuintessence/shared/browser";
+import {
+  type CloudStorageOverview,
+  type StorageQuotaRequestStatus,
+  StorageQuotaRequestStatusSchema,
+} from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clock3, Database, HardDrive, Loader2, Save } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -40,8 +44,11 @@ interface QuotaRequestRow {
   requestedQuotaBytes: number;
   requestedExpiresAt: string | null;
   reason: string;
-  status: string;
+  status: StorageQuotaRequestStatus;
   createdAt: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  decisionNote: string | null;
 }
 
 interface PolicyDraft {
@@ -208,9 +215,6 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
   };
 
   const overview = overviewQ.data;
-  const pendingRequests = (requestsQ.data?.requests ?? []).filter(
-    (request) => request.status === "pending",
-  );
 
   const quotaReview = (
     <RequestReviewQueue
@@ -220,13 +224,20 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
       readOnly={mobileReadOnly}
       noteMode="optional"
       noteVisibility={t("files.quota.noteVisible")}
-      requests={pendingRequests.map((request) => {
+      statusLabels={Object.fromEntries(
+        StorageQuotaRequestStatusSchema.options.map((status) => [
+          status,
+          t(`files.quota.status.${status}`),
+        ]),
+      )}
+      searchPlaceholder={t("settings.review.searchWithNotes")}
+      requests={(requestsQ.data?.requests ?? []).map((request) => {
         const name = request.userDisplayName || request.userEmail || request.userId;
         const expires = request.requestedExpiresAt ? new Date(request.requestedExpiresAt) : null;
-        const impact = request.impact;
-        const period = expires
-          ? t("settings.review.until", { date: expires.toLocaleString(i18n?.language) })
-          : t("settings.review.permanent");
+        const pending = request.status === "pending";
+        const impact = pending ? request.impact : undefined;
+        const periodLabel = t("files.quota.requestedPeriod");
+        const period = expires?.toLocaleString(i18n?.language) ?? t("settings.review.permanent");
         const amount = formatQuota(request.requestedQuotaBytes);
         const timing =
           impact?.effectiveAfter && !impact.redundant
@@ -237,11 +248,19 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
             : null;
         return {
           id: request.id,
+          status: request.status,
+          decidedAt: request.decidedAt,
+          decisionNote: request.decisionNote,
           title: name,
-          identifierLabel: t("files.quota.applicantId"),
           summary: (
             <div className="space-y-2 rounded-md bg-muted/60 px-4 py-3">
-              <dl className="kq-summary-grid grid-cols-2 sm:grid-cols-[1fr_1fr_1.25fr]">
+              <dl
+                className={
+                  impact
+                    ? "kq-summary-grid grid-cols-2 sm:grid-cols-[1fr_1fr_1.25fr]"
+                    : "kq-summary-grid grid-cols-[auto_1fr]"
+                }
+              >
                 {impact && (
                   <div>
                     <dt>{t("files.quota.current")}</dt>
@@ -252,9 +271,9 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
                   <dt>{t("files.quota.requestedTotal")}</dt>
                   <dd className="text-xl font-semibold leading-6 text-brand">{amount}</dd>
                 </div>
-                <div className="col-span-2 sm:col-span-1">
-                  <dt>{t("files.quota.period")}</dt>
-                  <dd>{expires ? expires.toLocaleString(i18n?.language) : period}</dd>
+                <div className={impact ? "col-span-2 sm:col-span-1" : undefined}>
+                  <dt>{periodLabel}</dt>
+                  <dd>{period}</dd>
                 </div>
               </dl>
               {timing && <p className="text-sm">{timing}</p>}
@@ -266,18 +285,22 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
                   current: formatQuota(impact.currentBytes),
                   value: amount,
                 })
-              : amount,
-            period,
+              : `${t("files.quota.requestedTotal")} ${amount}`,
+            `${periodLabel} ${period}`,
             timing,
           ]
             .filter(Boolean)
-            .join(" · "),
+            .join("\n"),
           requester: request.userEmail || name,
-          identifiers: [request.userId],
+          identifiers: {
+            [t("settings.review.requestId")]: request.id,
+            [t("files.quota.applicantId")]: request.userId,
+            ...(request.decidedBy ? { [t("settings.review.reviewerId")]: request.decidedBy } : {}),
+          },
           reason: request.reason,
           createdAt: request.createdAt,
           approvalBlocked:
-            expires && expires.getTime() <= Date.now()
+            pending && expires && expires.getTime() <= Date.now()
               ? t("settings.review.expired")
               : impact?.redundant
                 ? t("files.quota.noIncrease")
@@ -288,7 +311,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
         await api.post(`/admin/storage/quota-requests/${requestId}/decision`, { decision, note });
         void queryClient.invalidateQueries({ queryKey: ["admin-storage-overview"] });
       }}
-      refresh={() => void requestsQ.refetch()}
+      refresh={() => requestsQ.refetch()}
     />
   );
   if (reviewOnly) return quotaReview;

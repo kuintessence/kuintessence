@@ -5,6 +5,7 @@ import {
   netdriveTransferLog,
   netdriveUploadReservations,
   type PgDb,
+  type PgTransaction,
   storageQuotaGrants,
   storageQuotaPolicies,
   storageQuotaRequests,
@@ -24,6 +25,27 @@ import {
   type StorageScope,
 } from "@kuintessence/shared";
 import { and, desc, eq, getTableColumns, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+
+import { enqueueNotification } from "./notifications";
+
+async function notifyQuotaDecision(
+  tx: PgTransaction,
+  request: typeof storageQuotaRequests.$inferSelect,
+) {
+  if (request.scope !== "cloud" || request.scopeId !== "global") return;
+  const gigabytes = request.requestedQuotaBytes / 1024 ** 3;
+  await enqueueNotification(
+    tx,
+    {
+      userId: request.userId,
+      orgId: null,
+      eventKey: `cloud-quota:${request.id}:${request.status}`,
+      kind: `cloud-quota.${request.status}`,
+      message: Number.isInteger(gigabytes) ? `${gigabytes} GB` : `${request.requestedQuotaBytes} B`,
+    },
+    { inboxOnly: true },
+  );
+}
 
 function quotaPeriod(grant: typeof storageQuotaGrants.$inferSelect): QuotaPeriod {
   return { quotaBytes: grant.quotaBytes, expiresAt: grant.expiresAt?.toISOString() ?? null };
@@ -293,6 +315,7 @@ export class StorageQuotaService {
           grantedBy: userId,
           note: "根据配额策略自动批准",
         });
+        await notifyQuotaDecision(tx, request);
       }
       return request;
     });
@@ -419,6 +442,7 @@ export class StorageQuotaService {
           note: input.note,
         });
       }
+      if (updated) await notifyQuotaDecision(tx, updated);
       return updated;
     });
   }

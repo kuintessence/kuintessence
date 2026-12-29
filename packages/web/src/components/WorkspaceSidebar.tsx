@@ -233,7 +233,7 @@ export function WorkspaceSidebar({
         {expanded || fluent ? (
           <div className="flex min-w-0 flex-1 flex-col">
             {expanded && (
-              <div className="space-y-3 border-b border-sidebar-border p-3 empty:hidden">
+              <div className="@container space-y-3 border-b border-sidebar-border p-3 empty:hidden">
                 {activeDomain && (!fluent || activeDomain.id === "platform") ? (
                   <WorkspaceContextHeader
                     domain={activeDomain}
@@ -369,7 +369,7 @@ function WorkspaceContextHeader({
   const Icon = domain.icon;
   const content = (
     <>
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand">
+      <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand @min-[11rem]:flex">
         <Icon className="h-5 w-5" />
       </span>
       <span className="min-w-0 flex-1 text-left">
@@ -425,10 +425,10 @@ function WorkspaceContextHeader({
                             <ItemIcon className="h-4 w-4" />
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate font-medium">
+                            <span className="block whitespace-normal break-words font-medium">
                               {t(`settings.operations.link.${item.key}.title`)}
                             </span>
-                            <span className="block truncate text-[11px] text-muted-foreground">
+                            <span className="block whitespace-normal break-words text-[11px] text-muted-foreground">
                               {allowed
                                 ? t(`settings.operations.link.${item.key}.description`)
                                 : t("settings.operations.requiresRole", {

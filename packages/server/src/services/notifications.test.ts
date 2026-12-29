@@ -51,7 +51,10 @@ describe("notification channels", () => {
     await Promise.all(
       [1, 2].map(() => db.transaction((tx) => enqueueNotification(tx, inboxEvent))),
     );
-    const inbox = await service.inbox(id, 0);
+    const { items: inbox, hasNext } = await service.inbox(id, 0);
+    expect(hasNext).toBe(false);
+    expect(await service.unreadCount(id)).toBe(1);
+    expect(await service.unreadCount(crypto.randomUUID())).toBe(0);
     expect(inbox).toHaveLength(1);
     const notice = inbox[0];
     if (!notice) throw new Error("Missing inbox notification");
@@ -59,7 +62,9 @@ describe("notification channels", () => {
       statusCode: 404,
     });
     await service.read(id, notice.id);
-    expect((await service.inbox(id, 0))[0]?.readAt).toBeInstanceOf(Date);
+    expect((await service.inbox(id, 0)).items[0]?.readAt).toBeInstanceOf(Date);
+    expect((await service.inbox(id, 0, true)).items).toHaveLength(0);
+    expect(await service.unreadCount(id)).toBe(0);
     const now = new Date(Date.now() + 1000);
     await Promise.all([service.deliverDue(() => now), service.deliverDue(() => now)]);
     expect(emails).toEqual([notice.id]);

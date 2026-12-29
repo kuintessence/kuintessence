@@ -2,17 +2,15 @@ import {
   quotaRequestImpact,
   StorageQuotaRequestCreateSchema,
   type StorageQuotaSummary,
-  type StorageScope,
 } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, ChevronRight, Loader2, RefreshCw, Send } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { AlertCircle, Loader2, RefreshCw, Send } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ApiError, api } from "../../lib/api-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -25,6 +23,15 @@ import {
 } from "../ui/dialog";
 import { Input, Textarea } from "../ui/input";
 import { fmtBytes, formatQuota } from "./path-picker-utils";
+import { type QuotaRequestRow, StorageQuotaHistory } from "./StorageQuotaHistory";
+import {
+  draftFromRequest,
+  EMPTY_QUOTA_DRAFT,
+  loadQuotaDraft,
+  type QuotaDraft,
+  quotaDraftKey,
+  saveQuotaDraft,
+} from "./storage-quota-draft";
 
 interface StorageQuotaRequestDialogProps {
   open: boolean;
@@ -33,18 +40,8 @@ interface StorageQuotaRequestDialogProps {
   summaryLoading?: boolean;
   summaryError?: string | null;
   onRetrySummary?: () => void;
-}
-
-interface QuotaRequestRow {
-  id: string;
-  scope: StorageScope;
-  scopeId: string;
-  requestedQuotaBytes: number;
-  requestedExpiresAt: string | null;
-  status: string;
-  decisionNote?: string | null;
-  reason: string;
-  createdAt: string;
+  targetRequestId?: string;
+  onCloseFocus?: () => void;
 }
 
 export function StorageQuotaRequestDialog({
@@ -54,37 +51,87 @@ export function StorageQuotaRequestDialog({
   summaryLoading = false,
   summaryError = null,
   onRetrySummary,
+  targetRequestId,
+  onCloseFocus,
 }: StorageQuotaRequestDialogProps) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
-  const [quotaGb, setQuotaGb] = useState("");
-  const [expiresAt, setExpiresAt] = useState("");
-  const [reason, setReason] = useState("");
+  const [draftKey] = useState(quotaDraftKey);
+  const [draft, setDraft] = useState(() => loadQuotaDraft(draftKey));
+  const [draftSaved, setDraftSaved] = useState(true);
+  const { quotaGb, expiresAt, reason } = draft;
+  const [view, setView] = useState<"form" | "history" | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const expiryInputRef = useRef<HTMLInputElement>(null);
+  function updateDraft(next: QuotaDraft) {
+    setDraft(next);
+    setDraftSaved(saveQuotaDraft(draftKey, next));
+  }
+  function updateExpiry(input: HTMLInputElement) {
+    // Incomplete datetime-local fields expose the same empty value as a permanent request.
+    updateDraft({ ...draft, expiresAt: input.value, incompleteExpiry: input.validity.badInput });
+    if (fieldError?.field === "expires-at") setFieldError(null);
+  }
+  function rememberIncompleteExpiry(input: HTMLInputElement) {
+    // Chromium can skip input/change events when a blank field becomes partially filled.
+    if (input.validity.badInput && !draft.incompleteExpiry) updateExpiry(input);
+  }
+  function editRequest(request?: QuotaRequestRow) {
+    if (request) updateDraft(draftFromRequest(request));
+    setView("form");
+    setFieldError(null);
+    setSubmitError(null);
+    requestAnimationFrame(() => {
+      const field = request ? "#storage-quota-reason" : "#storage-quota-gb";
+      formRef.current?.querySelector<HTMLElement>(field)?.focus();
+    });
+  }
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [fieldError, setFieldError] = useState<{ field: string; key: string } | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const close = () => {
     if (submittingRef.current) return;
+    if (dirty && !draftSaved) {
+      if (!window.confirm(t("files.quota.discardUnsaved"))) return;
+      updateDraft(EMPTY_QUOTA_DRAFT);
+    }
     setFieldError(null);
     setSubmitError(null);
+    setView(null);
     onOpenChange(false);
   };
   const requestsQ = useQuery({
     queryKey: ["storage-quota-requests"],
     queryFn: () => api.get<{ requests: QuotaRequestRow[] }>("/storage/quota-requests"),
     enabled: open,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
-  const dirty = Boolean(quotaGb || expiresAt || reason);
+  const dirty = Boolean(quotaGb || expiresAt || draft.incompleteExpiry || reason);
   const cloudRequests = (requestsQ.data?.requests ?? []).filter(
     (request) => request.scope === "cloud" && request.scopeId === "global",
   );
   const pending = cloudRequests.find((request) => request.status === "pending");
+  const source = cloudRequests.find((request) => request.id === draft.sourceRequestId);
+  const hasHistory = cloudRequests.length > 0 || targetRequestId !== undefined;
+  const showForm =
+    !pending &&
+    !requestsQ.isError &&
+    !requestsQ.isLoading &&
+    summary?.policy.requestMode !== "disabled" &&
+    (!hasHistory || view === "form" || (view === null && dirty && targetRequestId === undefined));
+  useEffect(() => {
+    if (open && showForm && view === null) {
+      formRef.current?.querySelector<HTMLElement>("#storage-quota-gb")?.focus();
+    }
+  }, [open, showForm, view]);
   const requestedGb = Number(quotaGb);
   const requestedBytes = requestedGb * 1024 ** 3;
   const expiry = expiresAt ? new Date(expiresAt) : null;
   const impact =
     summary &&
+    !draft.incompleteExpiry &&
     Number.isInteger(requestedGb) &&
     requestedGb > 0 &&
     (!expiry || expiry.getTime() > Date.now())
@@ -101,7 +148,11 @@ export function StorageQuotaRequestDialog({
     !summary ||
     summary.policy.requestMode === "disabled";
   function describeImpact() {
-    if (!impact || !summary || summaryUnavailable) return null;
+    if (!summary || summaryUnavailable) return null;
+    if (!quotaGb && Number.isFinite(summary.availableBytes)) {
+      return t("files.quota.available", { value: formatQuota(summary.availableBytes) });
+    }
+    if (!impact) return null;
     const limit = summary.policy.maxQuotaBytes;
     if (limit != null && requestedBytes > limit) return null;
     if (impact.redundant) {
@@ -123,7 +174,7 @@ export function StorageQuotaRequestDialog({
   }
   const impactText = describeImpact();
   const submit = async (form: HTMLFormElement) => {
-    if (submittingRef.current || summaryUnavailable || !summary || pending) return;
+    if (submittingRef.current || summaryUnavailable || !summary || !showForm) return;
     const invalid = (field: string, key: string) => {
       setFieldError({ field, key });
       form.querySelector<HTMLElement>(`#storage-quota-${field}`)?.focus();
@@ -131,6 +182,11 @@ export function StorageQuotaRequestDialog({
     setSubmitError(null);
     if (!Number.isInteger(requestedGb) || requestedGb < 1) {
       invalid("gb", "files.quota.invalidQuota");
+      return;
+    }
+    if (draft.incompleteExpiry || expiryInputRef.current?.validity.badInput) {
+      updateDraft({ ...draft, expiresAt: "", incompleteExpiry: true });
+      expiryInputRef.current?.focus();
       return;
     }
     if (expiry && (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= Date.now())) {
@@ -169,11 +225,13 @@ export function StorageQuotaRequestDialog({
     try {
       await api.post("/storage/quota-requests", input.data);
       toast.success(t("files.quota.requestCreated"));
-      setQuotaGb("");
-      setExpiresAt("");
-      setReason("");
-      queryClient.invalidateQueries({ queryKey: ["storage-quota-requests"] });
-      queryClient.invalidateQueries({ queryKey: ["storage-summary"] });
+      updateDraft(EMPTY_QUOTA_DRAFT);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["storage-quota-requests"] }),
+        queryClient.invalidateQueries({ queryKey: ["storage-summary"] }),
+      ]);
+      setView("history");
+      if (targetRequestId !== undefined) onOpenChange(true);
     } catch (error) {
       void requestsQ.refetch();
       void queryClient.invalidateQueries({ queryKey: ["storage-summary"] });
@@ -197,7 +255,26 @@ export function StorageQuotaRequestDialog({
     ) : null;
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && close()}>
-      <DialogContent outsideDismissPolicy="when-pristine" dirty={dirty} dismissible={!submitting}>
+      <DialogContent
+        outsideDismissPolicy="when-pristine"
+        dirty={dirty}
+        dismissible={!submitting}
+        onOpenAutoFocus={(event) => {
+          if (!(event.currentTarget instanceof HTMLElement)) return;
+          const target = event.currentTarget.querySelector<HTMLElement>(
+            'summary[aria-current="true"], #storage-quota-gb',
+          );
+          if (target) {
+            event.preventDefault();
+            target.focus();
+          }
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!onCloseFocus) return;
+          event.preventDefault();
+          onCloseFocus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t("files.quota.title")}</DialogTitle>
           <DialogDescription className="sr-only">{t("files.quota.description")}</DialogDescription>
@@ -250,197 +327,210 @@ export function StorageQuotaRequestDialog({
               </Button>
             </div>
           )}
-          <form
-            hidden={Boolean(pending)}
-            id="storage-quota-form"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit(event.currentTarget);
-            }}
-          >
-            <fieldset
-              disabled={submitting || summary?.policy.requestMode === "disabled"}
-              className="min-w-0 space-y-4 disabled:opacity-70"
+          {requestsQ.isLoading ? (
+            <StatusMessage icon={<Loader2 className="animate-spin motion-reduce:animate-none" />}>
+              {t("files.quota.historyLoading")}
+            </StatusMessage>
+          ) : requestsQ.error ? (
+            <StatusMessage icon={<AlertCircle />} error>
+              <span className="flex-1">
+                {toUserFacingError(requestsQ.error, t("files.quota.historyLoadFailed"))}
+              </span>
+              <Button type="button" variant="outline" size="sm" onClick={() => requestsQ.refetch()}>
+                {t("common.retry")}
+              </Button>
+            </StatusMessage>
+          ) : !showForm && hasHistory ? (
+            <StorageQuotaHistory
+              key={targetRequestId}
+              requests={cloudRequests}
+              targetRequestId={targetRequestId}
+              onEdit={dirty || pending || summaryUnavailable ? undefined : editRequest}
+            />
+          ) : null}
+          {showForm && (
+            <form
+              ref={formRef}
+              className="space-y-4"
+              noValidate
+              onSubmit={(event) => event.preventDefault()}
             >
-              <div className="kq-field-grid sm:grid-cols-2">
-                <div className="kq-form-field">
-                  <label htmlFor="storage-quota-gb">{t("files.quota.requestedGb")}</label>
-                  <Input
-                    id="storage-quota-gb"
-                    presets={false}
-                    aria-describedby={
-                      [
-                        !summaryUnavailable &&
-                          summary?.policy.maxQuotaBytes != null &&
-                          "storage-quota-limit",
-                        errorFor("gb") && "storage-quota-gb-error",
-                        impactText && "storage-quota-impact",
-                      ]
-                        .filter(Boolean)
-                        .join(" ") || undefined
-                    }
-                    type="number"
-                    min="1"
-                    step="1"
-                    max={
-                      summary?.policy.maxQuotaBytes != null
-                        ? summary.policy.maxQuotaBytes / 1024 ** 3
-                        : undefined
-                    }
-                    value={quotaGb}
-                    required
-                    aria-invalid={errorFor("gb") || impact?.redundant}
-                    onChange={(event) => {
-                      setQuotaGb(event.target.value);
-                      if (errorFor("gb")) setFieldError(null);
-                    }}
-                  />
-                  {!summaryUnavailable && summary?.policy.maxQuotaBytes != null ? (
-                    <span id="storage-quota-limit" className="block text-xs text-muted-foreground">
-                      {t("files.quota.limit", { value: formatQuota(summary.policy.maxQuotaBytes) })}
+              <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
+                <h3 className="text-base font-semibold">
+                  {t(source ? "files.quota.revise" : "files.quota.action")}
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {!hasHistory && !dirty && (
+                    <span className="text-sm text-muted-foreground">
+                      {t("files.quota.noRequests")}
                     </span>
-                  ) : null}
-                  {errorMessage("gb")}
-                  {impact && impactText && (
-                    <p
-                      className={cn(
-                        "text-pretty text-xs leading-5",
-                        impact.redundant ? "text-status-failed" : "text-muted-foreground",
-                      )}
-                      id="storage-quota-impact"
-                      role="status"
+                  )}
+                  {dirty && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={submitting}
+                      onClick={() => {
+                        if (expiryInputRef.current) expiryInputRef.current.value = "";
+                        updateDraft(EMPTY_QUOTA_DRAFT);
+                        editRequest();
+                      }}
                     >
-                      {impactText}
-                    </p>
+                      {t("files.quota.clearDraft")}
+                    </Button>
+                  )}
+                  {hasHistory && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={submitting}
+                      onClick={() => setView("history")}
+                    >
+                      {t("files.quota.requestHistory")}
+                    </Button>
                   )}
                 </div>
-                <div className="kq-form-field">
-                  <label htmlFor="storage-quota-expires-at">{t("files.quota.expiresAt")}</label>
-                  <Input
-                    id="storage-quota-expires-at"
-                    type="datetime-local"
-                    value={expiresAt}
-                    aria-invalid={errorFor("expires-at")}
-                    aria-describedby={
-                      errorFor("expires-at") ? "storage-quota-expires-at-error" : undefined
-                    }
-                    onChange={(event) => {
-                      setExpiresAt(event.target.value);
-                      if (errorFor("expires-at")) setFieldError(null);
-                    }}
-                  />
-                  {errorMessage("expires-at")}
-                </div>
               </div>
-              <div className="kq-form-field">
-                <label htmlFor="storage-quota-reason">{t("files.quota.reason")}</label>
-                <Textarea
-                  id="storage-quota-reason"
-                  className="min-h-20 w-full"
-                  maxLength={2000}
-                  value={reason}
-                  required
-                  aria-invalid={errorFor("reason")}
-                  aria-describedby={errorFor("reason") ? "storage-quota-reason-error" : undefined}
-                  onChange={(event) => {
-                    setReason(event.target.value);
-                    if (errorFor("reason")) setFieldError(null);
-                  }}
-                  placeholder={t("files.quota.reasonPlaceholder")}
-                />
-                {errorMessage("reason")}
-              </div>
-            </fieldset>
-          </form>
-          <section className="border-t border-border pt-4">
-            <h3 className="text-base font-semibold">{t("files.quota.history")}</h3>
-            {requestsQ.isLoading ? (
-              <StatusMessage icon={<Loader2 className="animate-spin motion-reduce:animate-none" />}>
-                {t("files.quota.historyLoading")}
-              </StatusMessage>
-            ) : requestsQ.error ? (
-              <StatusMessage icon={<AlertCircle />} error>
-                <span className="flex-1">
-                  {toUserFacingError(requestsQ.error, t("files.quota.historyLoadFailed"))}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => requestsQ.refetch()}
-                >
-                  <RefreshCw />
-                  {t("common.retry")}
-                </Button>
-              </StatusMessage>
-            ) : cloudRequests.length === 0 ? (
-              <div className="mt-1 text-sm text-muted-foreground">
-                {t("files.quota.noRequests")}
-              </div>
-            ) : (
-              <div className="mt-1 divide-y divide-border">
-                {cloudRequests.slice(0, 5).map((request) => (
-                  <details key={request.id} className="group">
-                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm py-2 text-sm hover:bg-muted/60 [&::-webkit-details-marker]:hidden">
-                      <ChevronRight
-                        aria-hidden
-                        className="size-4 shrink-0 text-muted-foreground group-open:rotate-90"
-                      />
-                      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="font-semibold tabular-nums">
-                          {formatQuota(request.requestedQuotaBytes)}
-                        </span>
-                        <Badge
-                          variant={
-                            request.status === "approved"
-                              ? "succeeded"
-                              : request.status === "rejected"
-                                ? "failed"
-                                : request.status === "pending"
-                                  ? "pending"
-                                  : "outline"
-                          }
-                        >
-                          {t(`files.quota.status.${request.status}`)}
-                        </Badge>
-                        <time
-                          dateTime={request.createdAt}
-                          className="ml-auto text-xs text-muted-foreground tabular-nums"
-                        >
-                          {new Date(request.createdAt).toLocaleString(
-                            i18n?.resolvedLanguage ?? i18n?.language,
-                          )}
-                        </time>
+              {source?.decisionNote?.trim() && (
+                <dl className="flex gap-3 rounded-md bg-muted p-3 text-sm">
+                  <dt className="shrink-0 font-medium">{t("files.quota.decisionNote")}</dt>
+                  <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    {source.decisionNote}
+                  </dd>
+                </dl>
+              )}
+              <fieldset disabled={submitting} className="min-w-0 space-y-4 disabled:opacity-70">
+                <div className="kq-field-grid sm:grid-cols-2">
+                  <div className="kq-form-field">
+                    <label htmlFor="storage-quota-gb">{t("files.quota.requestedGb")}</label>
+                    <Input
+                      id="storage-quota-gb"
+                      data-page-focus
+                      presets={false}
+                      aria-describedby={
+                        [
+                          !summaryUnavailable &&
+                            summary?.policy.maxQuotaBytes != null &&
+                            "storage-quota-limit",
+                          errorFor("gb") && "storage-quota-gb-error",
+                          impactText && "storage-quota-impact",
+                        ]
+                          .filter(Boolean)
+                          .join(" ") || undefined
+                      }
+                      type="number"
+                      min="1"
+                      step="1"
+                      max={
+                        summary?.policy.maxQuotaBytes != null
+                          ? summary.policy.maxQuotaBytes / 1024 ** 3
+                          : undefined
+                      }
+                      value={quotaGb}
+                      required
+                      aria-invalid={errorFor("gb") || impact?.redundant}
+                      onChange={(event) => {
+                        updateDraft({ ...draft, quotaGb: event.target.value });
+                        if (errorFor("gb")) setFieldError(null);
+                      }}
+                    />
+                    {!summaryUnavailable && summary?.policy.maxQuotaBytes != null ? (
+                      <span
+                        id="storage-quota-limit"
+                        className="block text-xs text-muted-foreground"
+                      >
+                        {t("files.quota.limit", {
+                          value: formatQuota(summary.policy.maxQuotaBytes),
+                        })}
                       </span>
-                    </summary>
-                    <dl className="grid grid-cols-[fit-content(36%)_minmax(0,1fr)] gap-x-4 gap-y-2 pb-3 pl-6 pt-1 text-sm leading-5 [overflow-wrap:anywhere]">
-                      <dt className="text-muted-foreground">{t("files.quota.period")}</dt>
-                      <dd className="tabular-nums">
-                        {request.requestedExpiresAt
-                          ? t("settings.review.until", {
-                              date: new Date(request.requestedExpiresAt).toLocaleString(
-                                i18n?.language,
-                              ),
-                            })
-                          : t("settings.review.permanent")}
-                      </dd>
-                      <dt className="text-muted-foreground">{t("files.quota.reason")}</dt>
-                      <dd className="whitespace-pre-wrap">{request.reason}</dd>
-                      {request.decisionNote?.trim() && (
-                        <>
-                          <dt className="text-muted-foreground">{t("files.quota.decisionNote")}</dt>
-                          <dd className="whitespace-pre-wrap font-medium">
-                            {request.decisionNote}
-                          </dd>
-                        </>
-                      )}
-                    </dl>
-                  </details>
-                ))}
-              </div>
-            )}
-          </section>
+                    ) : null}
+                    {errorMessage("gb")}
+                    {impactText && (
+                      <p
+                        className={cn(
+                          "text-pretty text-xs leading-5",
+                          impact?.redundant ? "text-status-failed" : "text-muted-foreground",
+                        )}
+                        id="storage-quota-impact"
+                        role="status"
+                      >
+                        {impactText}
+                      </p>
+                    )}
+                  </div>
+                  <div className="kq-form-field">
+                    <label htmlFor="storage-quota-expires-at">{t("files.quota.expiresAt")}</label>
+                    <Input
+                      id="storage-quota-expires-at"
+                      ref={expiryInputRef}
+                      type="datetime-local"
+                      value={expiresAt}
+                      aria-invalid={draft.incompleteExpiry || errorFor("expires-at")}
+                      aria-describedby={
+                        draft.incompleteExpiry || errorFor("expires-at")
+                          ? "storage-quota-expires-at-error"
+                          : undefined
+                      }
+                      onBlur={(event) => rememberIncompleteExpiry(event.currentTarget)}
+                      onKeyUp={(event) => rememberIncompleteExpiry(event.currentTarget)}
+                      onChange={(event) => updateExpiry(event.currentTarget)}
+                    />
+                    {draft.incompleteExpiry ? (
+                      <div className="flex flex-wrap items-center gap-x-2 text-xs">
+                        <p
+                          role="alert"
+                          id="storage-quota-expires-at-error"
+                          className="text-status-failed"
+                        >
+                          {t("files.quota.completeExpiry")}
+                        </p>
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="sm"
+                          className="px-0"
+                          onClick={() => {
+                            const input = expiryInputRef.current;
+                            if (!input) return;
+                            input.value = "";
+                            updateDraft({ ...draft, expiresAt: "", incompleteExpiry: false });
+                            input.focus();
+                          }}
+                        >
+                          {t("files.quota.makePermanent")}
+                        </Button>
+                      </div>
+                    ) : (
+                      errorMessage("expires-at")
+                    )}
+                  </div>
+                </div>
+                <div className="kq-form-field">
+                  <label htmlFor="storage-quota-reason">{t("files.quota.reason")}</label>
+                  <Textarea
+                    id="storage-quota-reason"
+                    className="min-h-20 w-full"
+                    maxLength={2000}
+                    value={reason}
+                    required
+                    aria-invalid={errorFor("reason")}
+                    aria-describedby={errorFor("reason") ? "storage-quota-reason-error" : undefined}
+                    onChange={(event) => {
+                      updateDraft({ ...draft, reason: event.target.value });
+                      if (errorFor("reason")) setFieldError(null);
+                    }}
+                    placeholder={t("files.quota.reasonPlaceholder")}
+                  />
+                  {errorMessage("reason")}
+                </div>
+              </fieldset>
+            </form>
+          )}
+          {requestsQ.isSuccess && !hasHistory && !showForm && (
+            <p className="text-sm text-muted-foreground">{t("files.quota.noRequests")}</p>
+          )}
         </DialogBody>
         <DialogFooter>
           {submitError ? (
@@ -451,22 +541,37 @@ export function StorageQuotaRequestDialog({
               {submitError}
             </p>
           ) : null}
-          <Button variant="outline" onClick={close} disabled={submitting}>
-            {t(pending ? "common.close" : "common.cancel")}
-          </Button>
-          <Button
-            type="submit"
-            form="storage-quota-form"
-            hidden={Boolean(pending)}
-            disabled={submitting || summaryUnavailable || Boolean(pending || impact?.redundant)}
-          >
-            {submitting ? (
-              <Loader2 className="animate-spin motion-reduce:animate-none" />
-            ) : (
-              <Send />
+          <Button type="button" variant="outline" onClick={close} disabled={submitting}>
+            {t(
+              dirty && showForm
+                ? draftSaved
+                  ? "files.quota.closeDraft"
+                  : "common.cancel"
+                : "common.close",
             )}
-            {t(submitting ? "files.quota.submitting" : "files.quota.submit")}
           </Button>
+          {/* Only explicit activation may send the request, including when resuming a valid draft. */}
+          {showForm ? (
+            <Button
+              key="submit-request"
+              type="button"
+              onClick={() => {
+                if (formRef.current) void submit(formRef.current);
+              }}
+              disabled={submitting || summaryUnavailable || Boolean(impact?.redundant)}
+            >
+              {submitting ? (
+                <Loader2 className="animate-spin motion-reduce:animate-none" />
+              ) : (
+                <Send />
+              )}
+              {t(submitting ? "files.quota.submitting" : "files.quota.submit")}
+            </Button>
+          ) : !pending && !summaryUnavailable && requestsQ.isSuccess ? (
+            <Button key="edit-request" type="button" onClick={() => editRequest()}>
+              {t(dirty ? "files.quota.continueDraft" : "files.quota.action")}
+            </Button>
+          ) : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>

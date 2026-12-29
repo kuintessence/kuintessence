@@ -4,10 +4,44 @@
     "email": "Email notifications",
     "webhook": "Webhook URL",
     "secret": "Webhook signing secret",
-    "failed": "Unable to load or save notifications.",
+    "failed": "Could not save. Check the URL and signing secret.",
     "saved": "Delivery settings saved.",
     "empty": "No notifications.",
-    "read": "Mark as read"
+    "read": "Mark as read",
+    "events": {
+      "cloud-quota": {
+        "approved": "Cloud storage request for {{amount}} approved",
+        "rejected": "Cloud storage request for {{amount}} declined"
+      },
+      "job": {
+        "completed": "Job completed",
+        "cancelled": "Job cancelled",
+        "failed": "Job failed"
+      },
+      "workflow": {
+        "milestone": "Workflow update"
+      },
+      "data-access": {
+        "approved": "Data access approved",
+        "rejected": "Data access declined"
+      }
+    },
+    "unread": "Unread",
+    "unreadOnly": "Unread only",
+    "unreadCount": "Notifications, {{count}} unread",
+    "viewRequest": "View request",
+    "viewJob": "View job",
+    "viewRun": "View run",
+    "delivery": "Email and webhook settings",
+    "mailUnavailable": "Email service unavailable",
+    "addressHint": "Use a public HTTPS URL. Clear the URL and save to disable this webhook.",
+    "newSecret": "Enter a signing secret of 16 to 256 characters for this URL.",
+    "keepSecret": "Leave blank to keep the current secret.",
+    "loadDeliveryFailed": "Could not load delivery settings.",
+    "loadFailed": "Could not load notifications.",
+    "readFailed": "Could not mark as read. Try again.",
+    "end": "No more notifications on this page.",
+    "noUnread": "No unread notifications."
   },
   "common": {
     "retry": "Retry",
@@ -1878,6 +1912,9 @@
       "appearance": {
         "title": "Appearance",
         "description": "Theme and display preferences for this browser"
+      },
+      "notifications": {
+        "title": "Notifications"
       }
     },
     "sectionSubtitle": {
@@ -2373,7 +2410,17 @@
       "done": "Decision saved",
       "approved": "Approved {{title}}",
       "rejected": "Rejected {{title}}",
-      "createdAt": "Requested at"
+      "createdAt": "Requested at",
+      "statusFilter": "Request status",
+      "allStatuses": "All statuses",
+      "showAll": "View all statuses ({{count}})",
+      "searchWithNotes": "Search applicants, IDs or notes",
+      "decidedAt": "Reviewed",
+      "decisionNote": "Review notes",
+      "auditIds": "Audit IDs",
+      "requestId": "Request ID",
+      "reviewerId": "Reviewer ID",
+      "platformOnly": "Only platform administrators can view this page."
     }
   },
   "terminal": {
@@ -2539,7 +2586,19 @@
         "rejected": "Rejected",
         "cancelled": "Cancelled",
         "expired": "Expired"
-      }
+      },
+      "requestsAndHistory": "Quota requests",
+      "requestHistory": "Request history",
+      "requestMissing": "This record was not found in your quota requests.",
+      "requestedPeriod": "Requested until",
+      "revise": "Edit and resubmit",
+      "clearDraft": "Clear draft",
+      "closeDraft": "Keep draft and close",
+      "continueDraft": "Continue draft",
+      "discardUnsaved": "This tab could not save the draft. Discard your changes and close?",
+      "available": "{{value}} available now.",
+      "completeExpiry": "Enter a complete date and time.",
+      "makePermanent": "Request permanent storage"
     },
     "pushToCluster": "Push to cluster",
     "pullToCloud": "Pull to cloud",

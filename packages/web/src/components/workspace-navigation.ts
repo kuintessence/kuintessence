@@ -6,6 +6,7 @@ import {
 } from "@kuintessence/shared/browser";
 import {
   Activity,
+  Bell,
   Box,
   Boxes,
   Building2,
@@ -580,6 +581,13 @@ export const WORKSPACE_IDENTITIES: ReadonlyArray<WorkspaceIdentity> = [
             hash: "personal/account",
             labelKey: "settings.personalNav.account",
             icon: UserRound,
+          },
+          {
+            to: "/settings",
+            hash: "personal/notifications",
+            labelKey: "notifications.title",
+            icon: Bell,
+            serverOnly: true,
           },
           {
             to: "/settings",

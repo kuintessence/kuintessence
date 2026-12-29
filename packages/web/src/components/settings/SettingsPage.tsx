@@ -324,7 +324,9 @@ export function SettingsPage() {
     ).includes(requestedSection);
   const activeTab = canManagePlatform && requestedPlatformTab ? requestedPlatformTab : "personal";
   const personalSection =
-    requestedSection === "execution-accounts" || requestedSection === "appearance"
+    requestedSection === "notifications" ||
+    requestedSection === "execution-accounts" ||
+    requestedSection === "appearance"
       ? requestedSection
       : "account";
   const sections = (activeTab === "security" ? SECURITY_SECTIONS : INFRASTRUCTURE_SECTIONS).filter(
@@ -432,9 +434,12 @@ export function SettingsPage() {
                       <LogOut className="h-3.5 w-3.5" />
                       {t("common.signOut")}
                     </Button>
-                    <NotificationsPanel account={auth.email ?? ""} />
                   </CardContent>
                 </section>
+              ) : null}
+
+              {personalSection === "notifications" ? (
+                <NotificationsPanel key={auth.email} account={auth.email ?? ""} />
               ) : null}
 
               {personalSection === "execution-accounts" ? <SandboxAccountMappingsPanel /> : null}

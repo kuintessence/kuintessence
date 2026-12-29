@@ -163,6 +163,30 @@ describe("MeteringPage", () => {
     });
   });
 
+  test("offers raw app usage instead of querying or exporting an unsupported rollup", async () => {
+    const fetchMock = stubFetch({ rows: [row()], total: 1 });
+    render(<MeteringPage showWebhooks={false} />, { wrapper: makeWrapper() });
+    await screen.findByTestId("metering-row-0");
+    const period = nativeControl(screen.getByTestId("metering-period"));
+    const grouping = nativeControl(screen.getByTestId("metering-grouping"));
+    fireEvent.change(period, { target: { value: "daily" } });
+    await screen.findByTestId("metering-row-0");
+    const before = fetchMock.mock.calls.length;
+    fireEvent.change(grouping, { target: { value: "app" } });
+    expect(screen.getByRole("alert").textContent).toContain("cp.metering.noAppBreakdown");
+    expect(screen.queryByTestId("metering-row-0")).toBeNull();
+    expect(screen.queryByTestId("metering-empty")).toBeNull();
+    expect(screen.getByTestId("metering-export")).toHaveProperty("disabled", true);
+    expect(fetchMock).toHaveBeenCalledTimes(before);
+
+    fireEvent.click(screen.getByRole("button", { name: "cp.metering.switchToRaw" }));
+    await screen.findByTestId("metering-row-0");
+    expect(lastUrl(fetchMock)).toContain("period=raw&grouping=app");
+    expect(document.activeElement).toBe(period);
+    fireEvent.click(screen.getByTestId("metering-export"));
+    expect(downloadMock.mock.calls[0]?.[0]).toContain("period=raw&grouping=app");
+  });
+
   test("scopes CP queries and exports to the selected provider organization", async () => {
     const fetchMock = stubFetch({ rows: [row()], total: 1 });
     localStorage.setItem("kq_active_organization_id", "org-selected");
@@ -259,12 +283,17 @@ describe("MeteringPage", () => {
   });
 
   test("export button downloads CSV from the export endpoint with the current params", async () => {
-    stubFetch({ rows: [row()], total: 1 });
+    const fetchMock = stubFetch({ rows: [row()], total: 1 });
 
-    render(<MeteringPage />, { wrapper: makeWrapper() });
+    render(<MeteringPage showWebhooks={false} />, { wrapper: makeWrapper() });
+    const endMinute = (screen.getByTestId("metering-to") as HTMLInputElement).value;
+    fireEvent.change(screen.getByTestId("metering-from"), { target: { value: endMinute } });
     await waitFor(() => {
       expect(screen.getByTestId("metering-row-0")).toBeTruthy();
     });
+    const query = new URL(lastUrl(fetchMock), "https://example.test").searchParams;
+    expect(query.get("from")).toBe(new Date(endMinute).toISOString());
+    expect(query.get("to")).toBe(new Date(`${endMinute}:59.999`).toISOString());
 
     fireEvent.click(screen.getByTestId("metering-export"));
 
@@ -272,6 +301,9 @@ describe("MeteringPage", () => {
       expect(downloadMock).toHaveBeenCalled();
     });
     const call = downloadMock.mock.calls[0];
+    const exported = new URL(String(call?.[0]), "https://example.test").searchParams;
+    expect(exported.get("from")).toBe(query.get("from"));
+    expect(exported.get("to")).toBe(query.get("to"));
     expect(String(call?.[0])).toContain("/metering/export?");
     expect(String(call?.[0])).toContain("format=csv");
     expect(String(call?.[0])).toContain("grouping=org");
@@ -295,6 +327,10 @@ describe("MeteringPage", () => {
       expect(error.textContent).toContain("cp.metering.exportFailed");
       expect(error.textContent).not.toContain("Object storage connection failed");
     });
+    fireEvent.change(nativeControl(screen.getByTestId("metering-grouping")), {
+      target: { value: "app" },
+    });
+    expect(screen.queryByTestId("metering-export-error")).toBeNull();
   });
 
   test("export button is disabled when there are no rows", async () => {
@@ -343,6 +379,10 @@ describe("MeteringPage", () => {
     expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(callsBeforeReverseRange + 1);
     fireEvent.click(screen.getByTestId("metering-export"));
     expect(downloadMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "cp.metering.resetRange" }));
+    await screen.findByTestId("metering-row-0");
+    expect(document.activeElement).toBe(from);
+    expect(screen.queryByTestId("metering-range-error")).toBeNull();
   });
 
   test("labels a metering result that was truncated for the on-screen table", async () => {

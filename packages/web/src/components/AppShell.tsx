@@ -41,6 +41,7 @@ const toasterOptions = { classNames: { toast: "kq-motion--toast font-sans" } };
 
 import { canCreateWorkflow } from "../lib/workflow-access";
 import { CapabilityLoadingOverlay } from "./CapabilityLoadingOverlay";
+import { NotificationBell } from "./NotificationBell";
 import { useTheme } from "./ThemeProvider";
 import { Button } from "./ui/button";
 import {
@@ -276,6 +277,11 @@ export function AppShell() {
               />
             )
           }
+          showNotifications={
+            auth.isAuthenticated &&
+            !local &&
+            availableIdentities.some((identity) => identity.id === "personal")
+          }
           listPage={listPage}
           workspaceLabel={t(activeSection?.labelKey ?? activeIdentity.labelKey)}
           canCreateWorkflow={
@@ -324,6 +330,7 @@ interface TopbarProps {
   domainMenu: ReactNode;
   listPage: boolean;
   workspaceLabel: string;
+  showNotifications: boolean;
   canCreateWorkflow: boolean;
   canGoBack: boolean;
   sidebarExpanded: boolean;
@@ -341,6 +348,7 @@ function Topbar({
   domainMenu,
   listPage,
   workspaceLabel,
+  showNotifications,
   canCreateWorkflow,
   canGoBack,
   sidebarExpanded,
@@ -392,6 +400,7 @@ function Topbar({
         )}
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           {canCreateWorkflow ? <SubmitMenu /> : null}
+          {showNotifications && <NotificationBell account={auth.email ?? ""} />}
           <ThemeMenu theme={theme} onThemeChange={onThemeChange} resolved={resolved} />
           <UserMenu auth={auth} onOpenPersonal={onOpenPersonal} onLogout={onLogout} />
         </div>

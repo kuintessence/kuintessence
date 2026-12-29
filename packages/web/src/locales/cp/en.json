@@ -850,7 +850,12 @@
         "revokedAt": "Revoked at: {{value}}",
         "expiresAt": "Expires at: {{value}}"
       },
-      "totalCount": "{{total}} events"
+      "totalCount": "{{total}} events",
+      "appliedWindow": "Last search · {{from}} to {{to}}",
+      "allActions": "All actions and targets",
+      "restoreFilters": "Restore search filters",
+      "resetRange": "Reset to the last 24 hours",
+      "eventId": "Event ID"
     },
     "agents": {
       "title": "Agents",
@@ -1086,7 +1091,7 @@
     "metering": {
       "title": "Usage metering",
       "subtitle": "Totals for the selected organization",
-      "periodLabel": "Period",
+      "periodLabel": "Record type",
       "groupingLabel": "Group by",
       "from": "From",
       "to": "To",
@@ -1095,7 +1100,7 @@
       "partialResult": "Showing the first {{shown}} of {{total}} rows. Export includes all matching rows.",
       "loading": "Loading usage…",
       "loadFailed": "Failed to load metering",
-      "empty": "No usage in this window.",
+      "empty": "No records for this period ({{level}}).",
       "exportFormat": "Export format",
       "export": "Export",
       "exporting": "Exporting…",
@@ -1108,10 +1113,10 @@
         "jobCount": "Jobs"
       },
       "period": {
-        "raw": "Raw",
-        "hourly": "Hourly",
-        "daily": "Daily",
-        "monthly": "Monthly"
+        "raw": "Raw records",
+        "hourly": "Hourly aggregates",
+        "daily": "Daily aggregates",
+        "monthly": "Monthly aggregates"
       },
       "grouping": {
         "user": "User",
@@ -1147,7 +1152,10 @@
           "failures": "Failures",
           "actions": "Actions"
         }
-      }
+      },
+      "resetRange": "Reset to the last 7 days",
+      "noAppBreakdown": "Aggregated usage has no app breakdown.",
+      "switchToRaw": "Use raw records"
     }
   }
 }

@@ -79,25 +79,36 @@ export function OperationsPage() {
       </PageShell>
     );
   }
-  if (auth.role === "platform_admin" || auth.role === "super_admin") {
-    const quota = activeArea === "metering" && review === "storage";
-    const sandbox = activeArea === "security" && (review === "critical" || review === "degraded");
-    const authorization = activeArea === "security" && (review === "dead" || review === "diffs");
-    if (quota || sandbox || authorization) {
-      return (
-        <PageShell data-testid="operations-page">
-          <Button asChild size="sm" variant="ghost" className="self-start">
-            <a href="/operations">
-              <ArrowLeft />
-              {t("settings.review.back")}
-            </a>
-          </Button>
-          {quota && <CloudStorageGovernancePanel reviewOnly />}
-          {sandbox && <SandboxSecurityPanel readiness={review} />}
-          {authorization && <AuthzAdminPanel alert={review} />}
-        </PageShell>
-      );
-    }
+  const quota = activeArea === "metering" && review === "storage";
+  const sandbox = activeArea === "security" && (review === "critical" || review === "degraded");
+  const authorization = activeArea === "security" && (review === "dead" || review === "diffs");
+  if (quota || sandbox || authorization) {
+    return (
+      <PageShell data-testid="operations-page">
+        <Button asChild size="sm" variant="ghost" className="self-start">
+          <a href="/operations">
+            <ArrowLeft />
+            {t("settings.review.back")}
+          </a>
+        </Button>
+        {auth.role === "platform_admin" || auth.role === "super_admin" ? (
+          <>
+            {quota && <CloudStorageGovernancePanel reviewOnly />}
+            {sandbox && <SandboxSecurityPanel readiness={review} />}
+            {authorization && <AuthzAdminPanel alert={review} />}
+          </>
+        ) : (
+          <PageHeader
+            title={t(
+              quota
+                ? "settings.operations.attention.approvals.storage"
+                : "settings.operations.area.security",
+            )}
+            subtitle={t("settings.review.platformOnly")}
+          />
+        )}
+      </PageShell>
+    );
   }
   const resourceArea = hash.replace(/^#/, "");
   if (

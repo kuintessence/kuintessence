@@ -13,26 +13,7 @@ import { Input } from "../ui/input";
 import { PageHeader } from "../ui/page";
 import { PaginationControls } from "../ui/pagination-controls";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
-
-function localToIso(local: string): string | null {
-  if (!local) return null;
-  // datetime-local strings have no timezone — treat them as the user's local
-  // time and normalize to ISO so the backend Zod schema accepts the string.
-  const t = Date.parse(local);
-  if (Number.isNaN(t)) return null;
-  return new Date(t).toISOString();
-}
-
-function defaultRange(): { from: string; to: string } {
-  const now = new Date();
-  const yesterday = new Date(now.getTime() - 24 * 3600 * 1000);
-  // datetime-local needs YYYY-MM-DDTHH:mm
-  const fmt = (d: Date) => {
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  };
-  return { from: fmt(yesterday), to: fmt(now) };
-}
+import { localMinute, recentRange, reportBoundary } from "./report-time-range";
 
 const PAGE_SIZE = 50;
 const queueActions = new Map([
@@ -146,24 +127,34 @@ export function AuditSearchPanel() {
     dateStyle: "short",
     timeStyle: "medium",
   });
-  const initial = defaultRange();
-  const [from, setFrom] = useState<string>(initial.from);
-  const [to, setTo] = useState<string>(initial.to);
+  const [range, setRange] = useState(() => recentRange(1));
   const [text, setText] = useState<string>("");
   const [validation, setValidation] = useState<{ field: "from" | "to"; message: string } | null>(
     null,
   );
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const m = useCpSearchAudit();
+  const search = useCpSearchAudit();
+  const submitted = search.variables;
+  const fromIso = reportBoundary(range.from, "from");
+  const toIso = reportBoundary(range.to, "to");
+  const previousFilters =
+    submitted &&
+    (fromIso !== submitted.from || toIso !== submitted.to || text.trim() !== (submitted.text ?? ""))
+      ? {
+          from: localMinute(new Date(submitted.from)),
+          to: localMinute(new Date(submitted.to)),
+          text: submitted.text ?? "",
+        }
+      : null;
 
   const showRangeError = (field: "from" | "to", message: string) => {
     setValidation({ field, message });
     document.getElementById(`cp-audit-${field}`)?.focus();
   };
 
-  const runSearch = (textOverride?: string) => {
-    const fromIso = localToIso(from);
-    const toIso = localToIso(to);
+  const runSearch = (value = text) => {
+    const searchText = value.trim();
+    setText(searchText);
     if (!fromIso) {
       showRangeError("from", t("cp.audit.fromInvalid"));
       return;
@@ -178,11 +169,9 @@ export function AuditSearchPanel() {
     }
     setValidation(null);
     setExpandedId(null);
-    const searchText = textOverride ?? text;
-    m.mutate({
+    search.mutate({
       from: fromIso,
-      // The end field covers the entire selected minute. The API takes an inclusive timestamp.
-      to: new Date(Date.parse(toIso) + 60_000 - 1).toISOString(),
+      to: toIso,
       text: searchText || undefined,
       limit: PAGE_SIZE,
       offset: 0,
@@ -190,20 +179,20 @@ export function AuditSearchPanel() {
   };
 
   const applyQuickFilter = (value: string) => {
-    setText(value);
+    document.getElementById("cp-audit-text")?.focus();
     runSearch(value);
   };
 
-  const hasSearchError = Boolean(m.error || validation);
-  const items: AuditEntry[] = hasSearchError ? [] : (m.data?.items ?? []);
-  const total = hasSearchError ? 0 : (m.data?.total ?? 0);
-  const offset = m.variables?.offset ?? 0;
+  const hasSearchError = Boolean(search.error || validation);
+  const items: AuditEntry[] = hasSearchError ? [] : (search.data?.items ?? []);
+  const total = hasSearchError ? 0 : (search.data?.total ?? 0);
+  const offset = submitted?.offset ?? 0;
 
   const changePage = (nextOffset: number) => {
-    if (!m.variables || m.isPending) return;
+    if (!submitted || search.isPending) return;
     setValidation(null);
     setExpandedId(null);
-    m.mutate({ ...m.variables, offset: nextOffset });
+    search.mutate({ ...submitted, offset: nextOffset });
   };
 
   return (
@@ -213,7 +202,7 @@ export function AuditSearchPanel() {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (!m.isPending) runSearch();
+          if (!search.isPending) runSearch();
         }}
         className="space-y-3"
         data-testid="cp-audit-search-form"
@@ -226,7 +215,22 @@ export function AuditSearchPanel() {
               label={t(`cp.audit.${field}Label`)}
               error={
                 validation?.field === field ? (
-                  <span data-testid="cp-audit-validation">{validation.message}</span>
+                  <span className="flex flex-wrap items-center gap-x-3">
+                    <span data-testid="cp-audit-validation">{validation.message}</span>
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      className="px-0 max-sm:min-h-11"
+                      onClick={() => {
+                        setValidation(null);
+                        setRange(recentRange(1));
+                        document.getElementById("cp-audit-from")?.focus();
+                      }}
+                    >
+                      {t("cp.audit.resetRange")}
+                    </Button>
+                  </span>
                 ) : undefined
               }
             >
@@ -235,11 +239,10 @@ export function AuditSearchPanel() {
                   {...control}
                   data-testid={control.id}
                   type="datetime-local"
-                  value={field === "from" ? from : to}
+                  value={range[field]}
                   onChange={(event) => {
                     setValidation(null);
-                    if (field === "from") setFrom(event.target.value);
-                    else setTo(event.target.value);
+                    setRange({ ...range, [field]: event.target.value });
                   }}
                 />
               )}
@@ -251,37 +254,68 @@ export function AuditSearchPanel() {
               <Input
                 id="cp-audit-text"
                 data-testid="cp-audit-text"
+                type="search"
                 value={text}
                 onChange={(event) => setText(event.target.value)}
               />
-              <Button type="submit" data-testid="cp-audit-search-submit" disabled={m.isPending}>
+              <Button
+                type="submit"
+                data-testid="cp-audit-search-submit"
+                disabled={search.isPending}
+              >
                 <Search />
                 {t("cp.audit.search")}
               </Button>
             </div>
           </div>
         </div>
-        {m.error && !validation ? (
+        {search.error && !validation ? (
           <p
             role="alert"
             className="text-sm text-status-failed [overflow-wrap:anywhere]"
             data-testid="cp-audit-error"
           >
-            {toUserFacingError(m.error, t("cp.audit.loadFailed"))}
+            {toUserFacingError(search.error, t("cp.audit.loadFailed"))}
           </p>
         ) : null}
-        {m.data && !hasSearchError ? (
-          <p
-            role="status"
-            className="text-sm text-muted-foreground tabular-nums"
-            data-testid="cp-audit-total"
-          >
-            {t("cp.audit.totalCount", { total })}
-          </p>
+        {search.isPending ? <p role="status">{t("common.loading")}</p> : null}
+        {search.data && !hasSearchError ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p
+              role="status"
+              className="min-w-0 text-sm text-muted-foreground tabular-nums [overflow-wrap:anywhere]"
+            >
+              {previousFilters ? (
+                <span className="font-medium text-foreground">
+                  {t("cp.audit.appliedWindow", {
+                    from: previousFilters.from.replace("T", " "),
+                    to: previousFilters.to.replace("T", " "),
+                  })}{" "}
+                  · {previousFilters.text || t("cp.audit.allActions")} ·{" "}
+                </span>
+              ) : null}
+              <span data-testid="cp-audit-total">{t("cp.audit.totalCount", { total })}</span>
+            </p>
+            {previousFilters ? (
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                className="px-0 max-sm:min-h-11"
+                onClick={() => {
+                  setRange({ from: previousFilters.from, to: previousFilters.to });
+                  setText(previousFilters.text);
+                  document.getElementById("cp-audit-text")?.focus();
+                }}
+              >
+                {t("cp.audit.restoreFilters")}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </form>
 
-      {m.data && !hasSearchError && items.length === 0 ? (
+      {search.data && !hasSearchError && items.length === 0 ? (
         <div
           className="flex h-32 items-center justify-center border-border text-sm text-muted-foreground"
           data-testid="cp-audit-empty"
@@ -369,7 +403,9 @@ export function AuditSearchPanel() {
                           >
                             {useEvent ? t(event.categoryKey) : t(`cp.audit.category.${category}`)}
                           </Badge>
-                          <code className="col-start-1 min-w-0 text-xs">{action}</code>
+                          <code className="col-start-1 min-w-0 text-balance text-xs [overflow-wrap:anywhere]">
+                            {action}
+                          </code>
                           {action ? (
                             <Button
                               type="button"
@@ -378,7 +414,7 @@ export function AuditSearchPanel() {
                               className="col-start-2 row-start-1 row-span-2 size-8"
                               title={t("cp.audit.quickFilterAction")}
                               aria-label={t("cp.audit.quickFilterAction")}
-                              disabled={m.isPending}
+                              disabled={search.isPending}
                               onClick={() => applyQuickFilter(action)}
                               data-testid={`cp-audit-filter-action-${id}`}
                             >
@@ -400,7 +436,7 @@ export function AuditSearchPanel() {
                               className="size-8"
                               title={t("cp.audit.quickFilterTarget")}
                               aria-label={t("cp.audit.quickFilterTarget")}
-                              disabled={m.isPending}
+                              disabled={search.isPending}
                               onClick={() => applyQuickFilter(target)}
                               data-testid={`cp-audit-filter-target-${id}`}
                             >
@@ -437,10 +473,30 @@ export function AuditSearchPanel() {
                       <TableRow className=" border-border ">
                         <TableCell colSpan={6} className="px-3 py-3">
                           <div className="space-y-2" data-testid={`cp-audit-details-${id}`}>
+                            <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+                              {row.id && (
+                                <>
+                                  <dt className="text-muted-foreground">{t("cp.audit.eventId")}</dt>
+                                  <dd className="select-all font-mono font-normal [overflow-wrap:anywhere]">
+                                    {row.id}
+                                  </dd>
+                                </>
+                              )}
+                              {target && (
+                                <>
+                                  <dt className="text-muted-foreground">
+                                    {t("cp.audit.col.target")}
+                                  </dt>
+                                  <dd className="select-all font-mono font-normal [overflow-wrap:anywhere]">
+                                    {target}
+                                  </dd>
+                                </>
+                              )}
+                            </dl>
                             <div className="text-xs font-medium text-muted-foreground">
                               {t("cp.audit.detailsTitle")}
                             </div>
-                            <pre className="max-h-80 overflow-auto border-border p-3 font-mono text-xs leading-5">
+                            <pre className="max-h-80 overflow-auto whitespace-pre-wrap border-border p-3 font-mono text-xs font-normal leading-5 [overflow-wrap:anywhere]">
                               {auditDiffText(row)}
                             </pre>
                           </div>
@@ -454,18 +510,18 @@ export function AuditSearchPanel() {
           </Table>
         </div>
       ) : null}
-      {m.data && !hasSearchError && total > PAGE_SIZE ? (
+      {search.data && !hasSearchError && total > PAGE_SIZE ? (
         <PaginationControls
           role="navigation"
           data-testid="cp-audit-pagination"
           previous={{
-            disabled: m.isPending || offset === 0,
+            disabled: search.isPending || offset === 0,
             onClick: () => changePage(Math.max(0, offset - PAGE_SIZE)),
             "data-testid": "cp-audit-previous",
             children: t("jobs.pagination.previous"),
           }}
           next={{
-            disabled: m.isPending || offset + PAGE_SIZE >= total,
+            disabled: search.isPending || offset + PAGE_SIZE >= total,
             onClick: () => changePage(offset + PAGE_SIZE),
             "data-testid": "cp-audit-next",
             children: t("jobs.pagination.next"),
