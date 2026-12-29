@@ -303,18 +303,20 @@ describe("AuditSearchPanel", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<AuditSearchPanel />, { wrapper: makeWrapper() });
     fireEvent.change(nativeControl(screen.getByTestId("cp-audit-text")), {
-      target: { value: "original" },
+      target: { value: "  original  " },
     });
     fireEvent.submit(screen.getByTestId("cp-audit-search-form"));
     await waitFor(() => screen.getByTestId("cp-audit-row-page-0"));
     expect((screen.getByTestId("cp-audit-previous") as HTMLButtonElement).disabled).toBe(true);
     const original = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(original.text).toBe("original");
     fireEvent.change(nativeControl(screen.getByTestId("cp-audit-text")), {
       target: { value: "draft" },
     });
     fireEvent.change(nativeControl(screen.getByTestId("cp-audit-from")), {
       target: { value: "2026-01-01T00:00" },
     });
+    expect(screen.getByRole("status").textContent).toContain("original");
     fireEvent.click(screen.getByTestId("cp-audit-details-toggle-page-0"));
     fireEvent.click(screen.getByTestId("cp-audit-next"));
     await waitFor(() => screen.getByTestId("cp-audit-row-page-50"));
@@ -342,5 +344,11 @@ describe("AuditSearchPanel", () => {
       offset: 0,
       text: "agent.updated",
     });
+    fireEvent.change(screen.getByTestId("cp-audit-text"), { target: { value: "new draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "cp.audit.restoreFilters" }));
+    expect(screen.getByTestId("cp-audit-text")).toHaveProperty("value", "agent.updated");
+    expect(document.activeElement).toBe(screen.getByTestId("cp-audit-text"));
+    expect(screen.queryByText("cp.audit.restoreFilters")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(7);
   });
 });

@@ -4,10 +4,44 @@
     "email": "邮件通知",
     "webhook": "Webhook 地址",
     "secret": "Webhook 签名密钥",
-    "failed": "读取或保存通知失败。",
+    "failed": "保存失败，请检查投递地址和签名密钥。",
     "saved": "已保存投递设置。",
     "empty": "没有通知。",
-    "read": "标为已读"
+    "read": "标为已读",
+    "events": {
+      "cloud-quota": {
+        "approved": "{{amount}} 云存储配额申请已批准",
+        "rejected": "{{amount}} 云存储配额申请已拒绝"
+      },
+      "job": {
+        "completed": "作业已完成",
+        "cancelled": "作业已取消",
+        "failed": "作业失败"
+      },
+      "workflow": {
+        "milestone": "工作流运行通知"
+      },
+      "data-access": {
+        "approved": "数据访问申请已批准",
+        "rejected": "数据访问申请已拒绝"
+      }
+    },
+    "unread": "未读",
+    "unreadOnly": "只看未读",
+    "unreadCount": "通知，{{count}} 条未读",
+    "viewRequest": "查看申请",
+    "viewJob": "查看作业",
+    "viewRun": "查看运行记录",
+    "delivery": "邮件和 Webhook 设置",
+    "mailUnavailable": "当前未配置邮件服务",
+    "addressHint": "填写公网 HTTPS 地址。清空并保存可停用 Webhook。",
+    "newSecret": "新地址需要 16 至 256 个字符的签名密钥。",
+    "keepSecret": "留空沿用原密钥。",
+    "loadDeliveryFailed": "无法读取投递设置。",
+    "loadFailed": "无法读取通知。",
+    "readFailed": "未能标为已读，请重试。",
+    "end": "本页已无通知。",
+    "noUnread": "没有未读通知。"
   },
   "common": {
     "retry": "重试",
@@ -1877,6 +1911,9 @@
       "appearance": {
         "title": "外观与界面",
         "description": "当前浏览器的主题和显示偏好"
+      },
+      "notifications": {
+        "title": "通知"
       }
     },
     "sectionSubtitle": {
@@ -2372,7 +2409,17 @@
       "done": "申请已处理",
       "approved": "已批准 {{title}}",
       "rejected": "已拒绝 {{title}}",
-      "createdAt": "申请时间"
+      "createdAt": "申请时间",
+      "statusFilter": "申请状态",
+      "allStatuses": "全部状态",
+      "showAll": "查看全部状态（{{count}}）",
+      "searchWithNotes": "搜索申请人、编号、理由或意见",
+      "decidedAt": "审批时间",
+      "decisionNote": "审批意见",
+      "auditIds": "审计编号",
+      "requestId": "申请编号",
+      "reviewerId": "审批人编号",
+      "platformOnly": "查看此页面需要平台管理员权限。"
     }
   },
   "terminal": {
@@ -2538,7 +2585,19 @@
         "rejected": "已拒绝",
         "cancelled": "已取消",
         "expired": "已过期"
-      }
+      },
+      "requestsAndHistory": "配额申请与记录",
+      "requestHistory": "申请记录",
+      "requestMissing": "在你的配额申请中没有找到这条记录。",
+      "requestedPeriod": "申请期限",
+      "revise": "修改后重提",
+      "clearDraft": "清空草稿",
+      "closeDraft": "保留草稿并关闭",
+      "continueDraft": "继续填写",
+      "discardUnsaved": "当前标签页无法保存这份草稿。放弃填写并关闭？",
+      "available": "当前可用 {{value}}。",
+      "completeExpiry": "请补全到期时间。",
+      "makePermanent": "改为长期"
     },
     "pushToCluster": "推送到集群",
     "pullToCloud": "拉取到云端",

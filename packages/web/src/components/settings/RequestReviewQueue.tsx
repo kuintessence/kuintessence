@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input, Textarea } from "../ui/input";
+import { NativeSelect } from "../ui/native-select";
 import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
 import { SearchInput } from "../ui/search-input";
@@ -26,10 +27,12 @@ interface ReviewRequest {
   requester: string;
   target: string;
   summary?: ReactNode;
-  identifierLabel?: string;
-  identifiers: string[];
+  identifiers: string[] | Record<string, string>;
   reason: string | null;
   createdAt: string;
+  status?: string;
+  decidedAt?: string | null;
+  decisionNote?: string | null;
   approvalBlocked?: string;
   reviewBlocked?: string;
 }
@@ -37,6 +40,7 @@ interface ReviewRequest {
 interface RequestReviewQueueProps {
   title: string;
   requests: ReviewRequest[];
+  statusLabels?: Record<string, string>;
   searchPlaceholder?: string;
   showIdentifiersInList?: boolean;
   loading: boolean;
@@ -45,7 +49,7 @@ interface RequestReviewQueueProps {
   allowExpiry?: boolean;
   noteVisibility?: string;
   noteMode?: "required" | "optional" | "hidden";
-  refresh: () => void;
+  refresh: () => unknown;
   decide: (
     id: string,
     decision: "approved" | "rejected",
@@ -67,6 +71,7 @@ function futureExpiry(localValue: string): Date | null {
 export function RequestReviewQueue({
   title,
   requests,
+  statusLabels,
   searchPlaceholder,
   showIdentifiersInList = false,
   loading,
@@ -82,6 +87,11 @@ export function RequestReviewQueue({
   const queryClient = useQueryClient();
   const isCurrentView = useWorkspaceGuard();
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState(() => {
+    if (!statusLabels) return "pending";
+    const status = new URLSearchParams(window.location.search).get("reviewStatus");
+    return status && (status === "all" || Object.hasOwn(statusLabels, status)) ? status : "pending";
+  });
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<ReviewRequest | null>(null);
   const [note, setNote] = useState("");
@@ -91,14 +101,44 @@ export function RequestReviewQueue({
   const expiryDate = expiry ? futureExpiry(expiry) : null;
   const invalidExpiry = allowExpiry && expiry !== null && !expiryDate;
   const heading = useRef<HTMLHeadingElement>(null);
+  const statusSelect = useRef<HTMLSelectElement>(null);
+  const decisionSaved = useRef(false);
   const filter = search.trim().toLowerCase();
-  const filtering = filter.length > 0 && requests.length > 0;
-  const matches = requests.filter((item) =>
-    [item.id, item.title, item.requester, item.target, item.reason, ...item.identifiers]
+  const filteredByStatus =
+    statusLabels && statusFilter !== "all"
+      ? requests.filter((request) => request.status === statusFilter)
+      : requests;
+  function matchesSearch(item: ReviewRequest) {
+    if (!filter) return true;
+    return [
+      item.id,
+      item.title,
+      item.requester,
+      item.target,
+      item.reason,
+      item.decisionNote,
+      ...Object.values(item.identifiers),
+    ]
       .join(" ")
       .toLowerCase()
-      .includes(filter),
-  );
+      .includes(filter);
+  }
+  const matches = filteredByStatus.filter(matchesSearch);
+  const otherMatches =
+    statusLabels && statusFilter !== "all" && !matches.length
+      ? requests.filter(matchesSearch).length
+      : 0;
+  function selectStatus(status: string) {
+    const url = new URL(window.location.href);
+    if (status === "pending") url.searchParams.delete("reviewStatus");
+    else url.searchParams.set("reviewStatus", status);
+    window.history.replaceState(window.history.state, "", url);
+    setStatusFilter(status);
+    setPage(1);
+  }
+  function isHistory(request: ReviewRequest) {
+    return !!statusLabels && request.status !== "pending";
+  }
   const pageCount = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const start = (currentPage - 1) * PAGE_SIZE;
@@ -106,9 +146,11 @@ export function RequestReviewQueue({
     (request) => request.id === selected?.id && request.createdAt === selected.createdAt,
   );
   const detail = active ?? selected;
+  const completed = !!detail && isHistory(detail);
+  const viewOnly = readOnly || completed;
   const review = useMutation({
     mutationFn: async (decision: "approved" | "rejected") => {
-      if (!active || failed || readOnly || active.reviewBlocked) {
+      if (!active || failed || viewOnly || active.reviewBlocked) {
         throw new Error(t("settings.review.unavailable"));
       }
       if (decision === "approved" && active.approvalBlocked)
@@ -125,33 +167,54 @@ export function RequestReviewQueue({
     onSuccess: (requestTitle, decision) => {
       if (!isCurrentView()) return;
       toast.success(t(`settings.review.${decision}`, { title: requestTitle }));
+      decisionSaved.current = true;
       setSelected(null);
     },
     onSettled: () => {
       if (!isCurrentView()) return;
-      refresh();
       void queryClient.invalidateQueries({ queryKey: ["platform-operations-attention"] });
+      return refresh();
     },
   });
   const disabled =
     !active ||
     !!active.reviewBlocked ||
-    readOnly ||
+    viewOnly ||
     failed ||
     review.isPending ||
     (noteMode === "required" && !note.trim());
   const searchLabel = searchPlaceholder ?? t("settings.review.search");
-  const reviewLabel = t(readOnly ? "settings.review.view" : "settings.review.open");
 
-  function renderRequestTime(createdAt: string) {
+  function requestTimeText(timestamp: string, label = t("settings.review.createdAt")) {
+    const time = new Date(timestamp).toLocaleString(i18n?.language, {
+      dateStyle: "medium",
+      timeStyle: "medium",
+    });
+    return `${label} ${time}`;
+  }
+
+  function renderRequestTime(timestamp: string, label?: string) {
     return (
-      <time dateTime={createdAt} className="block text-xs text-muted-foreground tabular-nums">
-        {t("settings.review.createdAt")}{" "}
-        {new Date(createdAt).toLocaleString(i18n?.language, {
-          dateStyle: "medium",
-          timeStyle: "medium",
-        })}
+      <time dateTime={timestamp} className="block text-xs text-muted-foreground tabular-nums">
+        {requestTimeText(timestamp, label)}
       </time>
+    );
+  }
+
+  function renderStatus(request: ReviewRequest) {
+    if (!statusLabels || !request.status) return null;
+    return (
+      <Badge
+        variant={
+          request.status === "approved"
+            ? "succeeded"
+            : request.status === "rejected"
+              ? "failed"
+              : "outline"
+        }
+      >
+        {statusLabels[request.status] ?? request.status}
+      </Badge>
     );
   }
 
@@ -166,9 +229,26 @@ export function RequestReviewQueue({
           {title}
         </h2>
         {!failed && !loading && (
-          <Badge variant="outline" className="tabular-nums">
-            {filtering ? `${matches.length} / ${requests.length}` : requests.length}
+          <Badge variant="outline" className="tabular-nums" aria-live="polite">
+            {filter && filteredByStatus.length
+              ? `${matches.length} / ${filteredByStatus.length}`
+              : matches.length}
           </Badge>
+        )}
+        {statusLabels && (
+          <NativeSelect
+            ref={statusSelect}
+            aria-label={t("settings.review.statusFilter")}
+            value={statusFilter}
+            onChange={(event) => selectStatus(event.target.value)}
+          >
+            <option value="all">{t("settings.review.allStatuses")}</option>
+            {Object.entries(statusLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </NativeSelect>
         )}
         <div className="ml-auto flex w-full min-w-0 gap-2 sm:w-auto">
           <SearchInput
@@ -185,64 +265,110 @@ export function RequestReviewQueue({
           <RefreshButton disabled={loading} onClick={refresh} />
         </div>
       </div>
-      {readOnly && <p className="text-sm text-muted-foreground">{t("settings.review.desktop")}</p>}
+      {readOnly && matches.some((request) => !isHistory(request)) && (
+        <p className="text-sm text-muted-foreground">{t("settings.review.desktop")}</p>
+      )}
       {failed ? (
         <p role="alert" className="text-sm text-status-failed">
           {t("settings.review.loadFailed")}
         </p>
       ) : loading || !matches.length ? (
-        <p role="status" className="text-sm text-muted-foreground">
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+        >
           {loading
             ? t("common.loading")
-            : filtering
+            : filter || statusFilter !== "pending"
               ? t("settings.review.noMatches")
               : t("settings.review.empty")}
-        </p>
+          {!loading && otherMatches > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                selectStatus("all");
+                statusSelect.current?.focus();
+              }}
+            >
+              {t("settings.review.showAll", { count: otherMatches })}
+            </Button>
+          )}
+        </div>
       ) : (
         <ul className="divide-y divide-border border-y border-border">
-          {matches.slice(start, start + PAGE_SIZE).map((request) => (
-            <li key={request.id} className="flex flex-wrap items-center gap-3 py-4 text-sm">
-              <div className="grid min-w-0 flex-1 gap-1 [overflow-wrap:anywhere] @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)] @3xl:items-center @3xl:gap-5">
-                <div className="space-y-1">
-                  <h3 className="font-semibold">{request.title}</h3>
-                  <div>{request.target}</div>
-                </div>
-                <div className="space-y-1">
-                  <p>{request.requester}</p>
-                  {renderRequestTime(request.createdAt)}
-                </div>
-                <div className="space-y-1">
-                  {showIdentifiersInList &&
-                    request.identifiers.map((line) => (
-                      <p key={line} className="line-clamp-2">
-                        {line}
+          {matches.slice(start, start + PAGE_SIZE).map((request) => {
+            const reviewLabel = t(
+              readOnly || isHistory(request) ? "settings.review.view" : "settings.review.open",
+            );
+            const applicant = request.title === request.requester ? null : request.requester;
+            const status = request.status && statusLabels?.[request.status];
+            const applicantInfo = (
+              <>
+                {applicant && <p>{applicant}</p>}
+                {renderRequestTime(request.createdAt)}
+              </>
+            );
+            const target = <p className="whitespace-pre-line">{request.target}</p>;
+            return (
+              <li key={request.id} className="flex flex-wrap items-center gap-3 py-4 text-sm">
+                <div className="grid min-w-0 flex-1 gap-1 [overflow-wrap:anywhere] @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)] @3xl:items-center @3xl:gap-5">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <h3 className="min-w-0 font-semibold">{request.title}</h3>
+                      {statusFilter === "all" && renderStatus(request)}
+                    </div>
+                    {request.summary ? applicantInfo : target}
+                  </div>
+                  <div className="space-y-1">{request.summary ? target : applicantInfo}</div>
+                  <div className="space-y-1">
+                    {showIdentifiersInList &&
+                      Object.values(request.identifiers).map((line) => (
+                        <p key={line} className="line-clamp-2">
+                          {line}
+                        </p>
+                      ))}
+                    {request.reason && <p className="line-clamp-2">{request.reason}</p>}
+                    {request.decisionNote && (
+                      <p className="line-clamp-2 text-muted-foreground">
+                        {t("settings.review.decisionNote")} · {request.decisionNote}
                       </p>
-                    ))}
-                  {request.reason && <p className="line-clamp-2">{request.reason}</p>}
-                  {(request.reviewBlocked || request.approvalBlocked) && (
-                    <p className="text-status-failed">
-                      {request.reviewBlocked || request.approvalBlocked}
-                    </p>
-                  )}
+                    )}
+                    {(request.reviewBlocked || request.approvalBlocked) && (
+                      <p className="text-status-failed">
+                        {request.reviewBlocked || request.approvalBlocked}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-label={`${reviewLabel} · ${request.title} · ${request.target} · ${request.requester}`}
-                disabled={!!request.reviewBlocked || review.isPending}
-                onClick={() => {
-                  review.reset();
-                  setNote("");
-                  setExpiry(null);
-                  setSelected(request);
-                }}
-              >
-                {reviewLabel}
-              </Button>
-            </li>
-          ))}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  aria-label={[
+                    reviewLabel,
+                    status,
+                    request.title,
+                    request.target,
+                    applicant,
+                    status && requestTimeText(request.createdAt),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  disabled={!!request.reviewBlocked || review.isPending}
+                  onClick={() => {
+                    review.reset();
+                    decisionSaved.current = false;
+                    setNote("");
+                    setExpiry(null);
+                    setSelected(request);
+                  }}
+                >
+                  {reviewLabel}
+                </Button>
+              </li>
+            );
+          })}
         </ul>
       )}
       {pageCount > 1 && (
@@ -265,9 +391,9 @@ export function RequestReviewQueue({
             dirty={!!note || expiry !== null}
             outsideDismissPolicy="when-pristine"
             onCloseAutoFocus={(event) => {
-              if (review.isSuccess || !active) {
+              if (decisionSaved.current || !active) {
                 event.preventDefault();
-                heading.current?.focus();
+                (statusSelect.current ?? heading.current)?.focus();
               }
             }}
           >
@@ -287,19 +413,22 @@ export function RequestReviewQueue({
                 </div>
                 <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                   {renderRequestTime(detail.createdAt)}
-                  {detail.identifierLabel ? (
+                  {Array.isArray(detail.identifiers) ? (
+                    detail.identifiers.map((line) => <p key={line}>{line}</p>)
+                  ) : (
                     <details className="min-w-0 text-xs text-muted-foreground">
                       <summary className="cursor-pointer hover:text-foreground">
-                        {detail.identifierLabel}
+                        {t("settings.review.auditIds")}
                       </summary>
-                      {detail.identifiers.map((line) => (
-                        <p key={line} className="mt-1 select-all">
-                          {line}
-                        </p>
-                      ))}
+                      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                        {Object.entries(detail.identifiers).map(([label, value]) => (
+                          <div key={label} className="contents">
+                            <dt>{label}</dt>
+                            <dd className="select-all">{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
                     </details>
-                  ) : (
-                    detail.identifiers.map((line) => <p key={line}>{line}</p>)
                   )}
                 </div>
               </div>
@@ -310,7 +439,22 @@ export function RequestReviewQueue({
                   <p className="whitespace-pre-wrap leading-6">{detail.reason}</p>
                 </div>
               )}
-              {readOnly && (
+              {completed && (
+                <div className="space-y-2 border-t border-border pt-4">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {renderStatus(detail)}
+                    {detail.decidedAt &&
+                      renderRequestTime(detail.decidedAt, t("settings.review.decidedAt"))}
+                  </div>
+                  {detail.decisionNote && (
+                    <div className="space-y-1.5">
+                      <h3 className="font-medium">{t("settings.review.decisionNote")}</h3>
+                      <p className="whitespace-pre-wrap leading-6">{detail.decisionNote}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+              {readOnly && !completed && (
                 <p
                   role="status"
                   className="border-t border-border pt-4 text-sm text-muted-foreground"
@@ -320,7 +464,7 @@ export function RequestReviewQueue({
               )}
               {allowExpiry &&
                 active &&
-                !readOnly &&
+                !viewOnly &&
                 !active.approvalBlocked &&
                 !active.reviewBlocked &&
                 !failed && (
@@ -387,7 +531,7 @@ export function RequestReviewQueue({
                     </p>
                   </fieldset>
                 )}
-              {noteMode !== "hidden" && (!readOnly || note) && (
+              {!completed && noteMode !== "hidden" && (!readOnly || note) && (
                 <div className="kq-form-field border-t border-border pt-4">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                     <label htmlFor={noteId} className="font-medium leading-5">
@@ -429,14 +573,14 @@ export function RequestReviewQueue({
             </DialogBody>
             <DialogFooter className="justify-between">
               <Button
-                variant={readOnly ? "outline" : "ghost"}
-                className={readOnly ? "ml-auto" : undefined}
+                variant={viewOnly ? "outline" : "ghost"}
+                className={viewOnly ? "ml-auto" : undefined}
                 disabled={review.isPending}
                 onClick={() => setSelected(null)}
               >
-                {t(readOnly ? "common.close" : "common.cancel")}
+                {t(viewOnly ? "common.close" : "common.cancel")}
               </Button>
-              {!readOnly && (
+              {!viewOnly && (
                 <div className="ml-auto flex flex-wrap justify-end gap-2 [&>button]:min-w-20">
                   <Button
                     variant="outline"

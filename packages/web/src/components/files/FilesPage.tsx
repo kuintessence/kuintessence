@@ -61,7 +61,13 @@ interface NetDriveDownloadUrlResp {
 
 const TERMINAL_TRANSFER_STATES = new Set(["succeeded", "failed", "cancelled"]);
 
-export function FilesPage() {
+export function FilesPage({
+  quotaRequest,
+  onClearQuotaRequest,
+}: {
+  quotaRequest?: string;
+  onClearQuotaRequest?: () => void;
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const activeOrganizationId = useActiveOrganizationId();
@@ -83,6 +89,7 @@ export function FilesPage() {
   const [showTransfers, setShowTransfers] = useState(true);
   const [highlightTransferId, setHighlightTransferId] = useState<string | null>(null);
   const [quotaDialogOpen, setQuotaDialogOpen] = useState(false);
+  const quotaButtonRef = useRef<HTMLButtonElement>(null);
   const [deleteTarget, setDeleteTarget] = useState<CloudPaneEntry | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletingCloudId, setDeletingCloudId] = useState<string | null>(null);
@@ -125,6 +132,8 @@ export function FilesPage() {
     queryKey: ["storage-summary", "cloud", "global"],
     queryFn: () => api.get<StorageQuotaSummary>("/storage/summary?scope=cloud&scopeId=global"),
     refetchInterval: 30_000,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
   const clusterQ = useQuery({
     queryKey: [
@@ -455,9 +464,9 @@ export function FilesPage() {
                 />
               ) : null}
             </div>
-            <Button variant="outline" onClick={() => setQuotaDialogOpen(true)}>
+            <Button ref={quotaButtonRef} variant="outline" onClick={() => setQuotaDialogOpen(true)}>
               <DatabaseZap />
-              {t("files.quota.action")}
+              {t("files.quota.requestsAndHistory")}
             </Button>
             <Button
               data-testid="files-new-transfer-button"
@@ -527,8 +536,13 @@ export function FilesPage() {
       </div>
 
       <StorageQuotaRequestDialog
-        open={quotaDialogOpen}
-        onOpenChange={setQuotaDialogOpen}
+        open={quotaDialogOpen || quotaRequest !== undefined}
+        targetRequestId={quotaRequest}
+        onOpenChange={(open) => {
+          setQuotaDialogOpen(open);
+          if (quotaRequest !== undefined) onClearQuotaRequest?.();
+        }}
+        onCloseFocus={() => quotaButtonRef.current?.focus({ preventScroll: true })}
         summary={storageSummaryQ.data ?? null}
         summaryLoading={storageSummaryQ.isLoading}
         summaryError={

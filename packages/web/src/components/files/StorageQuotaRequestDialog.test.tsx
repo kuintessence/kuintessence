@@ -66,7 +66,7 @@ afterEach(() => {
 });
 
 describe("StorageQuotaRequestDialog", () => {
-  test("does not present missing quota data as zero and allows an explicit retry", () => {
+  test("does not present missing quota data as zero and allows an explicit retry", async () => {
     vi.mocked(api.get).mockResolvedValue({ requests: [] });
     const onRetrySummary = vi.fn();
 
@@ -86,7 +86,7 @@ describe("StorageQuotaRequestDialog", () => {
     expect(screen.queryByText("0 KB")).toBeNull();
     fireEvent.click(screen.getAllByText("common.retry")[0] as HTMLElement);
     expect(onRetrySummary).toHaveBeenCalledOnce();
-    expect(screen.getByText("files.quota.submit")).toHaveProperty("disabled", true);
+    expect(await screen.findByText("files.quota.submit")).toHaveProperty("disabled", true);
   });
 
   test("shows a retryable history error instead of an empty history", async () => {
@@ -118,7 +118,7 @@ describe("StorageQuotaRequestDialog", () => {
       ),
     );
 
-    fireEvent.change(nativeControl(screen.getByLabelText("files.quota.requestedGb")), {
+    fireEvent.change(nativeControl(await screen.findByLabelText("files.quota.requestedGb")), {
       target: { value: "10" },
     });
     fireEvent.change(nativeControl(screen.getByLabelText("files.quota.reason")), {
@@ -140,6 +140,109 @@ describe("StorageQuotaRequestDialog", () => {
 });
 
 describe("quota request validation and history scope", () => {
+  test("resumes a valid draft without sending it on history navigation or implicit submit", async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      requests: [
+        {
+          id: "previous",
+          scope: "cloud",
+          scopeId: "global",
+          requestedQuotaBytes: 75 * 1024 ** 3,
+          requestedExpiresAt: null,
+          reason: "Initial sample files",
+          status: "rejected",
+          createdAt: "2026-10-08T00:00:00Z",
+        },
+      ],
+    });
+    render(
+      withQueryClient(<StorageQuotaRequestDialog open onOpenChange={vi.fn()} summary={summary} />),
+    );
+    fireEvent.click(await screen.findByText("files.quota.action"));
+    fireEvent.change(screen.getByLabelText("files.quota.requestedGb"), { target: { value: "86" } });
+    fireEvent.change(screen.getByLabelText("files.quota.reason"), {
+      target: { value: "Additional samples" },
+    });
+    fireEvent.click(screen.getByText("files.quota.requestHistory"));
+    expect(screen.queryByText("files.quota.revise")).toBeNull();
+    fireEvent.click(screen.getByText("files.quota.continueDraft"));
+    const amount = screen.getByLabelText("files.quota.requestedGb");
+    expect(amount).toHaveProperty("value", "86");
+    const form = amount.closest("form");
+    if (!form) throw new Error("Missing quota form");
+    fireEvent.submit(form);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  test("opens the linked rejection past page one and keeps its expired term for correction", async () => {
+    const requestedExpiresAt = new Date("2020-01-01T12:00").toISOString();
+    const rejected = {
+      id: "linked",
+      scope: "cloud",
+      scopeId: "global",
+      requestedQuotaBytes: 75 * 1024 ** 3,
+      requestedExpiresAt,
+      reason: "Store sample files",
+      decisionNote: "Add a size breakdown",
+      status: "rejected",
+      createdAt: "2019-12-01T00:00:00Z",
+    };
+    vi.mocked(api.get).mockResolvedValue({
+      requests: [
+        ...Array.from({ length: 5 }, (_, index) => ({
+          ...rejected,
+          id: String(index),
+          status: "approved",
+          decisionNote: "",
+        })),
+        rejected,
+      ],
+    });
+    render(
+      withQueryClient(
+        <StorageQuotaRequestDialog
+          open
+          onOpenChange={vi.fn()}
+          targetRequestId="linked"
+          summary={summary}
+        />,
+      ),
+    );
+    const note = await screen.findByText("Add a size breakdown");
+    expect(note.closest("details")?.open).toBe(true);
+    fireEvent.click(screen.getByText("files.quota.revise"));
+    expect(nativeControl(screen.getByLabelText("files.quota.requestedGb"))).toHaveProperty(
+      "value",
+      "75",
+    );
+    expect(nativeControl(screen.getByLabelText("files.quota.reason"))).toHaveProperty(
+      "value",
+      rejected.reason,
+    );
+    const expiry = nativeControl(screen.getByLabelText("files.quota.expiresAt"));
+    expect(expiry).toHaveProperty("value", "2020-01-01T12:00");
+    fireEvent.click(screen.getByText("files.quota.submit"));
+    expect(api.post).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(expiry);
+  });
+
+  test("never substitutes a different request for a missing link", async () => {
+    vi.mocked(api.get).mockResolvedValue({ requests: [] });
+    render(
+      withQueryClient(
+        <StorageQuotaRequestDialog
+          open
+          onOpenChange={vi.fn()}
+          targetRequestId="unknown"
+          summary={summary}
+        />,
+      ),
+    );
+    expect(await screen.findByText("files.quota.requestMissing")).toBeTruthy();
+    expect(screen.queryByText("files.quota.revise")).toBeNull();
+    expect(screen.queryByText("files.quota.submit")).toBeNull();
+  });
+
   test.each([
     ["0.5", null, "", "files.quota.invalidQuota"],
     ["1000000000", null, "", "files.quota.invalidQuota"],
@@ -158,7 +261,7 @@ describe("quota request validation and history scope", () => {
           />,
         ),
       );
-      fireEvent.change(nativeControl(screen.getByLabelText("files.quota.requestedGb")), {
+      fireEvent.change(nativeControl(await screen.findByLabelText("files.quota.requestedGb")), {
         target: { value: quota },
       });
       fireEvent.change(nativeControl(screen.getByLabelText("files.quota.reason")), {
@@ -191,7 +294,7 @@ describe("quota request validation and history scope", () => {
         />,
       ),
     );
-    fireEvent.change(nativeControl(screen.getByLabelText("files.quota.requestedGb")), {
+    fireEvent.change(nativeControl(await screen.findByLabelText("files.quota.requestedGb")), {
       target: { value: "2" },
     });
     fireEvent.change(nativeControl(screen.getByLabelText("files.quota.reason")), {

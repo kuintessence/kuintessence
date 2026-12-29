@@ -313,23 +313,29 @@ function makeAuditPort(deps: CpBindingsDeps): AuditServicePort {
         if (textFilter) filters.push(textFilter);
       }
       const where = and(...filters);
-      const items = await db
-        .select({
-          ...getTableColumns(auditLog),
-          actorName: users.displayName,
-          actorEmail: users.email,
-        })
-        .from(auditLog)
-        .leftJoin(users, eq(sql`${users.id}::text`, auditLog.actor))
-        .where(where)
-        .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
-        .limit(limit)
-        .offset(offset);
-      const totalRow = await db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(auditLog)
-        .where(where);
-      return { total: totalRow[0]?.count ?? 0, items };
+      // Keep the page and count on the same snapshot while new audit events arrive.
+      return db.transaction(
+        async (tx) => {
+          const items = await tx
+            .select({
+              ...getTableColumns(auditLog),
+              actorName: users.displayName,
+              actorEmail: users.email,
+            })
+            .from(auditLog)
+            .leftJoin(users, eq(sql`${users.id}::text`, auditLog.actor))
+            .where(where)
+            .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+            .limit(limit)
+            .offset(offset);
+          const [totalRow] = await tx
+            .select({ count: sql<number>`count(*)::int` })
+            .from(auditLog)
+            .where(where);
+          return { total: totalRow?.count ?? 0, items };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
     },
   };
 }

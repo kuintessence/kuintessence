@@ -3,6 +3,7 @@ import {
   createPgDb,
   netdriveFiles,
   netdriveTransferLog,
+  notifications,
   type PgDb,
   storageQuotaGrants,
   storageQuotaPolicies,
@@ -106,6 +107,15 @@ describe("StorageQuotaService", () => {
     });
     const summary = await service.getSummary(USER_ID);
 
+    const [receipt] = await db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.eventKey, `cloud-quota:${request.id}:approved`));
+    expect(receipt).toMatchObject({
+      userId: USER_ID,
+      kind: "cloud-quota.approved",
+      message: "80 GB",
+    });
     expect(summary.quotaBytes).toBe(80 * 1024 * 1024 * 1024);
     expect(summary.activeGrant?.source).toBe("request");
     expect(summary.activeGrant?.expiresAt).toBe("2026-08-20T08:00:00.000Z");

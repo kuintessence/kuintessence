@@ -1,9 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight, Bell, Database, Folder, GitBranch, ListTodo, MailCheck } from "lucide-react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { api } from "../../lib/api-client";
 import { Button } from "../ui/button";
+import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
+import { PaginationControls } from "../ui/pagination-controls";
+import { RefreshButton } from "../ui/refresh-button";
 
 interface Preferences {
   emailAvailable: boolean;
@@ -13,169 +19,321 @@ interface Preferences {
 interface Item {
   id: string;
   kind: string;
+  subjectId: string | null;
   message: string;
   readAt: string | null;
   createdAt: string;
 }
 
-function DeliverySettings({
-  preferences,
-  saved,
-}: {
-  preferences: Preferences;
-  saved: (value: Preferences) => void;
-}) {
+function DeliverySettings({ account }: { account: string }) {
   const { t } = useTranslation();
-  const [email, setEmail] = useState(preferences.emailEnabled);
-  const [url, setUrl] = useState(preferences.webhookUrl ?? "");
+  const cache = useQueryClient();
+  const queryKey = ["notifications", account, "preferences"];
+  const prefs = useQuery({
+    queryKey,
+    queryFn: () => api.get<Preferences>("/notifications/preferences"),
+  });
   const [secret, setSecret] = useState("");
+  const [email, setEmail] = useState<boolean>();
+  const [url, setUrl] = useState<string>();
+  const address = url ?? prefs.data?.webhookUrl ?? "";
   const save = useMutation({
     mutationFn: () =>
       api.put<Preferences>("/notifications/preferences", {
-        emailEnabled: email,
-        webhookUrl: url.trim() || null,
-        ...(secret ? { webhookSecret: secret } : {}),
+        emailEnabled: email ?? prefs.data?.emailEnabled ?? false,
+        webhookUrl: address.trim() || null,
+        ...(address.trim() && secret ? { webhookSecret: secret } : {}),
       }),
     onSuccess: (value) => {
       setSecret("");
-      saved(value);
+      setEmail(undefined);
+      setUrl(undefined);
+      cache.setQueryData(queryKey, value);
     },
   });
+  if (!prefs.data) {
+    if (prefs.isError)
+      return (
+        <p role="alert">
+          {t("notifications.loadDeliveryFailed")}{" "}
+          <Button variant="outline" onClick={() => void prefs.refetch()}>
+            {t("common.retry")}
+          </Button>
+        </p>
+      );
+    return <p role="status">{t("common.loading")}</p>;
+  }
+  const needsSecret = Boolean(address.trim()) && address.trim() !== prefs.data.webhookUrl;
   return (
     <form
-      className="space-y-3"
-      onSubmit={(e) => {
-        e.preventDefault();
+      onChange={() => save.reset()}
+      onSubmit={(event) => {
+        event.preventDefault();
         save.mutate();
       }}
     >
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={email}
-          disabled={!preferences.emailAvailable}
-          onChange={(e) => setEmail(e.target.checked)}
-        />
-        {t("notifications.email")}
-      </label>
-      <label className="block">
-        {t("notifications.webhook")}
-        <Input type="url" value={url} onChange={(e) => setUrl(e.target.value)} />
-      </label>
-      {url && (
-        <label className="block">
-          {t("notifications.secret")}
-          <Input
-            type="password"
-            autoComplete="new-password"
-            minLength={16}
-            required={url.trim() !== preferences.webhookUrl}
-            value={secret}
-            onChange={(e) => setSecret(e.target.value)}
+      <fieldset className="max-w-xl space-y-4 pt-4" disabled={save.isPending}>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={email ?? prefs.data.emailEnabled}
+            disabled={!prefs.data.emailAvailable && !prefs.data.emailEnabled}
+            onChange={(event) => setEmail(event.target.checked)}
           />
+          {t("notifications.email")}
+          {!prefs.data.emailAvailable && (
+            <span className="text-muted-foreground">{t("notifications.mailUnavailable")}</span>
+          )}
         </label>
-      )}
-      <Button disabled={save.isPending} type="submit">
-        {t("common.save")}
-      </Button>
-      {save.isError && <p role="alert">{t("notifications.failed")}</p>}
-      {save.isSuccess && <p role="status">{t("notifications.saved")}</p>}
+        <FormField label={t("notifications.webhook")} description={t("notifications.addressHint")}>
+          {(props) => (
+            <Input
+              {...props}
+              type="url"
+              pattern="https://.+"
+              maxLength={2048}
+              value={address}
+              onChange={(event) => {
+                setUrl(event.target.value);
+                setSecret("");
+              }}
+            />
+          )}
+        </FormField>
+        {address.trim() && (
+          <FormField
+            label={t("notifications.secret")}
+            description={t(needsSecret ? "notifications.newSecret" : "notifications.keepSecret")}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                type="password"
+                autoComplete="new-password"
+                minLength={16}
+                maxLength={256}
+                required={needsSecret}
+                value={secret}
+                onChange={(event) => setSecret(event.target.value)}
+              />
+            )}
+          </FormField>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit">{t("common.save")}</Button>
+          {save.isError && (
+            <p role="alert" className="text-sm text-status-failed">
+              {t("notifications.failed")}
+            </p>
+          )}
+          {save.isSuccess && (
+            <p role="status" className="text-sm">
+              {t("notifications.saved")}
+            </p>
+          )}
+        </div>
+      </fieldset>
     </form>
   );
 }
 
-function Inbox({ account }: { account: string }) {
-  const { t } = useTranslation();
-  const cache = useQueryClient();
-  const [offset, setOffset] = useState(0);
-  const listKey = ["notifications", account, "items", offset];
-  const prefKey = ["notifications", account, "preferences"];
-  const list = useQuery({
-    queryKey: listKey,
-    queryFn: () => api.get<{ items: Item[] }>(`/notifications?offset=${offset}`),
-    refetchInterval: 30_000,
+const eventIcons: Record<string, typeof Bell> = {
+  "cloud-quota": Folder,
+  job: ListTodo,
+  workflow: GitBranch,
+  "data-access": Database,
+};
+
+function NotificationItem({
+  item,
+  onRead,
+  saving,
+}: {
+  item: Item;
+  onRead: () => void;
+  saving: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const { subjectId, kind } = item;
+  const [source = ""] = kind.split(".");
+  const Icon = eventIcons[source] ?? Bell;
+  const title = t(`notifications.events.${kind}`, {
+    defaultValue: item.message,
+    amount: item.message,
   });
-  const prefs = useQuery({
-    queryKey: prefKey,
-    queryFn: () => api.get<Preferences>("/notifications/preferences"),
-  });
-  const read = useMutation({
-    mutationFn: (id: string) => api.post(`/notifications/${id}/read`, {}),
-    onSuccess: () => cache.invalidateQueries({ queryKey: ["notifications", account, "items"] }),
-  });
+  const detail = source === "workflow" ? item.message : subjectId;
+  const open = !item.readAt && !saving ? onRead : undefined;
   return (
-    <div className="space-y-4 pt-3">
-      {list.isError || prefs.isError || read.isError ? (
-        <p role="alert">
-          {t("notifications.failed")}{" "}
-          <Button
-            variant="outline"
-            onClick={() => {
-              void list.refetch();
-              void prefs.refetch();
-            }}
-          >
-            {t("common.retry")}
-          </Button>
-        </p>
-      ) : null}
-      {list.isLoading && <p>{t("common.loading")}</p>}
-      {list.data && !list.isError && (
-        <>
-          {list.data.items.length === 0 && <p>{t("notifications.empty")}</p>}
-          <ul>
-            {list.data.items.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-2 border-b py-2"
-              >
-                <div>
-                  <div className="break-words">{item.message}</div>
-                  <time className="text-sm text-muted-foreground" dateTime={item.createdAt}>
-                    {new Date(item.createdAt).toLocaleString()}
-                  </time>
-                </div>
-                {!item.readAt && (
-                  <Button
-                    variant="outline"
-                    disabled={read.isPending}
-                    onClick={() => read.mutate(item.id)}
-                  >
-                    {t("notifications.read")}
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-          {(offset > 0 || list.data.items.length === 25) && (
-            <div className="flex gap-2">
-              <Button disabled={offset === 0} onClick={() => setOffset(offset - 25)}>
-                {t("common.previous")}
-              </Button>
-              <Button disabled={list.data.items.length < 25} onClick={() => setOffset(offset + 25)}>
-                {t("common.next")}
-              </Button>
-            </div>
-          )}
-        </>
-      )}
-      {prefs.data && !prefs.isError && (
-        <DeliverySettings
-          preferences={prefs.data}
-          saved={(value) => cache.setQueryData(prefKey, value)}
+    <li className="flex min-w-0 items-start gap-3 py-4">
+      <div className="relative mt-0.5">
+        <Icon
+          className={item.readAt ? "size-5 text-muted-foreground" : "size-5 text-brand"}
+          aria-hidden
         />
-      )}
-    </div>
+        {!item.readAt && (
+          <span className="absolute -right-1 -top-1 size-2 rounded-full bg-brand ring-2 ring-background">
+            <span className="sr-only">{t("notifications.unread")}</span>
+          </span>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-x-5 gap-y-2 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
+          <p className={item.readAt ? "font-medium" : "font-semibold"}>{title}</p>
+          {source !== "cloud-quota" && detail && detail !== title && (
+            <p className="whitespace-pre-wrap text-sm">{detail}</p>
+          )}
+          <time
+            className="block text-xs tabular-nums text-muted-foreground"
+            dateTime={item.createdAt}
+          >
+            {new Date(item.createdAt).toLocaleString(i18n.language)}
+          </time>
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          {!item.readAt && (
+            <Button variant="ghost" size="sm" disabled={saving} onClick={onRead}>
+              <MailCheck aria-hidden />
+              {t("notifications.read")}
+            </Button>
+          )}
+          {subjectId && source === "cloud-quota" && (
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/files" search={{ quotaRequest: subjectId }} onClick={open}>
+                {t("notifications.viewRequest")}
+                <ArrowRight aria-hidden />
+              </Link>
+            </Button>
+          )}
+          {subjectId && source === "job" && (
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/jobs/$jobId" params={{ jobId: subjectId }} onClick={open}>
+                {t("notifications.viewJob")}
+                <ArrowRight aria-hidden />
+              </Link>
+            </Button>
+          )}
+          {subjectId && source === "workflow" && (
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/workflows/$runId" params={{ runId: subjectId }} onClick={open}>
+                {t("notifications.viewRun")}
+                <ArrowRight aria-hidden />
+              </Link>
+            </Button>
+          )}
+          {source === "data-access" && (
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/data-market" onClick={open}>
+                {t("nav.dataMarket")}
+                <ArrowRight aria-hidden />
+              </Link>
+            </Button>
+          )}
+        </div>
+      </div>
+    </li>
   );
 }
 
 export function NotificationsPanel({ account }: { account: string }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+  const cache = useQueryClient();
+  const filters = useRef<HTMLInputElement>(null);
+  const [offset, setOffset] = useState(0);
+  const [unread, setUnread] = useState(false);
+  const [configure, setConfigure] = useState(false);
+  const list = useQuery({
+    queryKey: ["notifications", account, "items", unread, offset],
+    queryFn: () =>
+      api.get<{ items: Item[]; hasNext: boolean }>(
+        `/notifications?offset=${offset}&unread=${unread}`,
+      ),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
+  });
+  function refresh() {
+    return cache.invalidateQueries({ queryKey: ["notifications", account] });
+  }
+  const read = useMutation({
+    mutationFn: (id: string) => api.post(`/notifications/${id}/read`, {}),
+    onSuccess: () => {
+      if (unread && list.data?.items.length === 1 && !list.data.hasNext) {
+        setOffset(Math.max(0, offset - 25));
+      }
+      return refresh();
+    },
+    onError: () => toast.error(t("notifications.readFailed")),
+  });
+  const items = list.data?.items ?? [];
+  const emptyMessage = unread ? "notifications.noUnread" : "notifications.empty";
   return (
-    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="cursor-pointer font-medium">{t("notifications.title")}</summary>
-      {open && <Inbox key={account} account={account} />}
-    </details>
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
+        <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm">
+          <input
+            ref={filters}
+            type="checkbox"
+            checked={unread}
+            onChange={(event) => {
+              setUnread(event.target.checked);
+              setOffset(0);
+            }}
+          />
+          {t("notifications.unreadOnly")}
+        </label>
+        <RefreshButton disabled={list.isFetching} onClick={() => void refresh()} />
+      </div>
+      {list.isError ? (
+        <p role="alert" className="py-4">
+          {t("notifications.loadFailed")}{" "}
+          <Button variant="outline" onClick={() => void refresh()}>
+            {t("common.retry")}
+          </Button>
+        </p>
+      ) : list.isLoading ? (
+        <p role="status" className="py-4">
+          {t("common.loading")}
+        </p>
+      ) : items.length === 0 ? (
+        <p role="status" className="border-t py-8 text-muted-foreground">
+          {t(offset ? "notifications.end" : emptyMessage)}
+        </p>
+      ) : (
+        <ul className="divide-y border-t">
+          {items.map((item) => (
+            <NotificationItem
+              key={item.id}
+              item={item}
+              saving={read.isPending && read.variables === item.id}
+              onRead={() => {
+                if (document.activeElement instanceof HTMLButtonElement) {
+                  const row = document.activeElement.closest("li");
+                  const nextRow = row?.nextElementSibling ?? row?.previousElementSibling;
+                  const action = unread
+                    ? nextRow?.querySelector("button")
+                    : row?.querySelector("a");
+                  (action ?? filters.current)?.focus();
+                }
+                read.mutate(item.id);
+              }}
+            />
+          ))}
+        </ul>
+      )}
+      {(offset > 0 || list.data?.hasNext) && (
+        <PaginationControls
+          className="py-3"
+          previous={{ disabled: offset === 0, onClick: () => setOffset(offset - 25) }}
+          next={{ disabled: !list.data?.hasNext, onClick: () => setOffset(offset + 25) }}
+        />
+      )}
+      <details
+        className="border-t py-4"
+        onToggle={(event) => setConfigure(event.currentTarget.open)}
+      >
+        <summary className="cursor-pointer font-medium">{t("notifications.delivery")}</summary>
+        {configure && <DeliverySettings account={account} />}
+      </details>
+    </div>
   );
 }

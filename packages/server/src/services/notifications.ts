@@ -7,7 +7,8 @@ import {
   users,
 } from "@kuintessence/db";
 import { AppError, ErrorCode } from "@kuintessence/shared";
-import { and, asc, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { z } from "zod";
 import type { WebhookDispatcher } from "./metering-webhook";
 
 type Notice = typeof notifications.$inferSelect;
@@ -52,20 +53,43 @@ export class NotificationService {
     private readonly email?: (recipient: string, notice: Notice) => Promise<void>,
   ) {}
 
-  async inbox(userId: string, offset: number) {
-    return this.db
+  async unreadCount(userId: string) {
+    const [row] = await this.db
+      .select({ total: count() })
+      .from(notifications)
+      .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
+    return row?.total ?? 0;
+  }
+
+  async inbox(userId: string, offset: number, unreadOnly = false) {
+    const pageSize = 25;
+    const rows = await this.db
       .select({
         id: notifications.id,
+        eventKey: notifications.eventKey,
         kind: notifications.kind,
         message: notifications.message,
         createdAt: notifications.createdAt,
         readAt: notifications.readAt,
       })
       .from(notifications)
-      .where(eq(notifications.userId, userId))
+      .where(
+        and(
+          eq(notifications.userId, userId),
+          unreadOnly ? isNull(notifications.readAt) : undefined,
+        ),
+      )
       .orderBy(desc(notifications.createdAt), desc(notifications.id))
-      .limit(25)
+      .limit(pageSize + 1)
       .offset(offset);
+    const items = rows.slice(0, pageSize).map(({ eventKey, ...notice }) => {
+      // The event key is server-generated. A message can contain arbitrary workflow text.
+      const [source, id] = eventKey.split(":", 2);
+      const subjectId =
+        source === notice.kind.split(".")[0] && z.string().uuid().safeParse(id).success ? id : null;
+      return { ...notice, subjectId };
+    });
+    return { items, hasNext: rows.length > pageSize };
   }
 
   async read(userId: string, id: string) {

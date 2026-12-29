@@ -63,7 +63,10 @@ export function CapabilityLoadingOverlay({
       onCloseAutoFocus(event) {
         // A deep link can mount behind the initial focus trap. Other dialogs keep priority.
         if (document.activeElement !== document.body) return;
-        const target = document.querySelector<HTMLElement>("#main-content [data-page-focus]");
+        const destination =
+          document.querySelector('[role="dialog"][data-state="open"]') ??
+          document.getElementById("main-content");
+        const target = destination?.querySelector<HTMLElement>("[data-page-focus]");
         if (!target) return;
         event.preventDefault();
         target.focus({ preventScroll: true });
