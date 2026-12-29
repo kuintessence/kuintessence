@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, useBlocker } from "@tanstack/react-router";
+import { createFileRoute, useBlocker, useRouterState } from "@tanstack/react-router";
 import { useContext, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { JobSubmissionReceipt } from "../components/jobs/JobsPage";
@@ -24,6 +24,9 @@ function NewJobRoute() {
   const { t } = useTranslation();
   const { picker, usecaseId, retryId, fromDetail, submit, ...filters } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const mapSection = useRouterState({
+    select: (state) => state.location.state.jobListOrigin?.mapSection,
+  });
   const remember = useContext(JobSubmissionReceipt);
   const organization = useActiveOrganizationId();
   const submitting = useRef(false);
@@ -59,6 +62,7 @@ function NewJobRoute() {
 
   return (
     <SubmitJobPage
+      initialSection={mapSection}
       requestedUsecaseId={retryId ? undefined : usecaseId}
       sourceJob={original.data}
       openUsecasePickerOnOpen={picker}

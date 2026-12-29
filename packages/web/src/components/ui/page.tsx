@@ -14,6 +14,7 @@ interface PageHeaderProps extends Omit<HTMLAttributes<HTMLDivElement>, "title"> 
   meta?: ReactNode;
   breadcrumb?: ReactNode;
   mapAction?: ReactNode;
+  flowTarget?: string;
   actions?: ReactNode;
 }
 
@@ -23,6 +24,7 @@ export function PageHeader({
   meta,
   breadcrumb,
   mapAction,
+  flowTarget,
   actions,
   className,
   ...props
@@ -44,7 +46,11 @@ export function PageHeader({
       >
         <div className="min-w-0 flex-[3_1_20rem] fluent:flex-auto">
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            <h1 className="kq-page-title min-w-0 break-words text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+            <h1
+              data-flow-target={flowTarget}
+              tabIndex={flowTarget ? -1 : undefined}
+              className="kq-page-title min-w-0 break-words rounded-sm text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+            >
               {title}
             </h1>
             {mapAction}

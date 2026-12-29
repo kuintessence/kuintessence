@@ -155,8 +155,10 @@ for (const width of [1161, 390]) {
         await expect(dataReviews).toHaveAttribute("href", "/cp/data?status=pending#data-requests");
         await expect(dataReviews).toContainText("3");
         await expect(page.getByTestId("cp-kpi-jobsCompleted-value")).toHaveText("24");
-        await expect(page.getByRole("heading", { name: "作业与调度" })).toBeVisible();
-        await expect(page.getByRole("heading", { name: "集群健康", exact: true })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "作业与传输" })).toBeVisible();
+        await expect(
+          page.getByRole("heading", { name: "接入代理状态", exact: true }),
+        ).toBeVisible();
       }
       if (scenario === "software") {
         await expect(page.getByTestId("cp-software-agent-agent-a")).toBeVisible();

@@ -45,6 +45,7 @@ import {
 } from "../ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { pendingSoftwareReviews } from "./pending-software-reviews";
 import { AgentDetailSheet } from "./SoftwarePolicyAgentDetailSheet";
 import {
   ControlChannelBadge,
@@ -96,11 +97,13 @@ interface PolicyDraft {
 export function SoftwarePolicyTable({
   canManage: managementAllowed = true,
   initialAgentId,
+  showPendingReviews = false,
   view,
   onViewChange,
 }: {
   canManage?: boolean;
   initialAgentId?: string;
+  showPendingReviews?: boolean;
   view?: string;
   onViewChange?: (view: string) => void;
 }) {
@@ -112,7 +115,10 @@ export function SoftwarePolicyTable({
   const saveCluster = useCpSaveClusterSoftwarePolicy();
   const saveAgent = useCpSaveAgentSoftwarePolicy();
   const preview = useCpSoftwareAvailabilityPreview();
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(initialAgentId ?? null);
+  const [selection, setSelection] = useState<{ agentId: string; mappingId?: string } | null>(
+    initialAgentId ? { agentId: initialAgentId } : null,
+  );
+  const selectedAgentId = selection?.agentId ?? null;
   const [editorTarget, setEditorTarget] = useState<EditorTarget | null>(null);
   const [rawSpec, setRawSpec] = useState("");
   const [previewUsecase, setPreviewUsecase] = useState("");
@@ -136,6 +142,25 @@ export function SoftwarePolicyTable({
   }, [view]);
 
   const overview = overviewQuery.error ? undefined : overviewQuery.data;
+  const reviews =
+    showPendingReviews && managementAllowed && overview ? pendingSoftwareReviews(overview) : null;
+  const reviewSectionVisible = reviews !== null;
+  useEffect(() => {
+    if (!reviewSectionVisible) return;
+    const frame = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      // The list loads asynchronously. Leave focus alone if the user already moved on.
+      if (
+        active === document.body ||
+        active?.id === "main-content" ||
+        viewTabs.current?.contains(active)
+      ) {
+        document.getElementById("software-review-heading")?.focus();
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [reviewSectionVisible]);
+
   const selectedAgent = useMemo(
     () => overview?.agents.find((agent) => agent.agentId === selectedAgentId) ?? null,
     [overview, selectedAgentId],
@@ -147,14 +172,14 @@ export function SoftwarePolicyTable({
 
   useEffect(() => {
     if (!overviewQuery.error) return;
-    setSelectedAgentId(null);
+    setSelection(null);
     setEditorTarget(null);
   }, [overviewQuery.error]);
 
   useEffect(() => {
     if (!overview || selectedAgentId === null) return;
     if (!overview.agents.some((agent) => agent.agentId === selectedAgentId)) {
-      setSelectedAgentId(null);
+      setSelection(null);
     }
   }, [overview, selectedAgentId]);
 
@@ -267,6 +292,46 @@ export function SoftwarePolicyTable({
         </div>
       ) : null}
 
+      {reviews && (
+        <section aria-labelledby="software-review-heading" className="space-y-2">
+          <h2
+            id="software-review-heading"
+            data-page-focus
+            tabIndex={-1}
+            className="kq-section-title w-fit rounded-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+          >
+            {t("cp.dashboard.attention.approvals.software")}
+          </h2>
+          {reviews.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {t("cp.dashboard.attention.approvals.empty")}
+            </p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {reviews.map((review) => (
+                <li key={review.mappingId}>
+                  <button
+                    type="button"
+                    className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-ring"
+                    onClick={() =>
+                      setSelection({ agentId: review.agentId, mappingId: review.mappingId })
+                    }
+                  >
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      <span className="block font-mono text-sm">{review.localSpec}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {review.cluster} · {review.agentId}
+                      </span>
+                    </span>
+                    <Eye className="size-4 shrink-0 text-brand" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       {overviewQuery.isLoading ? (
         <div className="text-sm text-muted-foreground">{t("cp.common.loading")}</div>
       ) : overview ? (
@@ -291,7 +356,7 @@ export function SoftwarePolicyTable({
             )}
             <ClusterAgentTable
               overview={overview}
-              onInspect={(agent) => setSelectedAgentId(agent.agentId)}
+              onInspect={(agent) => setSelection({ agentId: agent.agentId })}
               onEdit={canManage ? openAgentEditor : undefined}
               onEditCluster={
                 canManage && overview.providerOrgIds.length === 1 ? openClusterEditor : undefined
@@ -320,11 +385,12 @@ export function SoftwarePolicyTable({
 
       <AgentDetailSheet
         agent={selectedAgent}
+        initialMappingId={selection?.mappingId}
         initialAction={
           initialAgentId && selectedAgentId === initialAgentId ? "import_preinstalled" : "install"
         }
         open={selectedAgent !== null}
-        onOpenChange={(open) => !open && setSelectedAgentId(null)}
+        onOpenChange={(open) => !open && setSelection(null)}
         canManage={canManage}
         onEdit={openAgentEditor}
       />

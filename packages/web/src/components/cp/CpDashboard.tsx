@@ -33,16 +33,16 @@ export function CpDashboard() {
     (metrics?.agentsHealthy ?? 0) + (metrics?.agentsSick ?? 0) + (metrics?.agentsOffline ?? 0);
   const successRate =
     terminalJobs > 0 ? Math.round(((metrics?.jobsCompleted ?? 0) / terminalJobs) * 100) : 0;
-  const availableAgentRate =
-    agentTotal > 0
-      ? Math.round(
-          (((metrics?.agentsHealthy ?? 0) + (metrics?.agentsSick ?? 0)) / agentTotal) * 100,
-        )
-      : 0;
+  const healthyAgentRate =
+    agentTotal > 0 ? Math.round(((metrics?.agentsHealthy ?? 0) / agentTotal) * 100) : 0;
 
   return (
     <div className="space-y-6" data-testid="cp-dashboard">
-      <PageHeader title={t("cp.dashboard.title")} mapAction={<FunctionMaps ids={["D02"]} />} />
+      <PageHeader
+        title={t("cp.dashboard.title")}
+        mapAction={<FunctionMaps ids={["D02"]} />}
+        flowTarget="d02.scope"
+      />
       {dashboard.error ? (
         <p role="alert" className="text-sm text-status-failed" data-testid="cp-dashboard-error">
           {toUserFacingError(dashboard.error, t("cp.dashboard.loadFailed"))}
@@ -55,57 +55,75 @@ export function CpDashboard() {
         sickAgents={isLoading ? null : metrics.agentsSick}
         offlineAgents={isLoading ? null : metrics.agentsOffline}
       />
-      <div className="kq-ops-workload grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <section className="min-w-0 space-y-2" aria-labelledby="cp-jobs-heading">
+      <section className="min-w-0 space-y-2" aria-labelledby="cp-jobs-heading">
+        <div className="flex flex-col items-start gap-x-4 gap-y-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between">
           <h2 id="cp-jobs-heading" className="kq-section-title text-sm font-semibold">
-            {t("cp.dashboard.groups.jobs")}
+            {t("cp.dashboard.groups.workload")}
+            <span className="ml-2 text-sm font-normal text-muted-foreground">
+              {t("cp.dashboard.summary.last24Hours")}
+            </span>
           </h2>
-          <div className="grid gap-1 border-y border-border py-2 sm:grid-cols-3">
-            <KpiTile
-              title={t("cp.dashboard.kpi.jobsCompleted")}
-              titleSuffix={t("cp.dashboard.kpi.period24Hours")}
-              icon={CheckCircle2}
-              tone={!isLoading && metrics.jobsCompleted > 0 ? "succeeded" : "default"}
-              value={isLoading ? "—" : metrics.jobsCompleted}
-              testId="cp-kpi-jobsCompleted"
-            />
-            <KpiTile
-              title={t("cp.dashboard.kpi.jobsFailed")}
-              titleSuffix={t("cp.dashboard.kpi.period24Hours")}
-              icon={AlertTriangle}
-              tone={!isLoading && metrics.jobsFailed > 0 ? "failed" : "default"}
-              value={isLoading ? "—" : metrics.jobsFailed}
-              testId="cp-kpi-jobsFailed"
-            />
-            <KpiTile
-              title={t("cp.dashboard.kpi.queueDepthPeak")}
-              titleSuffix={t("cp.dashboard.kpi.period24Hours")}
-              icon={Activity}
-              value={isLoading ? "—" : metrics.queueDepthPeak}
-              testId="cp-kpi-queueDepthPeak"
-            />
-          </div>
-        </section>
-        <section className="min-w-0 space-y-2" aria-labelledby="cp-transfer-heading">
-          <h2 id="cp-transfer-heading" className="kq-section-title text-sm font-semibold">
-            {t("cp.dashboard.groups.transfers")}
-          </h2>
-          <div className="border-y border-border py-2 fluent:grid">
-            <KpiTile
-              title={t("cp.dashboard.kpi.bytesTransferred")}
-              titleSuffix={t("cp.dashboard.kpi.period24Hours")}
-              icon={HardDrive}
-              value={isLoading ? "—" : transfer.amount}
-              unit={isLoading ? undefined : transfer.unit}
-              testId="cp-kpi-bytesTransferred"
-            />
-          </div>
-        </section>
-      </div>
+          <OperationalSummary
+            label={t("cp.dashboard.summary.successRate")}
+            value={
+              isLoading
+                ? "—"
+                : terminalJobs > 0
+                  ? `${successRate}%`
+                  : t("cp.dashboard.summary.noJobs")
+            }
+          />
+        </div>
+        <div className="kq-ops-workload grid grid-cols-2 gap-1 border-y border-border py-2 lg:grid-cols-4">
+          <KpiTile
+            title={t("cp.dashboard.kpi.jobsCompleted")}
+            titleSuffix={t("cp.dashboard.kpi.period24Hours")}
+            icon={CheckCircle2}
+            tone={!isLoading && metrics.jobsCompleted > 0 ? "succeeded" : "default"}
+            value={isLoading ? "—" : metrics.jobsCompleted}
+            testId="cp-kpi-jobsCompleted"
+          />
+          <KpiTile
+            title={t("cp.dashboard.kpi.jobsFailed")}
+            titleSuffix={t("cp.dashboard.kpi.period24Hours")}
+            icon={AlertTriangle}
+            tone={!isLoading && metrics.jobsFailed > 0 ? "failed" : "default"}
+            value={isLoading ? "—" : metrics.jobsFailed}
+            testId="cp-kpi-jobsFailed"
+          />
+          <KpiTile
+            title={t("cp.dashboard.kpi.queueDepthPeak")}
+            titleSuffix={t("cp.dashboard.kpi.period24Hours")}
+            icon={Activity}
+            value={isLoading ? "—" : metrics.queueDepthPeak}
+            testId="cp-kpi-queueDepthPeak"
+          />
+          <KpiTile
+            title={t("cp.dashboard.kpi.bytesTransferred")}
+            titleSuffix={t("cp.dashboard.kpi.period24Hours")}
+            icon={HardDrive}
+            value={isLoading ? "—" : transfer.amount}
+            unit={isLoading ? undefined : transfer.unit}
+            testId="cp-kpi-bytesTransferred"
+          />
+        </div>
+      </section>
       <section className="space-y-2" aria-labelledby="cp-health-heading">
-        <h2 id="cp-health-heading" className="kq-section-title text-sm font-semibold">
-          {t("cp.dashboard.groups.clusters")}
-        </h2>
+        <div className="flex flex-col items-start gap-x-4 gap-y-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between">
+          <h2 id="cp-health-heading" className="kq-section-title text-sm font-semibold">
+            {t("cp.dashboard.groups.agents")}
+          </h2>
+          <OperationalSummary
+            label={t("cp.dashboard.summary.healthyAgentRate")}
+            value={
+              isLoading
+                ? "—"
+                : agentTotal > 0
+                  ? `${healthyAgentRate}%`
+                  : t("cp.dashboard.summary.noAgents")
+            }
+          />
+        </div>
         <div className="kq-ops-health grid grid-cols-1 gap-x-3 gap-y-1 border-y border-border py-2 sm:grid-cols-3">
           <KpiTile
             title={t("cp.dashboard.kpi.agentsHealthy")}
@@ -129,33 +147,6 @@ export function CpDashboard() {
           />
         </div>
       </section>
-
-      <dl className="kq-summary-grid gap-x-3 sm:grid-cols-3">
-        <OperationalSummary
-          label={t("cp.dashboard.summary.successRate")}
-          value={
-            isLoading
-              ? "—"
-              : terminalJobs > 0
-                ? `${successRate}%`
-                : t("cp.dashboard.summary.noJobs")
-          }
-        />
-        <OperationalSummary
-          label={t("cp.dashboard.summary.agentAvailability")}
-          value={
-            isLoading
-              ? "—"
-              : agentTotal > 0
-                ? `${availableAgentRate}%`
-                : t("cp.dashboard.summary.noAgents")
-          }
-        />
-        <OperationalSummary
-          label={t("cp.dashboard.summary.window")}
-          value={t("cp.dashboard.summary.last24Hours")}
-        />
-      </dl>
 
       <div className="grid grid-cols-1 gap-x-3 gap-y-6 border-t border-border pt-4 fluent:pt-1 lg:grid-cols-3">
         <Card data-testid="cp-top-users">
@@ -248,10 +239,10 @@ export function CpDashboard() {
 
 function OperationalSummary({ label, value }: { label: string; value: string }) {
   return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
+    <dl className="flex items-baseline gap-2 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-semibold tabular-nums">{value}</dd>
+    </dl>
   );
 }
 

@@ -111,6 +111,9 @@ export function mapDestination(node: MapNode, search: Record<string, unknown>) {
   for (const key of ["tenantId", "projectId", "region", "providerOrgId", "orgId"]) {
     if (typeof search[key] === "string") scope[key] = search[key];
   }
+  if (to === "/interconnect" && typeof search.organizationId === "string") {
+    scope.organizationId = search.organizationId;
+  }
   if (node.id === "g04.n4") scope.picker = true;
   return { to, hash, search: scope };
 }

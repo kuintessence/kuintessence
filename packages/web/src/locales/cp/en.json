@@ -188,7 +188,7 @@
         "queueDepthPeak": "Peak queue depth",
         "period24Hours": " (24h)",
         "agentsHealthy": "Healthy agents",
-        "agentsSick": "Sick agents",
+        "agentsSick": "Unhealthy agents",
         "agentsOffline": "Offline agents"
       },
       "topUsers": "Top users by jobs",
@@ -196,8 +196,7 @@
       "agentsHealth": "Agents by health",
       "summary": {
         "successRate": "Job success rate",
-        "agentAvailability": "Agent availability",
-        "window": "Reporting window",
+        "healthyAgentRate": "Healthy agent share",
         "last24Hours": "Last 24 hours",
         "noJobs": "No completed jobs",
         "noAgents": "No connected agents"
@@ -216,8 +215,8 @@
           "title": "Operational alerts",
           "empty": "No alerts",
           "failedJobs": "Failed jobs in the last 24 hours",
-          "readOnly": "Cluster details require compute center admin access.",
-          "sickAgents": "Sick agents",
+          "readOnly": "Agent details require compute center admin access.",
+          "sickAgents": "Unhealthy agents",
           "offlineAgents": "Offline agents"
         }
       },
@@ -225,9 +224,8 @@
       "noTopApps": "No app activity in this window.",
       "loadFailed": "Failed to load dashboard",
       "groups": {
-        "jobs": "Jobs and scheduling",
-        "transfers": "Data transfers",
-        "clusters": "Cluster health",
+        "workload": "Jobs and transfers",
+        "agents": "Agent status",
         "activity": "Users and applications"
       }
     },

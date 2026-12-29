@@ -1510,7 +1510,7 @@ describe("SoftwarePolicyTable", () => {
     ).toContain("0");
   });
 
-  test("approves a preinstalled mapping from the agent sheet", async () => {
+  test("opens a pending review from the overview and approves it in the agent sheet", async () => {
     const baseAgent = overviewAgents[0];
     if (!baseAgent) throw new Error("test overview must include an agent");
     const mappingOverview: CpSoftwareOverview = {
@@ -1577,8 +1577,13 @@ describe("SoftwarePolicyTable", () => {
     cpClient.listSoftwareOperations.mockResolvedValue([]);
     cpClient.reviewPreinstalledMapping.mockResolvedValue(approvedOverview);
 
-    render(<SoftwarePolicyTable />, { wrapper: makeWrapper() });
-    fireEvent.click(await screen.findByText("cp.software.agent.inspect"));
+    render(<SoftwarePolicyTable showPendingReviews />, { wrapper: makeWrapper() });
+    fireEvent.click(await screen.findByRole("button", { name: /openmpi@4.1.6.*agent-a/ }));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByTestId("cp-software-preinstalled-mapping-mapping-approve-1"),
+      );
+    });
     fireEvent.click(
       await screen.findByTestId("cp-software-preinstalled-approve-mapping-approve-1"),
     );

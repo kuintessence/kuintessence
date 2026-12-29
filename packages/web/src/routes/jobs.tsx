@@ -67,7 +67,8 @@ function JobsRoutePage() {
           navigate({
             to: "/jobs/new",
             state: { jobListOrigin },
-            search: (current) => ({ ...current, ...options }),
+            // The diagram query is a one-time entrance, not part of the list filters.
+            search: { agentId, view, from, to, center, status, ...options },
           })
         }
         submission={submitting ? <Outlet /> : null}

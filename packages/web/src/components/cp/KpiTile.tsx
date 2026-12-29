@@ -36,12 +36,7 @@ export function KpiTile({
       <CardHeader className="flex flex-row items-center justify-between space-y-0 p-2 pb-1">
         <CardTitle className="min-w-0 text-sm leading-snug font-medium text-muted-foreground">
           {title}
-          {titleSuffix ? (
-            <>
-              <wbr />
-              <span className="whitespace-nowrap fluent:sr-only">{titleSuffix}</span>
-            </>
-          ) : null}
+          {titleSuffix && <span className="sr-only">{titleSuffix}</span>}
         </CardTitle>
         {Icon ? (
           <Icon className={cn("h-4 w-4 shrink-0 fluent:size-5", toneClasses[tone])} aria-hidden />

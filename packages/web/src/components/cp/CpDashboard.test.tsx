@@ -83,10 +83,14 @@ describe("CpDashboard", () => {
     });
     expect(screen.getByTestId("cp-kpi-jobsFailed-value").textContent).toBe("4");
     expect(screen.getByTestId("cp-kpi-agentsHealthy-value").textContent).toBe("6");
+    expect(
+      screen.getByText("cp.dashboard.summary.healthyAgentRate").nextElementSibling?.textContent,
+    ).toBe("67%");
+    expect(screen.getByText("cp.dashboard.summary.last24Hours")).toBeTruthy();
     const reportingWindows = screen.getAllByText("cp.dashboard.kpi.period24Hours");
     expect(reportingWindows).toHaveLength(4);
     for (const reportingWindow of reportingWindows) {
-      expect(reportingWindow.classList.contains("whitespace-nowrap")).toBe(true);
+      expect(reportingWindow.classList.contains("sr-only")).toBe(true);
     }
     expect(screen.getByTestId("cp-top-users")).toBeTruthy();
     expect(screen.getByTestId("cp-top-apps")).toBeTruthy();

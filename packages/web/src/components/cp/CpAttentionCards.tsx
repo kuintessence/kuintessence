@@ -10,6 +10,7 @@ import {
   AttentionOverviewCard,
   type AttentionOverviewItem,
 } from "../dashboard/AttentionOverviewCard";
+import { pendingSoftwareReviews } from "./pending-software-reviews";
 
 interface CpAttentionCardsProps {
   windowFrom?: string;
@@ -39,12 +40,7 @@ async function getCpApprovalSnapshot(): Promise<CpApprovalSnapshot> {
 
   return {
     accountMappings: accountMappings?.length ?? null,
-    preinstalledMappings:
-      softwareOverview?.agents.reduce(
-        (sum, agent) =>
-          sum + agent.preinstalledMappings.filter((mapping) => mapping.auditedAt == null).length,
-        0,
-      ) ?? null,
+    preinstalledMappings: softwareOverview ? pendingSoftwareReviews(softwareOverview).length : null,
     partialFailure: results.some((result) => result.status === "rejected"),
   };
 }
@@ -85,7 +81,7 @@ export function CpAttentionCards({
       key: "software",
       label: t("cp.dashboard.attention.approvals.software"),
       count: snapshot?.preinstalledMappings ?? null,
-      href: "/cp/software",
+      href: "/cp/software#preinstalled-reviews",
     },
   ];
   if (organizationId && (pendingAccess.isError || pendingAccess.data?.total !== 0)) {

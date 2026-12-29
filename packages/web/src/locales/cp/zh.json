@@ -180,27 +180,26 @@
     },
     "dashboard": {
       "title": "算力运营概览",
-      "subtitle": "集中查看作业、数据传输和集群健康状况，数据每 30 秒自动更新。",
+      "subtitle": "集中查看作业、数据传输和接入代理状态，数据每 30 秒自动更新。",
       "kpi": {
         "jobsCompleted": "已完成作业",
         "jobsFailed": "失败作业",
         "bytesTransferred": "传输字节",
         "queueDepthPeak": "队列深度峰值",
         "period24Hours": "（24 小时）",
-        "agentsHealthy": "健康集群",
-        "agentsSick": "异常集群",
-        "agentsOffline": "离线集群"
+        "agentsHealthy": "健康代理",
+        "agentsSick": "异常代理",
+        "agentsOffline": "离线代理"
       },
       "topUsers": "作业数最高的用户",
       "topApps": "作业数最高的应用",
-      "agentsHealth": "集群健康分布",
+      "agentsHealth": "代理状态分布",
       "summary": {
         "successRate": "作业成功率",
-        "agentAvailability": "集群可用率",
-        "window": "统计窗口",
+        "healthyAgentRate": "健康代理占比",
         "last24Hours": "最近 24 小时",
         "noJobs": "暂无完成作业",
-        "noAgents": "未接入集群"
+        "noAgents": "未接入代理"
       },
       "attention": {
         "label": "算力中心审批与告警",
@@ -216,18 +215,17 @@
           "title": "运行告警",
           "empty": "暂无运行告警",
           "failedJobs": "最近 24 小时失败作业",
-          "readOnly": "查看集群明细需要算力中心管理员权限。",
-          "sickAgents": "异常集群",
-          "offlineAgents": "离线集群"
+          "readOnly": "查看代理明细需要算力中心管理员权限。",
+          "sickAgents": "异常代理",
+          "offlineAgents": "离线代理"
         }
       },
       "noTopUsers": "时间窗口内暂无用户活动。",
       "noTopApps": "时间窗口内暂无应用活动。",
       "loadFailed": "加载概览失败",
       "groups": {
-        "jobs": "作业与调度",
-        "transfers": "数据传输",
-        "clusters": "集群健康",
+        "workload": "作业与传输",
+        "agents": "接入代理状态",
         "activity": "用户与应用"
       }
     },

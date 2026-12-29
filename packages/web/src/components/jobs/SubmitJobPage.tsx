@@ -102,6 +102,7 @@ import { UsecasePickerDialog } from "./UsecasePickerDialog";
 export interface SubmitJobPageProps {
   onClose: () => void;
   onBusyChange?: (busy: boolean) => void;
+  initialSection?: "resources" | "summary";
   openUsecasePickerOnOpen?: boolean;
   requestedUsecaseId?: string;
   sourceJob?: JobDetail;
@@ -151,6 +152,7 @@ export function SubmitJobPage(props: SubmitJobPageProps) {
 function SubmitJobForm({
   onClose,
   onBusyChange,
+  initialSection,
   openUsecasePickerOnOpen = false,
   requestedUsecaseId,
   sourceJob,
@@ -762,9 +764,19 @@ function SubmitJobForm({
 
   const pageTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (!confirmSeparate && !openUsecasePickerOnOpen)
+    if (confirmSeparate || openUsecasePickerOnOpen) return;
+    if (!initialSection) {
       pageTitle.current?.focus({ preventScroll: true });
-  }, [confirmSeparate, openUsecasePickerOnOpen]);
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const id = initialSection === "resources" ? "job-resources-title" : "job-summary-heading";
+      const heading = document.getElementById(id);
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "center", inline: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [confirmSeparate, openUsecasePickerOnOpen, initialSection]);
 
   if (confirmSeparate && storedDraft) {
     return (
@@ -1004,15 +1016,6 @@ function SubmitJobForm({
                 >
                   {t("jobs.usecaseUnavailable")}
                 </p>
-              ) : usecasesQ.isError ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void usecasesQ.refetch()}
-                >
-                  {t("common.retry")}
-                </Button>
               ) : null}
               <div className="space-y-3">
                 <section
@@ -1066,32 +1069,44 @@ function SubmitJobForm({
                           </Badge>
                         </div>
                       ) : null}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="w-full sm:w-auto fluent:sm:col-start-2 fluent:sm:row-start-1"
-                        onClick={() => {
-                          if (noUsecases) {
-                            selectMode("command");
-                            commandTab.current?.focus();
-                          } else {
-                            setUsecasePickerOpen(true);
-                          }
-                        }}
-                        ref={usecaseButton}
-                        data-testid="submit-usecase-picker-open"
-                      >
-                        {noUsecases ? <TerminalSquare /> : <SlidersHorizontal />}
-                        {noUsecases
-                          ? t("jobs.commandMode")
-                          : selectedUsecase
-                            ? t("jobs.usecase.changeUsecase", {
-                                defaultValue: "Change usecase",
-                              })
-                            : t("jobs.usecase.chooseUsecase", {
-                                defaultValue: "Choose usecase",
-                              })}
-                      </Button>
+                      {usecasesQ.isError ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="w-full sm:w-auto fluent:sm:col-start-2 fluent:sm:row-start-1"
+                          disabled={usecasesQ.isFetching}
+                          onClick={() => void usecasesQ.refetch()}
+                        >
+                          {t("common.retry")}
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="w-full sm:w-auto fluent:sm:col-start-2 fluent:sm:row-start-1"
+                          onClick={() => {
+                            if (noUsecases) {
+                              selectMode("command");
+                              commandTab.current?.focus();
+                            } else {
+                              setUsecasePickerOpen(true);
+                            }
+                          }}
+                          ref={usecaseButton}
+                          data-testid="submit-usecase-picker-open"
+                        >
+                          {noUsecases ? <TerminalSquare /> : <SlidersHorizontal />}
+                          {noUsecases
+                            ? t("jobs.commandMode")
+                            : selectedUsecase
+                              ? t("jobs.usecase.changeUsecase", {
+                                  defaultValue: "Change usecase",
+                                })
+                              : t("jobs.usecase.chooseUsecase", {
+                                  defaultValue: "Choose usecase",
+                                })}
+                        </Button>
+                      )}
                     </div>
                   </div>
                   {selectedUsecase?.description ? (
@@ -1447,7 +1462,12 @@ function SubmitJobForm({
             className="space-y-4 border-t border-border pt-5"
             aria-labelledby="job-resources-title"
           >
-            <h2 id="job-resources-title" className="flex items-center gap-2 font-semibold">
+            <h2
+              id="job-resources-title"
+              data-page-focus={initialSection === "resources" || undefined}
+              tabIndex={-1}
+              className="flex w-fit items-center gap-2 rounded-sm font-semibold focus:text-brand focus:outline-2 focus:outline-offset-4 focus:outline-ring"
+            >
               <Cpu className="size-5 text-brand" aria-hidden />
               {t("jobs.compose.resources")}
             </h2>
@@ -1814,7 +1834,12 @@ function SubmitJobForm({
           </section>
         </div>
         <aside className="kq-job-summary" aria-labelledby="job-summary-heading">
-          <h2 id="job-summary-heading" className="font-semibold">
+          <h2
+            id="job-summary-heading"
+            data-page-focus={initialSection === "summary" || undefined}
+            tabIndex={-1}
+            className="w-fit rounded-sm font-semibold focus:text-brand focus:outline-2 focus:outline-offset-4 focus:outline-ring"
+          >
             {t("jobs.compose.overview")}
           </h2>
           <div className="flex min-w-0 items-center gap-3">

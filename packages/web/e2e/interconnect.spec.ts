@@ -249,8 +249,8 @@ test("resource drilldown, map defaults, metadata and responsive layout", async (
   await expect(details.getByText("未提供", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: /24 小时作业成功率/ }).click();
   await expect(details.getByRole("columnheader", { name: "24h 成功 / 失败" })).toBeVisible();
-  await page.getByRole("button", { name: /Agent 在线健康率/ }).click();
-  await expect(details.getByRole("columnheader", { name: "在线健康 / Agent" })).toBeVisible();
+  await page.getByRole("button", { name: /接入代理健康率/ }).click();
+  await expect(details.getByRole("columnheader", { name: "健康 / 接入代理" })).toBeVisible();
   await page.getByRole("button", { name: /应用软件 1/ }).click();
   await expect(details.getByText("1 种软件，3 条集群关联")).toBeVisible();
   await details.getByRole("combobox", { name: "筛选可用区" }).click();
