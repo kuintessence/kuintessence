@@ -56,6 +56,12 @@ function StoragePanel() {
   const client = useQueryClient();
   const mobileReadOnly = useMobileMutationBlocked(root);
   const lookupId = useId();
+  function loadError(error: unknown) {
+    if (error instanceof ApiError && error.status === 403) {
+      return t("federation.storage.noAccess");
+    }
+    return toUserFacingError(error, t("federation.loadFailed"));
+  }
   const [lookup, setLookup] = useState("");
   const [invalidLookup, setInvalidLookup] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -113,7 +119,7 @@ function StoragePanel() {
               <p role="status">{t("federation.loading")}</p>
             ) : federationReadFailed(detail) || !detail.data ? (
               <p role="alert" className="text-sm text-status-failed">
-                {toUserFacingError(detail.error, t("federation.loadFailed"))}
+                {loadError(detail.error)}
               </p>
             ) : plan ? (
               <>
@@ -244,7 +250,7 @@ function StoragePanel() {
               <p role="status">{t("federation.loading")}</p>
             ) : federationReadFailed(list) || !list.data ? (
               <p role="alert" className="text-sm text-status-failed">
-                {toUserFacingError(list.error, t("federation.loadFailed"))}
+                {loadError(list.error)}
               </p>
             ) : list.data?.length ? (
               <>

@@ -28,8 +28,40 @@ const STAGE_ORDER = [
   "auto",
 ] as const;
 
+function placementScore(
+  candidate: NonNullable<PlacementTrace["finalDecision"]>,
+  t: ReturnType<typeof useTranslation>["t"],
+) {
+  const details = candidate.scoreBreakdown;
+  // Plan and queue priorities use internal sort keys, not an out-of-100 score.
+  if (details && details.ranking !== "composite") {
+    return t(`scheduler.placement.ranking.${details.ranking}`);
+  }
+  if (details) return `${t("scheduler.placement.score")} ${details.composite.toFixed(0)}/100`;
+  if (candidate.score === undefined) return "";
+  if (candidate.score < 0 || candidate.score > 100) return t("scheduler.placement.priority");
+  return `${t("scheduler.placement.score")} ${candidate.score.toFixed(0)}/100`;
+}
+
+const nodesExceededReason = "requested nodes exceed reported cluster size";
+const selectedQueueLimit =
+  /^requested nodes exceed reported cluster size \(([1-9]\d*) > ([1-9]\d*)\)$/;
+
 function placementReason(reason: string, t: ReturnType<typeof useTranslation>["t"]): string {
   const normalized = reason.trim();
+  if (normalized.startsWith("agent is not bound to queue ")) {
+    return t("scheduler.placement.rejected.queueNotBound");
+  }
+  const limit = selectedQueueLimit.exec(normalized);
+  if (limit) {
+    return t("scheduler.placement.rejected.queueNodes", {
+      requested: limit[1],
+      limit: limit[2],
+    });
+  }
+  if (normalized === nodesExceededReason) {
+    return t("scheduler.placement.rejected.nodes");
+  }
   const operational =
     /^(agent (?:is not bound|denied|not in)|schedulerType .* does not match|missing software:|(?:guest role|user (?:quota|lacks)|org quota)|agent (?:CPU|at concurrency limit)|cpus .* > limit|memoryMb .* > limit|wallTime > limit|compute health (?:reports unavailable|is unknown|report is stale|report is invalid)|.*\b\d+%)/i.test(
       normalized,
@@ -88,6 +120,14 @@ export function PlacementPipelineView({
   const eliminated = ordered.find(
     (stage) => stage.inputCount > 0 && !stage.passed.length && stage.rejected.length > 0,
   );
+  const queueLimit = ordered
+    .find((stage) => stage.name === "compute-health")
+    ?.rejected.find(({ reason }) => selectedQueueLimit.test(reason.trim()));
+  const nodeReason =
+    queueLimit?.reason ??
+    (eliminated?.rejected.every(({ reason }) => reason.trim() === nodesExceededReason)
+      ? nodesExceededReason
+      : undefined);
   const stages = (
     <ol className="space-y-2" data-testid="placement-stages">
       {ordered.map((stage, idx) => (
@@ -115,6 +155,7 @@ export function PlacementPipelineView({
         <FinalDecisionBanner
           trace={trace}
           eliminatedAt={eliminated?.name}
+          nodeReason={nodeReason}
           onAgentPick={onAgentPick}
         />
       )}
@@ -125,7 +166,10 @@ export function PlacementPipelineView({
           </summary>
           {!onAgentPick && typeof trace.finalDecision?.score === "number" && (
             <p className="mb-2 text-sm text-muted-foreground">
-              {t("scheduler.placement.score")} {trace.finalDecision.score.toFixed(0)}
+              {placementScore(trace.finalDecision, t)}
+              {trace.finalDecision.scoreBreakdown?.ranking === "composite" && (
+                <span> · {t("scheduler.placement.scoreUsage")}</span>
+              )}
             </p>
           )}
           {stages}
@@ -140,10 +184,12 @@ export function PlacementPipelineView({
 function FinalDecisionBanner({
   trace,
   eliminatedAt,
+  nodeReason,
   onAgentPick,
 }: {
   trace: PlacementTrace;
   eliminatedAt?: string;
+  nodeReason?: string;
   onAgentPick?: (agentId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -153,9 +199,11 @@ function FinalDecisionBanner({
         <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-status-failed" />
         <div>
           <div className="font-medium">
-            {t("scheduler.placement.noDecision.title", {
-              defaultValue: "No agent passed the placement pipeline",
-            })}
+            {nodeReason
+              ? placementReason(nodeReason, t)
+              : t("scheduler.placement.noDecision.title", {
+                  defaultValue: "No agent passed the placement pipeline",
+                })}
           </div>
           <div className="text-muted-foreground">
             {eliminatedAt
@@ -218,10 +266,14 @@ function FinalDecisionBanner({
         ) : null}
       </div>
       {typeof trace.finalDecision.score === "number" ? (
-        <Badge variant="succeeded">
-          {t("scheduler.placement.score", { defaultValue: "score" })}{" "}
-          {trace.finalDecision.score.toFixed(0)}
-        </Badge>
+        <span className="flex flex-wrap items-baseline gap-2">
+          <Badge variant="succeeded">{placementScore(trace.finalDecision, t)}</Badge>
+          {trace.finalDecision.scoreBreakdown?.ranking === "composite" && (
+            <span className="text-xs text-muted-foreground">
+              {t("scheduler.placement.scoreUsage")}
+            </span>
+          )}
+        </span>
       ) : null}
     </button>
   );
@@ -347,7 +399,7 @@ function StageRow({
                       ) : null}
                       <span>{a.agentId}</span>
                       {typeof a.score === "number" ? (
-                        <span className="text-muted-foreground">{a.score.toFixed(0)}</span>
+                        <span className="text-muted-foreground">{placementScore(a, t)}</span>
                       ) : null}
                     </button>
                     {a.scoreBreakdown && (
@@ -355,13 +407,16 @@ function StageRow({
                         <summary>{t("scheduler.placement.scoreDetails")}</summary>
                         <p>
                           {t(`scheduler.placement.ranking.${a.scoreBreakdown.ranking}`)},{" "}
-                          {a.scoreBreakdown.composite.toFixed(1)}
+                          {a.scoreBreakdown.composite.toFixed(1)}/100
                         </p>
                         <ul>
                           {a.scoreBreakdown.contributions.map((item) => (
                             <li key={item.name}>
-                              {item.name}, {t("scheduler.placement.rawScore")} {item.raw.toFixed(1)}
-                              , {t("scheduler.placement.weightedScore")} {item.weighted.toFixed(1)}
+                              {t(`scheduler.placement.factors.${item.name}`, {
+                                defaultValue: item.name,
+                              })}
+                              , {t("scheduler.placement.rawScore")} {item.raw.toFixed(1)},{" "}
+                              {t("scheduler.placement.weightedScore")} {item.weighted.toFixed(1)}
                             </li>
                           ))}
                         </ul>

@@ -1,10 +1,13 @@
 import type { PlacementTrace } from "@kuintessence/shared/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CircleStop } from "lucide-react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ApiError, api } from "../../lib/api-client";
 import { statusLabel, statusToBadgeVariant } from "../../lib/format";
+import { isLocalMode } from "../../lib/local-mode";
+import { useJobDetailTab } from "../../lib/use-job-detail-tab";
 import { useJobStatusStream } from "../../lib/use-job-status-stream";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { PlacementPipelineView } from "../scheduler";
@@ -42,6 +45,7 @@ export interface JobDetailSheetProps {
 export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetailSheetProps) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
+  const heading = useRef<HTMLHeadingElement>(null);
   const detailQ = useQuery({
     queryKey: ["job-detail", jobId],
     queryFn: () => api.get<JobDetail>(`/jobs/${jobId}`),
@@ -69,9 +73,16 @@ export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetail
       queryClient.invalidateQueries({ queryKey: ["jobs-list"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       toast.success(
-        t(job.status.toLowerCase() === "cancelled" ? "jobs.cancelled" : "jobs.cancelRequested", {
-          name: job.name,
-        }),
+        t(
+          job.status.toLowerCase() !== "cancelled"
+            ? "jobs.cancelRequested"
+            : job.agentId || job.schedulerJobId
+              ? "jobs.cancelDispatched"
+              : "jobs.cancelled",
+          {
+            name: job.name,
+          },
+        ),
       );
     },
     onError: (err) => {
@@ -81,23 +92,31 @@ export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetail
 
   // Subscribe to live status pushes only while the sheet is open and we have
   // a valid jobId. The hook is a no-op when jobId is null.
-  useJobStatusStream(open && jobId && detailQ.isSuccess ? jobId : null);
+  const local = isLocalMode();
+  useJobStatusStream(!local && open && jobId && detailQ.isSuccess ? jobId : null);
 
   // Load the persisted placement trace when available. The tab stays hidden
   // without trace data, including when the endpoint returns 404.
   const traceQ = useQuery({
     queryKey: ["job-placement", jobId],
     queryFn: () => api.get<PlacementTrace>(`/jobs/${jobId}/placement`),
-    enabled: !!jobId && open && detailQ.isSuccess,
+    enabled: !local && !!jobId && open && detailQ.isSuccess,
     retry: (failureCount, err) => {
       if (err instanceof ApiError && err.status >= 400 && err.status < 500) return false;
       return failureCount < 2;
     },
   });
   const hasTrace = !!traceQ.data;
+  const tabs = useJobDetailTab(
+    open ? jobId : null,
+    detailQ.isSuccess && !detailQ.data?.federationRunId,
+    hasTrace,
+  );
   const visibleJob = detailQ.isSuccess ? detailQ.data : undefined;
   const status = visibleJob?.status.toUpperCase();
-  const canCancel = status === "PENDING" || status === "QUEUED" || status === "RUNNING";
+  const canCancel =
+    visibleJob?.canCancel !== false &&
+    (status === "PENDING" || status === "QUEUED" || status === "RUNNING");
 
   const errorBlock = detailQ.error
     ? (() => {
@@ -145,10 +164,19 @@ export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetail
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent data-testid="job-detail-sheet">
+      <SheetContent
+        data-testid="job-detail-sheet"
+        onOpenAutoFocus={(event) => {
+          // Activating the first tab while details load would discard the restored tab.
+          if (heading.current) {
+            event.preventDefault();
+            heading.current.focus({ preventScroll: true });
+          }
+        }}
+      >
         <SheetHeader className="max-h-[45dvh] min-w-0 space-y-2 overflow-y-auto">
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            <SheetTitle>
+            <SheetTitle ref={heading} tabIndex={-1}>
               {visibleJob?.name ??
                 t(detailQ.error ? "jobs.error.generic" : "jobs.detail.loadingTitle")}
             </SheetTitle>
@@ -195,7 +223,7 @@ export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetail
         <SheetBody className="min-w-0">
           {errorBlock}
           {jobId && !detailQ.error ? (
-            <Tabs defaultValue="overview" className="space-y-4">
+            <Tabs {...tabs} className="space-y-4">
               <TabsList className="max-w-full overflow-x-auto">
                 <TabsTrigger value="overview" data-testid="tab-overview">
                   {t("jobs.tab.overview")}
@@ -221,7 +249,11 @@ export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetail
                 <JobOverviewTab job={detailQ.data} onReuse={onReuse} loading={detailQ.isLoading} />
               </TabsContent>
               <TabsContent value="logs">
-                <JobLogsTab jobId={jobId} status={detailQ.data?.status} />
+                <JobLogsTab
+                  jobId={jobId}
+                  status={detailQ.data?.status}
+                  exitCode={detailQ.data?.exitCode}
+                />
               </TabsContent>
               <TabsContent value="resources">
                 <JobResourcesTab job={detailQ.data} loading={detailQ.isLoading} />

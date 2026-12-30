@@ -1,5 +1,6 @@
 import { useBlocker } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { useOrganizationChangeGuard } from "../../lib/organization-change-guard";
 import { Button } from "./button";
 import {
   Dialog,
@@ -20,6 +21,7 @@ export function UnsavedChangesDialog({
   saving: boolean;
 }) {
   const { t } = useTranslation();
+  useOrganizationChangeGuard(changed, () => saving);
   const blocker = useBlocker({
     shouldBlockFn: () => changed(),
     enableBeforeUnload: () => changed(),

@@ -59,6 +59,7 @@ import {
   parsePublishedWorkflowTemplate,
   summarize,
 } from "../../lib/workflow-parser";
+import { isDomainUsecase } from "../jobs/job-usecase-inputs";
 import { useTheme } from "../ThemeProvider";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -568,6 +569,7 @@ function UsecasePackageHero({
                 state={carryListReturn}
                 to="/software/spack/$source/$name"
                 params={{ source: spackTarget.source, name: spackTarget.name }}
+                search={{ usecaseId: pkg.id }}
               >
                 <Boxes />
                 {t("software.detail.openBoundPackage")}
@@ -643,7 +645,7 @@ export function SoftwareUsecaseDetailPage({ usecaseId }: { usecaseId: string }) 
       icon={<FlaskConical />}
       section="usecases"
       action={
-        pkg && (submit.allowed || isLocalMode()) ? (
+        pkg && isDomainUsecase(pkg) && (submit.allowed || isLocalMode()) ? (
           <Button asChild size="sm">
             <Link
               to="/jobs/new"
@@ -666,6 +668,16 @@ export function SoftwareUsecaseDetailPage({ usecaseId }: { usecaseId: string }) 
         <DetailEmpty text={t("software.detail.notFound")} />
       ) : (
         <div className="grid gap-5">
+          {!isDomainUsecase(pkg) && (
+            <p role="status" className="text-sm">
+              {t("software.manage.internalScript")}
+            </p>
+          )}
+          {isDomainUsecase(pkg) && !pkg.spec.softwareRef && !isLocalMode() && (
+            <p role="status" className="text-sm">
+              {t("jobs.usecase.unmanaged")}
+            </p>
+          )}
           <UsecasePackageHero pkg={pkg} spackTarget={spackTarget} />
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
             <DetailSection title={t("software.detail.inputsOutputs")}>
@@ -781,7 +793,31 @@ function parseCatalogSource(value: string): SpackCatalogSource {
   return "upstream";
 }
 
-export function SoftwareSpackDetailPage({ name, source }: { name: string; source: string }) {
+export function SoftwareSpackDetailPage({
+  name,
+  source,
+  usecaseId,
+}: {
+  name: string;
+  source: string;
+  usecaseId?: string;
+}) {
+  const activeOrganizationId = useActiveOrganizationId();
+  const usecase = useQuery({
+    queryKey: ["software-usecase", usecaseId, activeOrganizationId],
+    queryFn: () => getUsecasePackage(usecaseId ?? "", activeOrganizationId ?? undefined),
+    enabled: !!usecaseId,
+    retry: false,
+  });
+  const software = usecase.data?.spec.software;
+  const binding = software?.kind === "Spack" ? parseCatalogVariantRef(software) : null;
+  const boundSpec =
+    usecase.isSuccess &&
+    software?.kind === "Spack" &&
+    spackDependencyPackageName(software.name) === name &&
+    (!binding || (binding.source === source && binding.name === name))
+      ? softwareSummary(usecase.data)
+      : null;
   const { t } = useTranslation();
   const catalogSource = parseCatalogSource(source);
   const catalogQ = useQuery({
@@ -808,17 +844,27 @@ export function SoftwareSpackDetailPage({ name, source }: { name: string; source
         <DetailEmpty text={t("common.loading")} />
       ) : !pkg ? (
         <DetailEmpty text={t("software.detail.notFound")} />
+      ) : usecaseId && !boundSpec ? (
+        <DetailEmpty
+          text={usecase.isLoading ? t("common.loading") : t("software.detail.notFound")}
+        />
       ) : (
-        <SpackDetailContent pkg={pkg} />
+        <SpackDetailContent pkg={pkg} boundSpec={boundSpec} />
       )}
     </DetailShell>
   );
 }
 
-function SpackDetailContent({ pkg }: { pkg: SpackCatalogPackage }) {
+function SpackDetailContent({
+  pkg,
+  boundSpec,
+}: {
+  pkg: SpackCatalogPackage;
+  boundSpec: string | null;
+}) {
   const { t } = useTranslation();
   const metadata = pkg.metadata;
-  const installSpec = useMemo(() => buildSpackInstallSpec(pkg, metadata), [metadata, pkg]);
+  const installSpec = boundSpec ?? buildSpackInstallSpec(pkg, metadata);
   return (
     <div className="grid gap-5">
       <SpackPackageHero installSpec={installSpec} metadata={metadata} pkg={pkg} />

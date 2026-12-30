@@ -95,7 +95,7 @@ export function MaterialPackImport({
     setConfirmed(false);
     setError(null);
     setReading(!!file);
-    if (manifestName || !file) setSelection({ files: [], mode: "files" });
+    if ((manifestName && pack) || !file) setSelection({ files: [], mode: "files" });
     setManifestName(file?.name ?? "");
     if (!file) {
       active.current = null;
@@ -107,8 +107,14 @@ export function MaterialPackImport({
         setPack(result);
         setRows(initialRows(result));
       }
-    } catch {
-      if (current() && !controller.signal.aborted) setError(t("materials.invalidManifest"));
+    } catch (error) {
+      if (current() && !controller.signal.aborted) {
+        const hint =
+          error instanceof MaterialPackError && error.problem
+            ? t(`materials.${error.problem}`, { fields: error.fields })
+            : t("materials.manifestRead");
+        setError(`${t("materials.invalidManifest")} ${hint}`);
+      }
     } finally {
       if (active.current === controller) {
         active.current = null;
@@ -125,7 +131,7 @@ export function MaterialPackImport({
       retained: files.length ? previous.retained : undefined,
     }));
     setConfirmed(false);
-    setError(null);
+    if (pack) setError(null);
   }
 
   async function start() {
@@ -235,6 +241,11 @@ export function MaterialPackImport({
           />
         </label>
       </div>
+      {!pack && !reading && (manifestName || selection.files.length > 0) && (
+        <p className="break-all text-xs text-muted-foreground">
+          {manifestName} {t("materials.chooseManifest", { count: selection.files.length })}
+        </p>
+      )}
       {reading ? (
         <p role="status" className="text-xs">
           {t("materials.reading")}

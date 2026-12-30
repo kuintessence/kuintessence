@@ -1,4 +1,5 @@
 import {
+  jobs,
   notificationDeliveries,
   notificationPreferences,
   notifications,
@@ -7,7 +8,7 @@ import {
   users,
 } from "@kuintessence/db";
 import { AppError, ErrorCode } from "@kuintessence/shared";
-import { and, asc, count, desc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { WebhookDispatcher } from "./metering-webhook";
 
@@ -89,7 +90,24 @@ export class NotificationService {
         source === notice.kind.split(".")[0] && z.string().uuid().safeParse(id).success ? id : null;
       return { ...notice, subjectId };
     });
-    return { items, hasNext: rows.length > pageSize };
+    // Keep names out of webhook/email payloads. Only resolve the recipient's own jobs on this page.
+    const jobIds = items.flatMap((item) =>
+      item.kind.startsWith("job.") && item.subjectId ? [item.subjectId] : [],
+    );
+    const ownedJobs = jobIds.length
+      ? await this.db
+          .select({ id: jobs.id, name: jobs.name })
+          .from(jobs)
+          .where(and(eq(jobs.submittedBy, userId), inArray(jobs.id, jobIds)))
+      : [];
+    const names = new Map(ownedJobs.map((job) => [job.id, job.name]));
+    return {
+      items: items.map((item) => {
+        const jobName = item.subjectId && item.kind.startsWith("job.") && names.get(item.subjectId);
+        return jobName ? { ...item, jobName } : item;
+      }),
+      hasNext: rows.length > pageSize,
+    };
   }
 
   async read(userId: string, id: string) {

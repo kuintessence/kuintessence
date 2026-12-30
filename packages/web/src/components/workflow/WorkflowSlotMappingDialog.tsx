@@ -202,10 +202,13 @@ export function WorkflowSlotMappingDialog({
     validMappings &&
     (!hasSlots || mappings.length > 0);
 
+  function closeDialog() {
+    if (!dirty || window.confirm(t("common.discardConfirm"))) onOpenChange(false);
+  }
   const dirty = JSON.stringify(mappings) !== JSON.stringify(edge?.slotRelations ?? initialMappings);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => !next && closeDialog()}>
       <DialogContent
         className="w-[min(calc(100vw-1rem),760px)]"
         data-testid="workflow-slot-mapping-dialog"
@@ -406,7 +409,7 @@ export function WorkflowSlotMappingDialog({
           </div>
         </DialogBody>
         <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end fluent:sm:[&>button]:flex-initial">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="outline" onClick={closeDialog}>
             {t("common.cancel")}
           </Button>
           <Button

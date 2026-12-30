@@ -1,4 +1,9 @@
-import type { NetDriveListItem, Transfer, TransferDirection } from "@kuintessence/shared/browser";
+import {
+  type NetDriveListItem,
+  PERSONAL_CLOUD_ROOT,
+  type Transfer,
+  type TransferDirection,
+} from "@kuintessence/shared/browser";
 import { ArrowLeftFromLine, ArrowRightFromLine, Check, Loader2 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -60,6 +65,7 @@ export interface NewTransferSheetProps {
   onOpenChange: (open: boolean) => void;
   initialDirection: TransferDirection;
   cloudObjects: NetDriveListItem[];
+  cloudPrefix?: string;
   cloudListVerified: boolean;
   cloudSelected: string | null;
   clusterAgent: AgentRow | null;
@@ -76,6 +82,7 @@ export function NewTransferSheet({
   onOpenChange,
   initialDirection,
   cloudObjects,
+  cloudPrefix = "",
   cloudListVerified,
   cloudSelected,
   clusterAgent,
@@ -196,7 +203,9 @@ export function NewTransferSheet({
     } else if (cloudObjKey) {
       setTarget(cloudObjKey.replace(/[^/]+$/, ""));
     } else {
-      setTarget("uploads/");
+      const useCurrentFolder =
+        cloudPrefix.startsWith(PERSONAL_CLOUD_ROOT) || cloudPrefix.startsWith("uploads/");
+      setTarget(useCurrentFolder ? cloudPrefix : "uploads/");
     }
   }, [
     open,
@@ -205,6 +214,7 @@ export function NewTransferSheet({
     clusterPathVerified,
     clusterAgentId,
     clusterAgentSiteName,
+    cloudPrefix,
     cloudObjKey,
   ]);
 

@@ -55,6 +55,20 @@ export interface ValidatedDataSelection {
   satisfiedLicensedMaterialSelectors: string[];
 }
 
+// Uploads carry MIME types, while manifests also use common format names.
+// Only normalize equivalent spellings. Keep domain-specific formats exact.
+const dataFormatNames = new Map([
+  ["text/csv", "csv"],
+  ["application/json", "json"],
+  ["text/tab-separated-values", "tsv"],
+  ["application/vnd.apache.parquet", "parquet"],
+]);
+
+function dataFormatName(value: string): string {
+  const mime = value.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  return dataFormatNames.get(mime) ?? value;
+}
+
 export class DataSelectionValidator {
   constructor(private readonly repository: DataSelectionRepository) {}
 
@@ -228,9 +242,11 @@ export class DataSelectionValidator {
     ) {
       throw blocked("DATA_ASSET_SELECTOR_MISMATCH", descriptor, { selectors });
     }
+    const format = selected.version.format && dataFormatName(selected.version.format);
     if (
       requirements.acceptedFormats.length > 0 &&
-      (!selected.version.format || !requirements.acceptedFormats.includes(selected.version.format))
+      (!format ||
+        !requirements.acceptedFormats.some((allowed) => dataFormatName(allowed) === format))
     ) {
       throw blocked("DATA_FORMAT_MISMATCH", descriptor, {
         expected: requirements.acceptedFormats,

@@ -36,6 +36,10 @@ export interface ClusterPaneProps {
   agents: AgentRow[];
 }
 
+function matchesFileSearch(name: string, normalizedQuery: string) {
+  return name.toLowerCase().includes(normalizedQuery);
+}
+
 export function ClusterPane({
   title,
   emptyMessage,
@@ -65,7 +69,7 @@ export function ClusterPane({
   const visibleEntries = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     const filtered = normalizedQuery
-      ? entries.filter((entry) => entry.name.toLowerCase().includes(normalizedQuery))
+      ? entries.filter((entry) => matchesFileSearch(entry.name, normalizedQuery))
       : entries;
     return [...filtered].sort((left, right) => {
       if (left.kind !== right.kind) return left.kind === "dir" ? -1 : 1;
@@ -199,8 +203,11 @@ export function ClusterPane({
           type="search"
           value={query}
           onChange={(event) => {
-            setQuery(event.target.value);
-            if (selected) onSelect(null);
+            const nextQuery = event.target.value;
+            setQuery(nextQuery);
+            if (selected && !matchesFileSearch(selected, nextQuery.trim().toLowerCase())) {
+              onSelect(null);
+            }
           }}
           placeholder={t("files.searchPlaceholder")}
           aria-label={t("files.searchPlaceholder")}

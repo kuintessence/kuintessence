@@ -23,6 +23,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { AgreementFact } from "./AgreementTerms";
+import { FederationFailure } from "./FederationFailure";
 import { FederationRefreshNotice } from "./FederationLayout";
 
 type Action =
@@ -267,10 +268,18 @@ export function FederationTaskDetail({
               )}
             </AgreementFact>
           </dl>
-          {row.lastError || row.remoteStatus.lastError || row.cancellation?.lastError ? (
+          {row.lastError === "DELIVERY_UNAVAILABLE" &&
+          !row.cancellation &&
+          (row.state === "queued" || row.state === "sending") ? (
+            <p role="status" className="text-sm">
+              {t("federation.deliveryRetrying")} <code className="break-all">{row.lastError}</code>
+            </p>
+          ) : row.lastError || row.remoteStatus.lastError || row.cancellation?.lastError ? (
             <p role="status" className="text-sm">
               {t("federation.tasks.attention")},{" "}
-              {row.cancellation?.lastError ?? row.remoteStatus.lastError ?? row.lastError}
+              <FederationFailure
+                code={row.cancellation?.lastError ?? row.remoteStatus.lastError ?? row.lastError}
+              />
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
@@ -322,7 +331,11 @@ export function FederationTaskDetail({
           </div>
           {remote.isError || federationReadFailed(results) || download.isError ? (
             <p role="alert" className="text-sm text-status-failed">
-              {t("federation.tasks.failed")}
+              {t(
+                federationReadFailed(results)
+                  ? "federation.tasks.manifestUnavailable"
+                  : "federation.tasks.failed",
+              )}
             </p>
           ) : null}
           {showResults && canReadResults ? (
@@ -420,7 +433,7 @@ export function FederationTaskDetail({
                           ) : null}
                           {value.lastError ? (
                             <p role="status" className="text-sm">
-                              {value.lastError}
+                              <FederationFailure code={value.lastError} />
                             </p>
                           ) : null}
                           <ul className="space-y-2 text-sm">

@@ -67,6 +67,7 @@ vi.mock("../../lib/use-cp-agents", () => ({
     error: null,
     isError: false,
     isLoading: false,
+    isSuccess: true,
     refetch: vi.fn(),
   }),
   useCpAgentClusterFileRoots: (agentId: string | null) => ({
@@ -105,6 +106,7 @@ vi.mock("../../lib/use-cp-agents", () => ({
     error: null,
     isError: false,
     isLoading: false,
+    isSuccess: true,
     refetch: vi.fn(),
   }),
 }));

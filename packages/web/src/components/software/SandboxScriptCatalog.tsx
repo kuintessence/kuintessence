@@ -193,11 +193,15 @@ export function SandboxScriptCatalog({ embedded = false }: { embedded?: boolean 
                       defaultValue: script.lifecycle,
                     })}
                   </Badge>
-                  <Badge variant="outline">
-                    {t(`software.governance.visibility.${script.visibility}`, {
-                      defaultValue: script.visibility,
-                    })}
-                  </Badge>
+                  {script.visibility === "pending-review" ? (
+                    script.lifecycle === "approved" && (
+                      <Badge variant="outline">{t("software.governance.forkRequired")}</Badge>
+                    )
+                  ) : (
+                    <Badge variant="outline">
+                      {t(`software.governance.visibility.${script.visibility}`)}
+                    </Badge>
+                  )}
                   {script.sharedAccountEligible ? (
                     <Badge variant="succeeded">{t("sandbox.catalog.sharedEligible")}</Badge>
                   ) : (

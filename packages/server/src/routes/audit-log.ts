@@ -10,6 +10,7 @@ import { loadDesensitizeConfig } from "../desensitize/config-loader";
 import { type DesensitizeConfig, decideAction } from "../desensitize/decision";
 import { applyDesensitizationToBody } from "../middleware/desensitize";
 import type { BoundPrincipal } from "../middleware/principal-binder";
+import { compactJobIdPattern } from "../services/job-search";
 import { AuditLogQuerySchema, auditSearchPattern } from "./audit-log-query";
 
 export interface AuditLogRouteOptions {
@@ -60,6 +61,26 @@ function matchDisplayedSubject(value: string) {
   );
 }
 
+function matchAuditTarget(target: string, canReadAction: boolean) {
+  const direct = eq(auditLog.target, target);
+  // Log access uses job:<id>, while submission and cancellation store a bare ID.
+  // Only link these specific actions, and only when both fields are visible.
+  const jobId = /^(?:job:)?([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.exec(target)?.[1];
+  if (!canReadAction || !jobId) return direct;
+  const related = target.toLowerCase().startsWith("job:")
+    ? and(
+        inArray(auditLog.action, [
+          "job.create",
+          "job.submit",
+          "job.cancel",
+          "federation.job.submit",
+        ]),
+        eq(auditLog.target, jobId.toLowerCase()),
+      )
+    : and(eq(auditLog.action, "job.logs.read"), eq(auditLog.target, `job:${jobId}`));
+  return or(direct, related);
+}
+
 export function createAuditLogRoutes(db: PgDb, opts: AuditLogRouteOptions = {}) {
   const r = new Hono();
   const aliasSalt = opts.aliasSalt ?? "kq-audit-v1";
@@ -87,6 +108,19 @@ export function createAuditLogRoutes(db: PgDb, opts: AuditLogRouteOptions = {}) 
       if (!searchable[field]) return sql`false`;
       const pattern = auditSearchPattern(value);
       const direct = ilike(auditLog[field], pattern);
+      if (field === "target") {
+        const compact = compactJobIdPattern(value);
+        if (compact && searchable.action) {
+          return or(
+            direct,
+            ilike(auditLog.target, compact),
+            ilike(auditLog.target, `job:${compact}`),
+          );
+        }
+        if (value.toLowerCase().startsWith("job:")) {
+          return or(direct, matchAuditTarget(value, searchable.action));
+        }
+      }
       if (!showDirectory || field !== "actor") return direct;
       const matches = db
         .select({ id: sql<string>`${users.id}::text` })
@@ -113,7 +147,7 @@ export function createAuditLogRoutes(db: PgDb, opts: AuditLogRouteOptions = {}) 
         : undefined,
       q.sameTarget
         ? searchable.target
-          ? eq(auditLog.target, q.sameTarget)
+          ? matchAuditTarget(q.sameTarget, searchable.action)
           : sql`false`
         : undefined,
       q.action ? match("action", q.action) : undefined,

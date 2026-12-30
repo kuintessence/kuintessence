@@ -14,6 +14,8 @@ vi.mock("@tanstack/react-router", () => ({
   useRouterState: ({ select }: { select: (state: { location: { hash: string } }) => unknown }) =>
     select({ location: { hash: router.hash } }),
 }));
+vi.mock("../../lib/i18n", () => ({ setLang: vi.fn() }));
+
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, options?: { count?: number }) =>

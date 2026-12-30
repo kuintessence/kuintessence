@@ -1,7 +1,6 @@
 import { Activity, Boxes, Network } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useMediaQuery } from "../../lib/use-media-query";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -32,8 +31,6 @@ export function FunctionMapRegion({
   children,
 }: FunctionMapRegionProps) {
   const { t } = useTranslation();
-  const mobile = useMediaQuery("(max-width: 767px)");
-  const hidden = mobile && type !== "process";
   const [openedBy, setOpenedBy] = useState<"link" | "button" | null>(initiallyOpen ? "link" : null);
   const navigating = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -49,12 +46,6 @@ export function FunctionMapRegion({
     navigating.current = true;
     changeOpen(false);
   }
-
-  useEffect(() => {
-    if (hidden) setOpenedBy(null);
-  }, [hidden]);
-
-  if (hidden) return null;
 
   return (
     <Dialog open={openedBy !== null} onOpenChange={changeOpen}>
@@ -74,9 +65,25 @@ export function FunctionMapRegion({
         className={
           type === "process"
             ? "w-[min(76rem,calc(100vw-1rem))] md:w-[min(76rem,calc(100vw-3rem))]"
-            : "w-max min-w-[32rem] max-w-[calc(100vw-3rem)]"
+            : "w-[calc(100vw-1rem)] md:w-max md:min-w-[32rem] md:max-w-[calc(100vw-3rem)]"
         }
         data-map-dialog={page}
+        onBlurCapture={(event) => {
+          // A second click can land on the opening overlay and leave focus on body.
+          if (event.relatedTarget) return;
+          const previous = event.target;
+          const content = event.currentTarget;
+          requestAnimationFrame(() => {
+            if (
+              content.dataset.state === "open" &&
+              previous.isConnected &&
+              document.activeElement === document.body &&
+              document.hasFocus()
+            ) {
+              previous.focus({ preventScroll: true });
+            }
+          });
+        }}
         aria-describedby={undefined}
         onOpenAutoFocus={() => {
           const disclosure = trigger.current?.closest("details");

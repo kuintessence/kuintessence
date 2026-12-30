@@ -13,7 +13,11 @@ import {
 } from "./spack-materials-client";
 
 export class MaterialPackError extends Error {
-  constructor(readonly code: "invalidManifest" | "invalidFiles" | "accessChanged") {
+  constructor(
+    readonly code: "invalidManifest" | "invalidFiles" | "accessChanged",
+    readonly problem?: "manifestSize" | "manifestSyntax" | "manifestRead" | "manifestFields",
+    readonly fields?: string,
+  ) {
     super(code);
     this.name = "MaterialPackError";
   }
@@ -31,17 +35,24 @@ export async function readMaterialPack(
 ): Promise<SpackMaterialImport> {
   signal?.throwIfAborted();
   if (file.size === 0 || file.size > SPACK_MATERIAL_IMPORT_MAX_BYTES) {
-    throw new MaterialPackError("invalidManifest");
+    throw new MaterialPackError("invalidManifest", "manifestSize");
   }
   try {
     const bytes = await file.arrayBuffer();
     signal?.throwIfAborted();
     if (bytes.byteLength !== file.size) throw new MaterialPackError("invalidManifest");
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return SpackMaterialImportSchema.parse(JSON.parse(text));
-  } catch {
+    const result = SpackMaterialImportSchema.safeParse(JSON.parse(text));
+    if (result.success) return result.data;
+    const paths = result.error.issues.slice(0, 5).map((issue) => issue.path.join(".") || "$");
+    throw new MaterialPackError("invalidManifest", "manifestFields", paths.join(", "));
+  } catch (error) {
     signal?.throwIfAborted();
-    throw new MaterialPackError("invalidManifest");
+    if (error instanceof MaterialPackError) throw error;
+    throw new MaterialPackError(
+      "invalidManifest",
+      error instanceof SyntaxError ? "manifestSyntax" : "manifestRead",
+    );
   }
 }
 

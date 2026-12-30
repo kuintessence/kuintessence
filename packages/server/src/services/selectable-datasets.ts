@@ -198,6 +198,8 @@ export class SelectableDatasetService {
       )
     ).filter((option): option is NonNullable<typeof option> => option !== null);
     return {
+      acceptedFormats: typed.dataRequirements?.acceptedFormats ?? [],
+      allowUserPrivate: typed.dataRequirements?.allowUserPrivate ?? true,
       options: selectable.slice(query.offset, query.offset + query.limit),
       total: selectable.length,
       limit: query.limit,

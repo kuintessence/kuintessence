@@ -23,12 +23,14 @@ export interface PlacementPreviewPanelProps {
   /** Returns the current draft job spec, or null when the form is invalid. */
   getJobSpec: () => JobSubmit | null | Promise<JobSubmit | null>;
   canPreview?: boolean;
+  onStatusChange?: (status: "checking" | "blocked" | null) => void;
   /** Optional click handler to drill into a specific agent. */
   onAgentPick?: (agentId: string) => void;
 }
 
 export function PlacementPreviewPanel({
   canPreview = true,
+  onStatusChange,
   getJobSpec,
   onAgentPick,
 }: PlacementPreviewPanelProps) {
@@ -59,6 +61,18 @@ export function PlacementPreviewPanel({
   const currentDraftChecked = canPreview && checkedDraft?.getJobSpec === getJobSpec;
   const failure = currentDraftChecked ? (preparationError ?? error) : null;
   const visibleTrace = currentDraftChecked && !failure ? trace : null;
+  // A remote preview has a federation target instead of a local selection.
+  const rejected = visibleTrace && !visibleTrace.federation && !visibleTrace.finalDecision;
+  useEffect(() => {
+    if (!currentDraftChecked) {
+      onStatusChange?.(null);
+    } else if (preparing || isLoading) {
+      onStatusChange?.("checking");
+    } else {
+      onStatusChange?.(failure || rejected ? "blocked" : null);
+    }
+  }, [currentDraftChecked, preparing, isLoading, failure, rejected, onStatusChange]);
+
   const hasResult = !preparing && !isLoading && Boolean(failure || visibleTrace);
   useEffect(() => {
     if (hasResult && panelRef.current?.contains(document.activeElement)) {
@@ -101,6 +115,10 @@ export function PlacementPreviewPanel({
           {t("scheduler.placement.preview.button", { defaultValue: "Check available resources" })}
         </span>
       </Button>
+
+      {checkedDraft && canPreview && !currentDraftChecked && (
+        <p className="text-xs text-muted-foreground">{t("jobs.compose.previewChanged")}</p>
+      )}
 
       {errorMessage ? (
         <div

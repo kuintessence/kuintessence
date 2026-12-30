@@ -1,7 +1,15 @@
-import { type PgDb, softwareAssets, usecasePackages } from "@kuintessence/db";
+import { createHash } from "node:crypto";
+import {
+  auditLog,
+  jobDataBindings,
+  type PgDb,
+  softwareAssets,
+  usecasePackages,
+} from "@kuintessence/db";
 import type { RoleName } from "@kuintessence/shared";
 import {
   AppError,
+  canonicalJson,
   createLogger,
   DatasetSchema,
   ErrorCode,
@@ -35,7 +43,12 @@ import { PgDataPrerequisiteRepository } from "../services/data-prerequisite-repo
 import { createPgDataSelectionValidator } from "../services/data-selection-validation";
 import type { JobLogAccessAuditor, JobLogAccessScope } from "../services/job-log-access-auditor";
 import { type JobLogsService, JobLogsUnavailableError } from "../services/job-logs-service";
-import type { JobListOptions, JobService, JobSubmitOptions } from "../services/job-service";
+import {
+  type JobListOptions,
+  type JobService,
+  type JobSubmitOptions,
+  replayNativeRequest,
+} from "../services/job-service";
 import type { LicenseRuntimeGovernanceService } from "../services/license-runtime-governance";
 import type { PlacementOrchestrator } from "../services/placement-orchestrator";
 import { SelectableDatasetService } from "../services/selectable-datasets";
@@ -70,6 +83,22 @@ const JobListQuerySchema = z.object({
 });
 
 const logger = createLogger("job-routes");
+
+// Match retries to the original user input, before resolving files or temporary URLs.
+function submissionRequest(
+  key: string | undefined,
+  orgId: string | null,
+  route: string,
+  body: unknown,
+) {
+  if (key === undefined) return undefined;
+  return {
+    id: parseUuidParam(key.trim(), "Idempotency-Key").toLowerCase(),
+    digest: createHash("sha256")
+      .update(canonicalJson([route, orgId, body]))
+      .digest("hex"),
+  };
+}
 
 const JobLogsQuerySchema = z.object({
   lines: z.coerce.number().int().min(1).max(5_000).default(1_000),
@@ -234,6 +263,12 @@ export function createJobRoutes(
         data,
         submitter,
         route: "POST /jobs",
+        nativeRequest: submissionRequest(
+          c.req.header("Idempotency-Key"),
+          submitter.orgId,
+          "/jobs",
+          data,
+        ),
       });
 
       return c.json(
@@ -354,6 +389,12 @@ export function createJobRoutes(
         data,
         submitter,
         route: "POST /jobs/usecase",
+        nativeRequest: submissionRequest(
+          c.req.header("Idempotency-Key"),
+          submitter.orgId,
+          "/jobs/usecase",
+          body,
+        ),
         trustedMaterialization: true,
       });
       return c.json(
@@ -521,7 +562,49 @@ export function createJobRoutes(
     if (!canView) {
       throw new AppError(ErrorCode.FORBIDDEN, "Not authorized to view this job", 403);
     }
-    const response = { ...job, accessScope: localScope ?? "authorization_service" };
+    const canCancel =
+      !TERMINAL_JOB_STATUSES.has(job.status) &&
+      (await canCancelJob(c, opts.authz, viewer, job, "GET /jobs/:id"));
+    let cancellationSource: "owner" | "delegate" | undefined;
+    if (job.status === JobStatus.CANCELLED && (isOwner || isPlatformAdmin)) {
+      // Identify who initiated cancellation without exposing their personal information.
+      const [event] = await db
+        .select({ actor: auditLog.actor })
+        .from(auditLog)
+        .where(and(eq(auditLog.target, job.id), eq(auditLog.action, "job.cancel")))
+        .limit(1);
+      if (event) cancellationSource = event.actor === job.submittedBy ? "owner" : "delegate";
+    }
+    // Only the submitter may restore immutable dataset references. The picker
+    // and submission endpoint revalidate access and version readiness.
+    const bindings =
+      isOwner && job.usecasePackageId
+        ? await db
+            .select({
+              descriptor: jobDataBindings.inputDescriptor,
+              assetId: jobDataBindings.assetId,
+              versionId: jobDataBindings.versionId,
+              manifestDigest: jobDataBindings.manifestDigest,
+              selectedEntries: jobDataBindings.selectedEntries,
+            })
+            .from(jobDataBindings)
+            .where(
+              and(eq(jobDataBindings.jobId, job.id), eq(jobDataBindings.source, "data-market")),
+            )
+        : [];
+    const dataInputs = Object.fromEntries(
+      bindings.flatMap(({ descriptor, ...binding }) => {
+        const input = DatasetSchema.safeParse({ source: "data-market", ...binding });
+        return input.success ? [[descriptor, input.data]] : [];
+      }),
+    );
+    const response = {
+      ...job,
+      ...(bindings.length ? { dataInputs } : {}),
+      canCancel,
+      cancellationSource,
+      accessScope: localScope ?? "authorization_service",
+    };
     if (isOwner || isPlatformAdmin) {
       return c.json(response);
     }
@@ -632,20 +715,7 @@ export function createJobRoutes(
     if (!existing) {
       throw new AppError(ErrorCode.NOT_FOUND, "Job not found", 404);
     }
-    const isPlatformAdmin = hasRole(caller.role, "platform_admin");
-    const localAllowed = isPlatformAdmin || existing.submittedBy === caller.userId;
-    const subjectId = subjectIdForJobAuthz(opts.authz, caller.userId);
-    if (!subjectId) {
-      throw new AppError(ErrorCode.FORBIDDEN, "Authorization principal is not bound", 403);
-    }
-    const canCancel = await authorizeThroughSpice(c, opts.authz, localAllowed, {
-      actorUserId: caller.userId,
-      actorEmail: caller.email,
-      resource: { type: "job", id },
-      permission: "cancel",
-      subject: { type: "user", id: subjectId },
-      context: { route: "POST /jobs/:id/cancel" },
-    });
+    const canCancel = await canCancelJob(c, opts.authz, caller, existing, "POST /jobs/:id/cancel");
     if (!canCancel) {
       throw new AppError(ErrorCode.FORBIDDEN, "You can only cancel your own jobs", 403);
     }
@@ -755,12 +825,18 @@ export async function submitJobSpec(input: {
         principal.orgId !== submitter.orgId
       )
         throw new AppError(ErrorCode.FORBIDDEN, "Canonical federation submitter required", 403);
+      if (input.nativeRequest) {
+        const earlierJob = await replayNativeRequest(db, submitter.userId, input.nativeRequest);
+        if (earlierJob)
+          return { job: earlierJob, placementResult: { selectedAgentId: null, rejections: [] } };
+      }
       const job = await opts.federationJobs.submit(
         data,
         { ...principal, role: submitter.role },
         remote,
         (jobId) =>
           enqueueJobSubmitAuthorization(opts.authz, jobId, submitter.userId, submitter.orgId, null),
+        input.nativeRequest,
       );
       return { job, placementResult: { selectedAgentId: null, rejections: [] } };
     }
@@ -939,7 +1015,16 @@ async function materializeUsecaseJob(
         throw new Error("Site runtimes require a preinstalled file");
       const repository = new PgWorkflowNamedReferenceRepository(db, trustedReleaseKeys);
       const revision = await repository.findLatestRevision(asset, signedKind);
-      if (!revision) throw new Error("Usecase requires an active signed software revision");
+      if (!revision) {
+        throw new AppError(
+          ErrorCode.VALIDATION_ERROR,
+          "Usecase requires an active signed software revision",
+          422,
+          {
+            reason: "SOFTWARE_REVISION_UNAVAILABLE",
+          },
+        );
+      }
       boundPackage = await createPackageResolver(
         {
           ...createDbPackageStore(db, trustedReleaseKeys),
@@ -1221,6 +1306,29 @@ async function enqueueJobProviderAuthorization(
 ): Promise<void> {
   if (!authz || !providerOrgId) return;
   await authz.enqueue(jobProviderTuple({ jobId, providerOrgId }));
+}
+
+async function canCancelJob(
+  c: ContextLike,
+  authz: AuthzService | undefined,
+  caller: ReturnType<typeof requireCanonicalJobActor>,
+  existing: { id: string; submittedBy: string | null },
+  route: "GET /jobs/:id" | "POST /jobs/:id/cancel",
+): Promise<boolean> {
+  const isPlatformAdmin = hasRole(caller.role, "platform_admin");
+  const localAllowed = isPlatformAdmin || existing.submittedBy === caller.userId;
+  const subjectId = subjectIdForJobAuthz(authz, caller.userId);
+  if (!subjectId) {
+    throw new AppError(ErrorCode.FORBIDDEN, "Authorization principal is not bound", 403);
+  }
+  return authorizeThroughSpice(c, authz, localAllowed, {
+    actorUserId: caller.userId,
+    actorEmail: caller.email,
+    resource: { type: "job", id: existing.id },
+    permission: "cancel",
+    subject: { type: "user", id: subjectId },
+    context: { route },
+  });
 }
 
 async function authorizeThroughSpice(

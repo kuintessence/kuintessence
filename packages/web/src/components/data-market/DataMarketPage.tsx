@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { getAuthState } from "../../lib/auth";
+import { cloudHistoryScope, type DatasetLookup } from "../../lib/cloud-browser-history";
 import {
   type DataAssetSummary,
   type DataAssetVersion,
@@ -59,7 +60,13 @@ async function privateNameMatches(
   return matches;
 }
 
-export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string } = {}) {
+export function DataMarketPage({
+  initialSearch = "",
+  location,
+}: {
+  initialSearch?: string;
+  location?: DatasetLookup;
+} = {}) {
   const { t, i18n } = useTranslation();
   const cache = useQueryClient();
   const fluent = useFluentAppearance();
@@ -68,7 +75,7 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
   const searchInput = useRef<HTMLInputElement>(null);
   const catalogStatus = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState(initialSearch.slice(0, 200));
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(location?.page ?? 0);
   const [flowHint, setFlowHint] = useState<string | null>(null);
   useEffect(() => {
     const input = searchInput.current;
@@ -92,7 +99,7 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
     return () => input.removeEventListener("kq:flow-target", revealCatalog);
   }, []);
   const [scope, setScope] = useState<"catalog" | "private">(() =>
-    window.location.hash === "#private" ? "private" : "catalog",
+    window.location.hash === "#private" ? "private" : (location?.catalog ?? "catalog"),
   );
   useEffect(() => {
     if (scope === "catalog" && window.location.hash === "#private") {
@@ -103,7 +110,18 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
       );
     }
   }, [scope]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(location?.selectedId ?? null);
+  useEffect(() => {
+    if (window.location.pathname !== "/data-market") return;
+    const datasetLookup: DatasetLookup = {
+      scope: cloudHistoryScope(),
+      query,
+      catalog: scope,
+      page,
+      selectedId,
+    };
+    window.history.replaceState({ ...window.history.state, datasetLookup }, "");
+  }, [query, scope, page, selectedId]);
   const isCurrentView = useWorkspaceGuard();
   const [versionTarget, setVersionTarget] = useState<DataAssetSummary | null>(null);
   const [sameName, setSameName] = useState<DataAssetSummary[]>([]);
@@ -159,6 +177,7 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
   const catalogAssetIds = selected ? [selected.id] : [];
   const myAccessRequests = useQuery({
     enabled: catalogAssetIds.length > 0,
+    refetchInterval: 15_000,
     queryKey: ["data-market", "access-requests", "mine", revision, organizationId, catalogAssetIds],
     queryFn: () => dataMarketClient.myAccessRequests(catalogAssetIds),
   });
@@ -220,7 +239,7 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
       !privateVersion.trim()
     )
       return;
-    if (missingElements || invalidElements) return;
+    if (privateFile.size === 0 || missingElements || invalidElements) return;
     const input = {
       name: versionTarget?.name ?? privateName.trim(),
       kind: privateKind,
@@ -283,7 +302,9 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
       }
       setUploadError(
         attempt.assetId
-          ? t("dataMarket.uploadRetry", { name: input.name })
+          ? t(versionTarget ? "dataMarket.versionRetry" : "dataMarket.uploadRetry", {
+              name: input.name,
+            })
           : toUserFacingError(error, t("dataMarket.createFailed")),
       );
     } finally {
@@ -293,13 +314,7 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
   }
 
   async function requestAccess(asset: DataAssetSummary, reason: string): Promise<void> {
-    if (
-      requestingAssetId ||
-      catalog.isError ||
-      !myAccessRequests.isSuccess ||
-      myAccessRequests.isFetching
-    )
-      return;
+    if (requestingAssetId || catalog.isError || !myAccessRequests.isSuccess) return;
     setRequestingAssetId(asset.id);
     try {
       if (asset.visibility === "private" && asset.kind === "licensed-material") {
@@ -354,9 +369,7 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
       readyVersions={myAccessRequests.data?.readyVersions?.[selected.id]}
       directUse={myAccessRequests.data?.directUseAssetIds?.includes(selected.id) ?? false}
       activeUntil={myAccessRequests.data?.activeUseExpiresAt?.[selected.id]}
-      accessStateReady={
-        !catalog.isError && myAccessRequests.isSuccess && !myAccessRequests.isFetching
-      }
+      accessStateReady={!catalog.isError && myAccessRequests.isSuccess}
       accessStateError={catalog.isError || myAccessRequests.isError}
       retryAccess={() => void (catalog.isError ? catalog.refetch() : myAccessRequests.refetch())}
       requesting={requestingAssetId !== null}
@@ -365,6 +378,18 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
         null
       }
       onRequest={(reason) => requestAccess(selected, reason)}
+      onWithdraw={async (id) => {
+        if (requestingAssetId) return;
+        setRequestingAssetId(selected.id);
+        try {
+          await dataMarketClient.cancelAccessRequest(id);
+        } finally {
+          if (isCurrentView()) {
+            await myAccessRequests.refetch();
+            setRequestingAssetId(null);
+          }
+        }
+      }}
     />
   ) : null;
 
@@ -708,7 +733,11 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
                   hidden
                   type="file"
                   aria-label={t("dataMarket.privateFile")}
-                  onChange={(event) => setPrivateFile(event.target.files?.[0] ?? null)}
+                  aria-invalid={privateFile?.size === 0}
+                  onChange={(event) => {
+                    setUploadError(null);
+                    setPrivateFile(event.target.files?.[0] ?? null);
+                  }}
                 />
                 <div className="flex min-w-0 items-center gap-3">
                   <Button
@@ -754,6 +783,11 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
                     })}
                   </p>
                 ) : null}
+                {privateFile?.size === 0 && (
+                  <p role="alert" className="text-sm text-status-failed">
+                    {t("dataMarket.emptyUpload")}
+                  </p>
+                )}
                 {sameName.length ? (
                   <div className="space-y-2 text-sm [overflow-wrap:anywhere]">
                     <p ref={conflictHeading} tabIndex={-1} role="alert">
@@ -776,6 +810,7 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
                     <Button
                       variant="outline"
                       type="button"
+                      disabled={!privateFile || privateFile.size === 0}
                       onClick={() => void createPrivate(true)}
                     >
                       {t("dataMarket.createSeparate")}
@@ -786,6 +821,7 @@ export function DataMarketPage({ initialSearch = "" }: { initialSearch?: string 
                     disabled={
                       !privateVersion.trim() ||
                       !privateFile ||
+                      privateFile.size === 0 ||
                       (!versionTarget && !privateName.trim()) ||
                       invalidElements ||
                       missingElements
@@ -838,6 +874,7 @@ function DataAssetDetail({
   requesting,
   request,
   onRequest,
+  onWithdraw,
 }: {
   asset: DataAssetSummary;
   onOpenPrivate?: () => void;
@@ -853,6 +890,7 @@ function DataAssetDetail({
   requesting: boolean;
   request: MyDataAccessRequest | null;
   onRequest: (reason: string) => Promise<void>;
+  onWithdraw: (id: string) => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const fluent = useFluentAppearance();
@@ -1009,7 +1047,7 @@ function DataAssetDetail({
             ) : (
               rejected && (
                 <p className="whitespace-pre-line [overflow-wrap:anywhere]">
-                  {!ownerEntitlement && request.decisionReason?.trim()
+                  {request.decisionReason?.trim()
                     ? t("dataMarket.returnReason", { reason: request.decisionReason.trim() })
                     : t("dataMarket.noReturnReason")}
                 </p>
@@ -1042,7 +1080,31 @@ function DataAssetDetail({
               </Button>
             )}
           </div>
-        ) : activeUse || requestPending ? null : privateOwnerAccess ? (
+        ) : activeUse ? null : requestPending ? (
+          <div className="space-y-2">
+            <p>
+              {t(ownerEntitlement ? "dataMarket.pendingPlatform" : "dataMarket.pendingProvider")}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              type="button"
+              disabled={requesting}
+              onClick={async () => {
+                if (!window.confirm(t("dataMarket.confirmWithdraw", { name: asset.name }))) return;
+                submittedHere.current = true;
+                setRequestError(null);
+                try {
+                  await onWithdraw(request.id);
+                } catch (error) {
+                  setRequestError(toUserFacingError(error, t("dataMarket.requestFailed")));
+                }
+              }}
+            >
+              {t("dataMarket.withdraw")}
+            </Button>
+          </div>
+        ) : privateOwnerAccess ? (
           <>
             <p data-testid="data-private-owner-access">{t("dataMarket.privateOwnerAccess")}</p>
             {onAddVersion && (

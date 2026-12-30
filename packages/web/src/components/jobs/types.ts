@@ -2,6 +2,8 @@
  * Job-related types shared by the Jobs page, JobDetailSheet, and workflow run view.
  */
 
+import type { JobDataInputs } from "@kuintessence/shared/browser";
+
 export type JobView =
   | { view: "active" }
   | { view: "submissions" | "failures"; from: string; to: string; center?: string };
@@ -25,6 +27,8 @@ interface RequestedResources {
 }
 
 export interface JobDetail extends JobRow, RequestedResources {
+  canCancel?: boolean;
+  cancellationSource?: "owner" | "delegate";
   submittedBy?: string | null;
   queueId?: string | null;
   schedulerQueueName?: string | null;
@@ -50,6 +54,7 @@ export interface JobDetail extends JobRow, RequestedResources {
   usecasePackageId?: string | null;
   usecasePackageName?: string | null;
   usecasePackageVersion?: string | null;
+  dataInputs?: JobDataInputs;
   usecaseInputs?: Record<string, unknown> | null;
   inputStaging?: Array<{ fileMetadataId: string; stagePath: string; sourceUrl?: string }> | null;
   expectedOutputs?: Array<{ descriptor: string; path: string; isBatch: boolean }> | null;
@@ -60,7 +65,7 @@ export interface JobDetail extends JobRow, RequestedResources {
 
 export function canReuseJob(job: JobDetail): boolean {
   return (
-    job.status.toLowerCase() === "failed" &&
+    ["completed", "failed", "cancelled"].includes(job.status.toLowerCase()) &&
     !job.federationRunId &&
     (!job.accessScope || job.accessScope === "owner")
   );

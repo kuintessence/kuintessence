@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+vi.mock("../lib/i18n", () => ({ setLang: vi.fn() }));
+
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     i18n: { resolvedLanguage: "zh-CN" },
@@ -33,6 +35,9 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 vi.mock("../lib/auth", () => ({
+  logoutPending: () => false,
+  sessionExpired: () => false,
+  subscribeAuthState: () => () => {},
   getAuthState: () => ({ isAuthenticated: false, email: null, role: null, expiresAt: null }),
   setAuth: vi.fn(),
 }));

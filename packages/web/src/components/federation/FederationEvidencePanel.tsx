@@ -7,7 +7,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
-import { type ApiOrganizationScope, api } from "../../lib/api-client";
+import { ApiError, type ApiOrganizationScope, api } from "../../lib/api-client";
 import { federationReadFailed } from "../../lib/federation-query-state";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { Badge } from "../ui/badge";
@@ -99,6 +99,14 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
         throw new Error("Registered case differs from request");
       return row;
     },
+    onError: (error) => {
+      if (
+        error instanceof ApiError &&
+        ["UNTRUSTED_IDENTITY", "POLICY_DENIED", "INVALID_MESSAGE"].includes(error.code)
+      ) {
+        pending.current = null;
+      }
+    },
     onSuccess: (row) => {
       if (!active.current) return;
       pending.current = null;
@@ -151,6 +159,11 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
           </Button>
         ) : null}
       </FederationPanelHeader>
+      {readOnly && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("federation.desktopEditing")}
+        </p>
+      )}
       {creating && !selected && allowed.current ? (
         <form
           className="space-y-4"
@@ -188,9 +201,11 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
           {invalid || register.isError ? (
             <p role="alert">
               {t(
-                register.isError
-                  ? "federation.evidence.registerUnknown"
-                  : "federation.governance.invalid",
+                !register.isError
+                  ? "federation.governance.invalid"
+                  : pending.current
+                    ? "federation.evidence.registerUnknown"
+                    : "federation.evidence.registerRejected",
               )}
             </p>
           ) : null}

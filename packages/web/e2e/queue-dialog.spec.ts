@@ -135,7 +135,23 @@ for (const viewport of [
     await expect(page.getByRole("option", { name: /其他组织代理/ })).toBeVisible();
     await expect(page.getByRole("option", { name: /代理 29/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+    for (const discard of [false, true]) {
+      const confirmation = page.waitForEvent("dialog");
+      const closing = page.keyboard.press("Escape");
+      const prompt = await confirmation;
+      if (discard) await prompt.accept();
+      else await prompt.dismiss();
+      await closing;
+      expect(prompt.type()).toBe("confirm");
+      expect(prompt.message()).toBe("放弃未保存的修改并关闭？");
+      if (!discard) {
+        await expect(dialog).toBeVisible();
+        await expect(page.getByTestId("cp-queue-field-provider-org-id-trigger")).toContainText(
+          "算力中心 B",
+        );
+      }
+    }
     await expect(dialog).not.toBeVisible();
     await page.getByRole("combobox", { name: "外部选择", exact: true }).click();
     await list.hover();

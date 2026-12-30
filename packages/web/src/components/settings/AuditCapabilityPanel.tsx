@@ -8,6 +8,7 @@ import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked"
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { PaginationControls } from "../ui/pagination-controls";
 
@@ -34,6 +35,9 @@ export function AuditCapabilityPanel() {
   const mobileReadOnly = useMobileMutationBlocked("/admin/authz/audit-capabilities");
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
+  const [draftSearch, setDraftSearch] = useState("");
+  const [target, setTarget] = useState<AuditCapabilityUser | null>(null);
+  const searchChanged = draftSearch.trim() !== search;
   const [page, setPage] = useState(0);
   const query = useQuery({
     queryKey: [...queryKey, search, page],
@@ -77,6 +81,8 @@ export function AuditCapabilityPanel() {
       >
         <Input
           name="search"
+          value={draftSearch}
+          onChange={(event) => setDraftSearch(event.target.value)}
           type="search"
           aria-label={t("settings.operations.auditAccess.searchLabel")}
           placeholder={t("settings.operations.auditAccess.searchHint")}
@@ -91,7 +97,9 @@ export function AuditCapabilityPanel() {
           {t("settings.operations.auditAccess.desktop")}
         </p>
       )}
-      {query.isLoading ? (
+      {searchChanged ? (
+        <p role="status">{t("settings.operations.auditAccess.pendingSearch")}</p>
+      ) : query.isLoading ? (
         <div
           role="status"
           className="flex min-h-24 items-center justify-center text-muted-foreground"
@@ -155,10 +163,8 @@ export function AuditCapabilityPanel() {
                           : "settings.operations.auditAccess.grantUser",
                         { email: user.email },
                       )}
-                      disabled={mutation.isPending}
-                      onClick={() =>
-                        mutation.mutate({ userId: user.id, grant: !user.auditReadonly })
-                      }
+                      disabled={mutation.isPending || query.isFetching}
+                      onClick={() => setTarget(user)}
                     >
                       {pending ? (
                         <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
@@ -200,7 +206,53 @@ export function AuditCapabilityPanel() {
           ) : null}
         </div>
       )}
-      {query.isSuccess && (page > 0 || query.data.hasMore) && (
+      {target && !mobileReadOnly && !searchChanged ? (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setTarget(null);
+          }}
+        >
+          <DialogContent>
+            <DialogTitle className="break-words">
+              {t(
+                target.auditReadonly
+                  ? "settings.operations.auditAccess.revokeUser"
+                  : "settings.operations.auditAccess.grantUser",
+                { email: target.email },
+              )}
+            </DialogTitle>
+            <DialogDescription>
+              {t("settings.operations.auditAccess.description")}
+            </DialogDescription>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setTarget(null)}>
+                {t("common.cancel")}
+              </Button>
+              <Button
+                disabled={
+                  mutation.isPending ||
+                  query.isFetching ||
+                  !query.isSuccess ||
+                  !query.data.data.some(
+                    (user) =>
+                      user.id === target.id &&
+                      user.email === target.email &&
+                      user.auditReadonly === target.auditReadonly,
+                  )
+                }
+                onClick={() => {
+                  mutation.mutate({ userId: target.id, grant: !target.auditReadonly });
+                  setTarget(null);
+                }}
+              >
+                {t("common.confirm")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+      {!searchChanged && query.isSuccess && (page > 0 || query.data.hasMore) && (
         <PaginationControls
           className="justify-end"
           previous={{ disabled: page === 0 || query.isFetching, onClick: () => setPage(page - 1) }}

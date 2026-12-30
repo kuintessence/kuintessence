@@ -49,6 +49,7 @@ interface RequestReviewQueueProps {
   readOnly?: boolean;
   allowExpiry?: boolean;
   noteVisibility?: string;
+  applicantFeedbackLabel?: string;
   noteMode?: "required" | "optional" | "hidden";
   refresh: () => unknown;
   decide: (
@@ -56,6 +57,7 @@ interface RequestReviewQueueProps {
     decision: "approved" | "rejected",
     note: string,
     expiresAt?: string,
+    applicantFeedback?: string,
   ) => Promise<unknown>;
 }
 
@@ -81,6 +83,7 @@ export function RequestReviewQueue({
   allowExpiry = false,
   noteMode = "required",
   noteVisibility,
+  applicantFeedbackLabel,
   refresh,
   decide,
 }: RequestReviewQueueProps) {
@@ -97,8 +100,16 @@ export function RequestReviewQueue({
   const [selected, setSelected] = useState<ReviewRequest | null>(null);
   const [note, setNote] = useState("");
   const noteId = useId();
+  const [applicantFeedback, setApplicantFeedback] = useState("");
   const expiryId = useId();
   const [expiry, setExpiry] = useState<string | null>(null);
+  function closeReview() {
+    if (
+      (!note && !applicantFeedback && expiry === null) ||
+      window.confirm(t("common.discardConfirm"))
+    )
+      setSelected(null);
+  }
   const expiryDate = expiry ? futureExpiry(expiry) : null;
   const invalidExpiry = allowExpiry && expiry !== null && !expiryDate;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -162,7 +173,11 @@ export function RequestReviewQueue({
         if (!deadline) throw new Error(t("settings.review.invalidExpiry"));
         expiresAt = deadline.toISOString();
       }
-      await decide(active.id, decision, note.trim(), expiresAt);
+      if (decision === "rejected" && applicantFeedbackLabel) {
+        await decide(active.id, decision, note.trim(), undefined, applicantFeedback.trim());
+      } else {
+        await decide(active.id, decision, note.trim(), expiresAt);
+      }
       return active.title;
     },
     onSuccess: (requestTitle, decision) => {
@@ -361,6 +376,7 @@ export function RequestReviewQueue({
                     review.reset();
                     decisionSaved.current = false;
                     setNote("");
+                    setApplicantFeedback("");
                     setExpiry(null);
                     setSelected(request);
                   }}
@@ -384,12 +400,12 @@ export function RequestReviewQueue({
         <Dialog
           open
           onOpenChange={(open) => {
-            if (!open && !review.isPending) setSelected(null);
+            if (!open && !review.isPending) closeReview();
           }}
         >
           <DialogContent
             dismissible={!review.isPending}
-            dirty={!!note || expiry !== null}
+            dirty={!!note || !!applicantFeedback || expiry !== null}
             outsideDismissPolicy="when-pristine"
             onCloseAutoFocus={(event) => {
               if (decisionSaved.current || !active) {
@@ -554,12 +570,23 @@ export function RequestReviewQueue({
                     aria-describedby={noteVisibility ? `${noteId}-visibility` : undefined}
                     readOnly={readOnly}
                     required={!readOnly && noteMode === "required"}
-                    maxLength={noteMode === "optional" ? 2000 : undefined}
+                    maxLength={2000}
                     value={note}
                     disabled={review.isPending}
                     onChange={(event) => setNote(event.target.value)}
                   />
                 </div>
+              )}
+              {applicantFeedbackLabel && !viewOnly && (
+                <label className="grid gap-2">
+                  <span className="font-medium">{applicantFeedbackLabel}</span>
+                  <Textarea
+                    maxLength={2000}
+                    value={applicantFeedback}
+                    disabled={review.isPending}
+                    onChange={(event) => setApplicantFeedback(event.target.value)}
+                  />
+                </label>
               )}
               {(failed ||
                 !active ||
@@ -580,7 +607,7 @@ export function RequestReviewQueue({
                 variant={viewOnly ? "outline" : "ghost"}
                 className={viewOnly ? "ml-auto" : undefined}
                 disabled={review.isPending}
-                onClick={() => setSelected(null)}
+                onClick={closeReview}
               >
                 {t(viewOnly ? "common.close" : "common.cancel")}
               </Button>
@@ -588,7 +615,7 @@ export function RequestReviewQueue({
                 <div className="ml-auto flex flex-wrap justify-end gap-2 [&>button]:min-w-20">
                   <Button
                     variant="outline"
-                    disabled={disabled}
+                    disabled={disabled || (!!applicantFeedbackLabel && !applicantFeedback.trim())}
                     onClick={() => review.mutate("rejected")}
                   >
                     {t("settings.review.reject")}

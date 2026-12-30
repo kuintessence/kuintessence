@@ -173,10 +173,18 @@ function ClusterQueueForm({
   const agreements = useQuery({
     queryKey: ["federation", "cluster-agreements", orgId, authRevision],
     queryFn: async () => {
-      const response = z
-        .object({ success: z.boolean(), data: z.array(FederationAgreementApprovalSchema) })
-        .parse(await api.get<unknown>("/federation/agreements?limit=100", scope));
-      return response.data.filter(
+      const approvals: FederationAgreementApproval[] = [];
+      const schema = z.object({
+        success: z.boolean(),
+        data: z.array(FederationAgreementApprovalSchema),
+      });
+      for (let offset = 0; ; offset += 100) {
+        const path = `/federation/agreements?limit=100${offset ? `&offset=${offset}` : ""}`;
+        const response = schema.parse(await api.get<unknown>(path, scope));
+        approvals.push(...response.data);
+        if (response.data.length < 100) break;
+      }
+      return approvals.filter(
         (item) =>
           item.state === "active" &&
           item.counterpartyApprovalJws &&
@@ -288,6 +296,11 @@ function ClusterQueueForm({
             disabled={blocked || save.isPending || disable.isPending}
             className="space-y-6 disabled:opacity-60"
           >
+            {agreements.isSuccess && !agreements.data.length && (
+              <p role="status" className="text-sm text-muted-foreground">
+                {t("federation.clusters.noTargets")}
+              </p>
+            )}
             <div className="grid gap-4 md:grid-cols-2">
               <label className="kq-form-field font-medium">
                 {t("federation.clusters.clusterName")}
@@ -304,6 +317,7 @@ function ClusterQueueForm({
                 {t("federation.clusters.agreement")}
                 <NativeSelect
                   className="w-full"
+                  disabled={!agreements.data?.length}
                   value={draft.agreementRevisionId}
                   onChange={(event) => chooseAgreement(event.target.value)}
                   required
@@ -321,6 +335,7 @@ function ClusterQueueForm({
                 {t("federation.clusters.executionQueue")}
                 <NativeSelect
                   className="w-full"
+                  disabled={!agreement}
                   value={JSON.stringify(draft.executionTarget)}
                   onChange={(event) => {
                     const target = agreement?.terms.executionTargets?.find(
@@ -479,7 +494,11 @@ function ClusterQueueForm({
               <Button
                 type="submit"
                 disabled={
-                  agreements.isPending || members.isPending || agreements.isError || members.isError
+                  !agreement ||
+                  agreements.isPending ||
+                  members.isPending ||
+                  agreements.isError ||
+                  members.isError
                 }
               >
                 {save.isPending ? t("common.saving") : t("common.save")}

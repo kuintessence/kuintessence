@@ -1,5 +1,5 @@
 import { Loader2, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api } from "../../lib/api-client";
@@ -11,6 +11,7 @@ import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 
 /**
  * admin SSO configuration form (PRD F1.1).
@@ -153,6 +154,12 @@ export function SSOConfigForm() {
   const { t } = useTranslation();
   const mobileReadOnly = useMobileMutationBlocked("/admin/sso/config");
   const [state, setState] = useState<FormState | null>(null);
+  const [baseline, setBaseline] = useState<FormState | null>(null);
+  const loadConfig = useCallback((view: SsoConfigView) => {
+    const loaded = viewToForm(view);
+    setState(loaded);
+    setBaseline(loaded);
+  }, []);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
@@ -166,7 +173,7 @@ export function SSOConfigForm() {
       .get<SsoConfigView>("/admin/sso/config")
       .then((view) => {
         if (cancelled) return;
-        setState(viewToForm(view));
+        loadConfig(view);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -175,7 +182,7 @@ export function SSOConfigForm() {
     return () => {
       cancelled = true;
     };
-  }, [loadError]);
+  }, [loadConfig, loadError]);
 
   if (loadError) {
     return (
@@ -282,11 +289,11 @@ export function SSOConfigForm() {
 
   async function onSave(e: FormEvent) {
     e.preventDefault();
-    if (!state) return;
+    if (!state || saving || mobileReadOnly) return;
     setSaving(true);
     try {
       const view = await api.put<SsoConfigView>("/admin/sso/config", formToWire(state));
-      setState(viewToForm(view));
+      loadConfig(view);
       toast.success(t("settings.sso.saved", { defaultValue: "SSO configuration saved" }));
     } catch (err) {
       toast.error(
@@ -306,6 +313,11 @@ export function SSOConfigForm() {
         <CardTitle>{t("settings.sso.title", { defaultValue: "Single Sign-On" })}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
+        <UnsavedChangesDialog
+          title={t("settings.sso.unsaved")}
+          changed={() => saving || JSON.stringify(state) !== JSON.stringify(baseline)}
+          saving={saving}
+        />
         <form className="space-y-4" onSubmit={onSave}>
           {mobileReadOnly && (
             <p className="text-sm text-muted-foreground">{t("settings.desktopManage")}</p>

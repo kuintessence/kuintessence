@@ -3,9 +3,12 @@ import { SoftwareSpackDetailPage } from "../components/software/SoftwareDetailPa
 
 function SoftwareSpackDetailRoute() {
   const { name, source } = Route.useParams();
-  return <SoftwareSpackDetailPage name={name} source={source} />;
+  const { usecaseId } = Route.useSearch();
+  return <SoftwareSpackDetailPage name={name} source={source} usecaseId={usecaseId} />;
 }
 
 export const Route = createFileRoute("/software/spack/$source/$name")({
+  validateSearch: (search: Record<string, unknown>): { usecaseId?: string } =>
+    typeof search.usecaseId === "string" && search.usecaseId ? { usecaseId: search.usecaseId } : {},
   component: SoftwareSpackDetailRoute,
 });

@@ -43,6 +43,7 @@ function createTerminalView(
   const term = new Terminal({
     convertEol: true,
     cursorBlink: true,
+    reflowCursorLine: true,
     scrollback: 5000,
     fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace",
     fontSize: 12,

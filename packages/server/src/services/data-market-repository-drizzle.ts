@@ -15,6 +15,7 @@ import {
   dataUploadSessions,
   netdriveFiles,
   type PgDb,
+  users,
 } from "@kuintessence/db";
 import { AppError, ErrorCode, ManagedDatasetRootIdsSchema } from "@kuintessence/shared";
 import { and, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
@@ -306,6 +307,61 @@ export class PgDataMarketRepository implements DataMarketRepository {
     };
   }
 
+  async listOwnerEntitlementRequests(query: { limit: number; offset: number }) {
+    const filter = and(
+      eq(dataAccessRequests.status, "pending"),
+      eq(dataAssets.kind, "licensed-material"),
+      eq(dataAssets.accessMode, "entitlement"),
+      eq(dataAssets.visibility, "private"),
+      eq(dataAccessRequests.requesterUserId, dataAssets.ownerUserId),
+      eq(dataAccessRequests.subjectKind, "user"),
+      eq(dataAccessRequests.capability, "use"),
+      sql`${dataAccessRequests.subjectId} = ${dataAssets.ownerUserId}::text`,
+    );
+    const [rows, [countRow]] = await Promise.all([
+      this.db
+        .select({
+          request: dataAccessRequests,
+          assetName: dataAssets.name,
+          requesterEmail: users.email,
+        })
+        .from(dataAccessRequests)
+        .innerJoin(dataAssets, eq(dataAccessRequests.dataAssetId, dataAssets.id))
+        .innerJoin(users, eq(dataAccessRequests.requesterUserId, users.id))
+        .where(filter)
+        .orderBy(dataAccessRequests.createdAt, dataAccessRequests.id)
+        .limit(query.limit)
+        .offset(query.offset),
+      this.db
+        .select({ total: count() })
+        .from(dataAccessRequests)
+        .innerJoin(dataAssets, eq(dataAccessRequests.dataAssetId, dataAssets.id))
+        .where(filter),
+    ]);
+    return {
+      requests: rows.map(({ request, ...details }) => ({
+        ...toAccessRequest(request),
+        ...details,
+      })),
+      total: countRow?.total ?? 0,
+    };
+  }
+
+  async cancelPendingAccessRequest(requestId: string, userId: string) {
+    const updated = await this.db
+      .update(dataAccessRequests)
+      .set({ status: "canceled", decidedAt: new Date() })
+      .where(
+        and(
+          eq(dataAccessRequests.id, requestId),
+          eq(dataAccessRequests.requesterUserId, userId),
+          eq(dataAccessRequests.status, "pending"),
+        ),
+      )
+      .returning({ id: dataAccessRequests.id });
+    return updated.length === 1;
+  }
+
   async listAccessRequests(input: {
     providerOrgIds: string[];
     status?: DataAccessRequest["status"];
@@ -440,7 +496,7 @@ export class PgDataMarketRepository implements DataMarketRepository {
       requests: requestRows.map(({ row, visibility }) => {
         const request = toAccessRequest(row);
         // Private licensing decisions carry internal platform review notes.
-        if (visibility === "private") request.decisionReason = null;
+        if (visibility === "private") request.decisionReason = row.applicantFeedback ?? null;
         return request;
       }),
       activeUseAssetIds,
@@ -528,6 +584,7 @@ export class PgDataMarketRepository implements DataMarketRepository {
           .set({
             status: "rejected",
             decisionReason: input.review.reason ?? null,
+            applicantFeedback: input.review.applicantFeedback ?? null,
             decidedBy: input.reviewedBy,
             decidedAt,
             updatedAt: decidedAt,

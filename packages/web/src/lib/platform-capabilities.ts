@@ -27,6 +27,8 @@ export function useMeCapabilities(enabled: boolean) {
     retry: false,
     refetchInterval: 15_000,
     refetchOnWindowFocus: "always",
+    refetchOnMount: "always",
+    refetchOnReconnect: "always",
   });
 
   useEffect(() => {

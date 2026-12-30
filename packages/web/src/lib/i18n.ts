@@ -55,4 +55,10 @@ export function setLang(lang: Lang) {
   i18n.changeLanguage(lang);
 }
 
+window.addEventListener("storage", (event) => {
+  if (event.key === STORAGE_KEY && event.storageArea === localStorage) {
+    void i18n.changeLanguage(detectLang());
+  }
+});
+
 export default i18n;

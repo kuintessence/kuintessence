@@ -98,19 +98,14 @@ export function validateCompletionSnapshot(
   )
     throw new Error("Completed job snapshot binding mismatch");
   const fields = result as Record<string, unknown>;
+  const textFields = ["message", "node", "reason", "submittedAt", "startedAt", "completedAt"];
+  const allowedFields = ["status", "exitCode", "accounting", ...textFields];
   if (
     fields.status !== "completed" ||
     (fields.exitCode !== undefined &&
       (!Number.isSafeInteger(fields.exitCode) || Number(fields.exitCode) < 0)) ||
-    ["message", "node", "reason", "startedAt"].some(
-      (key) => fields[key] !== undefined && typeof fields[key] !== "string",
-    ) ||
-    Object.keys(fields).some(
-      (key) =>
-        !["status", "exitCode", "message", "node", "reason", "startedAt", "accounting"].includes(
-          key,
-        ),
-    )
+    textFields.some((key) => fields[key] !== undefined && typeof fields[key] !== "string") ||
+    Object.keys(fields).some((key) => !allowedFields.includes(key))
   )
     throw new Error("Invalid completed job result");
   const accounting =
@@ -129,7 +124,9 @@ export function validateCompletionSnapshot(
       message: fields.message as string | undefined,
       node: fields.node as string | undefined,
       reason: fields.reason as string | undefined,
+      submittedAt: fields.submittedAt as string | undefined,
       startedAt: fields.startedAt as string | undefined,
+      completedAt: fields.completedAt as string | undefined,
       accounting,
     },
   };

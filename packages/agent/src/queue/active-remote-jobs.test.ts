@@ -125,10 +125,21 @@ test.each([false, true])(
     });
     await store.recordCompleted(
       { spec, schedulerJobId: "scheduler", expectedOutputs: [] },
-      { status: "completed", exitCode: 0 },
+      {
+        status: "completed",
+        exitCode: 0,
+        submittedAt: "2025-01-01T00:00:00Z",
+        startedAt: "2025-01-01T00:00:01Z",
+        completedAt: "2025-01-01T00:00:02Z",
+      },
     );
     const [restored] = await new ActiveRemoteJobs(db).listActive();
     expect(restored?.dispatchId).toBe("job:7");
+    expect(restored?.completionSnapshot?.result).toMatchObject({
+      submittedAt: "2025-01-01T00:00:00Z",
+      startedAt: "2025-01-01T00:00:01Z",
+      completedAt: "2025-01-01T00:00:02Z",
+    });
     expect(restored?.spec).toMatchObject(spec);
     expect(restored?.spec.sandbox?.mounts).toHaveLength(1);
     expect(restored?.spec.sandbox?.resources).toEqual(

@@ -43,6 +43,23 @@ kq logs <job-id>
 
 如果系统部署在 Web 反向代理后，Server URL 使用平台运营提供的 API 地址。
 
+### 桌面与命令行的本地作业
+
+在已配置 Slurm 的登录节点上，可将以下内容保存为 `job.json`。桌面模式也可在作业页选择“更多选项 → 上传 JSON 文件”导入同一份文件。
+
+```json
+{ "name": "sample", "command": "echo hello", "resources": { "cpus": 1, "memoryMb": 1024 } }
+```
+
+```bash
+kq submit job.json --local --scheduler slurm
+kq list --local --scheduler slurm
+kq status <job-id> --local --scheduler slurm
+kq logs <job-id> --local --scheduler slurm
+```
+
+保存提交回执里的编号，用它替换 `<job-id>`。本地列表显示调度队列，作业结束后请按编号查询。需要停止运行中的作业时，使用 `kq cancel <job-id> --local --scheduler slurm`，再查询状态确认。旧版文件可把资源字段放在顶层，不能与 `resources` 混写。
+
 ## Workflow
 
 Workflow 使用控制流 DSL，Web 编辑器提供 YAML 与 React Flow 双向编辑：
@@ -122,6 +139,18 @@ Workflow 使用控制流 DSL，Web 编辑器提供 YAML 与 React Flow 双向编
 点击会话工具栏中的“打开审计”查看数据帧。可按类型或内容筛选，展开长记录查看全文。底栏汇总所有帧的正文大小；导出 JSONL 包含本次读取的全部记录。
 
 ## 常见问题
+
+### 在哪里查看通知和公告？
+
+在工作台查看通知，打开消息后核对它关联的作业、审批或数据。个人中心的通知设置用于选择接收方式。单位公告的发布渠道由所在单位确定，通知为空时可向管理员确认。
+
+### 怎样提交求助工单？
+
+先在侧边栏查找“联系支持”，查看平台提供的邮箱或服务台入口。未配置联系方式时，请联系提供登录网址的单位管理员。提交工单时附上操作时间、所在组织、作业或申请编号、失败步骤和已去除敏感内容的错误提示。请勿发送登录凭据、私钥或受限材料。
+
+### 为什么受限材料还在审核？
+
+私有受限材料的自用申请由平台管理员处理。数据市场中打开原条目可查进度。申请仍在等待处理时可以撤回。普通数据的使用申请由数据提供方处理。
 
 ### 登录后又回到登录页
 

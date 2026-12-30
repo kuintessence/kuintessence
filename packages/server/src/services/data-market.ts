@@ -133,6 +133,7 @@ export interface DataAccessGrant {
 }
 
 export interface DataAccessReviewInput {
+  applicantFeedback?: string;
   decision: "approve" | "reject";
   reason?: string | null;
   expiresAt?: Date | null;
@@ -293,6 +294,11 @@ export interface DataMarketRepository {
     capabilityChange: DataGrantCapabilityChange;
     idempotent: boolean;
   }>;
+  listOwnerEntitlementRequests(query: DataAssetPageQuery): Promise<{
+    requests: (DataAccessRequest & { assetName: string; requesterEmail: string })[];
+    total: number;
+  }>;
+  cancelPendingAccessRequest(requestId: string, userId: string): Promise<boolean>;
   listReviewingPublicAssets(
     query: DataAssetPageQuery,
   ): Promise<{ assets: DataAsset[]; total: number }>;
@@ -784,6 +790,37 @@ export class DataMarketService {
         return request;
       },
     );
+  }
+
+  async listOwnerEntitlementRequests(actor: DataMarketActor, query: DataAssetPageQuery) {
+    assertPlatformAdmin(actor);
+    const result = await this.deps.repository.listOwnerEntitlementRequests(query);
+    return { ...result, limit: query.limit, offset: query.offset };
+  }
+
+  async cancelAccessRequest(actor: DataMarketActor, requestId: string) {
+    const request = await this.requireAccessRequest(requestId);
+    if (request.requesterUserId !== actor.userId) {
+      throw new AppError(ErrorCode.FORBIDDEN, "Only the requester can withdraw this request", 403);
+    }
+    if (request.status === "canceled") return;
+    const canceled = await this.deps.repository.cancelPendingAccessRequest(requestId, actor.userId);
+    if (!canceled) {
+      const current = await this.requireAccessRequest(requestId);
+      if (current.status === "canceled") return;
+      throw new AppError(
+        ErrorCode.VALIDATION_ERROR,
+        "Data access request was already reviewed",
+        409,
+      );
+    }
+    await this.deps.audit?.record({
+      actor: actor.userId,
+      action: "data_market.access_request_canceled",
+      target: request.assetId,
+      before: { requestId, status: "pending" },
+      after: { requestId, status: "canceled" },
+    });
   }
 
   async reviewOwnerEntitlement(

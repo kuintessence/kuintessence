@@ -42,6 +42,25 @@ async function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T
   }
 }
 
+/** Apply the same site routing to staged files, datasets and replica downloads. */
+export function createObjectDownload(connectTo?: string, request: typeof fetch = siteFetch) {
+  return (url: string, init: RequestInit) => {
+    if (readSiteTransport() || !connectTo) return request(url, init);
+    const target = rewriteUrlWithConnectTo(url, connectTo);
+    if (!target.hostHeader) return request(url, init);
+    const original = new URL(url);
+    const headers = new Headers(init.headers);
+    headers.set("Host", original.host);
+    return request(target.url, {
+      ...init,
+      headers,
+      ...(original.protocol === "https:"
+        ? { tls: { serverName: original.hostname, rejectUnauthorized: true } }
+        : {}),
+    } as RequestInit);
+  };
+}
+
 /** The trusted content digest binds retained bytes across URL renewal and Agent restarts. */
 export async function downloadToFile(options: DownloadOptions): Promise<void> {
   const digest = options.sha256.toLowerCase();
@@ -144,22 +163,13 @@ async function download(
       let response: Response | undefined;
       try {
         try {
-          const target = readSiteTransport()
-            ? { url: options.url }
-            : rewriteUrlWithConnectTo(options.url, options.connectTo);
-          const original = new URL(options.url);
+          const download = createObjectDownload(options.connectTo, options.fetch);
           response = await abortable(
-            (options.fetch ?? siteFetch)(target.url, {
-              headers: {
-                ...(offset ? { Range: `bytes=${offset}-` } : {}),
-                ...(target.hostHeader ? { Host: original.host } : {}),
-              },
+            download(options.url, {
+              headers: offset ? { Range: `bytes=${offset}-` } : {},
               redirect: "error",
               signal,
-              ...(target.hostHeader && original.protocol === "https:"
-                ? { tls: { serverName: original.hostname, rejectUnauthorized: true } }
-                : {}),
-            } as RequestInit),
+            }),
             signal,
           );
           resetIdle();

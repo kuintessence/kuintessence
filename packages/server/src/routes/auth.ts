@@ -440,6 +440,22 @@ export function createAuthRoutes(jwtSecret: string, db: PgDb, options: AuthRoute
     return c.json({ token: issued.accessToken, expiresIn: issued.expiresIn });
   });
 
+  // A browser navigation needs a way back to login. API and CLI clients
+  // still receive the original error status and JSON body.
+  auth.use("/auth/oidc/*", async (c, next) => {
+    await next();
+    if (c.res.status < 400 || !c.req.header("accept")?.includes("text/html")) return;
+    const isCallback = c.req.path.endsWith("/callback");
+    if (!isCallback && !c.req.path.endsWith("/login")) return;
+    if (c.req.query("redirect_uri") || getCookie(c, OIDC_CLI_REDIRECT_COOKIE)) return;
+
+    const landing = new URL(webBase, c.req.url);
+    landing.pathname = landing.pathname.replace(/\/?$/, "/login");
+    const cancelled = isCallback && c.req.query("error") === "access_denied";
+    landing.searchParams.set("ssoError", cancelled ? "denied" : "failed");
+    c.res = c.redirect(landing.toString(), 303);
+  });
+
   // OIDC login — redirect to IdP authorize URL.
   auth.get("/auth/oidc/login", async (c) => {
     const cfg = await loadSsoConfig(db);
@@ -541,7 +557,10 @@ export function createAuthRoutes(jwtSecret: string, db: PgDb, options: AuthRoute
       relaxInsecureForTesting(discovered.config);
     }
 
-    const url = new URL(c.req.url);
+    // The proxy can strip a path prefix and terminate TLS. The token
+    // exchange must use the same external redirect URI as authorization.
+    const url = new URL(cfg.redirectUri || defaultRedirectUri(c));
+    url.search = new URL(c.req.url).search;
     let result: CompleteCallbackResult;
     try {
       result = await completeOidcCallback({

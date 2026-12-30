@@ -7,6 +7,7 @@ import { z } from "zod";
 import { type ApiOrganizationScope, api } from "../../lib/api-client";
 import { Button } from "../ui/button";
 import { RefreshButton } from "../ui/refresh-button";
+import { FederationFailure } from "./FederationFailure";
 import {
   type GovernanceKind,
   type GovernanceRow,
@@ -175,7 +176,11 @@ export function GovernanceProgress({
             .map((item) => (
               <div className="flex flex-wrap items-center gap-3 text-sm" key={item.recordId}>
                 <span>{t(`federation.evidence.states.${item.state}`)}</span>
-                {item.lastError ? <span>{item.lastError}</span> : null}
+                {item.lastError ? (
+                  <span>
+                    <FederationFailure code={item.lastError} />
+                  </span>
+                ) : null}
                 {writable && exchange.data.enabled && item.state === "needs_review" ? (
                   <Button
                     variant="outline"
@@ -224,7 +229,11 @@ export function GovernanceProgress({
               .map((item) => (
                 <div className="flex flex-wrap items-center gap-3 text-sm" key={item.id}>
                   <span>{t(`federation.evidence.states.${item.state}`)}</span>
-                  {item.lastError ? <span>{item.lastError}</span> : null}
+                  {item.lastError ? (
+                    <span>
+                      <FederationFailure code={item.lastError} />
+                    </span>
+                  ) : null}
                   {item.receipt ? <code className="break-all">{item.receipt.recordId}</code> : null}
                   {writable && ledger.data.enabled && item.state === "needs_review" ? (
                     <Button
@@ -268,7 +277,11 @@ export function GovernanceProgress({
               <div key={item.receivingSiteId} className="flex flex-wrap items-center gap-3 text-sm">
                 <span className="break-all">{item.receivingSiteId}</span>
                 <span>{t(`federation.evidence.states.${item.state}`)}</span>
-                {item.lastError ? <span>{item.lastError}</span> : null}
+                {item.lastError ? (
+                  <span>
+                    <FederationFailure code={item.lastError} />
+                  </span>
+                ) : null}
                 {writable && revocations.data.enabled && item.state === "needs_review" ? (
                   <Button
                     variant="outline"

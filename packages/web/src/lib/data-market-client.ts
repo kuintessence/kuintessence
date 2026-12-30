@@ -234,7 +234,53 @@ export async function sha256File(file: File): Promise<string> {
     .join("");
 }
 
+interface OwnerEntitlement extends DataAccessRequest {
+  assetName: string;
+  requesterEmail: string;
+}
+
+// RequestReviewQueue searches and paginates the entire pending list.
+async function pendingReviews<T extends { id: string }>(
+  endpoint: string,
+  field: "assets" | "requests",
+): Promise<T[]> {
+  const items = new Map<string, T>();
+  let offset = 0;
+  for (;;) {
+    const query = pageQuery({ offset, limit: 100 });
+    const result = await request<{ total: number } & Record<typeof field, T[]>>(
+      `/admin/data-market/${endpoint}${query}`,
+    );
+    const rows = result[field];
+    for (const row of rows) items.set(row.id, row);
+    offset += rows.length;
+    if (!rows.length || offset >= result.total) return [...items.values()];
+  }
+}
+
 export const dataMarketClient = {
+  pendingOwnerRequests: () =>
+    pendingReviews<OwnerEntitlement>("owner-entitlement-requests", "requests"),
+  pendingPublicAssets: () => pendingReviews<DataAssetSummary>("assets/reviewing", "assets"),
+  reviewData: (
+    kind: "owner-entitlement-requests" | "assets",
+    id: string,
+    decision: "approved" | "rejected",
+    reason: string,
+    expiresAt?: string,
+    applicantFeedback?: string,
+  ) =>
+    request(`/admin/data-market/${kind}/${id}/review`, {
+      method: "POST",
+      body: JSON.stringify({
+        decision: decision === "approved" ? "approve" : "reject",
+        reason,
+        expiresAt,
+        applicantFeedback,
+      }),
+    }),
+  cancelAccessRequest: (id: string) =>
+    request(`/data-market/access-requests/${id}/cancel`, { method: "POST" }),
   catalog: (
     query: {
       limit?: number;

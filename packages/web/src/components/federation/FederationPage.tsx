@@ -11,6 +11,7 @@ import {
 import { getAuthState, subscribeAuthState } from "../../lib/auth";
 import { FEDERATION_SECTIONS, type FederationSection } from "../../lib/federation-navigation";
 import { federationReadFailed } from "../../lib/federation-query-state";
+import { confirmOrganizationChange } from "../../lib/organization-change-guard";
 import { refreshOrganizationScope } from "../../lib/organization-query-scope";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { NativeSelect } from "../ui/native-select";
@@ -162,7 +163,9 @@ function OrganizationAgreements({
               className="w-full sm:w-72"
               disabled={!organizations.length || change.isPending || context.isFetching}
               value={activeOrganization?.orgId ?? ""}
-              onChange={(event) => change.mutate(event.target.value)}
+              onChange={(event) => {
+                if (confirmOrganizationChange(t)) change.mutate(event.target.value);
+              }}
             >
               <option value="" disabled>
                 {t("federation.agreements.chooseOrganization")}

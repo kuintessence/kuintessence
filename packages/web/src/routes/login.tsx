@@ -3,13 +3,21 @@ import type { PlatformBranding } from "@kuintessence/shared/browser";
 import { PLATFORM_BRANDING_ASSET_PATHS } from "@kuintessence/shared/browser";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AlertCircle, ChevronDown, Loader2, LogIn, ShieldCheck } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { LanguageSelect } from "../components/LanguageSelect";
 import { Card, CardContent } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { NativeSelect } from "../components/ui/native-select";
 import { api } from "../lib/api-client";
-import { getAuthState, setAuth } from "../lib/auth";
+import {
+  getAuthState,
+  logoutPending,
+  retryPendingLogout,
+  sessionExpired,
+  setAuth,
+  subscribeAuthState,
+} from "../lib/auth";
 import { readLoginRedirect, savePostLoginRedirect } from "../lib/auth-redirect";
 import {
   applyPlatformBrandingDocument,
@@ -18,6 +26,7 @@ import {
   resolveImageSource,
 } from "../lib/platform-branding";
 import { platformApiUrl } from "../lib/platform-paths";
+import { useOnlineStatus } from "../lib/use-online-status";
 import { toUserFacingError } from "../lib/user-facing-error";
 
 interface SsoPublicConfig {
@@ -61,8 +70,15 @@ export function Login({
   const [loading, setLoading] = useState(false);
   const [ssoState, setSsoState] = useState<SsoState>({ status: "loading" });
   const [devLoginExpanded, setDevLoginExpanded] = useState(false);
-  const showDevLogin = devLoginAvailable && (ssoState.status === "disabled" || devLoginExpanded);
+  const online = useOnlineStatus();
+  const pendingLogout = useSyncExternalStore(subscribeAuthState, logoutPending, () => false);
+  const showDevLogin =
+    !pendingLogout && devLoginAvailable && (ssoState.status === "disabled" || devLoginExpanded);
+  const expired =
+    useSyncExternalStore(subscribeAuthState, sessionExpired, () => false) ||
+    new URLSearchParams(window.location.search).get("expired") === "1";
   const redirect = readLoginRedirect();
+  const ssoError = new URLSearchParams(window.location.search).get("ssoError");
 
   const loadSsoConfig = useCallback(async () => {
     setDevLoginExpanded(false);
@@ -82,8 +98,15 @@ export function Login({
   }, [redirect]);
 
   useEffect(() => {
-    void loadSsoConfig();
-  }, [loadSsoConfig]);
+    if (!pendingLogout) {
+      void loadSsoConfig();
+      return;
+    }
+    const retry = () => void retryPendingLogout();
+    if (navigator.onLine) retry();
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [loadSsoConfig, pendingLogout]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -149,13 +172,34 @@ export function Login({
           </div>
         </div>
 
-        {ssoState.status === "enabled" ? (
+        <div className="flex justify-center">
+          <LanguageSelect />
+        </div>
+        {pendingLogout ? (
+          <div role="alert" className="space-y-3 text-sm">
+            <p>{t("login.pendingLogout")}</p>
+            <Button onClick={() => void retryPendingLogout()}>{t("common.retry")}</Button>
+          </div>
+        ) : expired ? (
+          <p role="status" className="text-sm">
+            {t("login.expired")}
+          </p>
+        ) : null}
+        {!online && <p role="status">{t("common.offlineNotice")}</p>}
+        {ssoError && (
+          <p role="alert" className="text-sm text-status-failed">
+            {t(ssoError === "denied" ? "login.ssoDenied" : "login.ssoFailed")}
+          </p>
+        )}
+
+        {!pendingLogout && ssoState.status === "enabled" ? (
           <Card data-testid="sso-card">
             <CardContent className="p-0 space-y-3">
               <Button
                 type="button"
                 appearance="primary"
                 icon={<ShieldCheck size={18} />}
+                disabled={!online}
                 onClick={onSsoClick}
                 className="w-full"
                 data-testid="sso-login-button"
@@ -166,7 +210,7 @@ export function Login({
           </Card>
         ) : null}
 
-        {ssoState.status === "loading" ? (
+        {!pendingLogout && ssoState.status === "loading" ? (
           <div
             role="status"
             className="flex items-center justify-center gap-2 text-sm text-muted-foreground"
@@ -208,7 +252,7 @@ export function Login({
           </div>
         ) : null}
 
-        {devLoginAvailable && ssoState.status !== "loading" && !showDevLogin ? (
+        {!pendingLogout && devLoginAvailable && ssoState.status !== "loading" && !showDevLogin ? (
           <button
             type="button"
             data-testid="dev-login-toggle"

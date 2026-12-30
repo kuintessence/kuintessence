@@ -4594,9 +4594,11 @@ describe("AgentStream", () => {
           partNumbers: number[],
           signal: AbortSignal,
         ) => Promise<{ partNumber: number; url: string }[]>;
-        runHostClusterToCloudMultipart: (
+        runHostClusterToCloud: (
           requestId: string,
           sourcePath: string,
+          uploadUrl: string,
+          uploadId: string,
           partSize: number,
           signal: AbortSignal,
         ) => Promise<void>;
@@ -4607,9 +4609,11 @@ describe("AgentStream", () => {
           url: `http://localhost:19000/kq-netdrive/object?partNumber=${partNumber}`,
         }));
 
-      await harness.runHostClusterToCloudMultipart(
+      await harness.runHostClusterToCloud(
         "transfer-1",
         filePath,
+        "",
+        "upload-1",
         5 * 1024 * 1024,
         new AbortController().signal,
       );

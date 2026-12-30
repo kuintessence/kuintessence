@@ -1,7 +1,7 @@
 import type { ListedJob, SchedulerAdapter } from "@kuintessence/agent/adapters";
 import type { LocalJobStore, LocalSoftwareCatalog } from "@kuintessence/agent/embedded";
 import type { AgentGpuSample } from "@kuintessence/shared";
-import { parseJobSpec } from "../../lib/local-scheduler";
+import { parseJobSpec, recordLocalSubmission } from "../../lib/local-scheduler";
 import {
   type TuiAgent,
   type TuiBackend,
@@ -49,6 +49,7 @@ function isAuthoritativeStatus(result: Awaited<ReturnType<SchedulerAdapter["stat
     result.status === "queued" ||
     result.status === "running" ||
     result.status === "completed" ||
+    result.status === "cancelled" ||
     (result.status === "failed" && result.exitCode !== undefined)
   );
 }
@@ -212,6 +213,7 @@ export class LocalBackend implements TuiBackend {
     const request = persisted
       ? {
           command: persisted.command,
+          submittedAt: persisted.submittedAt.toISOString(),
           cpus: persisted.cpus,
           memoryMb: persisted.memoryMb,
           gpus: persisted.gpus,
@@ -235,7 +237,7 @@ export class LocalBackend implements TuiBackend {
       throw err;
     }
     const authoritative = isAuthoritativeStatus(s);
-    const locallyCancelled = persisted?.status === "cancelled";
+    const locallyCancelled = persisted?.status === "cancelled" && s.status !== "completed";
     const status: TuiJobStatus = locallyCancelled
       ? "cancelled"
       : authoritative
@@ -254,7 +256,9 @@ export class LocalBackend implements TuiBackend {
       schedulerJobId: id,
       exitCode,
       node: s.node,
+      submittedAt: s.submittedAt,
       startedAt: s.startedAt,
+      completedAt: s.completedAt,
       reason: s.reason,
       message: locallyCancelled || (!authoritative && persisted) ? undefined : s.message,
       ...request,
@@ -264,19 +268,7 @@ export class LocalBackend implements TuiBackend {
   async submitFromSpec(raw: string): Promise<TuiSubmitResult> {
     const spec = parseJobSpec(raw);
     const result = await this.adapter.submit(spec);
-    this.store?.record({
-      jobId: spec.jobId,
-      schedulerJobId: result.schedulerJobId,
-      name: spec.name,
-      status: "queued",
-      command: spec.command,
-      cpus: spec.cpus,
-      memoryMb: spec.memoryMb,
-      gpus: spec.gpus,
-      // 0 = scheduler default / no limit; store as unset so detail omits it.
-      wallTimeSec: spec.wallTimeSec || undefined,
-      submittedAt: new Date(),
-    });
+    if (this.store) recordLocalSubmission(this.store, spec, result.schedulerJobId);
     return { id: result.schedulerJobId, name: spec.name };
   }
 

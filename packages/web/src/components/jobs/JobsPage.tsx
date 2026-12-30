@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, X } from "lucide-react";
+import { Inbox, X } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -13,8 +13,9 @@ import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
-import { statusLabel } from "../../lib/format";
+import { compactUuid, statusLabel } from "../../lib/format";
 import { jobSubmitDraftStorageKey, loadJobSubmitDraft } from "../../lib/job-submit-draft";
+import { useReloadSnapshot } from "../../lib/use-list-history";
 import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { ListPageHeader } from "../ListPageHeader";
@@ -52,6 +53,10 @@ interface JobListFilters {
   scope: AccessScopeFilter;
   jobView?: JobView;
   agentId?: string;
+}
+
+interface JobListSnapshot extends JobListOrigin {
+  activeId: string | null;
 }
 
 export interface JobListOrigin {
@@ -177,7 +182,25 @@ export function JobsPage({
   const organizationId = useActiveOrganizationId();
   const draftKey = jobSubmitDraftStorageKey({ email: getAuthState().email, organizationId });
   const localDraft = loadJobSubmitDraft(draftKey);
-  const restored = origin?.owner === jobListOwner(organizationId) ? origin : undefined;
+  const owner = jobListOwner(organizationId);
+  const reload = useReloadSnapshot(
+    "jobList",
+    JSON.stringify([agentId, sourceView, initialFailed]),
+    (): JobListSnapshot | null =>
+      submission
+        ? null
+        : {
+            owner,
+            search,
+            status,
+            scope,
+            pageIndex,
+            scrollTop: window.scrollY,
+            activeId: sheetOpen ? activeId : null,
+          },
+  );
+  const restored = origin?.owner === owner ? origin : reload;
+  const expandedJob = submission ? null : (reload?.activeId ?? null);
   const [search, setSearch] = useState(restored?.search ?? "");
   const [status, setStatus] = useState<StatusFilter>(() => {
     if (restored) return restored.status;
@@ -206,8 +229,8 @@ export function JobsPage({
     setLastSubmission({ scope: submissionScope, job: { id, name, status } });
   }
   const [importOpen, setImportOpen] = useState(false);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(expandedJob);
+  const [sheetOpen, setSheetOpen] = useState(Boolean(expandedJob));
   const submitButton = useRef<HTMLButtonElement>(null);
   const listScroll = useRef<{ scrollTop: number; showReceipt: boolean; fromMap?: boolean } | null>(
     restored
@@ -250,6 +273,9 @@ export function JobsPage({
   const loadError = jobsQ.error as Error | null;
   const jobs = loadError ? [] : (jobsQ.data?.jobs ?? []);
   const submittedJob = receipt ? jobs.find((job) => job.id === receipt.id) : undefined;
+  // A fresh receipt can arrive while the cache still holds the pre-submit list.
+  const updatingAfterSubmit = Boolean(receipt && !submittedJob && jobsQ.isFetching && !loadError);
+  const showCounts = jobsQ.isSuccess && !updatingAfterSubmit;
   const total = loadError ? 0 : (jobsQ.data?.total ?? jobs.length);
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const pageStart = total === 0 ? 0 : pageIndex * PAGE_SIZE + 1;
@@ -272,7 +298,7 @@ export function JobsPage({
 
   const submitting = Boolean(submission);
   useLayoutEffect(() => {
-    if (submitting || listScroll.current === null) return;
+    if (submitting || sheetOpen || listScroll.current === null) return;
     if (jobsQ.isLoading && !listScroll.current.showReceipt) return;
     const { scrollTop, showReceipt } = listScroll.current;
     const frame = requestAnimationFrame(() => {
@@ -287,7 +313,7 @@ export function JobsPage({
       listScroll.current = null;
     });
     return () => cancelAnimationFrame(frame);
-  }, [submitting, jobsQ.isLoading]);
+  }, [submitting, jobsQ.isLoading, sheetOpen]);
 
   // Keep filters and pagination in this route while its child owns the full page.
   if (submission) {
@@ -337,8 +363,8 @@ export function JobsPage({
       data-testid="jobs-count"
     >
       {t("jobs.countHint", {
-        visible: jobsQ.isSuccess ? jobs.length : "—",
-        total: jobsQ.isSuccess ? total : "—",
+        visible: showCounts ? jobs.length : "—",
+        total: showCounts ? total : "—",
       })}
     </span>
   );
@@ -423,16 +449,17 @@ export function JobsPage({
             className="flex flex-wrap items-center gap-3 border-l-2 border-brand px-3 py-2 text-sm"
             data-testid="jobs-latest-receipt"
           >
-            <CheckCircle2 className="size-5 shrink-0 text-brand" aria-hidden />
+            <Inbox className="size-5 shrink-0 text-brand" aria-hidden />
             <div className="min-w-0 flex-1 basis-44" role="status">
               <p className="font-medium [overflow-wrap:anywhere]">
                 {t("jobs.receipt.latest", { name: receipt.name })}
               </p>
               <p className="text-xs text-muted-foreground">
-                {receipt.id.slice(0, 8)}
+                {t("jobs.overview.jobId")} {compactUuid(receipt.id)}
                 {submittedJob
                   ? ` · ${statusLabel(submittedJob.status, i18n?.resolvedLanguage ?? i18n?.language)}`
                   : null}
+                {updatingAfterSubmit ? ` · ${t("jobs.receipt.updating")}` : null}
                 {!submittedJob && !jobsQ.isFetching && !loadError
                   ? ` · ${t("jobs.receipt.filtered")}`
                   : null}
@@ -503,7 +530,7 @@ export function JobsPage({
           </ErrorState>
         ) : null}
 
-        {jobsQ.isLoading ? (
+        {jobsQ.isLoading || (updatingAfterSubmit && jobs.length === 0) ? (
           <LoadingState
             data-testid="jobs-list-loading"
             className=" border-b border-border px-4 py-16"

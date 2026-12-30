@@ -69,7 +69,12 @@ export function SshRoutePage({ agentId }: { agentId: string }) {
           data-testid="ssh-rbac-denied"
         >
           <ShieldOff className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{t("ssh.terminal.unauthorized")}</span>
+          <div className="space-y-3">
+            <p>{t("ssh.terminal.unauthorized")}</p>
+            <Link to="/jobs/new" className="text-brand underline underline-offset-4">
+              {t("agents.checkPlacement")}
+            </Link>
+          </div>
         </div>
       )}
     </PageShell>

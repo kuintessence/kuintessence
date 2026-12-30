@@ -236,7 +236,9 @@ export function CloudPane({
                 <ArrowUp />
               </Button>
             ) : null}
-            <span className="text-sm font-medium">{title}</span>
+            <span className="text-sm font-medium">
+              {onUpload && inPersonalFolder ? t("files.myDrive") : title}
+            </span>
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {onUpload ? (
@@ -285,6 +287,21 @@ export function CloudPane({
           <span className="min-w-0 break-all font-mono text-xs text-brand" title={prefix}>
             {prefix || "/"}
           </span>
+          {onUpload &&
+            onPrefixChange &&
+            !inPersonalFolder &&
+            !editingFolder &&
+            entries.some((entry) => entry.path.startsWith(PERSONAL_CLOUD_ROOT)) && (
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                disabled={uploading}
+                onClick={() => onPrefixChange(PERSONAL_CLOUD_ROOT)}
+              >
+                {t("files.myDrive")}
+              </Button>
+            )}
           {onUpload && (
             <Button
               ref={folderButton}
@@ -392,8 +409,14 @@ export function CloudPane({
           type="search"
           value={query}
           onChange={(event) => {
-            editQuery(event.target.value);
-            if (selected) onSelect(null);
+            const nextQuery = event.target.value;
+            editQuery(nextQuery);
+            if (!selected) return;
+            // Matching a parent folder can hide a file even if its full path matches.
+            const [nextRow] = selectedEntry
+              ? buildCloudBrowserRows([selectedEntry], prefix, nextQuery)
+              : [];
+            if (nextRow?.kind !== "file") onSelect(null);
           }}
           placeholder={t("files.searchCloud")}
           aria-label={t("files.searchCloud")}

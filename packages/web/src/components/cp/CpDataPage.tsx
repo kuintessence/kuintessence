@@ -283,16 +283,17 @@ function DataWorkspace({
     }
   }
 
+  const validRoot = roots.isSuccess && enabledRoots.some((root) => root.id === managedRootId);
+
   async function importVersion(): Promise<void> {
     if (!asset || !activeOrganizationId || !version.trim() || versions.isError || isImporting)
       return;
-    if (
-      sourceKind === "cp-local" &&
-      (!agentId.trim() || !managedRootId.trim() || !relativePath.trim())
-    ) {
+    if (sourceKind === "cp-local" && (!agentId.trim() || !validRoot || !relativePath.trim())) {
       toast.error(t("cp.data.managedRootRequired"));
       return;
     }
+    if (sourceKind === "platform-object" && !uploadSessionId.trim() && uploadFile?.size === 0)
+      return;
     const operationOrganizationId = activeOrganizationId;
     setIsImporting(true);
     try {
@@ -576,6 +577,11 @@ function DataWorkspace({
                     }}
                   />
                 </label>
+                {!uploadSessionId.trim() && uploadFile?.size === 0 && (
+                  <p role="alert" className="text-sm text-status-failed">
+                    {t("dataMarket.emptyUpload")}
+                  </p>
+                )}
                 <label className="kq-form-field">
                   {t("cp.data.committedSession")}
                   <Input
@@ -663,10 +669,10 @@ function DataWorkspace({
                 !version.trim() ||
                 versionConflict ||
                 (sourceKind === "cp-local"
-                  ? !agentId || !managedRootId || !relativePath.trim()
+                  ? !agentId || !validRoot || !relativePath.trim()
                   : sourceKind === "netdrive"
                     ? !sourceFile?.id
-                    : !uploadSessionId.trim() && !uploadFile) ||
+                    : !uploadSessionId.trim() && (!uploadFile || uploadFile.size === 0)) ||
                 isImporting ||
                 versions.isError
               }
@@ -1006,7 +1012,9 @@ function VersionList({
             {selected === version.id ? (
               <span className="text-brand">{t("cp.data.selected")}</span>
             ) : null}
-            <Badge variant="outline">{version.status}</Badge>
+            <Badge variant="outline">
+              {t(`cp.data.availability.${version.status}`, { defaultValue: version.status })}
+            </Badge>
           </span>
         </button>
       ))}
@@ -1064,7 +1072,7 @@ function ReplicaList({
           <NativeSelect
             aria-label={t("cp.data.replicaAgent")}
             value={agentId}
-            disabled={busy}
+            disabled={busy || agents.isLoading || agents.isError}
             onChange={(event) => {
               setAgent(event.target.value);
               setRoot("");
@@ -1077,10 +1085,14 @@ function ReplicaList({
               </option>
             ))}
           </NativeSelect>
+          <QueryFeedback query={agents} onRetry={() => void agents.refetch()} />
+          {agents.isSuccess && !agents.data.length && (
+            <p className="text-xs text-muted-foreground">{t("cp.data.agentEmpty")}</p>
+          )}
           <NativeSelect
             aria-label={t("cp.data.replicaRoot")}
             value={rootId}
-            disabled={!agentId || busy}
+            disabled={!agentId || busy || !roots.isSuccess || !targets.length}
             onChange={(event) => setRoot(event.target.value)}
           >
             <option value="">{t("cp.data.replicaRoot")}</option>
@@ -1090,8 +1102,17 @@ function ReplicaList({
               </option>
             ))}
           </NativeSelect>
+          {agentId && <QueryFeedback query={roots} onRetry={() => void roots.refetch()} />}
+          {agentId && agents.isSuccess && roots.isSuccess && !targets.length && (
+            <p className="text-xs text-muted-foreground">{t("cp.data.managedRootEmpty")}</p>
+          )}
           <Button
-            disabled={busy || !targets.some((root) => root.id === rootId)}
+            disabled={
+              busy ||
+              !agents.isSuccess ||
+              !roots.isSuccess ||
+              !targets.some((root) => root.id === rootId)
+            }
             onClick={() => void submit()}
           >
             {t("cp.data.createReplica")}
@@ -1105,7 +1126,7 @@ function ReplicaList({
         <div className="flex items-center gap-2 text-xs" key={replica.id}>
           {t("cp.data.runnableCenter", {
             center: `${replica.siteId}/${replica.clusterId}`,
-            status: replica.status,
+            status: t(`cp.data.availability.${replica.status}`, { defaultValue: replica.status }),
           })}
           {!readOnly && ["pending", "syncing"].includes(replica.status) && (
             <Button

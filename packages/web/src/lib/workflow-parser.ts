@@ -1,5 +1,5 @@
 import { workflowDsl } from "@kuintessence/shared/browser";
-import { parse } from "yaml";
+import { parse, YAMLParseError } from "yaml";
 import { workflowConnectionCount } from "./yaml-graph-sync";
 
 type Workflow = workflowDsl.Workflow;
@@ -20,6 +20,7 @@ export interface ParseFailure {
   /** Zod issues if shape validation failed; undefined for YAML syntax errors
    *  and for cross-field static-validation failures (those carry their own
    *  message). */
+  position?: { line: number; col: number };
   issues?: ReadonlyArray<ParseIssue>;
 }
 
@@ -40,6 +41,7 @@ export function parseWorkflowYaml(yaml: string): ParseResult {
     return {
       ok: false,
       message: err instanceof Error ? err.message : "YAML parse error",
+      position: err instanceof YAMLParseError ? err.linePos?.[0] : undefined,
     };
   }
   const result = workflowDsl.WorkflowSchema.safeParse(raw);

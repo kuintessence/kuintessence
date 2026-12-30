@@ -1320,6 +1320,19 @@
         "icon": "input"
       },
       "g01.n2": {
+        "localInstructions": {
+          "summary": { "zh": "设置本地资源用量", "en": "Set local resources" },
+          "purpose": {
+            "zh": "填写 CPU 和内存。本地调度器使用默认队列。",
+            "en": "Enter CPU and memory requirements. The local scheduler uses its default queue."
+          },
+          "prerequisites": {
+            "zh": "确认本机可连接调度器。",
+            "en": "Check that the local scheduler is available."
+          },
+          "input": { "zh": "命令、CPU 核数和内存", "en": "Command, CPU count and memory" },
+          "output": { "zh": "本地作业资源需求", "en": "Local resource request" }
+        },
         "labelEn": "Resources",
         "descriptionEn": "Pick cluster & queue",
         "purpose": {
@@ -1347,6 +1360,19 @@
         "icon": "server"
       },
       "g01.n3": {
+        "localInstructions": {
+          "summary": { "zh": "核对命令后提交", "en": "Review and submit" },
+          "purpose": {
+            "zh": "核对作业名称、命令和资源，提交到本地调度器。",
+            "en": "Check the name, command and resources, then submit to the local scheduler."
+          },
+          "prerequisites": {
+            "zh": "确认命令和文件路径在计算节点可用。",
+            "en": "Make sure the command and file paths are available on compute nodes."
+          },
+          "input": { "zh": "名称、命令和资源", "en": "Name, command and resources" },
+          "output": { "zh": "本地作业编号", "en": "Local job ID" }
+        },
         "labelEn": "Review",
         "descriptionEn": "Preview if needed",
         "purpose": {

@@ -8,6 +8,7 @@ import {
   setActiveOrganization,
   useActiveOrganizationId,
 } from "../../lib/active-organization";
+import { confirmOrganizationChange } from "../../lib/organization-change-guard";
 import { refreshOrganizationScope } from "../../lib/organization-query-scope";
 import { useOrganizationContext } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
@@ -109,7 +110,8 @@ export function ProviderOrganizationSelector({
         onChange={(event) => {
           const organizationId = event.target.value || null;
           if (publication) publication.onChange(organizationId);
-          else update.mutate(organizationId);
+          else if (organizationId !== activeOrganizationId && confirmOrganizationChange(t))
+            update.mutate(organizationId);
         }}
       >
         <option value="">{emptyOption}</option>

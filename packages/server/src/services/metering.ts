@@ -1,4 +1,4 @@
-import { hasRole, type RoleName } from "@kuintessence/shared";
+import { AppError, ErrorCode, hasRole, type RoleName } from "@kuintessence/shared";
 import { z } from "zod";
 
 /**
@@ -61,14 +61,14 @@ export interface UsageBucketRow {
 }
 
 export type Period = "raw" | "hourly" | "daily" | "monthly";
-export type Grouping = "user" | "org" | "cluster" | "app";
+export type Grouping = "user" | "org" | "cluster" | "app" | "job";
 
 export type TenantScope = { kind: "orgs"; orgIds: string[] } | { kind: "all" }; // super_admin only
 
 export const QueryRequestSchema = z.object({
   from: z.string().datetime({ offset: true }),
   to: z.string().datetime({ offset: true }),
-  grouping: z.enum(["user", "org", "cluster", "app"]),
+  grouping: z.enum(["user", "org", "cluster", "app", "job"]),
   period: z.enum(["raw", "hourly", "daily", "monthly"]),
   /**
    * Optional org filter narrowing the principal's tenant scope. When the
@@ -193,6 +193,7 @@ export class MeteringService {
     req: Omit<QueryRequest, "limit"> & { limit?: number },
     rawTime: "startedAt" | "finishedAt" = "startedAt",
   ): Promise<QueryResult> {
+    validateGrouping(req);
     const from = parseIso(req.from, "from");
     const to = parseIso(req.to, "to");
     if (from > to) {
@@ -218,6 +219,7 @@ export class MeteringService {
   }
 
   async *exportGroups(scope: TenantScope, req: ExportRequest): AsyncGenerator<QueryResult> {
+    validateGrouping(req);
     const from = parseIso(req.from, "from");
     const to = parseIso(req.to, "to");
     if (from > to) throw new Error("metering.export: invalid date range");
@@ -371,7 +373,14 @@ function groupBucketRows(
   };
 }
 
+function validateGrouping(req: Pick<QueryRequest, "period" | "grouping">): void {
+  if (req.grouping === "job" && req.period !== "raw") {
+    throw new AppError(ErrorCode.VALIDATION_ERROR, "Job grouping requires raw usage records", 400);
+  }
+}
+
 function pickGroupKey(row: UsageRawRow, grouping: Grouping): string {
+  if (grouping === "job") return row.jobId;
   if (grouping === "user") return row.userId;
   if (grouping === "org") return row.orgId;
   if (grouping === "cluster") return row.clusterName;

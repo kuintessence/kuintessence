@@ -1,6 +1,8 @@
-import { FileIcon, Folder } from "lucide-react";
+import { Copy, FileIcon, Folder } from "lucide-react";
 import type { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 import type { CommandWorkdirEntry } from "./CommandWorkdirDialog";
 
 interface CommandWorkdirPreviewFile {
@@ -128,6 +130,15 @@ export function CommandWorkdirPreviewTree({
 }) {
   const nodes = buildCommandWorkdirPreviewTree(entries, folders);
 
+  async function copyCommandPath(path: string) {
+    try {
+      await navigator.clipboard.writeText(path);
+      toast.success(t("files.context.copyPathSucceeded"));
+    } catch {
+      window.prompt(t("jobs.commandWorkdir.copyManually"), path);
+    }
+  }
+
   const renderNode = (node: CommandWorkdirPreviewNode, depth: number) => {
     const paddingLeft = `min(calc(${depth * 1.25}rem + 0.75rem), 20%)`;
     if (node.kind === "dir") {
@@ -169,7 +180,7 @@ export function CommandWorkdirPreviewTree({
     const stagePath = node.entry.stagePath.trim();
     return (
       <div
-        className="flex min-w-0 items-center gap-2 border-border py-2 pr-3"
+        className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 border-border py-2 pr-3 sm:flex"
         data-testid={`submit-command-workdir-tree-file-${safeStageTestId(stagePath)}`}
         key={`file:${node.entry.id}:${stagePath}`}
         style={{ paddingLeft }}
@@ -177,18 +188,34 @@ export function CommandWorkdirPreviewTree({
         <FileIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
           <div className="[overflow-wrap:anywhere] font-mono text-xs" title={stagePath}>
-            {node.name}
+            <code>{node.name}</code>
           </div>
           {node.entry.cloudPath !== node.name && (
             <div
               className="mt-0.5 [overflow-wrap:anywhere] font-mono text-[11px] text-muted-foreground"
               title={node.entry.cloudPath}
             >
+              <span className="font-sans">{t("jobs.commandWorkdir.cloudOrigin")} </span>
               {node.entry.cloudPath}
             </div>
           )}
         </div>
-        <Badge className="shrink-0" variant={node.entry.source === "upload" ? "brand" : "outline"}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="col-start-2 h-auto min-h-10 max-w-full shrink-0 justify-self-start whitespace-normal sm:min-h-8"
+          aria-label={t("jobs.commandWorkdir.copyCommandPath", { path: stagePath })}
+          title={t("jobs.commandWorkdir.copyCommandPath", { path: stagePath })}
+          onClick={() => void copyCommandPath(stagePath)}
+        >
+          <Copy aria-hidden />
+          <span>{t("jobs.commandWorkdir.copyPath")}</span>
+        </Button>
+        <Badge
+          className="hidden shrink-0 md:inline-flex"
+          variant={node.entry.source === "upload" ? "brand" : "outline"}
+        >
           {node.entry.source === "upload"
             ? t("jobs.commandWorkdir.uploadSource", {
                 defaultValue: "Upload",

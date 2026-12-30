@@ -21,6 +21,7 @@ import {
 } from "../ui/dialog";
 import { RefreshButton } from "../ui/refresh-button";
 import { AgreementFact } from "./AgreementTerms";
+import { FederationFailure } from "./FederationFailure";
 import { FederationEmpty } from "./FederationLayout";
 import { MarketRequestForm } from "./MarketRequestForm";
 import {
@@ -351,7 +352,7 @@ function RequestsPanel({ approval, scope, grants, readOnly, busy }: Props) {
                 </p>
                 {row.lastError ? (
                   <p role="alert" className="break-all">
-                    {row.lastError}
+                    <FederationFailure code={row.lastError} />
                   </p>
                 ) : null}
                 {row.state === "needs_review" &&

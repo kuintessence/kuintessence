@@ -63,6 +63,18 @@ export function SpackCatalogPackageForm({
     try {
       const parsed = await parseSpackPackageFile(packageFile);
       if (currentParse.current !== request) return;
+      if (
+        !parsed.name &&
+        !parsed.versions.length &&
+        !parsed.variants.length &&
+        !parsed.provides.length &&
+        !parsed.licenses.length &&
+        !parsed.homepage
+      ) {
+        setMetadata(null);
+        setParseError(t("software.manage.noPackageMetadata"));
+        return;
+      }
       setMetadata(parsed);
       if (parsed.name && !request.nameEdited) setName(parsed.name);
       if (parsed.homepage && !request.descriptionEdited && !description.trim()) {

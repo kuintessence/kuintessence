@@ -856,6 +856,9 @@ message JobStatusUpdate {
   reserved 11 to 15;
   string failure_code = 16;
   SchedulerAccounting accounting = 17;
+  // Scheduler event times in UTC, if available. Delivery can lag behind execution.
+  string scheduler_started_at = 18;
+  string scheduler_completed_at = 19;
 }
 
 message QueueValidationShadowRejection {

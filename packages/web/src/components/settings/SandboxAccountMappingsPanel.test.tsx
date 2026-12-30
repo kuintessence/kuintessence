@@ -22,6 +22,7 @@ vi.mock("../../lib/sandbox-client", () => ({
   listSandboxAccountMappings: sandboxClient.listMappings,
   listSandboxAccountCandidates: sandboxClient.listCandidates,
   requestSandboxAccountMapping: sandboxClient.requestMapping,
+  withdrawSandboxAccountMapping: vi.fn(),
   setDefaultSandboxAccountMapping: sandboxClient.setDefault,
 }));
 

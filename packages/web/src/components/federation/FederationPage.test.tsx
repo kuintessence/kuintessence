@@ -236,6 +236,8 @@ test("an unmounted service explains the prerequisite without requesting it", asy
       </FederationContext.Provider>
     </QueryClientProvider>,
   );
-  await screen.findByText(/not enabled here/);
+  await screen.findByText(
+    /service is disabled.*check the federation configuration and dependencies/i,
+  );
   expect(getActiveOrganizationContext).not.toHaveBeenCalled();
 });

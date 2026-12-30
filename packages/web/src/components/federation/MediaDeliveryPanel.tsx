@@ -221,7 +221,14 @@ function MediaInventory({
         </div>
       </div>
       {federationReadFailed(list) ? (
-        <FederationLoadError onRetry={() => void list.refetch()} />
+        <FederationLoadError
+          onRetry={() => void list.refetch()}
+          message={
+            list.error && "status" in list.error && list.error.status === 503
+              ? t("federation.serviceUnavailable")
+              : undefined
+          }
+        />
       ) : action ? (
         <MediaDeliveryForm
           scope={scope}

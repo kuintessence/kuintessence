@@ -43,6 +43,11 @@ function previewSpec(selected: SpackCatalogPackage, config: SpackSpecConfig) {
   );
 }
 
+function unlistedVersion(selected: SpackCatalogPackage, version: string) {
+  const versions = selected.metadata?.versions;
+  return Boolean(version.trim() && versions?.length && !versions.includes(version.trim()));
+}
+
 export function SpackSpecPickerField({ selected, config, onApply }: SpackSpecPickerProps) {
   const { t } = useTranslation();
   return (
@@ -58,6 +63,9 @@ export function SpackSpecPickerField({ selected, config, onApply }: SpackSpecPic
               <div className="font-mono" data-testid="software-usecase-spack-spec-preview">
                 {previewSpec(selected, config)}
               </div>
+              {unlistedVersion(selected, config.version) && (
+                <p className="text-sm text-status-failed">{t("software.manage.unlistedVersion")}</p>
+              )}
               {config.moduleName && (
                 <div className="text-xs text-muted-foreground">
                   {t("software.manage.module")} · {config.moduleName}
@@ -97,7 +105,10 @@ function SpackSpecEditor({
   const { t } = useTranslation();
   const id = useId();
   const [draft, setDraft] = useState(config);
+  const [confirmedVersion, setConfirmedVersion] = useState("");
+  const needsConfirmation = unlistedVersion(selected, draft.version);
   function update(field: keyof SpackSpecConfig, value: string) {
+    if (field === "version") setConfirmedVersion("");
     setDraft((current) => ({ ...current, [field]: value }));
   }
   return (
@@ -122,6 +133,16 @@ function SpackSpecEditor({
             variants={draft.variants}
           />
         ) : null}
+        {needsConfirmation && (
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={confirmedVersion === draft.version}
+              onChange={(event) => setConfirmedVersion(event.target.checked ? draft.version : "")}
+            />
+            {t("software.manage.unlistedVersion")} {t("software.manage.confirmUnlisted")}
+          </label>
+        )}
         <CompilerParseBox onCompilerChange={(value) => update("compiler", value)} />
         <div className="kq-field-grid sm:grid-cols-2">
           <FormField id={`${id}-softwareVersion`} label={t("software.manage.softwareVersion")}>
@@ -175,7 +196,11 @@ function SpackSpecEditor({
           </Button>
         </SheetClose>
         <SheetClose asChild>
-          <Button type="button" onClick={() => onApply(draft)}>
+          <Button
+            type="button"
+            disabled={needsConfirmation && confirmedVersion !== draft.version}
+            onClick={() => onApply(draft)}
+          >
             <Save />
             {t("software.manage.applySpec")}
           </Button>

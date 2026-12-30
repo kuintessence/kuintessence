@@ -99,6 +99,7 @@ export default defineConfig({
           { text: "Data Market 数据使用", link: "/guide/data-market" },
           { text: "联邦协同", link: "/guide/federation-collaboration" },
           { text: "角色地图", link: "/guide/role-map" },
+          { text: "English quick start", link: "/guide/new-staff" },
         ],
       },
       {

@@ -97,6 +97,10 @@ interface FailedNodeDetail {
   exitCode: number | null;
 }
 
+function isConditionFailure(message: string | null) {
+  return message?.endsWith("condition could not be evaluated.") ?? false;
+}
+
 function localizedRunError(
   t: ReturnType<typeof useTranslation>["t"],
   code: string | null | undefined,
@@ -229,7 +233,13 @@ export function WorkflowDagView({ runId }: WorkflowDagViewProps) {
       queryClient.invalidateQueries({ queryKey: ["workflow-detail", cancelId] });
       queryClient.invalidateQueries({ queryKey: ["workflows-list"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard", "workflows"] });
-      toast.success(t("workflows.run.cancelRequested"));
+      const status = normalizeStatus(res.status);
+      if (status === "cancelling") toast.success(t("workflows.run.cancelRequested"));
+      else if (status === "cancelled") toast.success(t("workflows.run.cancelConfirmed"));
+      else
+        toast.info(
+          t("workflows.run.cancelNotApplied", { status: statusLabel(res.status, language) }),
+        );
     },
     onError: (err) => {
       toast.error(
@@ -556,10 +566,12 @@ export function WorkflowDagView({ runId }: WorkflowDagViewProps) {
                   ) : null}
                 </div>
                 <p className="whitespace-pre-wrap break-words font-mono text-xs text-foreground">
-                  {toUserFacingExecutionFailure(
-                    failure.message,
-                    t("workflows.run.failureUnavailable"),
-                  )}
+                  {isConditionFailure(failure.message)
+                    ? t("workflows.run.conditionFailed")
+                    : toUserFacingExecutionFailure(
+                        failure.message,
+                        t("workflows.run.failureUnavailable"),
+                      )}
                 </p>
                 {failure.jobId ? (
                   <Button
@@ -577,7 +589,9 @@ export function WorkflowDagView({ runId }: WorkflowDagViewProps) {
                 ) : null}
               </section>
             ))}
-            <p className="text-xs text-muted-foreground">{t("workflows.run.failureGuidance")}</p>
+            {failedNodes.some((failure) => !isConditionFailure(failure.message)) && (
+              <p className="text-xs text-muted-foreground">{t("workflows.run.failureGuidance")}</p>
+            )}
           </CardContent>
         </Card>
       ) : runStatus === "failed" && !localizedError ? (

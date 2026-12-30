@@ -106,7 +106,7 @@ function renderColumnHeader<TData extends RowData, TValue>(
       className="-ml-2 h-auto min-h-8 max-w-full justify-start whitespace-normal px-2 text-left font-medium"
       onClick={header.column.getToggleSortingHandler()}
     >
-      {label}
+      <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
       {sorted === "asc" ? (
         <ArrowUp aria-hidden="true" />
       ) : sorted === "desc" ? (

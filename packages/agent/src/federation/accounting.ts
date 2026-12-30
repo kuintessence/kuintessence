@@ -55,6 +55,8 @@ export async function collectFederationAccounting(
   if (before.schedulerJobId !== request.schedulerJobId)
     return { request, state: "identity_mismatch" };
   const result = await adapter.status(request.schedulerJobId);
+  // Cancelled jobs are terminal, but the accounting protocol only accepts completed or failed runs.
+  if (result.status === "cancelled") return unavailable;
   if (result.status !== "completed" && result.status !== "failed")
     return { request, state: "not_terminal" };
   if (!result.accounting) return unavailable;

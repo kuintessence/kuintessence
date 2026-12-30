@@ -28,6 +28,7 @@ import { Input, Textarea } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
 import { AgreementFact } from "./AgreementTerms";
 import { commercialMetric, commercialUnit } from "./commercial-format";
+import { FederationFailure } from "./FederationFailure";
 import { FederationEmpty } from "./FederationLayout";
 
 type Action =
@@ -395,7 +396,13 @@ export function CommercialUsagePanel({
               ) ? (
                 <p className="break-all text-sm text-status-failed">
                   {t("federation.usage.errorCode")}:{" "}
-                  {"task" in detail.data ? detail.data.task.lastError : detail.data.sync?.lastError}
+                  <FederationFailure
+                    code={
+                      "task" in detail.data
+                        ? detail.data.task.lastError
+                        : detail.data.sync?.lastError
+                    }
+                  />
                 </p>
               ) : null}
               {"syncEnabled" in detail.data && !detail.data.syncEnabled ? (

@@ -16,11 +16,19 @@
 // webhooks: it accepts a small {@link WebhookRepository} port so tests can
 // drop an in-memory fake without spinning up Postgres.
 
-import { meteringWebhook, type PgDb, type PgTransaction } from "@kuintessence/db";
+import {
+  meteringWebhook,
+  type PgDb,
+  type PgTransaction,
+  userOrgMemberships,
+  users,
+} from "@kuintessence/db";
 import { AppError, ErrorCode, hasRole, type RoleName } from "@kuintessence/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
+import { requireAuditReadPermission } from "../authz/audit-read-guard";
+import { requirePlatformPermission } from "../authz/platform-guard";
 import type { AuthzCheck, AuthzService } from "../authz/service";
 import {
   type BoundOrgMembership,
@@ -239,6 +247,7 @@ function rowToConfig(row: typeof meteringWebhook.$inferSelect): WebhookConfig {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface MeteringRoutesDeps {
+  db?: PgDb;
   service: MeteringService;
   webhookRepo: WebhookRepository;
   workflowAttribution?: WorkflowNetDriveAttributionReader;
@@ -249,7 +258,7 @@ const QueryStringSchema = z.object({
   from: z.string().min(1),
   to: z.string().min(1),
   period: z.enum(["raw", "hourly", "daily", "monthly"]),
-  grouping: z.enum(["user", "org", "cluster", "app"]),
+  grouping: z.enum(["user", "org", "cluster", "app", "job"]),
   orgIds: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(1000).optional(),
   offset: z.coerce.number().int().min(0).optional(),
@@ -352,6 +361,10 @@ export function buildMeteringRouter(deps: MeteringRoutesDeps) {
     if (principal.role === "guest") {
       throw new AppError(ErrorCode.FORBIDDEN, "Metering access requires a user role", 403);
     }
+    // A stale platform view must not silently fall back to an organization report.
+    if (c.req.query("scope") === "platform") {
+      await requireAuditReadPermission(c, deps.authz, "metering_read", "platform-metering");
+    }
     await next();
   });
 
@@ -382,7 +395,42 @@ export function buildMeteringRouter(deps: MeteringRoutesDeps) {
     });
 
     const result = await deps.service.query(authorizedScope, queryReq);
-    return c.json(result);
+    if (params.grouping !== "user" || !deps.db || !result.rows.length) return c.json(result);
+
+    // Only resolve the current page. Metering access alone is not permission
+    // to browse the member directory, and exports keep their stable IDs.
+    const ids = result.rows.map((row) => row.groupKey);
+    const columns = { id: users.id, name: users.displayName, email: users.email };
+    let members: { id: string; name: string | null; email: string }[] = [];
+    if (hasRole(principal.role as RoleName, "operator")) {
+      try {
+        await requirePlatformPermission(c, deps.authz, "operate", "platform-users");
+      } catch {
+        return c.json(result);
+      }
+      members = await deps.db.select(columns).from(users).where(inArray(users.id, ids));
+    } else if (authorizedScope.kind === "orgs") {
+      const managed = principal.memberships
+        .filter(
+          (membership) =>
+            (membership.role === "owner" || membership.role === "admin") &&
+            authorizedScope.orgIds.includes(membership.orgId),
+        )
+        .map((membership) => membership.orgId);
+      if (!managed.length) return c.json(result);
+      members = await deps.db
+        .select(columns)
+        .from(users)
+        .innerJoin(userOrgMemberships, eq(userOrgMemberships.userId, users.id))
+        .where(and(inArray(users.id, ids), inArray(userOrgMemberships.orgId, managed)));
+    }
+    const labels = new Map(
+      members.map(({ id, name, email }) => [id, name ? `${name} · ${email}` : email]),
+    );
+    return c.json({
+      ...result,
+      rows: result.rows.map((row) => ({ ...row, groupLabel: labels.get(row.groupKey) })),
+    });
   });
 
   r.get("/metering/export", async (c) => {

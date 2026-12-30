@@ -125,6 +125,7 @@ export const OPERATIONS_LINKS: ReadonlyArray<OperationsLink> = [
   },
   {
     key: "sshRecordings",
+    requiredCapability: "audit.recording.view",
     area: "security",
     href: "/settings#security/ssh-recordings",
     requiredRole: "platform_admin",

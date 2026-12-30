@@ -19,6 +19,9 @@ export function AssetStatusBadges({ asset }: { asset: SoftwareAssetSummary }) {
       <Badge variant={asset.lifecycle === "published" ? "brand" : "outline"}>
         {t(`software.governance.lifecycle.${asset.lifecycle}`)}
       </Badge>
+      {asset.lifecycle === "approved" && asset.visibility === "pending-review" && (
+        <Badge variant="outline">{t("software.governance.forkRequired")}</Badge>
+      )}
       {asset.visibility !== "pending-review" && (
         <Badge variant="outline">{t(`software.governance.visibility.${asset.visibility}`)}</Badge>
       )}

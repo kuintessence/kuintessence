@@ -21,15 +21,15 @@ describe("softwareAvailabilityReason", () => {
     expect(softwareAvailabilityReason(reason, translate)).toBe(expected);
   });
 
-  test("groups lifecycle and license or runtime governance reasons", () => {
+  test("distinguishes lifecycle, license and runtime reasons", () => {
     expect(
       softwareAvailabilityReason("asset lifecycle 'retired' blocks scheduling", translate),
     ).toBe("software.availabilityReason.lifecycle");
     expect(
       softwareAvailabilityReason("LICENSE_ACCEPTANCE_REQUIRED: internal detail", translate),
-    ).toBe("software.availabilityReason.governance");
+    ).toBe("software.availabilityReason.license");
     expect(softwareAvailabilityReason("RUNTIME_PROFILE_BLOCKED: internal detail", translate)).toBe(
-      "software.availabilityReason.governance",
+      "software.availabilityReason.runtime",
     );
   });
 

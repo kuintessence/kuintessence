@@ -29,7 +29,7 @@ import {
   setAuth,
   subscribeAuthState,
 } from "../lib/auth";
-import { takePostLoginRedirect } from "../lib/auth-redirect";
+import { redirectToLogin, takePostLoginRedirect } from "../lib/auth-redirect";
 import { isLocalMode, useLocalCapabilities } from "../lib/local-mode";
 import {
   applyPlatformBrandingDocument,
@@ -39,6 +39,7 @@ import {
 import { toCapabilitySet, useMeCapabilities } from "../lib/platform-capabilities";
 import { resolveSoftwareSection, softwareCatalogDestination } from "../lib/software-navigation";
 import { useMediaQuery } from "../lib/use-media-query";
+import { useOnlineStatus } from "../lib/use-online-status";
 import { cn } from "../lib/utils";
 
 const toasterOptions = { classNames: { toast: "kq-motion--toast font-sans" } };
@@ -155,6 +156,8 @@ export function AppShell() {
   const expanded = collapseSidebarOnNavigate ? mobileExpanded : desktopExpanded;
   const setExpanded = collapseSidebarOnNavigate ? setMobileExpanded : setDesktopExpanded;
   const auth = getAuthState();
+  const online = useOnlineStatus();
+  const compact = useMediaQuery("(max-width: 767px)");
   const navigate = useNavigate();
   const { i18n, t } = useTranslation();
   const { theme, setTheme, resolved, fluent } = useTheme();
@@ -207,21 +210,26 @@ export function AppShell() {
   useEffect(() => {
     if (!auth.isAuthenticated) return;
     let cancelled = false;
-    const refreshAheadMs = 60_000;
+    const remaining = auth.expiresAt === null ? Infinity : auth.expiresAt - Date.now();
+    // A final, short-lived cookie is capped by the absolute session deadline.
+    // Wait for expiry instead of repeatedly rotating it in its last seconds.
+    const refreshAheadMs = remaining > 15_000 ? Math.min(60_000, remaining / 5) : 0;
     const delay = auth.role
       ? Math.max(1_000, (auth.expiresAt ?? Date.now() + 300_000) - Date.now() - refreshAheadMs)
       : 0;
     const timer = window.setTimeout(
       () => {
-        refreshAuthSession().then((refreshed) => {
-          if (cancelled) return;
+        const renewBeforeExpiry =
+          auth.role && auth.expiresAt && refreshAheadMs > 0 ? auth.expiresAt : undefined;
+        refreshAuthSession(renewBeforeExpiry).then((refreshed) => {
+          if (cancelled || auth.revision !== getAuthState().revision) return;
           if (refreshed) {
             setAuthRevision((value) => value + 1);
             return;
           }
           if (auth.expiresAt !== null && auth.expiresAt <= Date.now()) {
-            clearAuth();
-            navigate({ to: "/login" });
+            clearAuth("expired");
+            redirectToLogin(true);
           }
         });
       },
@@ -231,13 +239,19 @@ export function AppShell() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [auth.expiresAt, auth.isAuthenticated, auth.role, navigate]);
+  }, [auth.expiresAt, auth.isAuthenticated, auth.role, auth.revision]);
 
   if (matchPath === "/login") {
     return (
       <div className="min-h-screen bg-background text-foreground">
         <Outlet />
-        <Toaster theme={resolved} richColors closeButton toastOptions={toasterOptions} />
+        <Toaster
+          position={compact ? "top-center" : "bottom-right"}
+          theme={resolved}
+          richColors
+          closeButton
+          toastOptions={toasterOptions}
+        />
       </div>
     );
   }
@@ -301,7 +315,14 @@ export function AppShell() {
           }
           listPage={listPage}
           workspaceLabel={t(activeSection?.labelKey ?? activeIdentity.labelKey)}
+          localJobOnly={
+            local &&
+            capabilities?.submit === true &&
+            !capabilities.workflows &&
+            !["/jobs", "/jobs/new"].includes(matchPath)
+          }
           canCreateWorkflow={
+            (!local || capabilities?.workflows === true) &&
             canCreateWorkflow(local, serverCapabilities) &&
             !(fluent && ["/jobs", "/jobs/new", "/workflows", "/workflows/new"].includes(matchPath))
           }
@@ -322,11 +343,15 @@ export function AppShell() {
           auth={auth}
           onOpenPersonal={() => selectIdentity(getWorkspaceIdentity("personal"))}
           onLogout={async () => {
-            clearAuth();
-            await clearServerAuthSession();
+            void clearServerAuthSession();
             navigate({ to: "/login" });
           }}
         />
+        {!online && (
+          <div role="alert" className="border-b bg-card px-4 py-2 text-sm">
+            {t("common.offlineNotice")}
+          </div>
+        )}
         <main
           id="main-content"
           tabIndex={-1}
@@ -340,7 +365,13 @@ export function AppShell() {
         </main>
       </div>
 
-      <Toaster theme={resolved} richColors closeButton toastOptions={toasterOptions} />
+      <Toaster
+        position={compact ? "top-center" : "bottom-right"}
+        theme={resolved}
+        richColors
+        closeButton
+        toastOptions={toasterOptions}
+      />
       {!local ? (
         <CapabilityLoadingOverlay
           state={capabilityState}
@@ -357,6 +388,7 @@ interface TopbarProps {
   listPage: boolean;
   workspaceLabel: string;
   showNotifications: boolean;
+  localJobOnly: boolean;
   canCreateWorkflow: boolean;
   canGoBack: boolean;
   sidebarExpanded: boolean;
@@ -375,6 +407,7 @@ function Topbar({
   listPage,
   workspaceLabel,
   showNotifications,
+  localJobOnly,
   canCreateWorkflow,
   canGoBack,
   sidebarExpanded,
@@ -425,6 +458,14 @@ function Topbar({
           </span>
         )}
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          {localJobOnly && (
+            <Button asChild size="sm" variant="outline">
+              <Link to="/jobs/new">
+                <Plus />
+                {t("jobs.submitJobTitle")}
+              </Link>
+            </Button>
+          )}
           {canCreateWorkflow ? <SubmitMenu /> : null}
           {showNotifications && <NotificationBell account={auth.email ?? ""} />}
           <ThemeMenu theme={theme} onThemeChange={onThemeChange} resolved={resolved} />
@@ -635,9 +676,15 @@ function UserMenu({ auth, onOpenPersonal, onLogout }: UserMenuProps) {
         <DropdownMenuItem onSelect={onOpenPersonal} data-testid="user-settings">
           <SettingsIcon /> <span>{t("workspace.domain.personal")}</span>
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onLogout} data-testid="logout">
-          <LogOut /> <span>{t("common.signOut")}</span>
-        </DropdownMenuItem>
+        {isLocalMode() ? (
+          <DropdownMenuLabel className="max-w-64 text-xs font-normal text-muted-foreground">
+            {t("common.localSession")}
+          </DropdownMenuLabel>
+        ) : (
+          <DropdownMenuItem onSelect={onLogout} data-testid="logout">
+            <LogOut /> <span>{t("common.signOut")}</span>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

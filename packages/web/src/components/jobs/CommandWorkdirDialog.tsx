@@ -1,4 +1,7 @@
-import type { NetDriveListItem as NetDriveFile } from "@kuintessence/shared/browser";
+import {
+  type NetDriveListItem as NetDriveFile,
+  PERSONAL_CLOUD_ROOT,
+} from "@kuintessence/shared/browser";
 import { useQuery } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import {
@@ -42,6 +45,16 @@ export interface CommandWorkdirEntry {
   size: number | null;
 }
 
+// A cloud move changes the source label but not the working path in the job command.
+export function refreshWorkdirSources(entries: CommandWorkdirEntry[], files: NetDriveFile[]) {
+  const sources = new Map(files.filter((file) => file.canUse).map((file) => [file.id, file]));
+  return entries.map((entry) => {
+    const file = sources.get(entry.fileMetadataId);
+    if (!file || file.path === entry.cloudPath) return entry;
+    return { ...entry, cloudPath: file.path, fileMetadataName: filenameFromPath(file.path) };
+  });
+}
+
 interface BrowserFolderRow {
   kind: "folder";
   name: string;
@@ -76,7 +89,7 @@ export function CommandWorkdirDialog({
 }: CommandWorkdirDialogProps) {
   const { t } = useTranslation();
   const activeOrganizationId = useActiveOrganizationId();
-  const [draft, setDraft] = useState<CommandWorkdirEntry[]>(entries);
+  const [staged, setDraft] = useState<CommandWorkdirEntry[]>(entries);
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | { entryId: string; message: string } | null>(null);
   const entryError = typeof error === "string" ? null : error;
@@ -101,6 +114,7 @@ export function CommandWorkdirDialog({
 
   const cloudQ = useQuery({
     queryKey: netDriveFilesKey(activeOrganizationId),
+    staleTime: 0,
     queryFn: listAllNetDriveFiles,
     retry: false,
     enabled: open,
@@ -108,6 +122,7 @@ export function CommandWorkdirDialog({
   });
 
   const files = cloudQ.data?.data.files ?? [];
+  const draft = useMemo(() => refreshWorkdirSources(staged, files), [staged, files]);
   const cloudError = cloudQ.error
     ? toUserFacingError(
         cloudQ.error,
@@ -116,6 +131,7 @@ export function CommandWorkdirDialog({
         }),
       )
     : null;
+  const hasPersonalFiles = files.some((file) => file.path.startsWith(PERSONAL_CLOUD_ROOT));
   const cloudActionsDisabled = cloudQ.isLoading || Boolean(cloudError);
   const confirmBlockedByCloudState =
     uploading || ((cloudQ.isFetching || cloudActionsDisabled) && draft.length > 0);
@@ -311,6 +327,21 @@ export function CommandWorkdirDialog({
               <div className="flex items-center gap-2 text-sm font-medium">
                 <Cloud className="h-4 w-4 text-muted-foreground" />
                 {t("jobs.commandWorkdir.cloud", { defaultValue: "NetDrive" })}
+                {hasPersonalFiles && cloudPrefix !== PERSONAL_CLOUD_ROOT && (
+                  <Button
+                    className="ml-auto"
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={cloudActionsDisabled}
+                    onClick={() => {
+                      setQuery("");
+                      setCloudPrefix(PERSONAL_CLOUD_ROOT);
+                    }}
+                  >
+                    {t("files.myDrive")}
+                  </Button>
+                )}
               </div>
               <div className="mt-1 flex min-w-0 items-center gap-1 font-mono text-[11px] text-muted-foreground">
                 {cloudPrefix ? (
@@ -600,6 +631,15 @@ export function CommandWorkdirDialog({
                             >
                               {row.entry.cloudPath}
                             </div>
+                            {cloudQ.isSuccess &&
+                              !usableIds.has(row.entry.fileMetadataId) &&
+                              entryError?.entryId !== row.entry.id && (
+                                <p className="text-xs text-status-failed">
+                                  {t("jobs.commandWorkdir.inputUnavailable", {
+                                    name: row.entry.fileMetadataName,
+                                  })}
+                                </p>
+                              )}
                           </div>
                           <Badge
                             variant={row.entry.source === "upload" ? "brand" : "outline"}

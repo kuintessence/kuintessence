@@ -41,6 +41,7 @@ import { CommercialArbitrationPanel } from "./CommercialArbitrationPanel";
 import { CommercialDisputeCreate } from "./CommercialDisputeCreate";
 import { CommercialDisputeProgress } from "./CommercialDisputeProgress";
 import { CommercialSettlementTerms } from "./CommercialSettlementTerms";
+import { FederationFailure } from "./FederationFailure";
 
 type Props = {
   approval: CommercialAgreementApproval;
@@ -905,7 +906,7 @@ function DisputeDetail({
                         </p>
                         {ledger?.lastError ? (
                           <p role="alert" className="break-words text-sm">
-                            {ledger.lastError}
+                            <FederationFailure code={ledger.lastError} />
                           </p>
                         ) : null}
                         {ledger?.transactionId ? (

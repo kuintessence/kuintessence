@@ -336,6 +336,7 @@ function ClaimReviewList({
   decide: (input: { id: string; decision: "approved" | "rejected" | "revoked" }) => void;
 }) {
   const { t } = useTranslation();
+  const readOnly = useMobileMutationBlocked("/software");
   if (loading) return <p className="text-xs text-muted-foreground">{t("common.loading")}</p>;
   if (claims.length === 0)
     return (
@@ -369,7 +370,7 @@ function ClaimReviewList({
               {claim.entitlement}, {claim.claimantKind}:{claim.claimantId}
             </p>
           </div>
-          {claim.status === "pending" ? (
+          {readOnly ? null : claim.status === "pending" ? (
             <div className="flex gap-1">
               <Button
                 type="button"
@@ -506,7 +507,7 @@ function RuntimeAndMaterialEditor({
   const failed = queries.filter((query) => query.error);
   const baseReady =
     canManage && !!agent && !failed.length && queries.every((query) => !query.isPending);
-  const elementSet = [...new Set(elements.split(/[,\s]+/).filter(Boolean))];
+  const elementSet = [...new Set(elements.split(/[,，\s]+/).filter(Boolean))];
   const materialReady =
     baseReady &&
     !assetsQ.isPending &&

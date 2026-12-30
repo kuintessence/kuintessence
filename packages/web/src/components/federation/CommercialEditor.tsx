@@ -15,6 +15,7 @@ import { type ApiOrganizationScope, api } from "../../lib/api-client";
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
+import { agreementIssueLabel } from "./AgreementFields";
 import { commercialMetric, commercialUnit } from "./commercial-format";
 
 export function CommercialEditor({
@@ -88,7 +89,7 @@ export function CommercialEditor({
         t("federation.agreements.invalidTerms", {
           fields: parsed.error.issues
             .slice(0, 3)
-            .map((issue) => issue.path.join(".") || issue.message)
+            .map((issue) => agreementIssueLabel(issue, t))
             .join(", "),
         }),
       );

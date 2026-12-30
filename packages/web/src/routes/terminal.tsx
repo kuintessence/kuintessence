@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { ShieldOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ProtectedRoute } from "../components/ProtectedRoute";
@@ -27,7 +27,12 @@ function TerminalRoutePage() {
       ) : (
         <div className="flex items-start gap-2 py-4 text-sm text-muted-foreground">
           <ShieldOff className="mt-0.5 size-4 shrink-0" />
-          <span>{t("terminal.unauthorized")}</span>
+          <div className="space-y-3">
+            <p>{t("terminal.unauthorized")}</p>
+            <Link to="/jobs/new" className="text-brand underline underline-offset-4">
+              {t("agents.checkPlacement")}
+            </Link>
+          </div>
         </div>
       )}
     </PageShell>

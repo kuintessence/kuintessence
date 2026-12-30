@@ -136,7 +136,11 @@ export function WorkspaceSidebar({
         className="fluent:px-2"
       >
         <a
-          href={resolveDocsUrl(import.meta.env.VITE_DOCS_URL)}
+          href={resolveDocsUrl(
+            brandingLanguage.startsWith("en") && import.meta.env.VITE_DOCS_URL_EN
+              ? import.meta.env.VITE_DOCS_URL_EN
+              : import.meta.env.VITE_DOCS_URL,
+          )}
           target="_blank"
           rel="noreferrer"
           aria-label={t("workspace.help")}

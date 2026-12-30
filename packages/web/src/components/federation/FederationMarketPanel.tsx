@@ -29,6 +29,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { AgreementFact } from "./AgreementTerms";
 import { materialDigest } from "./asset-material";
+import { FederationFailure } from "./FederationFailure";
 import {
   FederationAccessNotice,
   FederationEmpty,
@@ -123,8 +124,8 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
       ? grants
       : [];
   useEffect(() => {
-    if (readOnly || !grants.includes("market.publish")) setCreating(false);
-    if (readOnly || !grants.includes("market.claim")) setClaiming(false);
+    if (!grants.includes("market.publish")) setCreating(false);
+    if (!grants.includes("market.claim")) setClaiming(false);
     if (
       intent &&
       (readOnly ||
@@ -452,6 +453,11 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
           </Button>
         ) : null}
       </FederationPanelHeader>
+      {readOnly && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("federation.desktopEditing")}
+        </p>
+      )}
       {operations.data?.enabled === false && !operations.isError ? (
         <p role="status">{t("federation.market.disabled")}</p>
       ) : null}
@@ -492,13 +498,15 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
         </div>
       ) : null}
       {creating && localSiteId && !intent ? (
-        <MarketDemandForm
-          previous={reopening}
-          localSiteId={localSiteId}
-          disabled={busy || !enabled}
-          onReview={(input) => review({ kind: "submit", input })}
-          onCancel={() => setCreating(false)}
-        />
+        <div hidden={readOnly}>
+          <MarketDemandForm
+            previous={reopening}
+            localSiteId={localSiteId}
+            disabled={readOnly || busy || !enabled}
+            onReview={(input) => review({ kind: "submit", input })}
+            onCancel={() => setCreating(false)}
+          />
+        </div>
       ) : null}
       {!creating || intent ? (
         <Tabs
@@ -550,16 +558,18 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
                       {t("federation.market.observedAt", { time: date(detail.data.observedAt) })}
                     </p>
                     {claiming && localSiteId ? (
-                      <MarketClaimForm
-                        scope={scope}
-                        localSiteId={localSiteId}
-                        demand={demand}
-                        disabled={busy || !!intent || detail.isFetching || !enabled}
-                        onReview={(input, contractRevisionId, requestPage) =>
-                          review({ kind: "submit", input, contractRevisionId, requestPage })
-                        }
-                        onCancel={() => setClaiming(false)}
-                      />
+                      <div hidden={readOnly}>
+                        <MarketClaimForm
+                          scope={scope}
+                          localSiteId={localSiteId}
+                          demand={demand}
+                          disabled={readOnly || busy || !!intent || detail.isFetching || !enabled}
+                          onReview={(input, contractRevisionId, requestPage) =>
+                            review({ kind: "submit", input, contractRevisionId, requestPage })
+                          }
+                          onCancel={() => setClaiming(false)}
+                        />
+                      </div>
                     ) : null}
                     {["CLOSED", "CANCELLED"].includes(demand.status) &&
                     enabled &&
@@ -709,7 +719,7 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
                     </dl>
                     {op.lastError ? (
                       <p role="alert" className="break-all">
-                        {op.lastError}
+                        <FederationFailure code={op.lastError} />
                       </p>
                     ) : null}
                     <Button

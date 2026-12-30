@@ -100,7 +100,7 @@ export function loadJobSubmitDraft(key: string | null): JobSubmitDraft | null {
     if (!raw) return null;
     const stored = parseStoredDraft(JSON.parse(raw) as unknown);
     if (!stored || Date.now() - stored.savedAt > DRAFT_TTL_MS) {
-      sessionStorage.removeItem(key);
+      clearJobSubmitDraft(key);
       return null;
     }
     return {
@@ -124,7 +124,7 @@ export function loadJobSubmitDraft(key: string | null): JobSubmitDraft | null {
       commandWorkdirFolders: stored.commandWorkdirFolders,
     };
   } catch {
-    sessionStorage.removeItem(key);
+    clearJobSubmitDraft(key);
     return null;
   }
 }
@@ -133,7 +133,7 @@ export function saveJobSubmitDraft(key: string | null, draft: JobSubmitDraft): b
   if (!key || typeof sessionStorage === "undefined") return false;
   const parsed = parseDraft(draft);
   if (!parsed || hasSensitiveDraftValue(parsed)) {
-    sessionStorage.removeItem(key);
+    clearJobSubmitDraft(key);
     return false;
   }
   const stored: StoredJobSubmitDraft = {
@@ -152,6 +152,7 @@ export function saveJobSubmitDraft(key: string | null, draft: JobSubmitDraft): b
 export function clearJobSubmitDraft(key: string | null): void {
   if (!key || typeof sessionStorage === "undefined") return;
   sessionStorage.removeItem(key);
+  sessionStorage.removeItem(`${key}:submission`);
 }
 
 function parseStoredDraft(value: unknown): StoredJobSubmitDraft | null {

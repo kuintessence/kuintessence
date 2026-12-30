@@ -44,7 +44,12 @@ import {
   saveJobSubmitDraft,
   type UsecaseDraft,
 } from "../../lib/job-submit-draft";
-import { listAllNetDriveFiles, netDriveFilesKey } from "../../lib/netdrive-client";
+import { isLocalMode } from "../../lib/local-mode";
+import {
+  listAllNetDriveFiles,
+  netDriveFilesKey,
+  unavailableFileFields,
+} from "../../lib/netdrive-client";
 import {
   buildSchedulingStrategy,
   type PlacementSelection,
@@ -55,8 +60,9 @@ import {
   queueTargetMode,
 } from "../../lib/queue-selection";
 import { listUsecasePackages, type UsecasePackage } from "../../lib/software-client";
+import { useJobSubmission } from "../../lib/use-job-submission";
 import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
-import { toUserFacingError } from "../../lib/user-facing-error";
+import { jobSubmissionError, toUserFacingError } from "../../lib/user-facing-error";
 import { DatasetLabels, DatasetReference } from "../data-market/dataset-reference";
 import { type PathPickerSelection, PathPickerSheet } from "../files/PathPickerSheet";
 import { fmtBytes } from "../files/path-picker-utils";
@@ -77,7 +83,11 @@ import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { ResourceSelectField } from "../ui/resource-select-field";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
-import { CommandWorkdirDialog, type CommandWorkdirEntry } from "./CommandWorkdirDialog";
+import {
+  CommandWorkdirDialog,
+  type CommandWorkdirEntry,
+  refreshWorkdirSources,
+} from "./CommandWorkdirDialog";
 import {
   CommandWorkdirPreviewTree,
   commandWorkdirBytes,
@@ -162,6 +172,7 @@ function SubmitJobForm({
   activeOrganizationId,
 }: SubmitJobPageProps & { storageKey: string | null; activeOrganizationId: string | null }) {
   const { t } = useTranslation();
+  const local = isLocalMode();
   const [storedDraft] = useState(() => loadJobSubmitDraft(storageKey));
   const incoming = Boolean(requestedUsecaseId || sourceJob);
   const [confirmSeparate, setConfirmSeparate] = useState(Boolean(incoming && storedDraft));
@@ -171,7 +182,7 @@ function SubmitJobForm({
   const commandCopy = sourceJob && !sourceJob.usecasePackageId;
   const modeChosen = useRef(Boolean(draft || incoming || openUsecasePickerOnOpen));
   const [mode, setMode] = useState<SubmitMode>(
-    draft?.mode ?? (commandCopy ? "command" : "usecase"),
+    local ? "command" : (draft?.mode ?? (commandCopy ? "command" : "usecase")),
   );
   const [name, setName] = useState(draft?.name ?? sourceJob?.name ?? "");
   const [command, setCommand] = useState(draft?.command ?? "");
@@ -181,7 +192,9 @@ function SubmitJobForm({
     String(draft?.memMb ?? sourceResources?.memoryMb ?? 1024),
   );
   const [gpuInput, setGpuInput] = useState(String(draft?.gpus ?? sourceResources?.gpus ?? 0));
-  const [nodeInput, setNodeInput] = useState(String(draft?.nodeCount ?? 1));
+  const [nodeInput, setNodeInput] = useState(
+    String(draft?.nodeCount ?? sourceJob?.schedulerLimits?.nodeCount ?? 1),
+  );
   const [wallInput, setWallInput] = useState(
     String(draft?.wallTimeSec ?? sourceResources?.wallTimeSec ?? ""),
   );
@@ -191,18 +204,21 @@ function SubmitJobForm({
   const wallTimeSec = wallInput ? Number(wallInput) : undefined;
   const memMb = Number(memoryInput);
   const validCpus = isResourceCount(cpus, 1);
-  const validMemory = isResourceCount(memMb, 64);
+  const minimumMemory = local ? 1 : 64;
+  const validMemory = isResourceCount(memMb, minimumMemory);
   const validBasicResources = validCpus && validMemory;
   const [placementSelection, setPlacementSelection] = useState<PlacementSelection>(
-    draft?.placementSelection ?? {
-      mode: "auto",
-    },
+    draft?.placementSelection ??
+      (sourceJob?.queueId ? { mode: "named", queueId: sourceJob.queueId } : { mode: "auto" }),
   );
   const [recentQueueIds, setRecentQueueIds] = useState({
     default: placementSelection.mode === "default" ? placementSelection.queueId : "",
     named: placementSelection.mode === "named" ? placementSelection.queueId : "",
   });
-  const [legacyQueueId, setLegacyQueueId] = useState<string | null>(draft?.legacyQueueId ?? null);
+  // Old drafts and failed jobs identify an explicit queue by ID. Resolve its current mode before submission.
+  const [unresolvedQueueId, setUnresolvedQueueId] = useState<string | null>(
+    draft?.legacyQueueId ?? sourceJob?.queueId ?? null,
+  );
   const [invalidQueueId, setInvalidQueueId] = useState<string | null>(null);
   const [queueSubmitError, setQueueSubmitError] = useState<string | null>(null);
   const queueErrorRef = useRef<HTMLParagraphElement>(null);
@@ -215,6 +231,7 @@ function SubmitJobForm({
       : null,
   );
   const [busy, setBusy] = useState(false);
+  const [previewStatus, setPreviewStatus] = useState<"checking" | "blocked" | null>(null);
   const submissionPending = useRef(false);
   const commandTab = useRef<HTMLButtonElement>(null);
   const usecaseButton = useRef<HTMLButtonElement>(null);
@@ -229,7 +246,7 @@ function SubmitJobForm({
   const [inputsReady, setInputsReady] = useState(Boolean(draft?.selectedUsecaseId));
   const [usecaseInputs, setUsecaseInputs] = useState<UsecaseInputs>(draft?.usecaseInputs ?? {});
   const [usecaseDataInputs, setUsecaseDataInputs] = useState<JobDataInputs>(
-    draft?.usecaseDataInputs ?? {},
+    draft?.usecaseDataInputs ?? sourceJob?.dataInputs ?? {},
   );
   const [usecaseDataInputValidity, setUsecaseDataInputValidity] = useState<Record<string, boolean>>(
     {},
@@ -250,13 +267,14 @@ function SubmitJobForm({
   const draftCleared = useRef(false);
   const [edited, setEdited] = useState(false);
   const isCurrentView = useWorkspaceGuard();
+  const sendJob = useJobSubmission(draftStorageKey);
   const [draftRestored, setDraftRestored] = useState(Boolean(draft));
 
   const resetForm = useCallback(() => {
     setEdited(false);
     modeChosen.current = false;
     setNativeSelection(null);
-    setMode("usecase");
+    setMode(local ? "command" : "usecase");
     setName("");
     setCommand("");
     setCpuInput("1");
@@ -266,7 +284,7 @@ function SubmitJobForm({
     setWallInput("");
     setPlacementSelection({ mode: "auto" });
     setRecentQueueIds({ default: "", named: "" });
-    setLegacyQueueId(null);
+    setUnresolvedQueueId(null);
     setInvalidQueueId(null);
     setQueueSubmitError(null);
     setSelectedUsecaseId(null);
@@ -279,16 +297,20 @@ function SubmitJobForm({
     setPickerSlot(null);
     setCommandWorkdirEntries([]);
     setCommandWorkdirFolders([]);
-  }, []);
+  }, [local]);
 
   const usecasesQ = useQuery({
+    enabled: !local,
     queryKey: ["software-usecases", activeOrganizationId, getAuthState().email],
     queryFn: () => listUsecasePackages({ orgId: activeOrganizationId ?? undefined }),
     retry: false,
   });
   const queuesQ = useQuery({
+    enabled: !local,
     queryKey: ["queues-visible", activeOrganizationId, getAuthState().email],
     queryFn: async () => parseVisibleQueues(await api.get<unknown>("/queues/visible")),
+    refetchInterval: (query) =>
+      query.state.data?.length === 0 && !query.state.error ? 15_000 : false,
     retry: false,
   });
   const usecases = usecasesQ.data ?? [];
@@ -399,22 +421,18 @@ function SubmitJobForm({
   }, [commandWorkdirEntries, mode, usecaseInputs]);
   const fileAccess = useQuery({
     queryKey: netDriveFilesKey(activeOrganizationId),
+    staleTime: 0,
     queryFn: listAllNetDriveFiles,
     enabled: referencedFiles.length > 0 && (mode === "command" || Boolean(selectedUsecase)),
     retry: false,
     refetchOnMount: "always",
   });
-  const invalidFileSlots = useMemo(() => {
-    const usableIds = new Set(
-      fileAccess.data?.data.files.filter((file) => file.canUse).map((file) => file.id),
-    );
-    return new Set(
-      referencedFiles.filter(({ id }) => !usableIds.has(id)).map(({ descriptor }) => descriptor),
-    );
-  }, [fileAccess.data, referencedFiles]);
+  const invalidFileSlots = useMemo(
+    () => unavailableFileFields(referencedFiles, fileAccess.data?.data.files ?? []),
+    [fileAccess.data, referencedFiles],
+  );
   const filesVerified =
-    !referencedFiles.length ||
-    (!fileAccess.isFetching && fileAccess.isSuccess && invalidFileSlots.size === 0);
+    !referencedFiles.length || (fileAccess.isSuccess && invalidFileSlots.size === 0);
   const usecaseAutoNames = useMemo(
     () => new Set(usecases.map((pkg) => `${pkg.name}-run`)),
     [usecases],
@@ -447,15 +465,17 @@ function SubmitJobForm({
   const commandWorkdirFolderTotal = commandWorkdirFolderCount(commandWorkdirFolders);
 
   useEffect(() => {
-    if (openUsecasePickerOnOpen) {
+    if (!local && openUsecasePickerOnOpen) {
       setMode("usecase");
       setUsecasePickerOpen(true);
     }
-  }, [openUsecasePickerOnOpen]);
+  }, [openUsecasePickerOnOpen, local]);
 
   useEffect(() => {
     if (!usecasesQ.isSuccess || usecasesQ.isFetching) return;
-    const initial = selectedUsecaseId ? selectedUsecase : selectableUsecases[0];
+    const initial = selectedUsecaseId
+      ? selectedUsecase
+      : (selectableUsecases.find((pkg) => pkg.spec.softwareRef) ?? selectableUsecases[0]);
     if (!initial) {
       if (!modeChosen.current) setMode("command");
       return;
@@ -515,18 +535,18 @@ function SubmitJobForm({
 
   useEffect(() => {
     if (queuesQ.isLoading || queuesQ.error) return;
-    if (legacyQueueId) {
-      const queue = queues.find((item) => item.queueId === legacyQueueId);
+    if (unresolvedQueueId) {
+      const queue = queues.find((item) => item.queueId === unresolvedQueueId);
       const targetMode = queue ? queueTargetMode(queue) : null;
       if (queue && targetMode) {
         setPlacementSelection({ mode: targetMode, queueId: queue.queueId });
         setRecentQueueIds((current) => ({ ...current, [targetMode]: queue.queueId }));
         setInvalidQueueId(null);
       } else {
-        setPlacementSelection({ mode: "named", queueId: legacyQueueId });
-        setInvalidQueueId(legacyQueueId);
+        setPlacementSelection({ mode: "named", queueId: unresolvedQueueId });
+        setInvalidQueueId(unresolvedQueueId);
       }
-      setLegacyQueueId(null);
+      setUnresolvedQueueId(null);
       return;
     }
     if (placementSelection.mode === "auto" || !placementSelection.queueId) return;
@@ -536,7 +556,23 @@ function SubmitJobForm({
         queueTargetMode(item) === placementSelection.mode,
     );
     setInvalidQueueId(queue ? null : placementSelection.queueId);
-  }, [legacyQueueId, placementSelection, queues, queuesQ.error, queuesQ.isLoading]);
+  }, [unresolvedQueueId, placementSelection, queues, queuesQ.error, queuesQ.isLoading]);
+
+  const emptyDraft =
+    !name.trim() &&
+    !command.trim() &&
+    !selectedUsecaseId &&
+    !otherUsecases.length &&
+    !commandWorkdirEntries.length &&
+    !commandWorkdirFolders.length &&
+    placementSelection.mode === "auto" &&
+    !unresolvedQueueId &&
+    !nativeJobId &&
+    cpuInput === "1" &&
+    memoryInput === "1024" &&
+    gpuInput === "0" &&
+    nodeInput === "1" &&
+    !wallInput;
 
   const saveDraft = useCallback(() => {
     if (
@@ -546,6 +582,10 @@ function SubmitJobForm({
       (mode === "usecase" && selectedUsecaseId && !inputsReady)
     )
       return false;
+    if (emptyDraft) {
+      clearJobSubmitDraft(draftStorageKey);
+      return false;
+    }
     return saveJobSubmitDraft(draftStorageKey, {
       mode,
       name,
@@ -567,6 +607,7 @@ function SubmitJobForm({
     });
   }, [
     busy,
+    emptyDraft,
     command,
     commandWorkdirEntries,
     commandWorkdirFolders,
@@ -638,13 +679,29 @@ function SubmitJobForm({
     usecaseInputsValid,
   ]);
 
+  const refreshFiles = fileAccess.refetch;
+  const verifyCurrentFiles = useCallback(async () => {
+    if (!referencedFiles.length) return true;
+    const latest = await refreshFiles();
+    if (!isCurrentView()) return false;
+    if (!latest.isSuccess) {
+      toast.error(t("jobs.commandWorkdir.cloudLoadFailed"));
+      return false;
+    }
+    const missing = unavailableFileFields(referencedFiles, latest.data.data.files);
+    if (!missing.size) return true;
+    toast.error(t("jobs.invalidFiles", { fields: [...missing].join(", ") }));
+    return false;
+  }, [referencedFiles, refreshFiles, isCurrentView, t]);
+
   const getJobSpec = useCallback(async (): Promise<JobSubmit | null> => {
+    if (!(await verifyCurrentFiles())) return null;
     if (mode === "command") return getCommandJobSpec();
     const payload = usecasePayload();
     if (!payload) return null;
     const materialized = await api.post<MaterializeResp>("/jobs/usecase/materialize", payload);
     return materialized.job;
-  }, [getCommandJobSpec, mode, usecasePayload]);
+  }, [getCommandJobSpec, mode, usecasePayload, verifyCurrentFiles]);
 
   function setTextInput(descriptor: string, value: string) {
     setUsecaseInputs((current) => ({ ...current, [descriptor]: value }));
@@ -693,7 +750,7 @@ function SubmitJobForm({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (submissionPending.current || !validResources || !filesVerified) return;
+    if (submissionPending.current || previewStatus || !validResources || !filesVerified) return;
     if (!name.trim()) {
       toast.error(t("jobs.nameRequired"));
       return;
@@ -725,7 +782,8 @@ function SubmitJobForm({
         toast.error(t("jobs.submitFailed"));
         return;
       }
-      const r = await api.post<JobReceipt>(mode === "usecase" ? "/jobs/usecase" : "/jobs", payload);
+      if (!(await verifyCurrentFiles())) return;
+      const r = await sendJob<JobReceipt>(mode === "usecase" ? "/jobs/usecase" : "/jobs", payload);
       if (!isCurrentView()) return;
       if (!r) {
         toast.error(t("jobs.submitFailed"));
@@ -759,7 +817,10 @@ function SubmitJobForm({
           }),
         );
       } else {
-        toast.error(toUserFacingError(err, t("jobs.submitFailed")), receipt);
+        toast.error(jobSubmissionError(err, t("jobs.submitFailed")), {
+          ...receipt,
+          duration: 10000,
+        });
       }
     } finally {
       submissionPending.current = false;
@@ -903,6 +964,14 @@ function SubmitJobForm({
   }
 
   const prompt = canPreview ? null : previewPrompt();
+  let submitLabel = sourceJob ? t("jobs.reuse.submit") : t("jobs.submitJobTitle");
+  if (busy) {
+    submitLabel = t("jobs.importJson.submitting");
+  } else if (previewStatus === "checking") {
+    submitLabel = t("jobs.compose.checking");
+  } else if (previewStatus === "blocked") {
+    submitLabel = t("jobs.compose.checkFailed");
+  }
 
   function focusPromptTarget() {
     if (!prompt?.target) return;
@@ -916,8 +985,9 @@ function SubmitJobForm({
 
   const modeLabel = mode === "command" ? t("jobs.commandMode") : t("jobs.usecase.mode");
   const ModeIcon = mode === "command" ? TerminalSquare : FlaskConical;
-  const placementLabel =
-    placementSelection.mode === "auto"
+  const placementLabel = local
+    ? t("jobs.queueSchedulerDefault")
+    : placementSelection.mode === "auto"
       ? t("jobs.queueAuto")
       : placementSelection.mode === "default"
         ? t("jobs.queueSchedulerDefault")
@@ -947,7 +1017,7 @@ function SubmitJobForm({
             <Button
               type="button"
               variant="outline"
-              disabled={busy || (!edited && !draftRestored && !incoming)}
+              disabled={busy || emptyDraft || (!edited && !draftRestored && !incoming)}
               data-testid="submit-job-save"
               onClick={() => {
                 if (saveDraft()) {
@@ -968,18 +1038,16 @@ function SubmitJobForm({
           <Button
             type="submit"
             form="submit-job-form"
-            disabled={busy || !canPreview}
-            aria-busy={busy}
+            disabled={busy || !canPreview || previewStatus !== null}
+            aria-busy={busy || previewStatus === "checking"}
             data-testid="submit-job-confirm"
           >
-            {busy ? <Loader2 aria-hidden className="animate-spin" /> : <Send aria-hidden />}
-            {t(
-              busy
-                ? "jobs.importJson.submitting"
-                : sourceJob
-                  ? "jobs.reuse.submit"
-                  : "jobs.submitJobTitle",
-            )}
+            {busy || previewStatus === "checking" ? (
+              <Loader2 aria-hidden className="animate-spin" />
+            ) : previewStatus === null ? (
+              <Send aria-hidden />
+            ) : null}
+            {submitLabel}
           </Button>
         </div>
       </header>
@@ -1054,25 +1122,27 @@ function SubmitJobForm({
             </div>
           ) : null}
           <Tabs value={mode} onValueChange={(value) => selectMode(value as SubmitMode)}>
-            <TabsList data-testid="submit-job-mode-tabs">
-              <TabsTrigger
-                value="usecase"
-                onClick={() => selectMode("usecase")}
-                data-testid="submit-mode-usecase"
-              >
-                <FlaskConical />
-                {t("jobs.usecase.mode", { defaultValue: "Usecase" })}
-              </TabsTrigger>
-              <TabsTrigger
-                ref={commandTab}
-                value="command"
-                onClick={() => selectMode("command")}
-                data-testid="submit-mode-command"
-              >
-                <TerminalSquare />
-                {t("jobs.commandMode", { defaultValue: "Command" })}
-              </TabsTrigger>
-            </TabsList>
+            {!local && (
+              <TabsList data-testid="submit-job-mode-tabs">
+                <TabsTrigger
+                  value="usecase"
+                  onClick={() => selectMode("usecase")}
+                  data-testid="submit-mode-usecase"
+                >
+                  <FlaskConical />
+                  {t("jobs.usecase.mode", { defaultValue: "Usecase" })}
+                </TabsTrigger>
+                <TabsTrigger
+                  ref={commandTab}
+                  value="command"
+                  onClick={() => selectMode("command")}
+                  data-testid="submit-mode-command"
+                >
+                  <TerminalSquare />
+                  {t("jobs.commandMode", { defaultValue: "Command" })}
+                </TabsTrigger>
+              </TabsList>
+            )}
             <div className="kq-form-field mt-5">
               <label
                 htmlFor="submit-job-name-input"
@@ -1435,6 +1505,11 @@ function SubmitJobForm({
                   ) : null}
                 </section>
               </div>
+              {selectedUsecase && !selectedUsecase.spec.softwareRef && !isLocalMode() && (
+                <p role="status" className="text-sm">
+                  {t("jobs.usecase.unmanaged")}
+                </p>
+              )}
               <UsecasePickerDialog
                 error={!!usecasesQ.error}
                 loading={usecasesQ.isLoading}
@@ -1475,56 +1550,61 @@ function SubmitJobForm({
                   data-testid="submit-job-command"
                 />
               </div>
-              <div className="border-border p-3 fluent:p-0">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium uppercase text-muted-foreground fluent:text-sm fluent:text-foreground fluent:normal-case">
-                      {t("jobs.commandWorkdir.section", {
-                        defaultValue: "Working directory",
-                      })}
-                    </div>
-                    <div className="mt-1 text-sm text-muted-foreground">
-                      {commandWorkdirEntries.length > 0
-                        ? t("jobs.commandWorkdir.summary", {
-                            count: commandWorkdirEntries.length,
-                            size: fmtBytes(commandWorkdirSize),
-                            defaultValue: "{{count}} files ({{size}})",
-                          })
-                        : commandWorkdirFolderTotal > 0
-                          ? t("jobs.commandWorkdir.folderSummary", {
-                              count: commandWorkdirFolderTotal,
-                              defaultValue: "{{count}} folders",
+              {!local && (
+                <div className="border-border p-3 fluent:p-0">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium uppercase text-muted-foreground fluent:text-sm fluent:text-foreground fluent:normal-case">
+                        {t("jobs.commandWorkdir.section", {
+                          defaultValue: "Working directory",
+                        })}
+                      </div>
+                      <div className="mt-1 text-sm text-muted-foreground">
+                        {commandWorkdirEntries.length > 0
+                          ? t("jobs.commandWorkdir.summary", {
+                              count: commandWorkdirEntries.length,
+                              size: fmtBytes(commandWorkdirSize),
+                              defaultValue: "{{count}} files ({{size}})",
                             })
-                          : t("jobs.commandWorkdir.previewEmpty", {
-                              defaultValue: "No input files staged.",
-                            })}
+                          : commandWorkdirFolderTotal > 0
+                            ? t("jobs.commandWorkdir.folderSummary", {
+                                count: commandWorkdirFolderTotal,
+                                defaultValue: "{{count}} folders",
+                              })
+                            : t("jobs.commandWorkdir.previewEmpty", {
+                                defaultValue: "No input files staged.",
+                              })}
+                      </div>
                     </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={(event) => {
+                        event.currentTarget.focus({ preventScroll: true });
+                        setCommandWorkdirOpen(true);
+                      }}
+                      id="submit-command-workdir-open"
+                      data-testid="submit-command-workdir-open"
+                    >
+                      <FilePlus2 />
+                      {t("jobs.commandWorkdir.manageFiles", {
+                        defaultValue: "Manage files",
+                      })}
+                    </Button>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={(event) => {
-                      event.currentTarget.focus({ preventScroll: true });
-                      setCommandWorkdirOpen(true);
-                    }}
-                    id="submit-command-workdir-open"
-                    data-testid="submit-command-workdir-open"
-                  >
-                    <FilePlus2 />
-                    {t("jobs.commandWorkdir.manageFiles", {
-                      defaultValue: "Manage files",
-                    })}
-                  </Button>
+                  {fileAccessNotice}
+                  {commandWorkdirEntries.length > 0 || commandWorkdirFolders.length > 0 ? (
+                    <CommandWorkdirPreviewTree
+                      entries={refreshWorkdirSources(
+                        commandWorkdirEntries,
+                        fileAccess.data?.data.files ?? [],
+                      )}
+                      folders={commandWorkdirFolders}
+                      t={t}
+                    />
+                  ) : null}
                 </div>
-                {fileAccessNotice}
-                {commandWorkdirEntries.length > 0 || commandWorkdirFolders.length > 0 ? (
-                  <CommandWorkdirPreviewTree
-                    entries={commandWorkdirEntries}
-                    folders={commandWorkdirFolders}
-                    t={t}
-                  />
-                ) : null}
-              </div>
+              )}
             </TabsContent>
           </Tabs>
           <section
@@ -1561,14 +1641,16 @@ function SubmitJobForm({
               <FormField
                 id="submit-job-memory-input"
                 label={t("jobs.memoryLabel")}
-                error={!validMemory ? t("jobs.compose.minInteger", { min: 64 }) : undefined}
+                error={
+                  !validMemory ? t("jobs.compose.minInteger", { min: minimumMemory }) : undefined
+                }
               >
                 {(field) => (
                   <Input
                     {...field}
                     type="number"
                     presets={[256, 512, 1024, 2048, 4096, 8192, 16384]}
-                    min={64}
+                    min={minimumMemory}
                     required
                     value={memoryInput}
                     onChange={(event) => setMemoryInput(event.target.value)}
@@ -1577,264 +1659,286 @@ function SubmitJobForm({
                 )}
               </FormField>
             </div>
-            <fieldset
-              className="min-w-0 space-y-2"
-              data-testid="submit-job-queue"
-              id="submit-job-queue-options"
-              tabIndex={-1}
-            >
-              <legend className="text-xs font-medium uppercase text-muted-foreground">
-                {t("jobs.queueLabel", { defaultValue: "Queue placement" })}
-              </legend>
-              <div className="kq-job-placement grid gap-1 sm:grid-cols-3 sm:gap-2">
-                <label className="flex min-h-11 min-w-0 items-center gap-2 border-b border-border px-3 text-sm">
-                  <input
-                    type="radio"
-                    name="submit-job-placement"
-                    checked={placementSelection.mode === "auto"}
-                    onChange={() => {
-                      setPlacementSelection({ mode: "auto" });
+            {!local && (
+              <fieldset
+                className="min-w-0 space-y-2"
+                data-testid="submit-job-queue"
+                id="submit-job-queue-options"
+                tabIndex={-1}
+              >
+                <legend className="text-xs font-medium uppercase text-muted-foreground">
+                  {t("jobs.queueLabel", { defaultValue: "Queue placement" })}
+                </legend>
+                <div className="kq-job-placement grid gap-1 sm:grid-cols-3 sm:gap-2">
+                  <label className="flex min-h-11 min-w-0 items-center gap-2 border-b border-border px-3 text-sm">
+                    <input
+                      type="radio"
+                      name="submit-job-placement"
+                      checked={placementSelection.mode === "auto"}
+                      onChange={() => {
+                        setUnresolvedQueueId(null);
+                        setPlacementSelection({ mode: "auto" });
+                        setInvalidQueueId(null);
+                        setQueueSubmitError(null);
+                      }}
+                      data-testid="submit-job-placement-auto"
+                    />
+                    {t("jobs.queueAuto", { defaultValue: "Auto placement" })}
+                  </label>
+                  <label className="flex min-h-11 min-w-0 items-center gap-2 border-b border-border px-3 text-sm">
+                    <input
+                      type="radio"
+                      name="submit-job-placement"
+                      checked={placementSelection.mode === "default"}
+                      onChange={() => {
+                        setUnresolvedQueueId(null);
+                        setPlacementSelection({ mode: "default", queueId: recentQueueIds.default });
+                        setInvalidQueueId(null);
+                        setQueueSubmitError(null);
+                      }}
+                      data-testid="submit-job-placement-default"
+                    />
+                    {t("jobs.queueSchedulerDefault", { defaultValue: "Scheduler default" })}
+                  </label>
+                  <label className="flex min-h-11 min-w-0 items-center gap-2 border-b border-border px-3 text-sm">
+                    <input
+                      type="radio"
+                      name="submit-job-placement"
+                      checked={placementSelection.mode === "named"}
+                      onChange={() => {
+                        setUnresolvedQueueId(null);
+                        setPlacementSelection({ mode: "named", queueId: recentQueueIds.named });
+                        setInvalidQueueId(null);
+                        setQueueSubmitError(null);
+                      }}
+                      data-testid="submit-job-placement-named"
+                    />
+                    {t("jobs.queueNamed", { defaultValue: "Named queue" })}
+                  </label>
+                </div>
+                {placementSelection.mode === "auto" ? (
+                  queuesQ.error ? (
+                    <p
+                      className="text-xs text-muted-foreground"
+                      data-testid="submit-job-queue-help"
+                    >
+                      {t("jobs.queueAutoHelp", {
+                        defaultValue:
+                          "The Server selects a suitable Agent and that scheduler's current default queue.",
+                      })}
+                    </p>
+                  ) : null
+                ) : queuesQ.isLoading ? (
+                  <div
+                    className="flex min-h-11 items-center gap-2 border-border px-3 text-sm text-muted-foreground"
+                    data-testid="submit-job-queue-loading"
+                    role="status"
+                  >
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    {t("common.loading")}
+                  </div>
+                ) : queuesQ.error ? (
+                  <div
+                    className="flex flex-wrap items-center gap-2 text-xs text-status-failed"
+                    data-testid="submit-job-queue-error"
+                    role="alert"
+                  >
+                    <span>
+                      {toUserFacingError(
+                        queuesQ.error,
+                        t("jobs.queueLoadFailed", { defaultValue: "Queue list unavailable" }),
+                      )}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void queuesQ.refetch()}
+                      data-testid="submit-job-queue-retry"
+                    >
+                      {t("common.retry", { defaultValue: "Retry" })}
+                    </Button>
+                  </div>
+                ) : placementSelection.mode === "default" && defaultQueues.length === 0 ? (
+                  <p
+                    className="text-xs text-muted-foreground"
+                    data-testid="submit-job-queue-empty-default"
+                  >
+                    {namedQueues.some((queue) => queueEligibility(queue).state !== "blocked")
+                      ? t("jobs.queueTryNamed")
+                      : t("jobs.queueDefaultEmpty")}
+                  </p>
+                ) : placementSelection.mode === "named" && namedQueues.length === 0 ? (
+                  <p
+                    className="text-xs text-muted-foreground"
+                    data-testid="submit-job-queue-empty-named"
+                  >
+                    {defaultQueues.some((queue) => queueEligibility(queue).state !== "blocked")
+                      ? t("jobs.queueTryDefault")
+                      : t("jobs.queueNamedEmpty")}
+                  </p>
+                ) : (
+                  <ResourceSelectField
+                    resourceType="agents"
+                    required
+                    aria-label={t("jobs.queueChoose")}
+                    recent
+                    expandable
+                    id="submit-job-queue-select"
+                    value={placementSelection.queueId}
+                    onChange={(event) => {
+                      const queueId = event.currentTarget.value;
+                      const selectedMode = placementSelection.mode;
+                      setPlacementSelection({ mode: selectedMode, queueId });
+                      setRecentQueueIds((current) => ({ ...current, [selectedMode]: queueId }));
                       setInvalidQueueId(null);
                       setQueueSubmitError(null);
                     }}
-                    data-testid="submit-job-placement-auto"
-                  />
-                  {t("jobs.queueAuto", { defaultValue: "Auto placement" })}
-                </label>
-                <label className="flex min-h-11 min-w-0 items-center gap-2 border-b border-border px-3 text-sm">
-                  <input
-                    type="radio"
-                    name="submit-job-placement"
-                    checked={placementSelection.mode === "default"}
-                    onChange={() => {
-                      setPlacementSelection({ mode: "default", queueId: recentQueueIds.default });
-                      setInvalidQueueId(null);
-                      setQueueSubmitError(null);
-                    }}
-                    data-testid="submit-job-placement-default"
-                  />
-                  {t("jobs.queueSchedulerDefault", { defaultValue: "Scheduler default" })}
-                </label>
-                <label className="flex min-h-11 min-w-0 items-center gap-2 border-b border-border px-3 text-sm">
-                  <input
-                    type="radio"
-                    name="submit-job-placement"
-                    checked={placementSelection.mode === "named"}
-                    onChange={() => {
-                      setPlacementSelection({ mode: "named", queueId: recentQueueIds.named });
-                      setInvalidQueueId(null);
-                      setQueueSubmitError(null);
-                    }}
-                    data-testid="submit-job-placement-named"
-                  />
-                  {t("jobs.queueNamed", { defaultValue: "Named queue" })}
-                </label>
-              </div>
-              {placementSelection.mode === "auto" ? (
-                queuesQ.error ? (
-                  <p className="text-xs text-muted-foreground" data-testid="submit-job-queue-help">
-                    {t("jobs.queueAutoHelp", {
+                    className="h-11 w-full sm:h-9 fluent:h-auto fluent:min-h-11 fluent:sm:min-h-9 fluent:[&>span:first-child]:whitespace-normal fluent:[&>span:first-child]:[overflow-wrap:anywhere]"
+                    data-testid="submit-job-queue-select"
+                  >
+                    <option value="">
+                      {t("jobs.queueChoose", { defaultValue: "Choose a queue target" })}
+                    </option>
+                    {(placementSelection.mode === "default" ? defaultQueues : namedQueues).map(
+                      (queue) => {
+                        const eligibility = queueEligibility(queue);
+                        const status =
+                          eligibility.state === "ready"
+                            ? ""
+                            : `, ${eligibility.state}${eligibility.reason ? `: ${eligibility.reason}` : ""}`;
+                        const targetName =
+                          queueTargetMode(queue) === "default"
+                            ? (queue.resolvedQueueName ??
+                              t("jobs.queueUnresolved", { defaultValue: "unresolved" }))
+                            : queue.queueName;
+                        const labels = [queueDisplayName(queue)];
+                        if (targetName && !queue.name.split(" · ").includes(targetName)) {
+                          labels.push(targetName);
+                        }
+                        if (!queue.federation && queue.agentId !== queue.name)
+                          labels.push(queue.agentId);
+                        if (!queue.federation && queue.qos) labels.push(queue.qos);
+                        return (
+                          <option
+                            key={queue.queueId}
+                            value={queue.queueId}
+                            disabled={eligibility.state === "blocked"}
+                          >
+                            {labels.join(" · ")}
+                            {status}
+                          </option>
+                        );
+                      },
+                    )}
+                  </ResourceSelectField>
+                )}
+                {mode === "command" &&
+                  selectedQueue &&
+                  (nativeJobId || envQuery.data?.environment) && (
+                    <label className="fluent:grid fluent:gap-1 fluent:text-sm fluent:font-medium">
+                      {t("cp.modules.environment")}
+                      <NativeSelect
+                        value={nativeJobId ?? ""}
+                        onChange={(e) =>
+                          setNativeSelection(
+                            e.target.value
+                              ? { queue: selectedQueue.queueId, job: e.target.value }
+                              : null,
+                          )
+                        }
+                      >
+                        <option value="">{t("cp.modules.noEnvironment")}</option>
+                        {nativeJobId && nativeJobId !== envQuery.data?.environment?.id && (
+                          <option disabled value={nativeJobId}>
+                            {t("cp.modules.changed")}
+                          </option>
+                        )}
+                        {envQuery.data?.environment && (
+                          <option value={envQuery.data.environment.id}>
+                            {envQuery.data.environment.spec}
+                          </option>
+                        )}
+                      </NativeSelect>
+                    </label>
+                  )}
+                {placementSelection.mode === "auto" &&
+                !queuesQ.isLoading &&
+                !queuesQ.error &&
+                queues.length === 0 ? (
+                  <p className="text-xs text-muted-foreground" data-testid="submit-job-queue-empty">
+                    {t("jobs.queueEmptyDiagnostic", {
                       defaultValue:
-                        "The Server selects a suitable Agent and that scheduler's current default queue.",
+                        "No enabled and visible queues are available. Auto placement remains available; disabled or unauthorized queues stay hidden until a CP admin enables or shares them.",
                     })}
                   </p>
-                ) : null
-              ) : queuesQ.isLoading ? (
-                <div
-                  className="flex min-h-11 items-center gap-2 border-border px-3 text-sm text-muted-foreground"
-                  data-testid="submit-job-queue-loading"
-                  role="status"
-                >
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  {t("common.loading")}
-                </div>
-              ) : queuesQ.error ? (
-                <div
-                  className="flex flex-wrap items-center gap-2 text-xs text-status-failed"
-                  data-testid="submit-job-queue-error"
-                  role="alert"
-                >
-                  <span>
+                ) : null}
+                {!queuesQ.isLoading &&
+                  !queuesQ.error &&
+                  (queues.length === 0 || placementSelection.mode !== "auto") && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={queuesQ.isFetching}
+                      onClick={() => void queuesQ.refetch()}
+                    >
+                      {t("jobs.refreshQueues")}
+                    </Button>
+                  )}
+                {queuesQ.error && placementSelection.mode === "auto" ? (
+                  <p
+                    className="text-xs text-status-failed"
+                    data-testid="submit-job-queue-error"
+                    role="alert"
+                  >
                     {toUserFacingError(
                       queuesQ.error,
                       t("jobs.queueLoadFailed", { defaultValue: "Queue list unavailable" }),
                     )}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void queuesQ.refetch()}
-                    data-testid="submit-job-queue-retry"
+                  </p>
+                ) : null}
+                {invalidQueueId ? (
+                  <p
+                    className="text-xs text-status-failed"
+                    role="alert"
+                    data-testid="submit-job-queue-invalid"
                   >
-                    {t("common.retry", { defaultValue: "Retry" })}
-                  </Button>
-                </div>
-              ) : placementSelection.mode === "default" && defaultQueues.length === 0 ? (
-                <p
-                  className="text-xs text-muted-foreground"
-                  data-testid="submit-job-queue-empty-default"
-                >
-                  {namedQueues.some((queue) => queueEligibility(queue).state !== "blocked")
-                    ? t("jobs.queueTryNamed")
-                    : t("jobs.queueDefaultEmpty")}
-                </p>
-              ) : placementSelection.mode === "named" && namedQueues.length === 0 ? (
-                <p
-                  className="text-xs text-muted-foreground"
-                  data-testid="submit-job-queue-empty-named"
-                >
-                  {defaultQueues.some((queue) => queueEligibility(queue).state !== "blocked")
-                    ? t("jobs.queueTryDefault")
-                    : t("jobs.queueNamedEmpty")}
-                </p>
-              ) : (
-                <ResourceSelectField
-                  resourceType="agents"
-                  required
-                  aria-label={t("jobs.queueChoose")}
-                  recent
-                  expandable
-                  id="submit-job-queue-select"
-                  value={placementSelection.queueId}
-                  onChange={(event) => {
-                    const queueId = event.currentTarget.value;
-                    const selectedMode = placementSelection.mode;
-                    setPlacementSelection({ mode: selectedMode, queueId });
-                    setRecentQueueIds((current) => ({ ...current, [selectedMode]: queueId }));
-                    setInvalidQueueId(null);
-                    setQueueSubmitError(null);
-                  }}
-                  className="h-11 w-full sm:h-9 fluent:h-auto fluent:min-h-11 fluent:sm:min-h-9 fluent:[&>span:first-child]:whitespace-normal fluent:[&>span:first-child]:[overflow-wrap:anywhere]"
-                  data-testid="submit-job-queue-select"
-                >
-                  <option value="">
-                    {t("jobs.queueChoose", { defaultValue: "Choose a queue target" })}
-                  </option>
-                  {(placementSelection.mode === "default" ? defaultQueues : namedQueues).map(
-                    (queue) => {
-                      const eligibility = queueEligibility(queue);
-                      const status =
-                        eligibility.state === "ready"
-                          ? ""
-                          : `, ${eligibility.state}${eligibility.reason ? `: ${eligibility.reason}` : ""}`;
-                      const targetName =
-                        queueTargetMode(queue) === "default"
-                          ? (queue.resolvedQueueName ??
-                            t("jobs.queueUnresolved", { defaultValue: "unresolved" }))
-                          : queue.queueName;
-                      const labels = [queueDisplayName(queue)];
-                      if (targetName && !queue.name.split(" · ").includes(targetName)) {
-                        labels.push(targetName);
-                      }
-                      if (!queue.federation && queue.agentId !== queue.name)
-                        labels.push(queue.agentId);
-                      if (!queue.federation && queue.qos) labels.push(queue.qos);
-                      return (
-                        <option
-                          key={queue.queueId}
-                          value={queue.queueId}
-                          disabled={eligibility.state === "blocked"}
-                        >
-                          {labels.join(" · ")}
-                          {status}
-                        </option>
-                      );
-                    },
-                  )}
-                </ResourceSelectField>
-              )}
-              {mode === "command" &&
-                selectedQueue &&
-                (nativeJobId || envQuery.data?.environment) && (
-                  <label className="fluent:grid fluent:gap-1 fluent:text-sm fluent:font-medium">
-                    {t("cp.modules.environment")}
-                    <NativeSelect
-                      value={nativeJobId ?? ""}
-                      onChange={(e) =>
-                        setNativeSelection(
-                          e.target.value
-                            ? { queue: selectedQueue.queueId, job: e.target.value }
-                            : null,
-                        )
-                      }
-                    >
-                      <option value="">{t("cp.modules.noEnvironment")}</option>
-                      {nativeJobId && nativeJobId !== envQuery.data?.environment?.id && (
-                        <option disabled value={nativeJobId}>
-                          {t("cp.modules.changed")}
-                        </option>
-                      )}
-                      {envQuery.data?.environment && (
-                        <option value={envQuery.data.environment.id}>
-                          {envQuery.data.environment.spec}
-                        </option>
-                      )}
-                    </NativeSelect>
-                  </label>
-                )}
-              {placementSelection.mode === "auto" &&
-              !queuesQ.isLoading &&
-              !queuesQ.error &&
-              queues.length === 0 ? (
-                <p className="text-xs text-muted-foreground" data-testid="submit-job-queue-empty">
-                  {t("jobs.queueEmptyDiagnostic", {
-                    defaultValue:
-                      "No enabled and visible queues are available. Auto placement remains available; disabled or unauthorized queues stay hidden until a CP admin enables or shares them.",
-                  })}
-                </p>
-              ) : null}
-              {queuesQ.error && placementSelection.mode === "auto" ? (
-                <p
-                  className="text-xs text-status-failed"
-                  data-testid="submit-job-queue-error"
-                  role="alert"
-                >
-                  {toUserFacingError(
-                    queuesQ.error,
-                    t("jobs.queueLoadFailed", { defaultValue: "Queue list unavailable" }),
-                  )}
-                </p>
-              ) : null}
-              {invalidQueueId ? (
-                <p
-                  className="text-xs text-status-failed"
-                  role="alert"
-                  data-testid="submit-job-queue-invalid"
-                >
-                  {t("jobs.queueOriginalUnavailable", {
-                    defaultValue:
-                      "Your original queue selection is no longer available. Choose a new target or Auto placement.",
-                  })}
-                </p>
-              ) : null}
-              {selectedQueueEligibility && selectedQueueEligibility.state !== "ready" ? (
-                <p
-                  className={
-                    selectedQueueEligibility.state === "blocked"
-                      ? "text-xs text-status-failed"
-                      : "text-xs text-muted-foreground"
-                  }
-                  role={selectedQueueEligibility.state === "blocked" ? "alert" : undefined}
-                  data-testid="submit-job-queue-eligibility"
-                >
-                  {t(`jobs.queueEligibility.${selectedQueueEligibility.state}`, {
-                    defaultValue: selectedQueueEligibility.reason ?? selectedQueueEligibility.state,
-                  })}
-                </p>
-              ) : null}
-              {queueSubmitError ? (
-                <p
-                  className="text-xs text-status-failed"
-                  role="alert"
-                  ref={queueErrorRef}
-                  tabIndex={-1}
-                  data-testid="submit-job-queue-submit-error"
-                >
-                  {queueSubmitError}
-                </p>
-              ) : null}
-            </fieldset>
+                    {t("jobs.queueOriginalUnavailable", {
+                      defaultValue:
+                        "Your original queue selection is no longer available. Choose a new target or Auto placement.",
+                    })}
+                  </p>
+                ) : null}
+                {selectedQueueEligibility && selectedQueueEligibility.state !== "ready" ? (
+                  <p
+                    className={
+                      selectedQueueEligibility.state === "blocked"
+                        ? "text-xs text-status-failed"
+                        : "text-xs text-muted-foreground"
+                    }
+                    role={selectedQueueEligibility.state === "blocked" ? "alert" : undefined}
+                    data-testid="submit-job-queue-eligibility"
+                  >
+                    {t(`jobs.queueEligibility.${selectedQueueEligibility.state}`, {
+                      defaultValue:
+                        selectedQueueEligibility.reason ?? selectedQueueEligibility.state,
+                    })}
+                  </p>
+                ) : null}
+                {queueSubmitError ? (
+                  <p
+                    className="text-xs text-status-failed"
+                    role="alert"
+                    ref={queueErrorRef}
+                    tabIndex={-1}
+                    data-testid="submit-job-queue-submit-error"
+                  >
+                    {queueSubmitError}
+                  </p>
+                ) : null}
+              </fieldset>
+            )}
             <details
               className="group kq-job-advanced"
               open={Boolean(
@@ -1873,18 +1977,20 @@ function SubmitJobForm({
                     />
                   )}
                 </FormField>
-                <FormField id="job-nodes" label={t("jobs.compose.nodes")} error={nodeCountError}>
-                  {(field) => (
-                    <Input
-                      {...field}
-                      type="number"
-                      min={1}
-                      required
-                      value={nodeInput}
-                      onChange={(event) => setNodeInput(event.target.value)}
-                    />
-                  )}
-                </FormField>
+                {!local && (
+                  <FormField id="job-nodes" label={t("jobs.compose.nodes")} error={nodeCountError}>
+                    {(field) => (
+                      <Input
+                        {...field}
+                        type="number"
+                        min={1}
+                        required
+                        value={nodeInput}
+                        onChange={(event) => setNodeInput(event.target.value)}
+                      />
+                    )}
+                  </FormField>
+                )}
                 <FormField
                   id="job-wall-time"
                   className="col-span-full sm:col-span-1"
@@ -1990,7 +2096,7 @@ function SubmitJobForm({
               </dt>
               <dd>{validNodeCount ? nodeCount : "—"}</dd>
             </div>
-            {mode === "command" && (
+            {!local && mode === "command" && (
               <div>
                 <dt>
                   <FolderOpen aria-hidden />
@@ -2005,12 +2111,6 @@ function SubmitJobForm({
                 <dd>{gpus}</dd>
               </div>
             )}
-            {validAdvancedResources && nodeCount > 1 && (
-              <div>
-                <dt>{t("jobs.compose.nodes")}</dt>
-                <dd>{nodeCount}</dd>
-              </div>
-            )}
             {validAdvancedResources && wallTimeSec && (
               <div>
                 <dt>{t("jobs.compose.wallTime")}</dt>
@@ -2021,7 +2121,7 @@ function SubmitJobForm({
           <section className="space-y-3 border-t border-border pt-5">
             <h2 className="flex items-center gap-2 font-semibold">
               <ListChecks aria-hidden className="size-5 text-brand" />
-              {t("jobs.compose.preview")}
+              {t(local ? "jobs.localExecution" : "jobs.compose.preview")}
             </h2>
             {prompt && (
               <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-muted-foreground">
@@ -2040,17 +2140,29 @@ function SubmitJobForm({
                 )}
               </div>
             )}
-            <PlacementPreviewPanel
-              key={JSON.stringify([
-                mode,
-                selectedUsecaseId,
-                selectedVersion,
-                filesVerified,
-                placementSelection,
-              ])}
-              getJobSpec={getJobSpec}
-              canPreview={canPreview}
-            />
+            <p className="text-xs text-muted-foreground">
+              {t(
+                local
+                  ? "jobs.localGuidance"
+                  : mode === "command" && commandWorkdirEntries.length > 0
+                    ? "jobs.compose.stagingCheck"
+                    : "jobs.compose.placementCheck",
+              )}
+            </p>
+            {!local && (
+              <PlacementPreviewPanel
+                key={JSON.stringify([
+                  mode,
+                  selectedUsecaseId,
+                  selectedVersion,
+                  filesVerified,
+                  placementSelection,
+                ])}
+                getJobSpec={getJobSpec}
+                canPreview={canPreview}
+                onStatusChange={setPreviewStatus}
+              />
+            )}
           </section>
         </aside>
       </form>

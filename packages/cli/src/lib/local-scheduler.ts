@@ -4,6 +4,8 @@ import {
   type JobSpec,
   type SchedulerAdapter,
 } from "@kuintessence/agent/adapters";
+import type { LocalJobStore } from "@kuintessence/agent/embedded";
+import { LocalJobFileSchema } from "@kuintessence/shared";
 import type { Command } from "commander";
 
 export type SchedulerType = NonNullable<DetectOptions["forceType"]>;
@@ -68,31 +70,35 @@ export function parseJobSpec(raw: string): JobSpec {
   } catch (err) {
     throw new Error(`Spec file is not valid JSON: ${err instanceof Error ? err.message : err}`);
   }
-  const name = obj.name;
-  const command = obj.command;
-  const cpus = obj.cpus;
-  const memoryMb = obj.memoryMb;
-  if (typeof name !== "string" || typeof command !== "string") {
-    throw new Error("Spec must include string 'name' and 'command'");
+  if (!obj || typeof obj !== "object" || Array.isArray(obj))
+    throw new Error("Expected a job object");
+  const { jobId, ...input } = obj;
+  const parsed = LocalJobFileSchema.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    if (issue?.path[0] === "name" || issue?.path[0] === "command") {
+      throw new Error("Spec must include string 'name' and 'command'");
+    }
+    if (issue?.path[0] === "resources" && issue.code !== "unrecognized_keys") {
+      throw new Error(
+        "Spec must include positive numeric 'cpus' and 'memoryMb', optional non-negative gpus and positive wallTimeSec",
+      );
+    }
+    throw new Error(
+      `Invalid local job file at ${issue?.path.join(".") || "root"}: ${issue?.message}`,
+    );
   }
-  if (typeof cpus !== "number" || typeof memoryMb !== "number") {
-    throw new Error("Spec must include numeric 'cpus' and 'memoryMb'");
-  }
+  const { name, command, resources, workingDir, envVars } = parsed.data;
   return {
-    jobId: typeof obj.jobId === "string" ? obj.jobId : crypto.randomUUID(),
+    jobId: typeof jobId === "string" ? jobId : crypto.randomUUID(),
     name,
     command,
-    cpus,
-    memoryMb,
-    gpus: typeof obj.gpus === "number" ? obj.gpus : 0,
-    wallTimeSec: typeof obj.wallTimeSec === "number" ? obj.wallTimeSec : 0,
-    workingDir: typeof obj.workingDir === "string" ? obj.workingDir : "",
-    envVars:
-      obj.envVars && typeof obj.envVars === "object"
-        ? Object.fromEntries(
-            Object.entries(obj.envVars as Record<string, unknown>).map(([k, v]) => [k, String(v)]),
-          )
-        : {},
+    cpus: resources.cpus,
+    memoryMb: resources.memoryMb,
+    gpus: resources.gpus ?? 0,
+    wallTimeSec: resources.wallTimeSec ?? 0,
+    workingDir: workingDir ?? "",
+    envVars: envVars ?? {},
   };
 }
 
@@ -101,4 +107,20 @@ export function parseJobSpec(raw: string): JobSpec {
  *  when no supported scheduler is found. */
 export function detectLocalAdapter(scheduler?: SchedulerType): Promise<SchedulerAdapter> {
   return detectScheduler(scheduler ? { forceType: scheduler } : {});
+}
+
+export function recordLocalSubmission(store: LocalJobStore, spec: JobSpec, schedulerJobId: string) {
+  store.record({
+    jobId: spec.jobId,
+    schedulerJobId,
+    name: spec.name,
+    status: "queued",
+    command: spec.command,
+    cpus: spec.cpus,
+    memoryMb: spec.memoryMb,
+    gpus: spec.gpus,
+    // 0 = scheduler default / no limit; store as unset so detail omits it.
+    wallTimeSec: spec.wallTimeSec || undefined,
+    submittedAt: new Date(),
+  });
 }

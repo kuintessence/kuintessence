@@ -99,15 +99,17 @@ export interface SandboxExecutionAccount {
 }
 
 export interface SandboxAccountMappingView {
+  siteName?: string | null;
   mapping: {
     id: string;
     userId: string;
     accountId: string;
-    status: "pending" | "approved" | "rejected" | "revoked" | "expired";
+    status: "pending" | "approved" | "rejected" | "revoked" | "expired" | "withdrawn";
     isDefault: boolean;
     requestedAt: string;
     reviewedAt?: string | null;
     reviewedBy?: string | null;
+    revokedAt?: string | null;
     expiresAt: string | null;
   };
   account: SandboxExecutionAccount;
@@ -196,7 +198,12 @@ export async function renderSandboxPrompt(
 
 export async function runSandboxScriptTest(
   id: string,
-  input: { fixtures: Record<string, unknown>; mappingId?: string; plannerMode: PlannerMode },
+  input: {
+    fixtures: Record<string, unknown>;
+    mappingId?: string;
+    plannerMode: PlannerMode;
+    expectedRevision?: number;
+  },
 ): Promise<SandboxTestRunResult> {
   const body = await api.post<{ success: true; data: SandboxTestRunResult }>(
     `/sandbox/scripts/${id}/test-runs`,
@@ -260,6 +267,14 @@ export async function listSandboxAccountMappings(): Promise<SandboxAccountMappin
 
 export async function requestSandboxAccountMapping(accountId: string): Promise<void> {
   await api.post("/sandbox/account-mappings", { accountId });
+}
+
+export async function withdrawSandboxAccountMapping(
+  mapping: Pick<SandboxAccountMappingView["mapping"], "id" | "requestedAt">,
+): Promise<void> {
+  await api.post(`/sandbox/account-mappings/${mapping.id}/withdraw`, {
+    expectedRequestedAt: mapping.requestedAt,
+  });
 }
 
 export async function setDefaultSandboxAccountMapping(mappingId: string): Promise<void> {

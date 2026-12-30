@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   agents,
+  auditLog,
   clusterFileRoots,
   createPgDb,
   orgs,
@@ -90,6 +91,9 @@ describe("ClusterFileRootService", () => {
         ]),
       );
     await db.delete(agents).where(eq(agents.agentId, agentId));
+    await db
+      .delete(auditLog)
+      .where(inArray(auditLog.orgId, [providerOrgId, consumerOrgId, otherOrgId]));
     await db.delete(orgs).where(eq(orgs.id, providerOrgId));
     await db.delete(orgs).where(eq(orgs.id, consumerOrgId));
     await db.delete(orgs).where(eq(orgs.id, otherOrgId));

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { isTerminalSchedulerStatus } from "../../src/adapters/base";
 import { SlurmAdapter } from "../../src/adapters/slurm";
 import { ContainerSpawner } from "../../src/adapters/spawner-container";
 import { type SlurmCluster, startSlurmCluster } from "../fixtures/slurm-cluster";
@@ -43,9 +44,7 @@ describe("SlurmAdapter — real cluster", () => {
   }, 60_000);
 
   // tbd #11 live sign-off: a user cancel must actually kill the cluster job.
-  // We submit `sleep 120`, scancel it, then assert it reaches a terminal,
-  // non-completed state quickly — if scancel were a no-op the job would still
-  // be RUNNING at the deadline and pollUntilTerminal would throw.
+  // A generic failure must not be mistaken for a confirmed scheduler cancellation.
   test("scancel kills a running job (cancel propagation)", async () => {
     const submit = await adapter.submit({
       jobId: "test-cancel-1",
@@ -67,7 +66,7 @@ describe("SlurmAdapter — real cluster", () => {
     await adapter.cancel(submit.schedulerJobId);
 
     const final = await pollUntilTerminal(adapter, submit.schedulerJobId, 30_000);
-    expect(final.status).not.toBe("completed");
+    expect(final.status).toBe("cancelled");
   }, 90_000);
 });
 
@@ -98,7 +97,7 @@ async function pollUntilTerminal(
   let last: Awaited<ReturnType<SlurmAdapter["status"]>> | null = null;
   while (Date.now() < deadline) {
     last = await a.status(schedJobId);
-    if (last.status === "completed" || last.status === "failed") return last;
+    if (isTerminalSchedulerStatus(last.status)) return last;
     await Bun.sleep(1000);
   }
   throw new Error(

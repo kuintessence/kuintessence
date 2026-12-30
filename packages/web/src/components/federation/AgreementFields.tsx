@@ -1,4 +1,5 @@
 import { FederationAgreementSchema } from "@kuintessence/shared/federation";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { Button } from "../ui/button";
@@ -21,6 +22,23 @@ type Field = {
 type Value = string | number | Value[] | Draft;
 export interface Draft {
   [key: string]: Value;
+}
+
+export function agreementIssueLabel(issue: z.core.$ZodIssue, t: TFunction): string {
+  if (issue.code === "custom" && issue.message === "Task limit exceeds budget") {
+    return t("federation.limitExceedsBudget");
+  }
+  if (!issue.path.length && issue.code === "custom") return issue.message;
+  const names = issue.path.map((part) =>
+    typeof part === "number"
+      ? String(part + 1)
+      : t(`federation.agreements.fields.${String(part)}`, { defaultValue: String(part) }),
+  );
+  const label = names.join(" › ") || t("federation.agreements.title");
+  if (issue.code === "invalid_format" && issue.format === "uuid") {
+    return t("federation.uuidRequired", { label });
+  }
+  return label;
 }
 
 const schema = z.toJSONSchema(FederationAgreementSchema) as Field;

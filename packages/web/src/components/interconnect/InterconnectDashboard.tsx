@@ -1529,6 +1529,27 @@ function DashboardContent({
           }}
           onDelete={async () => {
             await api.delete(`${endpoint}/${editor.kind}/${editor.id}`);
+            const removedId = editor.id;
+            function removeDeletedFilter(current: ResourceFilter) {
+              if (editor?.kind === "centers") {
+                if (current.centerId === removedId && removedId) {
+                  return { ...current, centerId: undefined };
+                }
+                if (removedId && current.centerIds?.includes(removedId)) {
+                  const remaining = current.centerIds.filter((id) => id !== removedId);
+                  return { ...current, centerIds: remaining.length ? remaining : undefined };
+                }
+              }
+              if (editor?.kind === "clusters" && current.clusterId === removedId) {
+                return { ...current, clusterId: undefined };
+              }
+              return current;
+            }
+            updateFilter(removeDeletedFilter);
+            setParentList(
+              (parent) => parent && { ...parent, filter: removeDeletedFilter(parent.filter) },
+            );
+            setSelection((current) => (current?.id === removedId ? null : current));
             await queryClient.invalidateQueries({ queryKey: ["interconnect"] });
             toast.success(t("interconnect.deleted"));
           }}

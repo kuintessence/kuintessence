@@ -147,17 +147,12 @@ export function FunctionMapView({
   const [flowKey, setFlowKey] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const mobile = useMediaQuery("(max-width: 767px)");
-  const hidden = mobile && model.type !== "process";
   useEffect(() => {
-    if (hidden) {
-      setSelected(null);
-      return;
-    }
     if (!initialNodeId) return;
     // Let the parent dialog enter the portal before opening its nested detail.
     const frame = requestAnimationFrame(() => setSelected(initialNodeId));
     return () => cancelAnimationFrame(frame);
-  }, [initialNodeId, hidden]);
+  }, [initialNodeId]);
   const height = model.type === "runtime" ? 112 : 96;
   const tablet = useMediaQuery("(max-width: 1151px)");
   const compact = inDialog && model.type === "dependency" && language.startsWith("zh");
@@ -234,7 +229,47 @@ export function FunctionMapView({
             if (event.target instanceof Element) trigger.current = event.target.closest("button");
           }}
         >
-          {diagram ? (
+          {diagram && mobile ? (
+            <ul className="space-y-2">
+              {model.nodes.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="flex w-full items-start gap-3 rounded-md border p-3 text-left text-sm"
+                    aria-haspopup="dialog"
+                    aria-expanded={selected === item.id}
+                    data-map-node={item.id}
+                    onClick={() => setSelected(item.id)}
+                  >
+                    <FunctionMapIcon name={item.icon} />
+                    <span className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+                      <span className="block font-semibold">{text(item.name)}</span>
+                      {observations.has(item.id) ? (
+                        <ObservationSummary observation={observations.get(item.id)} />
+                      ) : item.summary ? (
+                        <span className="block text-muted-foreground">{text(item.summary)}</span>
+                      ) : null}
+                      {model.edges
+                        .filter((edge) => edge.source === item.id)
+                        .map((edge) => {
+                          const target = model.nodes.find((node) => node.id === edge.target);
+                          return (
+                            target && (
+                              <span
+                                key={edge.target + edge.kind + edge.label.zh}
+                                className="block text-xs"
+                              >
+                                {text(edge.label)} → {text(target.name)}
+                              </span>
+                            )
+                          );
+                        })}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : diagram ? (
             <svg
               width={diagram.width}
               height={diagram.height}

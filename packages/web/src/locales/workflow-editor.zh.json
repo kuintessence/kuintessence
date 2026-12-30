@@ -51,7 +51,7 @@
       },
       "usecasePicker": {
         "loadFailed": "暂时无法加载软件用例。",
-        "invalidRevision": "此用例尚未绑定已发布的软件版本。",
+        "invalidRevision": "缺少已发布的软件修订。请让发布者选择带许可策略的已发布版本创建用例。",
         "title": "选择软件用例",
         "description": "选择已发布的用例版本。",
         "pendingSelection": "待添加：{{name}}",

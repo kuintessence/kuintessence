@@ -400,6 +400,8 @@ function reportToPayload(report: JobStatusReport, eventId: string): Record<strin
     reason: report.reason,
     collected: report.collected,
     workingDir: report.workingDir,
+    schedulerStartedAt: report.schedulerStartedAt,
+    schedulerCompletedAt: report.schedulerCompletedAt,
     accounting: report.accounting,
   };
 }
@@ -447,6 +449,8 @@ function rowToItem(row: MergedRow): OutboundItem {
         reason: p.reason,
         collected: p.collected,
         workingDir: p.workingDir,
+        schedulerStartedAt: p.schedulerStartedAt,
+        schedulerCompletedAt: p.schedulerCompletedAt,
         accounting: p.accounting,
       }),
     };
@@ -516,6 +520,9 @@ function stripUndefined(report: JobStatusReport): JobStatusReport {
   if (report.reason !== undefined) out.reason = report.reason;
   if (report.collected !== undefined) out.collected = report.collected;
   if (report.workingDir !== undefined) out.workingDir = report.workingDir;
+  if (report.schedulerStartedAt !== undefined) out.schedulerStartedAt = report.schedulerStartedAt;
+  if (report.schedulerCompletedAt !== undefined)
+    out.schedulerCompletedAt = report.schedulerCompletedAt;
   if (report.accounting !== undefined) out.accounting = report.accounting;
   return out;
 }

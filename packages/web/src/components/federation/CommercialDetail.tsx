@@ -8,6 +8,7 @@ import { Button } from "../ui/button";
 import { Textarea } from "../ui/input";
 import { AgreementFact } from "./AgreementTerms";
 import { CommercialTerms, exportCommercialTerms } from "./CommercialTerms";
+import { hasCompactSignatureFormat } from "./signature-format";
 
 export function CommercialDetail({
   approval,
@@ -201,6 +202,7 @@ export function CommercialDetail({
         {approval.counterpartyJws || writable ? (
           <>
             <Textarea
+              aria-invalid={!!signature.trim() && !hasCompactSignatureFormat(signature)}
               id={`${id}-counterparty`}
               className="font-mono text-xs"
               rows={5}
@@ -210,9 +212,14 @@ export function CommercialDetail({
               value={approval.counterpartyJws ?? signature}
               onChange={(event) => setSignature(event.target.value)}
             />
+            {!!signature.trim() && !hasCompactSignatureFormat(signature) && (
+              <p role="alert" className="text-sm text-status-failed">
+                {t("federation.signatureFormat")}
+              </p>
+            )}
             {!approval.counterpartyJws && writable ? (
               <Button
-                disabled={busy || !signature.trim()}
+                disabled={busy || !hasCompactSignatureFormat(signature)}
                 onClick={() => onAttach(signature.trim())}
               >
                 {t("federation.commercial.actions.attach")}

@@ -1,5 +1,5 @@
 import { unwrapApiResponse } from "@kuintessence/shared/browser";
-import { clearAuth, setAuth } from "./auth";
+import { automaticLoginBlocked, clearAuth, getAuthState, setAuth } from "./auth";
 import { redirectToLogin } from "./auth-redirect";
 import { localApiBase, localToken } from "./local-runtime";
 import { PLATFORM_API_BASE } from "./platform-paths";
@@ -32,7 +32,7 @@ function shouldRedirectUnauthorized(path: string): boolean {
 }
 
 function applyCookieSession(session: AuthSessionResponse): boolean {
-  if (!session.authenticated || !session.user) return false;
+  if (automaticLoginBlocked() || !session.authenticated || !session.user) return false;
   setAuth({
     token: null,
     email: session.user.email,
@@ -67,14 +67,25 @@ async function refreshWithBrowserLock(): Promise<boolean> {
 
 let refreshRequest: Promise<boolean> | null = null;
 
-export function refreshAuthSession(): Promise<boolean> {
-  if (localApiBase() != null) return Promise.resolve(false);
+export function refreshAuthSession(renewBeforeExpiry?: number): Promise<boolean> {
+  if (localApiBase() != null || automaticLoginBlocked()) return Promise.resolve(false);
   if (refreshRequest) return refreshRequest;
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  const revision = getAuthState().revision;
+  async function refreshCurrentSession() {
+    const current = getAuthState();
+    if (automaticLoginBlocked() || current.revision !== revision) return false;
+    // A scheduled renewal must rotate the cookie before the current one expires.
+    // Another tab may already have renewed it while we waited for the lock.
+    if (renewBeforeExpiry !== undefined && current.expiresAt === renewBeforeExpiry) {
+      return requestSessionRefresh();
+    }
+    return refreshWithBrowserLock();
+  }
   refreshRequest = (
     locks
-      ? locks.request("kq-auth-refresh", { mode: "exclusive" }, refreshWithBrowserLock)
-      : refreshWithBrowserLock()
+      ? locks.request("kq-auth-refresh", { mode: "exclusive" }, refreshCurrentSession)
+      : refreshCurrentSession()
   )
     .catch(() => false)
     .finally(() => {
@@ -84,13 +95,17 @@ export function refreshAuthSession(): Promise<boolean> {
 }
 
 export async function fetchAuthed(path: string, createInit: () => RequestInit): Promise<Response> {
+  const revision = getAuthState().revision;
   let response = await fetch(`${apiBase()}${path}`, createInit());
   if (response.status !== 401 || !shouldRedirectUnauthorized(path)) return response;
+  if (revision !== getAuthState().revision || automaticLoginBlocked()) return response;
   if (await refreshAuthSession()) {
     response = await fetch(`${apiBase()}${path}`, createInit());
     if (response.status !== 401) return response;
   }
-  clearAuth();
-  redirectToLogin();
+  if (getAuthState().revision === revision && !automaticLoginBlocked()) {
+    clearAuth("expired");
+    redirectToLogin(true);
+  }
   return response;
 }

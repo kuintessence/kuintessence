@@ -2777,6 +2777,7 @@ export const dataAccessRequests = pgTable(
     status: varchar("status", { length: 32 }).notNull().default("pending"),
     reason: text("reason"),
     decisionReason: text("decision_reason"),
+    applicantFeedback: text("applicant_feedback"),
     decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
     decidedAt: timestamp("decided_at"),
     expiresAt: timestamp("expires_at"),

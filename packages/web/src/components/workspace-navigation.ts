@@ -594,6 +594,7 @@ export const WORKSPACE_IDENTITIES: ReadonlyArray<WorkspaceIdentity> = [
             hash: "personal/execution-accounts",
             labelKey: "settings.personalNav.executionAccounts",
             icon: KeyRound,
+            serverOnly: true,
           },
           {
             to: "/settings",

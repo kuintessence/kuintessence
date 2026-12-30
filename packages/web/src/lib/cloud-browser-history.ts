@@ -8,10 +8,18 @@ export interface CloudLocation {
   selected?: string;
 }
 
+export interface DatasetLookup {
+  scope: string;
+  query: string;
+  catalog?: "catalog" | "private";
+  page?: number;
+  selectedId?: string | null;
+}
+
 declare module "@tanstack/history" {
   interface HistoryState {
     cloudLocation?: CloudLocation;
-    datasetLookup?: { scope: string; query: string };
+    datasetLookup?: DatasetLookup;
   }
 }
 

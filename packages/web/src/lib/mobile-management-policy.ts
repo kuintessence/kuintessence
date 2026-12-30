@@ -34,8 +34,11 @@ export function setMobileManagementPolicy(enabled: boolean): void {
   }
 }
 
+// Keep management actions consistent when a narrow phone rotates to landscape.
+export const MANAGEMENT_VIEWPORT = "(max-width: 767px), (max-width: 960px) and (max-height: 500px)";
+
 export function isCompactViewport(): boolean {
-  return typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+  return typeof window !== "undefined" && window.matchMedia(MANAGEMENT_VIEWPORT).matches;
 }
 
 export function isMobileHighRiskMutationBlocked(path: string): boolean {

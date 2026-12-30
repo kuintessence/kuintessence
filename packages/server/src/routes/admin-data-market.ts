@@ -23,6 +23,7 @@ const OwnerEntitlementReviewSchema = z
     decision: z.enum(["approve", "reject"]),
     reason: z.string().trim().min(1).max(2_000),
     expiresAt: z.coerce.date().nullable().optional(),
+    applicantFeedback: z.string().trim().min(1).max(2_000).optional(),
   })
   .strict();
 
@@ -32,6 +33,11 @@ const OwnerEntitlementRevocationSchema = z
 
 export function createAdminDataMarketRoutes(service: DataMarketService): Hono {
   const r = new Hono();
+  r.get("/admin/data-market/owner-entitlement-requests", async (c) => {
+    const actor = requirePlatformAdmin(c);
+    const data = await service.listOwnerEntitlementRequests(actor, parseReviewQuery(c));
+    return c.json({ success: true, data });
+  });
   r.get("/admin/data-market/assets/reviewing", async (c) => {
     const actor = requirePlatformAdmin(c);
     const query = parseReviewQuery(c);

@@ -122,8 +122,8 @@ export type LicensedMaterialRequest = z.infer<typeof LicensedMaterialRequestSche
 
 export const JobSubmitSchema = z.object({
   nativeProfileJobId: z.uuid().optional(),
-  name: z.string().min(1).max(255),
-  command: z.string().min(1),
+  name: z.string().min(1).max(255).regex(/\S/, "Job name cannot be blank"),
+  command: z.string().min(1).regex(/\S/, "Job command cannot be blank"),
   resources: ResourceRequestSchema,
   schedulingStrategy: z
     .object({
@@ -206,6 +206,37 @@ export const JobUsecaseSubmitSchema = z.object({
 });
 
 export type JobSubmit = z.infer<typeof JobSubmitSchema>;
+
+// The desktop and CLI accept the same local JSON. Keep legacy flat resources
+// readable, but never silently drop or combine incompatible requests.
+export const LocalJobFileSchema = z.preprocess(
+  (value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value) || "resources" in value)
+      return value;
+    const { cpus, memoryMb, gpus, wallTimeSec, ...fields } = value as Record<string, unknown>;
+    return {
+      ...fields,
+      resources: { cpus, memoryMb, gpus, wallTimeSec: wallTimeSec === 0 ? undefined : wallTimeSec },
+    };
+  },
+  z.strictObject({
+    name: JobSubmitSchema.shape.name,
+    command: JobSubmitSchema.shape.command,
+    workingDir: JobSubmitSchema.shape.workingDir,
+    envVars: z
+      .record(
+        EnvironmentNameSchema,
+        z.union([z.string(), z.number(), z.boolean()]).transform(String),
+      )
+      .optional(),
+    resources: ResourceRequestSchema.pick({
+      cpus: true,
+      memoryMb: true,
+      gpus: true,
+      wallTimeSec: true,
+    }).strict(),
+  }),
+);
 export type JobUsecaseSubmit = z.infer<typeof JobUsecaseSubmitSchema>;
 export type JobUsecaseFileValue = z.infer<typeof JobUsecaseFileValueSchema>;
 export type JobUsecaseInputValue = z.infer<typeof JobUsecaseInputValueSchema>;

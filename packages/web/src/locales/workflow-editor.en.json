@@ -51,7 +51,7 @@
       },
       "usecasePicker": {
         "loadFailed": "Could not load software usecases.",
-        "invalidRevision": "No published software revision is linked to this usecase.",
+        "invalidRevision": "No published revision is linked. Ask the publisher to create a use case with a licensed, published version.",
         "title": "Choose software usecase",
         "description": "Select a published use case version.",
         "pendingSelection": "Ready to add: {{name}}",

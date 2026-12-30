@@ -32,7 +32,8 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ApiError } from "../../lib/api-client";
+import { ApiError, submitSoftwareAsset } from "../../lib/api-client";
+import { listAllNetDriveFiles, unavailableFileFields } from "../../lib/netdrive-client";
 import {
   createSandboxScript,
   createSandboxScriptRevision,
@@ -47,7 +48,9 @@ import {
 import { softwareCatalogDestination } from "../../lib/software-navigation";
 import { useSoftwarePublishingAccess } from "../../lib/software-publishing-access";
 import { carryListReturn } from "../../lib/use-list-history";
-import { toUserFacingError } from "../../lib/user-facing-error";
+import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
+import { failedWorkflowRunId, toUserFacingError } from "../../lib/user-facing-error";
+import { type PathPickerSelection, PathPickerSheet } from "../files/PathPickerSheet";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader } from "../ui/card";
@@ -331,6 +334,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
     outputs: parseRecord<ScriptOutputSpec>(draft.outputsText, "outputs"),
   });
 
+  const saveInFlight = useRef(false);
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (validation.length > 0) throw new Error(validation[0]);
@@ -348,7 +352,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
         ...(draft.changelog.trim() ? { changelog: draft.changelog.trim() } : {}),
       });
     },
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       dirty.current = false;
       toast.success(t("sandbox.studio.saved"));
       void queryClient.invalidateQueries({ queryKey: ["sandbox-scripts"] });
@@ -358,14 +362,17 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
           revisions: [result.revision],
           attestations: [],
         });
-        void navigate({
+        await navigate({
           to: "/software/scripts/$scriptId",
           state: carryListReturn,
           params: { scriptId: result.asset.id },
         });
       } else if (scriptId) {
-        void queryClient.invalidateQueries({ queryKey: ["sandbox-script", scriptId] });
+        await queryClient.invalidateQueries({ queryKey: ["sandbox-script", scriptId] });
       }
+    },
+    onSettled: () => {
+      saveInFlight.current = false;
     },
     onError: (error) =>
       toast.error(toUserFacingError(error, t("software.governance.actionFailed"))),
@@ -387,20 +394,108 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
       toast.error(toUserFacingError(error, t("software.governance.actionFailed"))),
   });
 
+  const latestRevision = detailQuery.data?.revisions[0];
+  const savedLatest =
+    !!latestRevision && selectedRevision === latestRevision.revision && !dirty.current;
+  const [fileSlot, setFileSlot] = useState<string | null>(null);
+  const inputs = latestRevision?.payload.inputs ?? {};
+  const isCurrentView = useWorkspaceGuard();
+  const fixtureFiles: Array<{ descriptor: string; id: string; sha256: string }> = [];
+  const fixtureErrors: string[] = [];
+  let fixtures: Record<string, unknown> | null = null;
+  try {
+    fixtures = parseRecord(draft.fixturesText, "fixtures");
+  } catch {
+    fixtureErrors.push(t("sandbox.studio.jsonError", { field: t("sandbox.studio.fixtures") }));
+  }
+  if (fixtures) {
+    for (const [field, spec] of Object.entries(inputs)) {
+      const value = fixtures[field];
+      if (value === undefined) {
+        if (spec.required) fixtureErrors.push(t("sandbox.studio.requiredFixture", { field }));
+      } else if (spec.type === "File" || spec.type === "FileBatch") {
+        const files = Array.isArray(value) ? value : [value];
+        if (
+          !files.length ||
+          (spec.type === "File" && files.length !== 1) ||
+          files.some((file) => !workflowDsl.FileInputSchema.safeParse(file).success)
+        ) {
+          fixtureErrors.push(t("sandbox.studio.invalidFile", { field }));
+        } else {
+          for (const file of files) {
+            fixtureFiles.push({ descriptor: field, id: file.fileMetadataId, sha256: file.hash });
+          }
+        }
+      }
+    }
+  }
+  const reviewMutation = useMutation({
+    mutationFn: async () => {
+      if (!detailQuery.data || !savedLatest) throw new Error("No saved draft");
+      const asset = detailQuery.data.asset;
+      return submitSoftwareAsset(asset.id, undefined, asset.updatedAt);
+    },
+    onSuccess: async () => {
+      toast.success(t("software.governance.submitted"));
+      await Promise.all([
+        detailQuery.refetch(),
+        queryClient.invalidateQueries({ queryKey: ["sandbox-scripts"] }),
+        queryClient.invalidateQueries({ queryKey: ["software-review-queue"] }),
+      ]);
+    },
+    onError: (error) =>
+      toast.error(
+        error instanceof ApiError && error.status === 409
+          ? t("sandbox.studio.staleRevision")
+          : toUserFacingError(error, t("software.governance.actionFailed")),
+      ),
+  });
   const testMutation = useMutation({
-    mutationFn: () => {
-      if (!scriptId) throw new Error(t("sandbox.studio.saveBeforeTest"));
-      const fixtures = parseRecord<unknown>(draft.fixturesText, "fixtures");
+    mutationFn: async () => {
+      if (!scriptId || !savedLatest || !fixtures || fixtureErrors.length)
+        throw new Error("Invalid fixtures");
+      if (fixtureFiles.length) {
+        const listing = await listAllNetDriveFiles();
+        if (!isCurrentView()) throw new Error("Workspace changed");
+        const missing = unavailableFileFields(fixtureFiles, listing.data.files);
+        if (missing.size) {
+          throw new ApiError(422, "FILE_INPUT_UNAVAILABLE", "File input unavailable", {
+            fields: [...missing].join(", "),
+          });
+        }
+      }
       return runSandboxScriptTest(scriptId, {
+        expectedRevision: latestRevision.revision,
         fixtures,
         plannerMode,
         ...(mappingId.trim() ? { mappingId: mappingId.trim() } : {}),
       });
     },
     onSuccess: () => toast.success(t("sandbox.studio.testSubmitted")),
-    onError: (error) =>
-      toast.error(toUserFacingError(error, t("software.governance.actionFailed"))),
   });
+  const failedTestId = failedWorkflowRunId(testMutation.error);
+  function changeFixtures(fixturesText: string) {
+    testMutation.reset();
+    // Test fixtures are local inputs, never part of a saved script revision.
+    replaceDraft((current) => ({ ...current, fixturesText }));
+  }
+  function selectFixture(selection: PathPickerSelection) {
+    if (!fileSlot || !fixtures || !selection.id || !selection.sha256 || selection.size == null) {
+      toast.error(t("jobs.usecase.fileSelectionInvalid"));
+      return;
+    }
+    const file = {
+      fileMetadataId: selection.id,
+      fileMetadataName: selection.name ?? selection.path,
+      hash: selection.sha256,
+      size: selection.size,
+    };
+    const previous = fixtures[fileSlot];
+    const batch = Array.isArray(previous) ? previous : [];
+    const value = inputs[fileSlot]?.type === "FileBatch" ? [...batch, file] : file;
+    changeFixtures(JSON.stringify({ ...fixtures, [fileSlot]: value }, null, 2));
+    setFileSlot(null);
+  }
 
   const promptMutation = useMutation({
     mutationFn: () => {
@@ -457,7 +552,10 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
   if (detailQuery.error instanceof Error && !detailQuery.data) {
     return (
       <div className="text-sm text-[var(--status-failed)]">
-        {toUserFacingError(detailQuery.error, t("software.unreachable"))}
+        {toUserFacingError(detailQuery.error, t("software.manage.scriptLoadFailed"))}
+        <Button type="button" onClick={() => void detailQuery.refetch()}>
+          {t("common.retry")}
+        </Button>
       </div>
     );
   }
@@ -494,16 +592,39 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
               </Link>
             </Button>
             {canPublish && scriptId && detailQuery.data?.asset.lifecycle === "draft" ? (
-              <Button variant="destructive" size="sm" onClick={() => setDeleteOpen(true)}>
-                <Trash2 />
-                {t("sandbox.studio.delete")}
-              </Button>
+              <>
+                <Button
+                  size="sm"
+                  disabled={!savedLatest || reviewMutation.isPending || saveMutation.isPending}
+                  onClick={() => reviewMutation.mutate()}
+                >
+                  {t("software.governance.submit")}
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={reviewMutation.isPending}
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  <Trash2 />
+                  {t("sandbox.studio.delete")}
+                </Button>
+              </>
             ) : null}
             {canPublish ? (
               <Button
                 size="sm"
-                onClick={() => saveMutation.mutate()}
-                disabled={saveMutation.isPending || validation.length > 0}
+                onClick={() => {
+                  if (saveInFlight.current || savedLatest) return;
+                  saveInFlight.current = true;
+                  saveMutation.mutate();
+                }}
+                disabled={
+                  savedLatest ||
+                  saveMutation.isPending ||
+                  reviewMutation.isPending ||
+                  validation.length > 0
+                }
               >
                 <Save />
                 {scriptId ? t("sandbox.studio.newRevision") : t("sandbox.studio.save")}
@@ -777,12 +898,40 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                   rows={10}
                   className="font-mono text-xs"
                   value={draft.fixturesText}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, fixturesText: event.target.value }))
-                  }
+                  disabled={testMutation.isPending}
+                  onChange={(event) => changeFixtures(event.target.value)}
                 />
               </Field>
               <div className="kq-field-grid grid-cols-1">
+                {!savedLatest ? <p role="status">{t("sandbox.studio.latestOnly")}</p> : null}
+                {Object.entries(inputs).map(([field, spec]) =>
+                  spec.type === "File" || spec.type === "FileBatch" ? (
+                    <Button
+                      key={field}
+                      variant="outline"
+                      disabled={!fixtures || !savedLatest || testMutation.isPending}
+                      onClick={() => setFileSlot(field)}
+                    >
+                      {t("jobs.usecase.chooseInputFile")} · {field}
+                    </Button>
+                  ) : null,
+                )}
+                <PathPickerSheet
+                  open={fileSlot !== null}
+                  mode="file"
+                  locations={["cloud"]}
+                  title={t("jobs.usecase.chooseInputFile")}
+                  description={t("jobs.usecase.chooseInputFileDesc")}
+                  onSelect={selectFixture}
+                  onOpenChange={(open) => {
+                    if (!open) setFileSlot(null);
+                  }}
+                />
+                {fixtureErrors.map((error) => (
+                  <p key={error} role="alert" className="text-sm text-status-failed">
+                    {error}
+                  </p>
+                ))}
                 <Field label={t("sandbox.studio.mappingId")}>
                   <Input
                     value={mappingId}
@@ -792,11 +941,41 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                 </Field>
                 <Button
                   onClick={() => testMutation.mutate()}
-                  disabled={testMutation.isPending || !scriptId}
+                  disabled={
+                    testMutation.isPending || !scriptId || !savedLatest || fixtureErrors.length > 0
+                  }
                 >
                   <Play />
                   {t("sandbox.studio.runTest")}
                 </Button>
+                {testMutation.isError ? (
+                  <p role="alert" className="text-sm text-status-failed">
+                    {failedTestId ? (
+                      <>
+                        {t("workflows.run.errors.placementFailed.message")}{" "}
+                        <Link
+                          className="underline"
+                          to="/workflows/$runId"
+                          params={{ runId: failedTestId }}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {t("workflows.run.openFailedRun", { id: failedTestId.slice(0, 8) })}
+                        </Link>
+                      </>
+                    ) : testMutation.error instanceof ApiError &&
+                      testMutation.error.code === "FILE_INPUT_UNAVAILABLE" ? (
+                      t("jobs.invalidFiles", {
+                        fields: (testMutation.error.details as { fields: string }).fields,
+                      })
+                    ) : testMutation.error instanceof ApiError &&
+                      testMutation.error.status === 409 ? (
+                      t("sandbox.studio.staleRevision")
+                    ) : (
+                      toUserFacingError(testMutation.error, t("sandbox.studio.testFailed"))
+                    )}
+                  </p>
+                ) : null}
                 {testMutation.data ? (
                   <div className=" border-border p-3 text-xs">
                     <div className="font-medium">{testMutation.data.status}</div>

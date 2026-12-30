@@ -23,7 +23,9 @@ import {
 } from "../ui/dialog";
 import { Input, Textarea } from "../ui/input";
 import { CommercialBillTerms } from "./CommercialBillTerms";
+import { FederationFailure } from "./FederationFailure";
 import { FederationEmpty } from "./FederationLayout";
+import { hasCompactSignatureFormat } from "./signature-format";
 
 type Action =
   | { kind: "approve"; bill: CommercialBill }
@@ -399,7 +401,7 @@ function BillingPanel({
           {current.ledger?.lastError ? (
             <p role="status" className="break-words text-sm">
               {t("federation.commercial.checkConfiguration")}{" "}
-              <code>{current.ledger.lastError}</code>
+              <FederationFailure code={current.ledger.lastError} />
             </p>
           ) : null}
           {writable && current.ledger?.state === "needs_review" ? (
@@ -463,6 +465,7 @@ function BillingPanel({
                   {t("federation.agreements.counterpartySignature")}
                 </label>
                 <Textarea
+                  aria-invalid={!!signature.trim() && !hasCompactSignatureFormat(signature)}
                   id={`${id}-signature`}
                   value={signature}
                   maxLength={524288}
@@ -471,9 +474,14 @@ function BillingPanel({
                   onChange={(e) => setSignature(e.target.value)}
                   className="font-mono text-xs"
                 />
+                {!!signature.trim() && !hasCompactSignatureFormat(signature) && (
+                  <p role="alert" className="text-sm text-status-failed">
+                    {t("federation.signatureFormat")}
+                  </p>
+                )}
                 <Button
                   variant="outline"
-                  disabled={blocked || !signature.trim()}
+                  disabled={blocked || !hasCompactSignatureFormat(signature)}
                   onClick={() =>
                     review({
                       kind: "attach",

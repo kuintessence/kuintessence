@@ -4,7 +4,7 @@ import {
   workflowDsl,
 } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useBlocker, useNavigate } from "@tanstack/react-router";
+import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -22,13 +22,19 @@ import { useActiveOrganizationId } from "../../lib/active-organization";
 import { ApiError, api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
 import {
+  listAllNetDriveFiles,
+  netDriveFilesKey,
+  unavailableFileFields,
+} from "../../lib/netdrive-client";
+import { useOrganizationChangeGuard } from "../../lib/organization-change-guard";
+import {
   consumePendingTemplate,
   getWorkflowTemplate,
   listWorkflowTemplatePage,
 } from "../../lib/software-client";
 import { carryListReturn } from "../../lib/use-list-history";
 import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
-import { toUserFacingError } from "../../lib/user-facing-error";
+import { failedWorkflowRunId, toUserFacingError } from "../../lib/user-facing-error";
 import { estimateWorkflow } from "../../lib/workflow-estimate";
 import {
   applyWorkflowInputConfiguration,
@@ -62,7 +68,11 @@ import {
 } from "../workflow/WorkflowEditorShell";
 import { WorkflowCreationLayout } from "./WorkflowCreationLayout";
 import { type WorkflowCreationStep, WorkflowCreationStepper } from "./WorkflowCreationStepper";
-import { WorkflowInputsStep, type WorkflowInputsStepHandle } from "./WorkflowInputsStep";
+import {
+  displayCloudPath,
+  WorkflowInputsStep,
+  type WorkflowInputsStepHandle,
+} from "./WorkflowInputsStep";
 import {
   type WorkflowSource,
   WorkflowTemplateDecision,
@@ -242,6 +252,11 @@ function WorkflowForm() {
   const [draftUpdatedAt, setDraftUpdatedAt] = useState<string>();
   const [draftConflict, setDraftConflict] = useState<"changed" | "deleted" | null>(null);
   const saveInFlight = useRef(false);
+  const submitInFlight = useRef(false);
+  useOrganizationChangeGuard(
+    () => modified,
+    () => saveInFlight.current || busy,
+  );
   const blocker = useBlocker({
     shouldBlockFn: () => modified || saveInFlight.current || busy,
     enableBeforeUnload: () => modified || saveInFlight.current || busy,
@@ -259,6 +274,7 @@ function WorkflowForm() {
   const [associationPromptOpen, setAssociationPromptOpen] = useState(false);
   const [pendingStep, setPendingStep] = useState<WorkflowCreationStep | null>(null);
   const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
+  const [failedRunId, setFailedRunId] = useState<string | null>(null);
   const [submissionBlocks, setSubmissionBlocks] = useState<WorkflowPrerequisiteBlock[]>([]);
   const inputsStepRef = useRef<WorkflowInputsStepHandle>(null);
   const [placementDraft, setPlacementDraft] = useState<WorkflowPlacementDraft>({
@@ -287,6 +303,31 @@ function WorkflowForm() {
     retry: false,
   });
   const inputModel = byVersionInputsQ.data ?? baseInputModel;
+  const restoredFiles = useQuery({
+    queryKey: netDriveFilesKey(activeOrganizationId),
+    staleTime: 0,
+    queryFn: () => listAllNetDriveFiles(),
+    enabled: inputModel.files.some((field) => field.bound.length > 0),
+    retry: false,
+  });
+  // The YAML stores staging names, not the source directory. Resolve current
+  // cloud paths by immutable ID without changing the relative execution path.
+  const displayedBindings = useMemo(() => {
+    if (!restoredFiles.data) return bindings;
+    const paths = new Map(
+      restoredFiles.data.data.files
+        .filter((file) => file.canUse)
+        .map((file) => [file.id, displayCloudPath(file.path)]),
+    );
+    const result = { ...bindings };
+    for (const field of inputModel.files) {
+      result[field.key] = (bindings[field.key] ?? field.bound).map((file) => {
+        const path = file.source === "cloud" ? paths.get(file.id) : undefined;
+        return path ? { ...file, path } : file;
+      });
+    }
+    return result;
+  }, [restoredFiles.data, bindings, inputModel.files]);
 
   useEffect(() => {
     setValues((current) =>
@@ -325,8 +366,13 @@ function WorkflowForm() {
     );
   }, [inputModel]);
   const documentName = parsed.ok ? parsed.workflow.name : null;
+  // An incomplete graph temporarily has no parsed title. Recovering the same
+  // document must not undo a title entered while its nodes were invalid.
+  const lastDocumentName = useRef(documentName);
   useEffect(() => {
-    if (documentName !== null) setWorkflowName(documentName);
+    if (documentName === null || documentName === lastDocumentName.current) return;
+    lastDocumentName.current = documentName;
+    setWorkflowName(documentName);
   }, [documentName]);
 
   useEffect(() => {
@@ -376,6 +422,7 @@ function WorkflowForm() {
     [parsed],
   );
   const computeNodes = useMemo(() => workflowNodes.filter(isComputeEntry), [workflowNodes]);
+  const hasScripts = workflowNodes.some(({ node }) => node.type === "Script");
   const milestonePreferences = useQuery({
     queryKey: ["notifications", getAuthState().revision, "preferences"],
     queryFn: () => api.get<{ webhookUrl: string | null }>("/notifications/preferences"),
@@ -497,11 +544,13 @@ function WorkflowForm() {
     !parsed.ok && parsed.issues?.some((issue) => issue.path.includes("cases"));
   const editIssue = parsed.ok
     ? invalidNode
-    : t(
-        branchIncomplete
-          ? "workflows.creation.incompleteBranch"
-          : "workflows.creation.readiness.fixYaml",
-      );
+    : parsed.message.includes("invalid CEL expression")
+      ? t("workflows.creation.invalidExpression")
+      : t(
+          branchIncomplete
+            ? "workflows.creation.incompleteBranch"
+            : "workflows.creation.readiness.fixYaml",
+        );
   const emptyWorkflow = parsed.ok && parsedNodeCount === 0;
   const budgetValid = isWorkflowBudgetValid(placementDraft.budgetCap);
   const warnAboutBudget =
@@ -608,13 +657,7 @@ function WorkflowForm() {
     if (!parsed.ok) {
       setPendingTemplate(null);
       setActiveStep("edit");
-      toast.error(
-        t(
-          branchIncomplete
-            ? "workflows.creation.incompleteBranch"
-            : "workflows.creation.readiness.fixYaml",
-        ),
-      );
+      toast.error(editIssue);
       return false;
     }
     if (!workflowName.trim() || !budgetValid) {
@@ -684,16 +727,42 @@ function WorkflowForm() {
     }
   }
   async function onSubmit() {
-    if (busy || !workflowReady || activeStep !== "review") return;
+    if (submitInFlight.current || busy || !workflowReady || activeStep !== "review") return;
     const issue = nodeBlocker();
     if (issue) {
       toast.error(issue);
       return;
     }
     setSubmissionBlocks([]);
+    submitInFlight.current = true;
+    setFailedRunId(null);
     setBusy(true);
     try {
       const budgetCap = placementDraft.budgetCap.trim();
+      const references = inputModel.files.flatMap((field) =>
+        (bindings[field.key] ?? field.bound).map((file) => ({
+          id: file.id,
+          sha256: file.sha256,
+          descriptor: field.key,
+        })),
+      );
+      if (references.length) {
+        const listing = await listAllNetDriveFiles();
+        if (!isCurrentView()) return;
+        queryClient.setQueryData(netDriveFilesKey(activeOrganizationId), listing);
+        const missing = unavailableFileFields(references, listing.data.files);
+        if (missing.size) {
+          const fields = inputModel.files.filter((field) => missing.has(field.key));
+          setSubmitConfirmOpen(false);
+          setInputsConfirmed(false);
+          setActiveStep("inputs");
+          if (fields[0]) setFocusTarget(`workflow-file-${fields[0].key}`);
+          toast.error(
+            t("jobs.invalidFiles", { fields: fields.map((field) => field.descriptor).join(", ") }),
+          );
+          return;
+        }
+      }
       const r = await api.post<SubmitResp>("/workflows", {
         yaml,
         plannerMode: placementDraft.plannerMode,
@@ -707,10 +776,12 @@ function WorkflowForm() {
       void queryClient.invalidateQueries({ queryKey: ["dashboard", "workflows"] });
       if (!isCurrentView()) return;
       toast.success(
-        t("workflows.started", {
-          name: r.name ?? "workflow",
-          count: parsedNodeCount,
-        }),
+        r.status === "awaiting_approval"
+          ? t("workflows.run.awaitingApprovalNotice")
+          : t("workflows.started", {
+              name: r.name ?? "workflow",
+              count: parsedNodeCount,
+            }),
       );
       navigate({
         to: "/workflows/$runId",
@@ -721,8 +792,15 @@ function WorkflowForm() {
     } catch (err) {
       if (!isCurrentView()) return;
       if (err instanceof ApiError) setSubmissionBlocks(workflowPrerequisiteBlocks(err));
-      toast.error(toUserFacingError(err, t("workflows.submitFailed")));
+      const failedId = failedWorkflowRunId(err);
+      setFailedRunId(failedId);
+      toast.error(
+        failedId
+          ? t("workflows.run.errors.placementFailed.title")
+          : toUserFacingError(err, t("workflows.submitFailed")),
+      );
     } finally {
+      submitInFlight.current = false;
       if (isCurrentView()) setBusy(false);
     }
   }
@@ -1211,6 +1289,11 @@ function WorkflowForm() {
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
+            {hasScripts && (
+              <p role="note" className="text-sm">
+                {t("workflows.creation.scriptPlacement")}
+              </p>
+            )}
             <WorkflowCostSummary estimate={workflowEstimate} budgetCap={placementDraft.budgetCap} />
           </DialogBody>
           <DialogFooter className="flex flex-wrap gap-2 sm:justify-end">
@@ -1301,7 +1384,7 @@ function WorkflowForm() {
           ref={inputsStepRef}
           valueIssues={valueIssues}
           showMissingValues={showMissingValues}
-          bindings={bindings}
+          bindings={displayedBindings}
           candidates={candidates}
           confirmed={inputsConfirmed}
           datasetBindings={datasetBindings}
@@ -1328,9 +1411,29 @@ function WorkflowForm() {
         />
       ) : null}
 
+      {activeStep === "review" && failedRunId && (
+        <div role="alert" className="space-y-2 rounded-md border border-destructive p-3 text-sm">
+          <strong>{t("workflows.run.errors.placementFailed.title")}</strong>
+          <p>{t("workflows.run.errors.placementFailed.message")}</p>
+          <Link
+            to="/workflows/$runId"
+            params={{ runId: failedRunId }}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline"
+          >
+            {t("workflows.run.openFailedRun", { id: failedRunId.slice(0, 8) })}
+          </Link>
+        </div>
+      )}
+      {activeStep === "review" && hasScripts && (
+        <p role="note" className="text-sm">
+          {t("workflows.creation.scriptPlacement")}
+        </p>
+      )}
       {activeStep === "review" ? (
         <WorkflowReviewStep
-          bindings={bindings}
+          bindings={displayedBindings}
           datasetBindings={datasetBindings}
           datasetValidity={datasetValidity}
           edgeCount={parsedEdgeCount}

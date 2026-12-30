@@ -19,6 +19,7 @@ import { createLogger } from "@kuintessence/shared";
 import { z } from "zod";
 import {
   cancelAndConfirmStopped,
+  isTerminalSchedulerStatus,
   type JobSpec,
   type KuintessenceJobLookup,
   type SchedulerAdapter,
@@ -318,8 +319,9 @@ async function runLockedProbe(options: NativeRuntimeProbeOptions): Promise<strin
     const deadline = now() + (options.timeoutMs ?? 150_000);
     while (now() < deadline) {
       const status = await adapter.status(schedulerJobId);
-      if (status.status === "completed" || status.status === "failed") {
+      if (isTerminalSchedulerStatus(status.status)) {
         stopped = true;
+        if (status.status === "cancelled") throw new Error("Native Sandbox probe was cancelled");
         const stdout = await readFile(stdoutPath, "utf8").catch(() => "");
         const stderr = await readFile(stderrPath, "utf8").catch(() => "");
         if (status.status !== "completed" || status.exitCode !== 0) {

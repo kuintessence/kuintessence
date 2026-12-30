@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { getStoredActiveOrganizationId } from "./active-organization";
 import { getAuthSessionKey } from "./auth";
 
@@ -15,8 +15,11 @@ export function useWorkspaceGuard() {
     };
   }, []);
 
-  return () =>
-    mounted.current &&
-    getAuthSessionKey() === session &&
-    getStoredActiveOrganizationId() === organizationId;
+  return useCallback(
+    () =>
+      mounted.current &&
+      getAuthSessionKey() === session &&
+      getStoredActiveOrganizationId() === organizationId,
+    [session, organizationId],
+  );
 }

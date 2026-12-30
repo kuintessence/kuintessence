@@ -37,6 +37,7 @@ import {
 import { Input } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
 import { ResourceSelectField } from "../ui/resource-select-field";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 import { ClusterStoragePolicyEditor } from "./ClusterStoragePolicyEditor";
 
 interface ClusterFileRootsResponse {
@@ -81,7 +82,7 @@ function parseVisibleOrgIds(text: string): string[] {
   return [
     ...new Set(
       text
-        .split(/[\s,]+/)
+        .split(/[\s,，]+/)
         .map((item) => item.trim())
         .filter(Boolean),
     ),
@@ -138,7 +139,6 @@ export function ClusterFileRootsPanel() {
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [expandedPolicyRootIds, setExpandedPolicyRootIds] = useState<Set<string>>(new Set());
-  const loadFailedLabel = t("settings.clusterFileRoots.loadFailed");
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -151,11 +151,11 @@ export function ClusterFileRootsPanel() {
       setRoots([]);
       setDrafts({});
       setChecks({});
-      setLoadError(formatError(err, loadFailedLabel));
+      setLoadError(formatError(err, ""));
     } finally {
       setLoading(false);
     }
-  }, [loadFailedLabel]);
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -203,6 +203,11 @@ export function ClusterFileRootsPanel() {
       });
       setRoots((prev) => prev.map((root) => (root.id === id ? updated : root)));
       setDrafts((prev) => ({ ...prev, [id]: rootToDraft(updated) }));
+      setChecks((previous) => {
+        const next = { ...previous };
+        delete next[id];
+        return next;
+      });
       toast.success(t("settings.clusterFileRoots.saved"));
     } catch (err) {
       toast.error(`${t("settings.clusterFileRoots.saveFailed")}: ${formatError(err, "")}`);
@@ -267,6 +272,11 @@ export function ClusterFileRootsPanel() {
   };
 
   const selectedRoot = roots.find((root) => root.id === selectedId);
+  const creatingDirty = showCreate && JSON.stringify(newRoot) !== JSON.stringify(EMPTY_NEW_ROOT);
+  const editingDirty =
+    !!selectedRoot &&
+    JSON.stringify(drafts[selectedRoot.id]) !== JSON.stringify(rootToDraft(selectedRoot));
+  const saving = creating || savingId !== null || deleting;
   const openRoot = (root: ClusterFileRootView) => {
     setDrafts((prev) => ({ ...prev, [root.id]: rootToDraft(root) }));
     setSelectedId(root.id);
@@ -317,6 +327,7 @@ export function ClusterFileRootsPanel() {
     {
       id: "organization",
       accessorFn: (root) => organizationName(root.providerOrgId),
+      cell: ({ row }) => organizationName(row.original.providerOrgId),
       header: t("settings.clusterFileRoots.providerOrgId"),
       size: 150,
     },
@@ -324,7 +335,18 @@ export function ClusterFileRootsPanel() {
       accessorKey: "path",
       header: t("settings.clusterFileRoots.path"),
       size: 215,
-      cell: ({ row }) => <span className="font-mono text-xs">{row.original.path}</span>,
+      cell: ({ row: { original: root } }) => {
+        const agent = agents.find((item) => item.agentId === root.agentId);
+        return (
+          <div className="space-y-1 text-xs [overflow-wrap:anywhere]">
+            <span className="block font-mono">{root.path}</span>
+            <span className="block text-muted-foreground">
+              {t("settings.clusterFileRoots.agentId")} ·{" "}
+              {agent?.siteName ?? root.agentId ?? t("settings.clusterFileRoots.unboundAgent")}
+            </span>
+          </div>
+        );
+      },
     },
     {
       id: "status",
@@ -332,9 +354,12 @@ export function ClusterFileRootsPanel() {
       header: t("operations.users.status"),
       size: 100,
       cell: ({ row }) => (
-        <Badge variant={row.original.enabled ? "running" : "cancelled"}>
-          {t(row.original.enabled ? "cp.common.enabled" : "cp.common.disabled")}
-        </Badge>
+        <div className="flex flex-wrap gap-1">
+          <Badge variant={row.original.enabled ? "running" : "cancelled"}>
+            {t(row.original.enabled ? "cp.common.enabled" : "cp.common.disabled")}
+          </Badge>
+          {selectedId !== row.original.id && <RootCheckBadge check={checks[row.original.id]} />}
+        </div>
       ),
     },
     {
@@ -367,6 +392,11 @@ export function ClusterFileRootsPanel() {
 
   return (
     <Card data-testid="cluster-file-roots-panel">
+      <UnsavedChangesDialog
+        title={t("settings.clusterFileRoots.title")}
+        changed={() => creatingDirty || editingDirty || saving}
+        saving={saving}
+      />
       <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 space-y-0 px-0">
         <div>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -382,10 +412,14 @@ export function ClusterFileRootsPanel() {
           >
             {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw />}
           </RefreshButton>
-          {!mobileReadOnly && !loadError && (
+          {!mobileReadOnly && loadError === null && (
             <Button
               type="button"
-              onClick={() => setShowCreate(!showCreate)}
+              onClick={() => {
+                if (creatingDirty && !window.confirm(t("common.discardConfirm"))) return;
+                if (showCreate) setNewRoot(EMPTY_NEW_ROOT);
+                setShowCreate(!showCreate);
+              }}
               aria-expanded={showCreate}
               aria-controls={showCreate ? "cluster-file-root-create" : undefined}
               disabled={creating}
@@ -417,12 +451,12 @@ export function ClusterFileRootsPanel() {
         ) : directory.isPending ? (
           <p role="status">{t("common.loading")}</p>
         ) : null}
-        {loadError ? (
+        {loadError !== null ? (
           <div className=" p-3 text-sm text-status-failed" data-testid="cluster-file-roots-error">
-            {loadError}
+            {loadError || t("settings.clusterFileRoots.loadFailed")}
           </div>
         ) : null}
-        {!loadError ? (
+        {loadError === null ? (
           <>
             <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
               <Badge variant="outline">
@@ -573,9 +607,11 @@ export function ClusterFileRootsPanel() {
         ) : null}
       </CardContent>
       <Dialog
-        open={!!selectedRoot && !loadError}
+        open={!!selectedRoot && loadError === null}
         onOpenChange={(open) => {
-          if (!open && !savingId) setSelectedId(null);
+          if (open || savingId) return;
+          if (editingDirty && !window.confirm(t("common.discardConfirm"))) return;
+          setSelectedId(null);
         }}
       >
         {selectedRoot &&
@@ -709,7 +745,7 @@ export function ClusterFileRootsPanel() {
           })()}
       </Dialog>
       <Dialog
-        open={!!deleteTarget && !loadError && !mobileReadOnly}
+        open={!!deleteTarget && loadError === null && !mobileReadOnly}
         onOpenChange={(open) => {
           if (!open && !deleting) setDeleteTarget(null);
         }}

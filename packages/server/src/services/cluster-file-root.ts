@@ -119,29 +119,41 @@ export class ClusterFileRootService {
     await this.assertProviderThroughSpice(providerOrgId, ctx, localAllowed);
 
     const now = new Date();
-    const [row] = await this.db
-      .insert(clusterFileRoots)
-      .values({
-        label: input.label,
-        providerOrgId,
-        agentId: input.agentId ?? null,
-        path: normalizeClusterRootPath(input.path),
-        capacityBytes: input.capacityBytes ?? null,
-        visibleOrgIds: input.visibleOrgIds,
-        enabled: input.enabled,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning();
-    if (!row) {
-      throw new AppError(
-        ErrorCode.INTERNAL_ERROR,
-        "Cluster file root insert returned no rows",
-        500,
-      );
-    }
-    await this.authz?.enqueueMany(clusterFileRootTuples(row, "create"));
-    return toView(row);
+    const created = await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(clusterFileRoots)
+        .values({
+          label: input.label,
+          providerOrgId,
+          agentId: input.agentId ?? null,
+          path: normalizeClusterRootPath(input.path),
+          capacityBytes: input.capacityBytes ?? null,
+          visibleOrgIds: input.visibleOrgIds,
+          enabled: input.enabled,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+      if (!row) {
+        throw new AppError(
+          ErrorCode.INTERNAL_ERROR,
+          "Cluster file root insert returned no rows",
+          500,
+        );
+      }
+      if (ctx.userId) {
+        await tx.insert(auditLog).values({
+          actor: ctx.userId,
+          orgId: row.providerOrgId,
+          target: row.id,
+          action: "cluster_file_root.create",
+          diff: { after: { label: row.label, agentId: row.agentId, enabled: row.enabled } },
+        });
+      }
+      return row;
+    });
+    await this.authz?.enqueueMany(clusterFileRootTuples(created, "create"));
+    return toView(created);
   }
 
   async listAdmin(ctx: ClusterFileRootAccessContext): Promise<ClusterFileRootView[]> {
@@ -178,20 +190,39 @@ export class ClusterFileRootService {
       assertManage(row.providerOrgId, ctx);
     }
     await this.assertThroughSpice(row, "manage", ctx, localAllowed);
-    const [updated] = await this.db
-      .update(clusterFileRoots)
-      .set({
-        ...patch,
-        agentId: patch.agentId === undefined ? undefined : patch.agentId,
-        path: patch.path === undefined ? undefined : normalizeClusterRootPath(patch.path),
-        capacityBytes: patch.capacityBytes === undefined ? undefined : patch.capacityBytes,
-        updatedAt: new Date(),
-      })
-      .where(eq(clusterFileRoots.id, id))
-      .returning();
-    if (!updated) {
-      throw new AppError(ErrorCode.NOT_FOUND, `Cluster file root ${id} not found`, 404);
-    }
+    const updated = await this.db.transaction(async (tx) => {
+      const [saved] = await tx
+        .update(clusterFileRoots)
+        .set({
+          ...patch,
+          agentId: patch.agentId === undefined ? undefined : patch.agentId,
+          path: patch.path === undefined ? undefined : normalizeClusterRootPath(patch.path),
+          capacityBytes: patch.capacityBytes === undefined ? undefined : patch.capacityBytes,
+          updatedAt: new Date(),
+        })
+        .where(eq(clusterFileRoots.id, id))
+        .returning();
+      if (!saved) {
+        throw new AppError(ErrorCode.NOT_FOUND, `Cluster file root ${id} not found`, 404);
+      }
+      if (ctx.userId) {
+        await tx.insert(auditLog).values({
+          actor: ctx.userId,
+          orgId: saved.providerOrgId,
+          target: id,
+          action: "cluster_file_root.update",
+          diff: {
+            after: {
+              label: saved.label,
+              agentId: saved.agentId,
+              enabled: saved.enabled,
+              changedFields: Object.keys(patch),
+            },
+          },
+        });
+      }
+      return saved;
+    });
     await this.authz?.enqueueMany([
       ...clusterFileRootTuples(row, "delete"),
       ...clusterFileRootTuples(updated, "create"),

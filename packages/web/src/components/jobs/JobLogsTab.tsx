@@ -5,7 +5,7 @@ import "@xterm/xterm/css/xterm.css";
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError, api } from "../../lib/api-client";
+import { ApiError, api, saveBlob } from "../../lib/api-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { useTheme } from "../ThemeProvider";
 import { Button } from "../ui/button";
@@ -16,10 +16,20 @@ interface LogsResp {
 
 const POLL_MS = 3_000;
 
-export function JobLogsTab({ jobId, status }: { jobId: string; status?: string }) {
+interface JobLogsTabProps {
+  jobId: string;
+  status?: string;
+  exitCode?: number | null;
+}
+
+export function JobLogsTab({ jobId, status, exitCode }: JobLogsTabProps) {
   const { t } = useTranslation();
   const { resolved } = useTheme();
   const terminal = ["cancelled", "failed", "completed"].includes(status?.toLowerCase() ?? "");
+  const exitSummary =
+    terminal && exitCode != null ? (
+      <p className="text-sm">{t("jobs.overview.exitCode", { value: exitCode })}</p>
+    ) : null;
   const logsQ = useQuery({
     queryKey: ["job-logs", jobId],
     queryFn: () => api.get<LogsResp>(`/jobs/${jobId}/logs?text=1`),
@@ -37,13 +47,16 @@ export function JobLogsTab({ jobId, status }: { jobId: string; status?: string }
     logsQ.error.status === 409
   ) {
     return (
-      <p
-        role="status"
-        className="py-3 text-sm text-muted-foreground"
-        data-testid="job-logs-unavailable"
-      >
-        {t(terminal ? "jobs.logs.noSchedulerLog" : "jobs.logs.waitingForScheduler")}
-      </p>
+      <>
+        {exitSummary}
+        <p
+          role="status"
+          className="py-3 text-sm text-muted-foreground"
+          data-testid="job-logs-unavailable"
+        >
+          {t(terminal ? "jobs.logs.noSchedulerLog" : "jobs.logs.waitingForScheduler")}
+        </p>
+      </>
     );
   }
   const error = logsQ.error
@@ -55,6 +68,7 @@ export function JobLogsTab({ jobId, status }: { jobId: string; status?: string }
 
   return (
     <div className="space-y-2" data-testid="job-logs-tab">
+      {exitSummary}
       {logsQ.isPending ? (
         <div role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
           <Loader2 className="h-3 w-3 animate-spin" /> {t("jobs.logs.connecting")}
@@ -84,7 +98,19 @@ export function JobLogsTab({ jobId, status }: { jobId: string; status?: string }
         </p>
       ) : null}
       {logsQ.isSuccess && text ? (
-        <LogTerminal key={`${jobId}:${resolved}`} theme={resolved} text={text} />
+        <>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              saveBlob(new Blob([text], { type: "text/plain;charset=utf-8" }), `job-${jobId}.log`)
+            }
+          >
+            {t("jobs.logs.downloadDisplayed")}
+          </Button>
+          <LogTerminal key={`${jobId}:${resolved}`} theme={resolved} text={text} />
+        </>
       ) : null}
     </div>
   );

@@ -1108,7 +1108,7 @@ test("Slurm stop confirmation excludes resumable and unknown states", async () =
   await expect(adapter.confirmStopped("42")).rejects.toThrow("Unknown Slurm");
   expect(await adapter.confirmStopped("42")).toBe(true);
   expect(calls.at(-1)).toContain(
-    "--format=State%64,ExitCode,JobIDRaw,ElapsedRaw,AllocCPUS,TotalCPU",
+    "--format=State%64,ExitCode,JobIDRaw,ElapsedRaw,AllocCPUS,TotalCPU,Submit,Start,End",
   );
 });
 
@@ -1412,7 +1412,9 @@ test("status control commands have deadlines and accounting states are not trunc
       expect(options?.timeoutMs).toBe(10_000);
       if (argv[0] === "squeue") return { exitCode: 0, stdout: "", stderr: "" };
       if (argv[0] === "sacct") {
-        expect(argv).toContain("--format=State%64,ExitCode,JobIDRaw,ElapsedRaw,AllocCPUS,TotalCPU");
+        expect(argv).toContain(
+          "--format=State%64,ExitCode,JobIDRaw,ElapsedRaw,AllocCPUS,TotalCPU,Submit,Start,End",
+        );
         return { exitCode: 0, stdout: "", stderr: "" };
       }
       return { exitCode: 0, stdout: "JobId=123 JobState=OUT_OF_MEMORY ExitCode=0:9", stderr: "" };

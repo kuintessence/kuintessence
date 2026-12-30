@@ -70,6 +70,13 @@ function PolicyEditor({ scope, versionId }: { scope: ApiOrganizationScope; versi
     );
   const enabled =
     policy?.status === "active" && (!policy.expiresAt || Date.parse(policy.expiresAt) > Date.now());
+  const status = enabled
+    ? "allowed"
+    : policy?.status === "revoked"
+      ? "revoked"
+      : policy?.status === "expired" || policy?.status === "active"
+        ? "expired"
+        : "notAllowed";
   const mutation = useMutation({
     mutationFn: async (allow: boolean) => {
       if (readOnly || needsRefresh || query.isError || !query.data?.editable)
@@ -141,8 +148,8 @@ function PolicyEditor({ scope, versionId }: { scope: ApiOrganizationScope; versi
             <dt className="text-muted-foreground">{t("cp.data.disclosure.scope")}</dt>
             <dd>{t("cp.data.disclosure.scopeValue")}</dd>
             <dt className="text-muted-foreground">{t("cp.data.disclosure.status")}</dt>
-            <dd>{t(enabled ? "cp.data.disclosure.allowed" : "cp.data.disclosure.notAllowed")}</dd>
-            {policy?.expiresAt ? (
+            <dd>{t(`cp.data.disclosure.${status}`)}</dd>
+            {policy?.expiresAt && (enabled || status === "expired") ? (
               <>
                 <dt className="text-muted-foreground">{t("cp.data.disclosure.expiry")}</dt>
                 <dd className="tabular-nums">

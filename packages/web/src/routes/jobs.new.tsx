@@ -9,6 +9,7 @@ import { Button } from "../components/ui/button";
 import { useActiveOrganizationId } from "../lib/active-organization";
 import { api } from "../lib/api-client";
 import { getAuthState } from "../lib/auth";
+import { useOrganizationChangeGuard } from "../lib/organization-change-guard";
 
 export const Route = createFileRoute("/jobs/new")({
   validateSearch: (search) => ({
@@ -30,6 +31,10 @@ function NewJobRoute() {
   const remember = useContext(JobSubmissionReceipt);
   const organization = useActiveOrganizationId();
   const submitting = useRef(false);
+  useOrganizationChangeGuard(
+    () => false,
+    () => submitting.current,
+  );
   useBlocker({
     shouldBlockFn: () => submitting.current,
     enableBeforeUnload: () => submitting.current,

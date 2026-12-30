@@ -276,7 +276,7 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
               <div className="px-3 py-2 font-medium">
                 {t("jobs.files.stagePath", { defaultValue: "Stage path" })}
               </div>
-              <div className="w-24" />
+              <div className="w-56" />
             </div>
             <div className="divide-y divide-border">
               {inputs.map((file) => {
@@ -314,11 +314,12 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
                         {file.stagePath}
                       </div>
                     </div>
-                    <div className="@lg:w-24 @lg:px-2">
-                      <div className="flex gap-1 @lg:justify-end">
+                    <div className="@lg:w-56 @lg:px-2">
+                      <div className="flex flex-wrap gap-1 @lg:justify-end">
                         <Button
                           variant="ghost"
-                          size="icon"
+                          size="sm"
+                          className="h-9 px-2"
                           aria-label={t("jobs.files.downloadInput", { name: source })}
                           title={t("jobs.files.downloadInput", { name: source })}
                           data-testid={`job-file-input-download-${file.fileMetadataId}`}
@@ -330,10 +331,12 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
                           }
                         >
                           <Download />
+                          {t("common.download")}
                         </Button>
                         <Button
                           variant="ghost"
-                          size="icon"
+                          size="sm"
+                          className="h-9 px-2"
                           aria-label={t("jobs.files.openCloudDirectory", { path: source })}
                           title={t("jobs.files.openCloudDirectory", { path: source })}
                           data-testid={`job-file-input-open-${file.fileMetadataId}`}
@@ -347,6 +350,7 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
                           }
                         >
                           <FolderOpen />
+                          {t("jobs.files.browseDrive")}
                         </Button>
                       </div>
                     </div>
@@ -500,11 +504,12 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
                         </p>
                       )}
                     </div>
-                    <div className="flex gap-1 @lg:justify-end">
+                    <div className="flex flex-wrap gap-1 @lg:justify-end">
                       {canDownloadCluster ? (
                         <Button
                           variant="ghost"
-                          size="icon"
+                          size="sm"
+                          className="h-9 px-2"
                           aria-label={t("jobs.files.downloadClusterOutput", {
                             name: output.path,
                           })}
@@ -513,11 +518,13 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
                           onClick={() => handleClusterDownload(output.path)}
                         >
                           <HardDriveDownload />
+                          {t("common.download")}
                         </Button>
                       ) : null}
                       <Button
                         variant="ghost"
-                        size="icon"
+                        size="sm"
+                        className="h-9 px-2"
                         aria-label={t("jobs.files.openCloudDirectory", { path: outputPrefix })}
                         title={t("jobs.files.openCloudDirectory", { path: outputPrefix })}
                         data-testid={`job-file-output-open-${output.descriptor}`}
@@ -530,6 +537,7 @@ export function JobFilesTab({ job, loading }: JobFilesTabProps) {
                         }
                       >
                         <FolderOpen />
+                        {t("jobs.files.browseDrive")}
                       </Button>
                     </div>
                   </div>

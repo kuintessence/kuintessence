@@ -80,11 +80,14 @@ export function isStdinTextSlot(pkg: UsecasePackage, descriptor: string): boolea
   return slot?.refMaterials.some((ref) => ref.kind === "StdinRef") ?? false;
 }
 
+export function isScriptDescriptor(name: string) {
+  return ["script", "shell", "shell_script", "command", "cmd"].includes(name.trim().toLowerCase());
+}
+
 function isInternalScriptSlot(slot: UsecasePackage["spec"]["usecase"]["inputSlots"][number]) {
-  const normalized = slot.descriptor.trim().toLowerCase();
   return (
     slot.kind === "Text" &&
-    ["script", "shell", "shell_script", "command", "cmd"].includes(normalized) &&
+    isScriptDescriptor(slot.descriptor) &&
     slot.refMaterials.some((ref) => ref.kind === "ArgRef" || ref.kind === "StdinRef")
   );
 }

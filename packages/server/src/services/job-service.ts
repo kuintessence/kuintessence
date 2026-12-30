@@ -66,6 +66,7 @@ import { frozenAuthorizationSubjects } from "./authorization-subjects";
 import type { DataRequirement } from "./data-prerequisite";
 import { PgDataPrerequisiteRepository } from "./data-prerequisite-repository-drizzle";
 import { persistJobCancellations } from "./job-cancellation";
+import { compactJobIdPattern } from "./job-search";
 import type { JobUsageRecord } from "./metering";
 import {
   loadQueueProfile,
@@ -189,8 +190,21 @@ export interface JobSubmitOptions {
 
 export interface SchedulerRuntimeDetails {
   accounting?: SchedulerAccounting;
+  schedulerStartedAt?: string;
+  schedulerCompletedAt?: string;
   node?: string;
   reason?: string | null;
+}
+
+// Some schedulers report only whole seconds. Never extend billed time before submission.
+function schedulerEventTime(value: string | undefined, submitted: Date, received: Date) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}T.*Z$/.test(value)) return undefined;
+  const timestamp = Date.parse(value);
+  const earliest = submitted.getTime();
+  if (!Number.isFinite(timestamp) || timestamp < earliest - 999 || timestamp > received.getTime()) {
+    return undefined;
+  }
+  return new Date(Math.max(earliest, timestamp));
 }
 
 export interface QueueAuditSnapshot {
@@ -252,7 +266,8 @@ function jobListFilters(options: JobListOptions): SQL[] {
   const query = options.query?.trim();
   if (query) {
     const pattern = `%${query}%`;
-    const textFilter = or(ilike(jobs.name, pattern), sql`${jobs.id}::text ILIKE ${pattern}`);
+    const identifier = compactJobIdPattern(query) ?? pattern;
+    const textFilter = or(ilike(jobs.name, pattern), sql`${jobs.id}::text ILIKE ${identifier}`);
     if (textFilter) {
       filters.push(textFilter);
     }
@@ -1109,6 +1124,23 @@ export class JobService {
         (schedulerDetails?.reason !== undefined && current.reason !== schedulerDetails.reason);
       if (!statusChanged) return current;
 
+      // A queued job may finish while the agent is disconnected. Use its execution
+      // interval even if both events arrive together after reconnecting.
+      const timing =
+        expectedAgentId && (schedulerJobId || current.schedulerJobId)
+          ? schedulerDetails
+          : undefined;
+      const schedulerStart = schedulerEventTime(
+        timing?.schedulerStartedAt,
+        current.submittedAt,
+        now,
+      );
+      const schedulerEnd = isTerminal
+        ? schedulerEventTime(timing?.schedulerCompletedAt, current.submittedAt, now)
+        : undefined;
+      const startedAt = schedulerStart ?? current.startedAt ?? schedulerEnd ?? now;
+      const completedAt = schedulerEnd && schedulerEnd >= startedAt ? schedulerEnd : now;
+
       const [written] = await tx
         .update(jobs)
         .set({
@@ -1123,10 +1155,8 @@ export class JobService {
                 collectedOutputs: current.restrictedNoEgress ? {} : collectedOutputs,
               }
             : {}),
-          ...(status === JobStatus.RUNNING || isTerminal
-            ? { startedAt: current.startedAt ?? now }
-            : {}),
-          ...(isTerminal ? { completedAt: current.completedAt ?? now } : {}),
+          ...(status === JobStatus.RUNNING || isTerminal ? { startedAt } : {}),
+          ...(isTerminal ? { completedAt: current.completedAt ?? completedAt } : {}),
           ...(status === JobStatus.CANCELLED
             ? { revokedEpoch: Math.max(current.revokedEpoch, current.dispatchEpoch + 1) }
             : {}),

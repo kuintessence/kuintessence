@@ -52,10 +52,12 @@ export interface PreparedDataDelivery {
   protectedPath: boolean;
 }
 
+type ObjectDownload = (url: string, init: RequestInit) => Promise<Response>;
+
 export interface DataDeliveryExecutorOptions {
   roots: AgentDataRoots;
   readonlyMountDriver?: TrustedReadonlyMountDriver;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: ObjectDownload;
   now?: () => number;
 }
 
@@ -71,7 +73,7 @@ export interface DataDeliveryPrepareOptions {
  * become filesystem paths without both root and relative-path validation.
  */
 export class DataDeliveryExecutor {
-  private readonly fetchImpl: typeof fetch;
+  private readonly fetchImpl: ObjectDownload;
   private readonly preparedMounts = new Map<
     string,
     { jobRoot: string; items: PreparedDataDelivery[] }
@@ -315,7 +317,7 @@ function assertInside(root: string, target: string, label: string): void {
 }
 
 async function downloadVerified(
-  fetchImpl: typeof fetch,
+  fetchImpl: ObjectDownload,
   url: string,
   target: string,
   expectedSha256: string,

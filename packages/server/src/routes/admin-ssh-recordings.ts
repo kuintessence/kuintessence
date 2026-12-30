@@ -14,10 +14,12 @@
  * The cast replays in any asciinema player; the web Settings → "SSH session
  * playback" view (SshRecordingPlayer) drives these endpoints.
  */
-import type { PgDb } from "@kuintessence/db";
+import { type PgDb, users } from "@kuintessence/db";
 import { AppError, authorizeResourceAccess, ErrorCode } from "@kuintessence/shared";
+import { inArray } from "drizzle-orm";
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { z } from "zod";
 import {
   type AgentProviderOrgResolver,
   agentResourceFromProviderOrg,
@@ -29,6 +31,7 @@ import {
   deleteRecordingRow,
   listRecordings,
   listRecordingsBySessionIds,
+  type RecordingIndexRow,
 } from "../auth/ssh-recording-store";
 import type { AuthzService } from "../authz/service";
 import { type BoundPrincipal, hasAuditReadonlyCapability } from "../middleware/principal-binder";
@@ -76,12 +79,34 @@ export function createAdminSshRecordingRoutes(
     return authorizeResourceAccess(ownershipPrincipalFromContext(c), resource, action).allowed;
   }
 
+  async function recordingList(c: Context, recordings: RecordingIndexRow[]) {
+    // Keep the recorded identifier immutable. Only platform administrators can
+    // look up current account emails, and only for sessions visible to them.
+    const principal = c.get("principal" as never) as BoundPrincipal | undefined;
+    if (principal?.role !== "platform_admin") return { recordings };
+    const ids = [...new Set(recordings.map((recording) => recording.user))].filter(
+      (id) => z.uuid().safeParse(id).success,
+    );
+    if (!ids.length) return { recordings };
+    const accounts = await db
+      .select({ id: users.id, email: users.email })
+      .from(users)
+      .where(inArray(users.id, ids));
+    const emails = new Map(accounts.map((account) => [account.id, account.email]));
+    return {
+      recordings: recordings.map((recording) => ({
+        ...recording,
+        accountEmail: emails.get(recording.user),
+      })),
+    };
+  }
+
   r.get("/admin/ssh-recordings", async (c) => {
     assertLocalAdminSurface(c, opts.authz, "read");
     const actorUserId = requireCanonicalSshRecordingAdminActor(c);
     if (opts.authz?.mode === "enforce") {
       const visibleIds = await lookupSshRecordingIds(opts.authz, actorUserId);
-      return c.json({ recordings: await listRecordingsBySessionIds(db, visibleIds) });
+      return c.json(await recordingList(c, await listRecordingsBySessionIds(db, visibleIds)));
     }
     const recordings = await listRecordings(db);
     const visible: typeof recordings = [];
@@ -101,7 +126,7 @@ export function createAdminSshRecordingRoutes(
         visible.push(recording);
       }
     }
-    return c.json({ recordings: visible });
+    return c.json(await recordingList(c, visible));
   });
 
   r.get("/admin/ssh-recordings/:agentId/:sessionId", async (c) => {

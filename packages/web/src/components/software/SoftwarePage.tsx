@@ -31,6 +31,7 @@ import {
   completeDownstreamSoftwareGrants,
   createSoftwareAccessRequest,
   forkOfficialSoftwareAsset,
+  getSoftwareReviewDetail,
   listSoftwareAccessRequests,
   listSoftwareMirrorCacheStatus,
   listSoftwareReviewQueue,
@@ -40,7 +41,7 @@ import {
   updateSoftwareAssetLifecycle,
 } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
-import { formatVersion } from "../../lib/format";
+import { formatVersion, statusLabel } from "../../lib/format";
 import {
   deleteSpackCatalogPackage,
   listSpackCatalog,
@@ -181,9 +182,10 @@ export function SoftwarePage() {
     if (isCurrentView()) toast.error(toUserFacingError(error, fallback));
   }
   const role = getAuthState().role;
-  const { canPublish } = useSoftwarePublishingAccess();
+  const { canPublish, desktopRequired } = useSoftwarePublishingAccess();
   const canManagePlatform = role === "platform_admin" || role === "super_admin";
   const canManageOrganization = canPublish;
+  const canEditPlatform = canManagePlatform && !desktopRequired;
   const [managementOpen, setManagementOpen] = useState(false);
   const management = useRef<HTMLDetailsElement>(null);
   const reviewRequested = softwareHash.replace(/^#/, "") === "access-requests";
@@ -194,7 +196,16 @@ export function SoftwarePage() {
   }, [canManagePlatform, reviewRequested]);
   const [requestedAsset, setRequestedAsset] = useState<SoftwareAssetSummary | null>(null);
   const [requestReason, setRequestReason] = useState("");
+  function closeRequest() {
+    if (!requestReason.trim() || window.confirm(t("common.discardConfirm")))
+      setRequestedAsset(null);
+  }
   const activeTab = resolveSoftwareSection(softwarePathname, softwareHash) ?? "templates";
+  useEffect(() => {
+    if (activeTab === "spack") return;
+    setRequestedAsset(null);
+    setRequestReason("");
+  }, [activeTab]);
   const { filters, setFilters, position } = useListHistory(
     "/software",
     {
@@ -420,7 +431,8 @@ export function SoftwarePage() {
   const isMissing =
     activeDirectoryError instanceof SoftwareError &&
     (activeDirectoryError.status === 404 || activeDirectoryError.status === 503);
-  const canRequestAccess = !accessRequestsLoadError && !myAccessRequestsQ.isPending;
+  const canRequestAccess =
+    !desktopRequired && !accessRequestsLoadError && !myAccessRequestsQ.isPending;
   const alreadyRequested = accessRequests.some(
     (request) =>
       request.asset.id === requestedAsset?.id &&
@@ -533,7 +545,8 @@ export function SoftwarePage() {
     mutationFn: forkOfficialSoftwareAsset,
     onSuccess: () => {
       reportSuccess(t("software.governance.forked"));
-      void queryClient.invalidateQueries({ queryKey: ["software-spack-catalog"] });
+      refreshAll();
+      void queryClient.invalidateQueries({ queryKey: ["sandbox-script"] });
     },
     onError: reportReviewError,
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["software-review-queue"] }),
@@ -569,6 +582,9 @@ export function SoftwarePage() {
 
   return (
     <PageShell data-testid="software-page">
+      {desktopRequired && (
+        <p className="text-sm text-muted-foreground">{t("software.manage.useDesktop")}</p>
+      )}
       <PageHeader
         title={t("software.title")}
         mapAction={
@@ -610,6 +626,7 @@ export function SoftwarePage() {
 
       {canManagePlatform ? (
         <SoftwareGovernancePanel
+          readOnly={desktopRequired}
           assets={reviewQueue?.data ?? []}
           pendingCount={reviewQueue?.pending ?? 0}
           approvedCount={reviewQueue ? reviewQueue.total - reviewQueue.pending : 0}
@@ -689,6 +706,7 @@ export function SoftwarePage() {
               refresh={() =>
                 void queryClient.invalidateQueries({ queryKey: ["software-access-requests"] })
               }
+              readOnly={desktopRequired}
               decide={reviewSoftwareAccessRequest}
             />
           )}
@@ -721,7 +739,7 @@ export function SoftwarePage() {
         <Dialog
           open
           onOpenChange={(open) => {
-            if (!open && !requestAccess.isPending) setRequestedAsset(null);
+            if (!open && !requestAccess.isPending) closeRequest();
           }}
         >
           <DialogContent
@@ -753,11 +771,7 @@ export function SoftwarePage() {
               )}
             </DialogBody>
             <DialogFooter>
-              <Button
-                variant="outline"
-                disabled={requestAccess.isPending}
-                onClick={() => setRequestedAsset(null)}
-              >
+              <Button variant="outline" disabled={requestAccess.isPending} onClick={closeRequest}>
                 {t("common.cancel")}
               </Button>
               <Button
@@ -834,7 +848,7 @@ export function SoftwarePage() {
             directoryLoading
           ) : (
             <WorkflowTemplatesPanel
-              canManage={canManagePlatform}
+              canManage={canEditPlatform}
               favorites={favorites}
               hasFilter={hasTemplateFilter}
               hasNext={templatePageResult?.hasNext ?? false}
@@ -907,7 +921,7 @@ export function SoftwarePage() {
           ) : (
             <SpackSoftwarePanel
               canManage={canManageOrganization}
-              canManagePlatform={canManagePlatform}
+              canManagePlatform={canEditPlatform}
               favorites={favorites}
               activeOrganizationId={activeOrganizationId}
               removeCatalogPackage={(id, onSuccess) =>
@@ -1191,6 +1205,7 @@ const decisionLabels = {
 type AssetDecision = keyof typeof decisionLabels;
 
 function SoftwareGovernancePanel({
+  readOnly,
   assets,
   completeGrants,
   forkAsset,
@@ -1212,8 +1227,9 @@ function SoftwareGovernancePanel({
   pageCount: number;
   setPage: (page: number) => void;
   creatingFork: boolean;
+  readOnly: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const isCurrentView = useWorkspaceGuard();
   const [selected, setSelected] = useState<{
@@ -1221,6 +1237,9 @@ function SoftwareGovernancePanel({
     decision: AssetDecision;
   } | null>(null);
   const [opinion, setOpinion] = useState("");
+  function closeDecision() {
+    if (!opinion.trim() || window.confirm(t("common.discardConfirm"))) setSelected(null);
+  }
   const current =
     selected &&
     assets.some(
@@ -1229,6 +1248,15 @@ function SoftwareGovernancePanel({
         asset.updatedAt === selected.asset.updatedAt &&
         asset.lifecycle === selected.asset.lifecycle,
     );
+  const script = selected?.asset.kind === "sandbox-script" ? selected.asset : null;
+  const scriptReview = useQuery({
+    queryKey: ["software-review-detail", script?.id, script?.updatedAt],
+    queryFn: () => getSoftwareReviewDetail(script?.id ?? ""),
+    enabled: !!script,
+    staleTime: 0,
+    refetchInterval: script ? 15000 : false,
+  });
+  const latestTest = scriptReview.data?.scriptTest;
   const decisionMutation = useMutation({
     mutationFn: async () => {
       const reason = opinion.trim();
@@ -1251,7 +1279,15 @@ function SoftwareGovernancePanel({
         ),
       );
       setSelected(null);
-      void queryClient.invalidateQueries({ queryKey: ["software-spack-catalog"] });
+      for (const key of [
+        "software-spack-catalog",
+        "sandbox-script",
+        "sandbox-scripts",
+        "software-templates",
+        "software-usecases",
+      ]) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["software-review-queue"] }),
   });
@@ -1316,68 +1352,75 @@ function SoftwareGovernancePanel({
                     : t("software.governance.untrusted")}
                 </Badge>
               </div>
-              <div className="kq-fill-row gap-1 border-border pt-2">
-                {asset.lifecycle === "submitted" && (
-                  <>
+              {!readOnly && (
+                <div className="kq-fill-row gap-1 border-border pt-2">
+                  {asset.lifecycle === "submitted" && (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => openDecision(asset, "approved")}
+                      >
+                        <Check />
+                        {t("software.governance.approve")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => openDecision(asset, "rejected")}
+                      >
+                        <X />
+                        {t("software.governance.reject")}
+                      </Button>
+                    </>
+                  )}
+                  {asset.lifecycle === "approved" && (
                     <Button
                       type="button"
                       size="sm"
                       disabled={busy}
-                      onClick={() => openDecision(asset, "approved")}
+                      onClick={() => forkAsset(asset)}
                     >
-                      <Check />
-                      {t("software.governance.approve")}
+                      <GitBranch />
+                      {t("software.governance.forkOfficial")}
                     </Button>
+                  )}
+                  {asset.kind === "workflow-template" || asset.kind === "usecase" ? (
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={busy}
-                      onClick={() => openDecision(asset, "rejected")}
+                      onClick={() => completeGrants(asset)}
                     >
-                      <X />
-                      {t("software.governance.reject")}
+                      <GitBranch />
+                      {t("software.governance.completeGrants")}
                     </Button>
-                  </>
-                )}
-                {asset.lifecycle === "approved" && (
-                  <Button type="button" size="sm" disabled={busy} onClick={() => forkAsset(asset)}>
-                    <GitBranch />
-                    {t("software.governance.forkOfficial")}
-                  </Button>
-                )}
-                {asset.kind === "workflow-template" || asset.kind === "usecase" ? (
+                  ) : null}
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
-                    onClick={() => completeGrants(asset)}
+                    disabled={busy}
+                    onClick={() => openDecision(asset, "deprecated")}
                   >
-                    <GitBranch />
-                    {t("software.governance.completeGrants")}
+                    <Undo2 />
+                    {t("software.governance.deprecate")}
                   </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => openDecision(asset, "deprecated")}
-                >
-                  <Undo2 />
-                  {t("software.governance.deprecate")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="destructive"
-                  disabled={busy}
-                  onClick={() => openDecision(asset, "revoked")}
-                >
-                  <Trash2 />
-                  {t("software.governance.revoke")}
-                </Button>
-              </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="destructive"
+                    disabled={busy}
+                    onClick={() => openDecision(asset, "revoked")}
+                  >
+                    <Trash2 />
+                    {t("software.governance.revoke")}
+                  </Button>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -1394,7 +1437,7 @@ function SoftwareGovernancePanel({
         <Dialog
           open
           onOpenChange={(open) => {
-            if (!open && !busy) setSelected(null);
+            if (!open && !busy) closeDecision();
           }}
         >
           <DialogContent
@@ -1416,6 +1459,30 @@ function SoftwareGovernancePanel({
               <div className="flex flex-wrap gap-1">
                 <AssetStatusBadges asset={selected.asset} />
               </div>
+              {script && (
+                <div role="status" className="space-y-1 text-sm">
+                  <strong>{t("sandbox.studio.reviewTest")}</strong>
+                  {scriptReview.isPending ? (
+                    <p>{t("common.loading")}</p>
+                  ) : scriptReview.isError ? (
+                    <Button variant="outline" onClick={() => void scriptReview.refetch()}>
+                      {t("common.retry")}
+                    </Button>
+                  ) : latestTest ? (
+                    <>
+                      <p>
+                        {statusLabel(latestTest.status, i18n.language)} ·{" "}
+                        {new Date(latestTest.submittedAt).toLocaleString(i18n.language)}
+                      </p>
+                      {latestTest.errorCode === "WORKFLOW_PLACEMENT_FAILED" && (
+                        <p>{t("workflows.run.errors.placementFailed.message")}</p>
+                      )}
+                    </>
+                  ) : (
+                    <p>{t("sandbox.studio.noTest")}</p>
+                  )}
+                </div>
+              )}
               <label className="grid gap-2 text-sm font-medium">
                 {t("settings.review.note")}
                 <Textarea
@@ -1434,12 +1501,12 @@ function SoftwareGovernancePanel({
               )}
             </DialogBody>
             <DialogFooter>
-              <Button variant="outline" disabled={busy} onClick={() => setSelected(null)}>
+              <Button variant="outline" disabled={busy} onClick={closeDecision}>
                 {t("common.cancel")}
               </Button>
               <Button
                 variant={selected.decision === "revoked" ? "destructive" : "default"}
-                disabled={busy || changed || !opinion.trim()}
+                disabled={readOnly || busy || changed || !opinion.trim()}
                 onClick={() => decisionMutation.mutate()}
               >
                 {decisionMutation.isPending

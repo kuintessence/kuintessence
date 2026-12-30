@@ -121,6 +121,10 @@ test("accounting query keeps unavailable and nonterminal facts separate", async 
   expect((await collectFederationAccounting(f.receipts, f.adapter, f.request)).state).toBe(
     "not_terminal",
   );
+  f.adapter.status = async () => ({ status: "cancelled" });
+  expect((await collectFederationAccounting(f.receipts, f.adapter, f.request)).state).toBe(
+    "unavailable",
+  );
   f.adapter.status = async () => ({ status: "completed", exitCode: 0 });
   expect((await collectFederationAccounting(f.receipts, f.adapter, f.request)).state).toBe(
     "unavailable",

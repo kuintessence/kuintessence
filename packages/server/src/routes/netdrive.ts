@@ -361,7 +361,14 @@ export function createNetDriveRoutes(deps: NetDriveRoutesDeps): Hono {
     if (!(await authorizeNetDriveThroughSpice(c, deps.authz, ownerId, id, "delete", true))) {
       throw new AppError(ErrorCode.FORBIDDEN, "Not authorized to delete this NetDrive file", 403);
     }
-    const file = await service.deleteFile(ownerId, id);
+    // The file ID survives a rename. Bind a confirmation to its displayed path.
+    const expected = c.req.header("If-Match");
+    if (expected !== undefined && expected !== `"${encodeURIComponent(existing.path)}"`) {
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "File path changed", 412, {
+        reason: "NETDRIVE_PATH_CHANGED",
+      });
+    }
+    const file = await service.deleteFile(ownerId, id, existing.path);
     await enqueueNetDriveAuthorization(deps.authz, file.id, ownerId, actor.orgId, "delete");
     await db.insert(auditLog).values({
       actor: actor.ownerId,

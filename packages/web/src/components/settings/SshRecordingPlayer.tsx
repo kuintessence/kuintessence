@@ -50,6 +50,7 @@ interface RecordingIdentity {
 
 interface RecordingRow extends RecordingIdentity {
   user: string;
+  accountEmail?: string;
   startedAt: string;
   endedAt: string;
   durationMs: number;
@@ -74,7 +75,7 @@ function sameRecording(left: RecordingIdentity, right: RecordingIdentity) {
   return left.agentId === right.agentId && left.sessionId === right.sessionId;
 }
 
-export function SshRecordingPlayer() {
+export function SshRecordingPlayer({ readOnly = false }: { readOnly?: boolean }) {
   const { t } = useTranslation();
   const [agentId, setAgentId] = useState("");
   const [sessionId, setSessionId] = useState("");
@@ -82,10 +83,10 @@ export function SshRecordingPlayer() {
   const [error, setError] = useState<string | null>(null);
   const [played, setPlayed] = useState<RecordingIdentity | null>(null);
   const [list, setList] = useState<RecordingRow[] | null>(null);
-  const [listError, setListError] = useState<string | null>(null);
+  const [listError, setListError] = useState<unknown>(null);
   const [enabled, setEnabled] = useState(true);
 
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const containerRef = useRef<HTMLElement | null>(null);
   const termRef = useRef<{ recording: RecordingIdentity; terminal: Terminal } | null>(null);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const playbackRef = useRef<{ recording: RecordingIdentity; controller: AbortController } | null>(
@@ -102,7 +103,7 @@ export function SshRecordingPlayer() {
       setListError(null);
     } catch (err) {
       setList(null);
-      setListError(toUserFacingError(err, "暂时无法加载 SSH 录制列表，请稍后重试。"));
+      setListError(err ?? new Error());
     }
   }, []);
 
@@ -126,6 +127,10 @@ export function SshRecordingPlayer() {
     };
   }, []);
 
+  useEffect(() => {
+    if (played) containerRef.current?.focus();
+  }, [played]);
+
   async function play(a: string, s: string) {
     if (!a || !s) return;
     playbackRef.current?.controller.abort();
@@ -137,6 +142,11 @@ export function SshRecordingPlayer() {
     setStatus("loading");
     setError(null);
     clearTimers();
+    // A new request must never inherit output from the previous session,
+    // including while loading or when the replacement fails.
+    termRef.current?.terminal.dispose();
+    termRef.current = null;
+    setPlayed(null);
     try {
       const { url } = await api.get<{ url: string }>(
         `/admin/ssh-recordings/${encodeURIComponent(a)}/${encodeURIComponent(s)}`,
@@ -150,16 +160,20 @@ export function SshRecordingPlayer() {
       if (playback.signal.aborted) return;
       const cast = parseCast(text);
 
-      termRef.current?.terminal.dispose();
       const term = new Terminal({
         convertEol: true,
+        disableStdin: true,
         scrollback: 10_000,
         fontFamily: "JetBrains Mono, ui-monospace, monospace",
         fontSize: 12,
         cols: cast.width,
         rows: cast.height,
       });
-      if (containerRef.current) term.open(containerRef.current);
+      if (containerRef.current) {
+        containerRef.current.scrollLeft = 0;
+        containerRef.current.scrollTop = 0;
+        term.open(containerRef.current);
+      }
       termRef.current = { recording, terminal: term };
 
       // Replay each output chunk at its recorded offset.
@@ -230,9 +244,9 @@ export function SshRecordingPlayer() {
       </CardHeader>
       <CardContent className="space-y-3">
         {/* Browsable index of recorded sessions (when recording is enabled). */}
-        {listError ? (
+        {listError !== null ? (
           <div className="text-xs text-status-failed" data-testid="ssh-rec-list-error">
-            {listError}
+            {toUserFacingError(listError, t("settings.sshRec.listFailed"))}
           </div>
         ) : null}
 
@@ -247,8 +261,14 @@ export function SshRecordingPlayer() {
                 className="flex w-full items-center justify-between gap-2 border-b border-border px-3 py-2 text-left text-xs"
               >
                 <span className="min-w-0">
-                  <span className="font-medium text-foreground">
-                    {rec.user} → {rec.agentId}
+                  <span className="font-medium text-foreground [overflow-wrap:anywhere]">
+                    {rec.accountEmail ?? rec.user} → {rec.agentId}
+                    {rec.accountEmail && (
+                      <span className="block text-muted-foreground">{rec.user}</span>
+                    )}
+                  </span>
+                  <span className="block text-muted-foreground [overflow-wrap:anywhere]">
+                    {t("settings.sshRec.sessionId")} · {rec.sessionId}
                   </span>
                   <span className="block truncate text-muted-foreground">
                     {fmtDuration(rec.durationMs)}, {fmtBytes(rec.sizeBytes)},{" "}
@@ -274,7 +294,7 @@ export function SshRecordingPlayer() {
 
         {enabled ? (
           <form className="flex flex-wrap items-end gap-2" onSubmit={onPlay}>
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <label
                 htmlFor="ssh-rec-agent"
                 className="block text-xs uppercase tracking-wide text-muted-foreground"
@@ -288,7 +308,7 @@ export function SshRecordingPlayer() {
                 onChange={(e) => setAgentId(e.target.value)}
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <label
                 htmlFor="ssh-rec-session"
                 className="block text-xs uppercase tracking-wide text-muted-foreground"
@@ -315,14 +335,20 @@ export function SshRecordingPlayer() {
               )}
               {t("settings.sshRec.play", { defaultValue: "Play" })}
             </Button>
-            {played ? (
+            {(played || status === "loading") && !readOnly ? (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 data-testid="ssh-rec-delete"
                 onClick={onDelete}
-                disabled={listError !== null || status === "loading"}
+                disabled={
+                  listError !== null ||
+                  !played ||
+                  status === "loading" ||
+                  played.agentId !== agentId.trim() ||
+                  played.sessionId !== sessionId.trim()
+                }
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 {t("settings.sshRec.delete", { defaultValue: "Delete recording" })}
@@ -332,16 +358,27 @@ export function SshRecordingPlayer() {
         ) : null}
 
         {error ? (
-          <div className="text-xs text-status-failed" data-testid="ssh-rec-error">
+          <div role="alert" className="text-xs text-status-failed" data-testid="ssh-rec-error">
             {error}
           </div>
         ) : null}
 
+        {played && (
+          <p className="text-xs [overflow-wrap:anywhere]" role="status">
+            {t("settings.sshRec.agentId")} · {played.agentId} / {t("settings.sshRec.sessionId")} ·{" "}
+            {played.sessionId}
+            <span className="block text-muted-foreground sm:hidden">
+              {t("settings.sshRec.scrollHint")}
+            </span>
+          </p>
+        )}
         {enabled ? (
-          <div
+          <section
             ref={containerRef}
             data-testid="ssh-rec-viewport"
-            className="h-[40vh] w-full overflow-hidden border-border "
+            aria-label={t("settings.sshRec.title")}
+            tabIndex={played ? 0 : undefined}
+            className="max-h-[60vh] w-full overflow-auto overscroll-x-contain focus-visible:outline-ring [&>.xterm]:w-max [&>.xterm]:min-w-full"
           />
         ) : null}
       </CardContent>

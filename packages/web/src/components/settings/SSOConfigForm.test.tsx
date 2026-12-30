@@ -28,6 +28,11 @@ vi.mock("sonner", () => ({
   },
 }));
 
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useBlocker: () => ({ status: "idle" }),
+}));
+
 import { SSOConfigForm } from "./SSOConfigForm";
 
 const REDACTED = "__redacted__";
