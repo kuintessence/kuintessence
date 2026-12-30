@@ -62,6 +62,7 @@ for (const scheduler of ["slurm", "pbs-pro", "torque"]) {
 
 for (const scenario of [
   "failed",
+  "cancelled",
   "missing-marker",
   "timeout-stopped",
   "timeout-unknown",
@@ -98,6 +99,7 @@ for (const scenario of [
           status: async () => {
             if (scenario === "query-failed") throw new Error("query unavailable");
             if (scenario === "failed") return { status: "failed", exitCode: 1 };
+            if (scenario === "cancelled") return { status: "cancelled" };
             if (scenario === "missing-marker") return { status: "completed", exitCode: 0 };
             return { status: "running" };
           },
@@ -115,7 +117,9 @@ for (const scenario of [
       }),
     ).rejects.toThrow();
     expect(actions.filter((action) => action === "submit")).toHaveLength(1);
-    if (scenario.startsWith("submission-")) expect(actions).toEqual(["submit"]);
+    if (scenario.startsWith("submission-") || scenario === "cancelled") {
+      expect(actions).toEqual(["submit"]);
+    }
     const retained = ["timeout-unknown", "submission-unknown", "submission-invalid-id"].includes(
       scenario,
     );
@@ -413,7 +417,10 @@ for (const change of [
       const lock = join(f.root, ".attestation.lock");
       if (change === "lock-symlink") await symlink(join(f.active, "job.json"), lock);
       if (change === "lock-hardlink") await link(join(f.active, "job.json"), lock);
-      if (change === "lock-writable") await writeFile(lock, "", { mode: 0o666 });
+      if (change === "lock-writable") {
+        await writeFile(lock, "");
+        await chmod(lock, 0o666);
+      }
     }
     if (change === "missing") await rm(join(f.active, "job.json"));
     if (change === "invalid") await writeFile(join(f.active, "job.json"), "{");

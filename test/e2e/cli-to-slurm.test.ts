@@ -102,7 +102,7 @@ async function pollJob(
     if (r.ok) {
       const j = (await r.json()) as JobView;
       lastBody = j;
-      if (j.status === "completed" || j.status === "failed") return j;
+      if (j.status === "completed" || j.status === "failed" || j.status === "cancelled") return j;
     }
     await Bun.sleep(2000);
   }
