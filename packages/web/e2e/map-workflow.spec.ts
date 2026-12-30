@@ -188,6 +188,15 @@ test("title diagrams, nested focus return and central appearance settings", asyn
   await expect(page.locator(".function-map-canvas")).toHaveAttribute("data-flow", "true");
   await page.screenshot({ path: info.outputPath("resource-view.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
+  const mobileNode = page.locator(".function-map-canvas button[data-map-node]").filter({
+    has: page.getByText("提供方资料", { exact: true }),
+  });
+  await expect(mobileNode).toBeVisible();
+  await mobileNode.click();
+  await expect(popup).toContainText("算力中心 / 运营资料");
+  await page.keyboard.press("Escape");
+  await expect(mobileNode).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(page.locator(".function-map-canvas")).toBeHidden();
   await expect(page.getByTestId("cp-kpi-jobsCompleted")).toBeVisible();
   await page.setViewportSize({ width: 1449, height: 770 });

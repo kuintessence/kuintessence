@@ -563,7 +563,8 @@ export function createJobRoutes(
       throw new AppError(ErrorCode.FORBIDDEN, "Not authorized to view this job", 403);
     }
     const canCancel =
-      !TERMINAL_JOB_STATUSES.has(job.status) && (await canCancelJob(c, opts.authz, viewer, job));
+      !TERMINAL_JOB_STATUSES.has(job.status) &&
+      (await canCancelJob(c, opts.authz, viewer, job, "GET /jobs/:id"));
     let cancellationSource: "owner" | "delegate" | undefined;
     if (job.status === JobStatus.CANCELLED && (isOwner || isPlatformAdmin)) {
       // Identify who initiated cancellation without exposing their personal information.
@@ -714,7 +715,7 @@ export function createJobRoutes(
     if (!existing) {
       throw new AppError(ErrorCode.NOT_FOUND, "Job not found", 404);
     }
-    const canCancel = await canCancelJob(c, opts.authz, caller, existing);
+    const canCancel = await canCancelJob(c, opts.authz, caller, existing, "POST /jobs/:id/cancel");
     if (!canCancel) {
       throw new AppError(ErrorCode.FORBIDDEN, "You can only cancel your own jobs", 403);
     }
@@ -1312,6 +1313,7 @@ async function canCancelJob(
   authz: AuthzService | undefined,
   caller: ReturnType<typeof requireCanonicalJobActor>,
   existing: { id: string; submittedBy: string | null },
+  route: "GET /jobs/:id" | "POST /jobs/:id/cancel",
 ): Promise<boolean> {
   const isPlatformAdmin = hasRole(caller.role, "platform_admin");
   const localAllowed = isPlatformAdmin || existing.submittedBy === caller.userId;
@@ -1325,7 +1327,7 @@ async function canCancelJob(
     resource: { type: "job", id: existing.id },
     permission: "cancel",
     subject: { type: "user", id: subjectId },
-    context: { route: "POST /jobs/:id/cancel" },
+    context: { route },
   });
 }
 

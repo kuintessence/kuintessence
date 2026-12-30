@@ -10,6 +10,9 @@ const clientApi = vi.hoisted(() => ({
   listSandboxAgentSecurityViews: vi.fn(),
 }));
 vi.mock("../../lib/sandbox-client", () => clientApi);
+vi.mock("../../lib/use-cp-queues", () => ({
+  useCpQueues: () => ({ data: [{ agentId: "slurm", queueName: "batch", enabled: true }] }),
+}));
 afterEach(() => vi.clearAllMocks());
 function setup() {
   setLang("zh");
@@ -47,6 +50,10 @@ test("registers an existing Unix identity, only offers agents in this organizati
     ["允许队列（逗号分隔）", "debug, batch, debug"],
   ] as const)
     fireEvent.change(nativeControl(screen.getByLabelText(label)), { target: { value } });
+  const confirmQueue = screen.getByRole("checkbox", { name: /未能确认以下队列已启用：debug。/ });
+  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  expect(clientApi.createSandboxExecutionAccount).not.toHaveBeenCalled();
+  fireEvent.click(confirmQueue);
   fireEvent.click(screen.getByRole("button", { name: "保存" }));
   await waitFor(() => expect(saved).toHaveBeenCalledOnce());
   expect(clientApi.createSandboxExecutionAccount).toHaveBeenCalledWith({

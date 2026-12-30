@@ -417,9 +417,9 @@ describe("job route SpiceDB subject binding", () => {
     ]);
   });
 
-  test("job#view in shadow mode allows job owner via local authz", async () => {
+  test("job#view checks cancellation eligibility without cancelling the owner's running job", async () => {
     const checks: ShadowCheckInput[] = [];
-    const { service } = fakeJobService();
+    const { service, calls } = fakeJobService();
     const res = await makeApp(
       fakeShadowAuthz(checks),
       service,
@@ -430,6 +430,8 @@ describe("job route SpiceDB subject binding", () => {
     ).request(`/api/jobs/${JOB_ID}`);
 
     expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ canCancel: true, status: "running" });
+    expect(calls).toEqual([]);
     expect(checks).toEqual([
       {
         actorUserId: "owner-user-id",
@@ -438,6 +440,15 @@ describe("job route SpiceDB subject binding", () => {
         permission: "view",
         subject: { type: "user", id: "owner-user-id" },
         context: { route: "job#view" },
+        localAllowed: true,
+      },
+      {
+        actorUserId: "owner-user-id",
+        actorEmail: "owner-job-authz@test.local",
+        resource: { type: "job", id: JOB_ID },
+        permission: "cancel",
+        subject: { type: "user", id: "owner-user-id" },
+        context: { route: "GET /jobs/:id" },
         localAllowed: true,
       },
     ]);

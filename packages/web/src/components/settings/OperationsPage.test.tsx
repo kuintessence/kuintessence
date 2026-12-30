@@ -13,6 +13,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+vi.mock("../../lib/i18n", () => ({ setLang: vi.fn() }));
 vi.mock("../../lib/local-mode", () => ({ isLocalMode: () => false }));
 
 vi.mock("../../lib/platform-capabilities", () => ({

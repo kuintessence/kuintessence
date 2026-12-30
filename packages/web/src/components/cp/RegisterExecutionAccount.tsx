@@ -175,10 +175,8 @@ export function RegisterExecutionAccount({
                     />
                   </label>
                 ))}
+                {!kubernetes && <AccountQueuesField agentId={agentId} disabled={busy} />}
               </div>
-            )}
-            {agent && !kubernetes && (
-              <AccountQueuesField key={agentId} agentId={agentId} disabled={busy} />
             )}
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="sharedService" />
