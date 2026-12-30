@@ -22,6 +22,23 @@ export function netDriveFilesKey(activeOrganizationId: string | null) {
   return ["files-cloud", activeOrganizationId] as const;
 }
 
+// A path can move, or be reused by a different file. Only a still-authorized
+// reference to the original file can be used for a pending submission.
+export function unavailableFileFields(
+  references: ReadonlyArray<{ descriptor: string; id: string; sha256?: string }>,
+  files: readonly NetDriveListItem[],
+): Set<string> {
+  const usable = new Map(files.filter((file) => file.canUse).map((file) => [file.id, file]));
+  const missing = new Set<string>();
+  for (const reference of references) {
+    const current = usable.get(reference.id);
+    if (!current || (reference.sha256 && current.sha256 !== reference.sha256)) {
+      missing.add(reference.descriptor);
+    }
+  }
+  return missing;
+}
+
 export async function listAllNetDriveFiles(): Promise<NetDriveListEnvelope> {
   for (let attempt = 0; attempt < NETDRIVE_LIST_STABILITY_ATTEMPTS; attempt += 1) {
     const current = await loadNetDriveFilePass();

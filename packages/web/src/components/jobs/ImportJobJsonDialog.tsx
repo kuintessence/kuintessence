@@ -1,4 +1,4 @@
-import { type JobSubmit, JobSubmitSchema } from "@kuintessence/shared/browser";
+import { type JobSubmit, JobSubmitSchema, LocalJobFileSchema } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileJson, Loader2, Upload } from "lucide-react";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
@@ -6,9 +6,11 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
+import { isLocalMode } from "../../lib/local-runtime";
 import { parseVisibleQueues, queueEligibility } from "../../lib/queue-selection";
+import { useJobSubmission } from "../../lib/use-job-submission";
 import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
-import { toUserFacingError } from "../../lib/user-facing-error";
+import { jobSubmissionError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -88,6 +90,7 @@ function advancedFieldsOf(job: JobSubmit) {
 export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJobJsonDialogProps) {
   const { t } = useTranslation();
   const isCurrentView = useWorkspaceGuard();
+  const sendJob = useJobSubmission();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const selectionRevisionRef = useRef(0);
@@ -160,6 +163,19 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
       return;
     }
 
+    if (isLocalMode()) {
+      const local = LocalJobFileSchema.safeParse(raw);
+      if (!local.success) {
+        const issue = local.error.issues[0];
+        if (issue?.code === "unrecognized_keys") {
+          setError(t("jobs.importJson.unsupportedLocal", { fields: issue.keys.join(", ") }));
+        } else {
+          setError(t("jobs.importJson.invalidLocal", { field: issue?.path.join(".") || "JSON" }));
+        }
+        return;
+      }
+      raw = local.data;
+    }
     const result = JobSubmitSchema.safeParse(raw);
     if (!result.success) {
       const details = schemaErrorMessage(result, t);
@@ -182,7 +198,7 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
     const revision = selectionRevisionRef.current;
     const currentImport = () => isCurrentView() && selectionRevisionRef.current === revision;
     try {
-      const response = await api.post<JobResponse>("/jobs", importedJob.job);
+      const response = await sendJob<JobResponse>("/jobs", importedJob.job);
       if (!currentImport()) return;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["jobs-list"] }),
@@ -195,7 +211,7 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
     } catch (cause) {
       if (!currentImport()) return;
       setSubmitError(
-        toUserFacingError(cause, t("jobs.submitFailed", { defaultValue: "Failed to submit job" })),
+        jobSubmissionError(cause, t("jobs.submitFailed", { defaultValue: "Failed to submit job" })),
       );
     } finally {
       if (currentImport()) setSubmitting(false);

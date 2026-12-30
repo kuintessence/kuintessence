@@ -170,6 +170,13 @@ describe("SelectableDatasetService usecase scope", () => {
         { userId: USER_ID, orgId: ACTIVE_ORG_ID, subject: "owner-subject" },
         { descriptor: "dataset", limit: 25, offset: 0 },
       ),
-    ).resolves.toEqual({ options: [], total: 0, limit: 25, offset: 0 });
+    ).resolves.toEqual({
+      acceptedFormats: [],
+      allowUserPrivate: true,
+      options: [],
+      total: 0,
+      limit: 25,
+      offset: 0,
+    });
   });
 });

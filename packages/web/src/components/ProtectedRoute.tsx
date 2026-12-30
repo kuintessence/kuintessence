@@ -49,7 +49,13 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
   }
 
   if (!sessionAuthenticated) {
-    return <Navigate to="/login" search={redirect === "/" ? undefined : { redirect }} replace />;
+    const expired = auth.expiresAt !== null && auth.expiresAt <= Date.now();
+    const search = expired
+      ? { redirect, expired: "1" }
+      : redirect === "/"
+        ? undefined
+        : { redirect };
+    return <Navigate to="/login" search={search} replace />;
   }
   return <>{children}</>;
 }

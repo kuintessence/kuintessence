@@ -187,9 +187,13 @@ export function isSchedulerQueueName(value: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(value);
 }
 
+export function isTerminalSchedulerStatus(status: JobStatusResult["status"]) {
+  return status === "completed" || status === "failed" || status === "cancelled";
+}
+
 export interface JobStatusResult {
   accounting?: SchedulerAccounting;
-  status: "queued" | "running" | "completed" | "failed";
+  status: "queued" | "running" | "completed" | "failed" | "cancelled";
   exitCode?: number;
   message?: string;
   /** Allocated node / node-list when the scheduler reports it (e.g. Slurm
@@ -198,6 +202,8 @@ export interface JobStatusResult {
   /** ISO start time when the scheduler reports it (e.g. Slurm `start_time`).
    *  Optional — undefined for not-yet-started jobs or adapters that omit it. */
   startedAt?: string;
+  submittedAt?: string;
+  completedAt?: string;
   /** Scheduler-reported reason a job is pending/blocked (e.g. Slurm
    *  `state_reason` = "Resources"/"Priority"). Undefined when not meaningful. */
   reason?: string;
@@ -256,6 +262,24 @@ export function observedComputeHealth(
         operationalNodeCount: 0,
         reason: "no_operational_nodes",
       };
+}
+
+/** Only classify an explicit scheduler deletion after PBS reports a terminal state.
+ * Exit 143 alone can also mean a timeout or a process receiving SIGTERM. */
+export function pbsTerminalResult(exitCode: number | undefined, comment?: string): JobStatusResult {
+  if (
+    comment &&
+    /^job (?:was )?(?:deleted|cancelled|canceled) (?:at (?:the )?request of|by)\s+\S/i.test(
+      comment.trim(),
+    )
+  ) {
+    return { status: "cancelled", exitCode };
+  }
+  if (exitCode === 0) return { status: "completed", exitCode };
+  if (exitCode === undefined || !Number.isInteger(exitCode)) {
+    throw new Error("PBS terminal record has no valid exit status");
+  }
+  return { status: "failed", exitCode, message: `Exit ${exitCode}` };
 }
 
 /** Extract distinct host names from a PBS/Torque `exec_host` string like

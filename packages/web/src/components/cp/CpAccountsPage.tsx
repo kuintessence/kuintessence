@@ -33,6 +33,12 @@ import { EditAccountQueues } from "./EditAccountQueues";
 import { RegisterExecutionAccount } from "./RegisterExecutionAccount";
 import { SandboxMappingReviewPanel } from "./SandboxMappingReviewPanel";
 
+function accountIdentity(account: SandboxExecutionAccount) {
+  return account.backendType === "unix"
+    ? `${account.username ?? "—"} (${account.uid ?? "—"}:${account.gid ?? "—"})`
+    : `${account.namespace ?? "—"}/${account.serviceAccount ?? "—"}`;
+}
+
 function readAccountsView() {
   return new URLSearchParams(window.location.search).get("review") === "accounts"
     ? "requests"
@@ -124,6 +130,7 @@ export function CpAccountsPage({
           <div className="font-medium">{original.displayName}</div>
           <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             <span className="font-mono">{original.agentId}</span>
+            <span className="font-mono sm:hidden">{accountIdentity(original)}</span>
             {original.sharedService && <span>{t("cp.accounts.summary.shared")}</span>}
           </div>
         </div>
@@ -132,16 +139,14 @@ export function CpAccountsPage({
     {
       id: "provider",
       accessorFn: (account) => organizationName(account.providerOrgId),
+      cell: ({ row }) => organizationName(row.original.providerOrgId),
       header: t("operations.resources.provider"),
       size: 155,
     },
     { accessorKey: "backendType", header: t("cp.accounts.backend"), size: 135 },
     {
       id: "identity",
-      accessorFn: (account) =>
-        account.backendType === "unix"
-          ? `${account.username ?? "—"} (${account.uid ?? "—"}:${account.gid ?? "—"})`
-          : `${account.namespace ?? "—"}/${account.serviceAccount ?? "—"}`,
+      accessorFn: (account) => accountIdentity(account),
       header: t("cp.accounts.identity"),
       size: 170,
       cell: ({ getValue }) => <span className="font-mono">{String(getValue())}</span>,
@@ -314,6 +319,11 @@ export function CpAccountsPage({
               {statusTarget?.enabled
                 ? t("operations.accounts.disableConfirm", { name: statusTarget.displayName })
                 : statusTarget?.displayName}
+              {statusTarget && (
+                <span className="block break-all font-mono">
+                  {statusTarget.agentId} · {accountIdentity(statusTarget)}
+                </span>
+              )}
             </DialogDescription>
           </DialogHeader>
           {statusMutation.error && (

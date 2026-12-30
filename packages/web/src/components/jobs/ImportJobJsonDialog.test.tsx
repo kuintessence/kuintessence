@@ -174,18 +174,23 @@ describe("ImportJobJsonDialog", () => {
     fireEvent.click(screen.getByTestId("import-job-json-submit"));
 
     await waitFor(() => expect(apiClient.api.post).toHaveBeenCalledTimes(1));
-    expect(apiClient.api.post).toHaveBeenCalledWith("/jobs", {
-      name: "imported-analysis",
-      command: "python analyze.py --input input.csv",
-      resources: { cpus: 4, memoryMb: 8192, gpus: 1 },
-      schedulingStrategy: { queueId: "gpu-standard" },
-      tags: ["chemistry", "batch"],
-      envVars: { OMP_NUM_THREADS: "4" },
-      softwareRequirements: [{ name: "gromacs", version: "2024.1", installable: false }],
-      inputStaging: [{ fileMetadataId: "file-1", stagePath: "inputs/topology.tpr" }],
-      expectedOutputs: [{ descriptor: "trajectory", path: "outputs/traj.xtc", isBatch: false }],
-      requires: { locality: { dataSites: ["site-a"] } },
-    });
+    expect(apiClient.api.post).toHaveBeenCalledWith(
+      "/jobs",
+      {
+        name: "imported-analysis",
+        command: "python analyze.py --input input.csv",
+        resources: { cpus: 4, memoryMb: 8192, gpus: 1 },
+        schedulingStrategy: { queueId: "gpu-standard" },
+        tags: ["chemistry", "batch"],
+        envVars: { OMP_NUM_THREADS: "4" },
+        softwareRequirements: [{ name: "gromacs", version: "2024.1", installable: false }],
+        inputStaging: [{ fileMetadataId: "file-1", stagePath: "inputs/topology.tpr" }],
+        expectedOutputs: [{ descriptor: "trajectory", path: "outputs/traj.xtc", isBatch: false }],
+        requires: { locality: { dataSites: ["site-a"] } },
+      },
+      undefined,
+      expect.any(String),
+    );
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["jobs-list"] });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["dashboard"] });
     expect(onImported).toHaveBeenCalledWith({

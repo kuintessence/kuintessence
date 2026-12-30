@@ -300,7 +300,25 @@ export function createGuiServer(backend: TuiBackend, opts: GuiServerOptions): Gu
     try {
       if (path === "/api/jobs") {
         if (method === "GET") {
-          return json({ jobs: (await backend.listJobs()).map(toJobRow) });
+          const jobs = (await backend.listJobs()).map(toJobRow);
+          const params = url.searchParams;
+          if (!params.size) return json({ jobs });
+
+          const status = params.get("status")?.toLowerCase();
+          const search = params.get("q")?.trim().toLowerCase();
+          const active = params.get("view") === "active";
+          const matches = jobs.filter((job) => {
+            if (active && job.status !== "running" && job.status !== "queued") return false;
+            if (status && job.status !== status) return false;
+            return (
+              !search ||
+              job.name.toLowerCase().includes(search) ||
+              job.id.toLowerCase().includes(search)
+            );
+          });
+          const offset = Math.max(0, Number(params.get("offset")) || 0);
+          const limit = Math.max(0, Number(params.get("limit")) || matches.length);
+          return json({ jobs: matches.slice(offset, offset + limit), total: matches.length });
         }
         if (method === "POST") {
           const body = await readJsonObject(req);

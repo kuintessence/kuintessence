@@ -160,7 +160,11 @@ export class DrizzleMeteringRepository implements MeteringRepository {
         ? raw
           ? client`coalesce(app_template_key,'<no-app>')`
           : client`'app:unavailable-on-app'::text`
-        : client({ user: "user_id", org: "org_id", cluster: "cluster_name" }[req.grouping]);
+        : client(
+            { user: "user_id", org: "org_id", cluster: "cluster_name", job: "job_id" }[
+              req.grouping
+            ],
+          );
     const filter =
       scope.kind === "all" ? client`true` : client`org_id = any(${scope.orgIds}::uuid[])`;
     // One statement gives the count and all pages the same MVCC snapshot.

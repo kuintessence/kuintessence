@@ -13,6 +13,7 @@ import {
   formatWallTime as formatWallTimeShared,
   isRetainedSchedulerLogJobId,
   isSchedulerQueueName,
+  isTerminalSchedulerStatus,
   JobLogUnavailableError,
   type JobResult,
   type JobSpec,
@@ -22,6 +23,7 @@ import {
   type ListedJob,
   observedComputeHealth,
   parseExecHost,
+  pbsTerminalResult,
   type QueueTargetValidation,
   type QueueTargetValidationResult,
   realSpawner,
@@ -509,7 +511,7 @@ export class TorqueAdapter implements SchedulerAdapter {
 
   async confirmStopped(schedulerJobId: string): Promise<boolean> {
     const result = await this.status(schedulerJobId);
-    return result.status === "completed" || result.status === "failed";
+    return isTerminalSchedulerStatus(result.status);
   }
 
   async status(schedulerJobId: string): Promise<JobStatusResult> {
@@ -542,11 +544,8 @@ export class TorqueAdapter implements SchedulerAdapter {
     }
     if (state === "R" || state === "E" || state === "S") return withNode({ status: "running" });
     if (state === "C") {
-      const rawExitCode = exitStatusMatch
-        ? Number.parseInt(exitStatusMatch.split("=")[1]?.trim() ?? "0", 10)
-        : 0;
-      if (rawExitCode === 0) return withNode({ status: "completed", exitCode: 0 });
-      return withNode({ status: "failed", exitCode: rawExitCode, message: `Exit ${rawExitCode}` });
+      const rawExitCode = exitStatusMatch?.split("=")[1]?.trim();
+      return withNode(pbsTerminalResult(rawExitCode ? Number(rawExitCode) : undefined, reason));
     }
     throw new Error(`Unknown Torque job state: ${state}`);
   }

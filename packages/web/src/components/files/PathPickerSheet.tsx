@@ -26,6 +26,7 @@ import { cn } from "../../lib/utils";
 import type { AgentRow } from "../agents/AgentCard";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { RefreshButton } from "../ui/refresh-button";
 import { ResourceSelectField } from "../ui/resource-select-field";
 import {
   Sheet,
@@ -61,6 +62,7 @@ export interface PathPickerSelection {
   siteId?: string;
   name?: string;
   size?: number | null;
+  sha256?: string;
 }
 
 interface ClusterResp {
@@ -250,6 +252,7 @@ export function PathPickerSheet({
 
   const cloudQ = useQuery({
     queryKey: netDriveFilesKey(activeOrganizationId),
+    staleTime: 0,
     queryFn: listAllNetDriveFiles,
     enabled: open && locations.includes("cloud"),
     refetchInterval: open ? 30_000 : false,
@@ -271,6 +274,7 @@ export function PathPickerSheet({
       return api.get<ClusterResp>(`/files/cluster?${query.toString()}`);
     },
     enabled: open && locations.includes("cluster") && !!selectedAgent,
+    staleTime: 0,
     refetchInterval: open ? 30_000 : false,
   });
 
@@ -402,7 +406,22 @@ export function PathPickerSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent width="max-w-4xl" className="bg-card" data-testid="path-picker-sheet">
         <SheetHeader>
-          <SheetTitle>{title}</SheetTitle>
+          <div className="flex items-center gap-2 pr-8">
+            <SheetTitle>{title}</SheetTitle>
+            <RefreshButton
+              disabled={
+                location === "cloud" ? cloudQ.isFetching : agentsQ.isFetching || clusterQ.isFetching
+              }
+              onClick={() => {
+                if (location === "cloud") {
+                  void cloudQ.refetch();
+                } else {
+                  void agentsQ.refetch();
+                  if (selectedAgent) void clusterQ.refetch();
+                }
+              }}
+            />
+          </div>
           <SheetDescription>{description}</SheetDescription>
         </SheetHeader>
         <SheetBody className="flex min-h-0 flex-col gap-3">
@@ -743,6 +762,7 @@ function CloudBrowser({
                         id: row.obj.id,
                         name: row.obj.path.slice(row.obj.path.lastIndexOf("/") + 1),
                         size: row.obj.size,
+                        sha256: row.obj.sha256,
                       });
                     }}
                     aria-disabled={mode === "file" && !usable}

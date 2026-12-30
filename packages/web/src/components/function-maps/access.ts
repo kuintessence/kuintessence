@@ -87,7 +87,9 @@ export function visibleMap(model: FunctionMap, access: MapAccess): FunctionMap {
   for (const node of model.nodes) {
     if (node.capability && !access.federation.has(node.capability)) continue;
     if (canSeeMapRoute(node.route, access)) {
-      if (node.applicantSection && !canReviewSoftware) {
+      if (access.local && node.localInstructions) {
+        nodes.push({ ...node, ...node.localInstructions });
+      } else if (node.applicantSection && !canReviewSoftware) {
         nodes.push({
           ...node,
           section: node.applicantSection,

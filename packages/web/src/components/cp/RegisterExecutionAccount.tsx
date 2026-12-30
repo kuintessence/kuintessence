@@ -10,6 +10,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { ResourceSelectField } from "../ui/resource-select-field";
+import { AccountQueuesField, parseAccountQueues } from "./AccountQueuesField";
 
 export function RegisterExecutionAccount({
   providerOrgId,
@@ -36,7 +37,7 @@ export function RegisterExecutionAccount({
   const kubernetes = agent?.schedulerType === "kubernetes";
   const identityFields = kubernetes
     ? ["namespace", "serviceAccount"]
-    : ["username", "uid", "gid", "schedulerAccount", "allowedQueues"];
+    : ["username", "uid", "gid", "schedulerAccount"];
   return (
     <Dialog
       open
@@ -96,14 +97,7 @@ export function RegisterExecutionAccount({
                       ...(value("schedulerAccount")
                         ? { schedulerAccount: value("schedulerAccount") }
                         : {}),
-                      allowedQueues: [
-                        ...new Set(
-                          value("allowedQueues")
-                            .split(",")
-                            .map((name) => name.trim())
-                            .filter(Boolean),
-                        ),
-                      ],
+                      allowedQueues: parseAccountQueues(value("allowedQueues")),
                     }),
               });
               await onSaved();
@@ -170,12 +164,11 @@ export function RegisterExecutionAccount({
                     <Input
                       id={`${id}-${name}`}
                       name={name}
-                      aria-describedby={name === "allowedQueues" ? `${id}-queues-hint` : undefined}
-                      required={name !== "schedulerAccount" && name !== "allowedQueues"}
+                      required={name !== "schedulerAccount"}
                       type={name === "uid" || name === "gid" ? "number" : "text"}
                       {...(name === "uid" || name === "gid"
                         ? { min: 1, max: 2147483647, step: 1 }
-                        : { maxLength: name === "allowedQueues" ? 4096 : 255 })}
+                        : { maxLength: 255 })}
                       {...(name === "namespace" || name === "serviceAccount"
                         ? { pattern: "[a-z0-9]([-a-z0-9]*[a-z0-9])?" }
                         : {})}
@@ -185,9 +178,7 @@ export function RegisterExecutionAccount({
               </div>
             )}
             {agent && !kubernetes && (
-              <p id={`${id}-queues-hint`} className="text-sm text-muted-foreground">
-                {t("cp.accounts.registration.emptyQueuesHint")}
-              </p>
+              <AccountQueuesField key={agentId} agentId={agentId} disabled={busy} />
             )}
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="sharedService" />

@@ -263,7 +263,7 @@ export function FederationAssetsPanel({
         </p>
       ) : null}
       {readOnly ? (
-        <p className="text-sm text-muted-foreground">{t("federation.agreements.desktopOnly")}</p>
+        <p className="text-sm text-muted-foreground">{t("federation.assetsDesktop")}</p>
       ) : null}
       {failed ? (
         <FederationLoadError onRetry={() => void inventory.refetch()} />

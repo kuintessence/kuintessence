@@ -92,7 +92,7 @@ export function DesensitizeAdminPanel() {
   const exportIds = Array.from(
     new Set(
       aliasIds
-        .split(/[\s,]+/)
+        .split(/[\s,，]+/)
         .map((value) => value.trim())
         .filter(Boolean),
     ),

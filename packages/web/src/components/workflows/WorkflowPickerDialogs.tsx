@@ -7,6 +7,7 @@ import type { UsecasePackage, WorkflowTemplate } from "../../lib/software-client
 import { favoriteKey, useSoftwareFavorites } from "../../lib/software-favorites";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { parsePublishedWorkflowTemplate } from "../../lib/workflow-parser";
+import { datasetInputs, usecaseInputCount, visibleInputSlots } from "../jobs/job-usecase-inputs";
 import { softwareSummary, usecaseSearchTerms } from "../software/spack-spec";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -25,7 +26,7 @@ import { ResourceSelectField } from "../ui/resource-select-field";
 import { SearchInput } from "../ui/search-input";
 
 type UsecaseRuntime = "all" | "Spack" | "Singularity" | "Bare";
-type UsecaseInput = "all" | "Text" | "File";
+type UsecaseInput = "all" | "Text" | "File" | "Dataset";
 export function WorkflowTemplatePickerDialog({
   error,
   hasNext,
@@ -426,10 +427,17 @@ function usecaseMatches(
   const needle = query.trim().toLowerCase();
   const matchesQuery =
     needle.length === 0 ||
-    usecaseSearchTerms(pkg).some((value) => value.toLowerCase().includes(needle));
+    [
+      ...usecaseSearchTerms(pkg),
+      ...visibleInputSlots(pkg).map((slot) => slot.descriptor),
+      ...datasetInputs(pkg).map((slot) => slot.descriptor),
+      ...(pkg.spec.filesomeOutputs ?? []).map((slot) => slot.descriptor),
+    ].some((value) => value.toLowerCase().includes(needle));
   const matchesRuntime = runtime === "all" || pkg.spec.software.kind === runtime;
   const matchesInput =
-    input === "all" || pkg.spec.usecase.inputSlots.some((slot) => slot.kind === input);
+    input === "all" ||
+    (input === "Dataset" && datasetInputs(pkg).length > 0) ||
+    visibleInputSlots(pkg).some((slot) => slot.kind === input);
   return matchesQuery && matchesRuntime && matchesInput;
 }
 
@@ -507,6 +515,7 @@ export function WorkflowUsecasePickerDialog({
               <option value="all">{t("jobs.usecase.allInputs")}</option>
               <option value="Text">{t("jobs.usecase.textInputs")}</option>
               <option value="File">{t("jobs.usecase.fileInputs")}</option>
+              <option value="Dataset">{t("jobs.usecase.datasetInputs")}</option>
             </NativeSelect>
           </div>
           <div className="grid min-w-0 auto-rows-max content-start gap-3 border-border p-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -566,7 +575,7 @@ export function WorkflowUsecasePickerDialog({
                       <Badge variant="outline">{formatVersion(pkg.version)}</Badge>
                       <Badge variant="outline">
                         {t("jobs.usecase.inputCount", {
-                          count: pkg.spec.usecase.inputSlots.length,
+                          count: usecaseInputCount(pkg),
                         })}
                       </Badge>
                       <Badge variant="outline">

@@ -148,17 +148,19 @@ function OrganizationGrants({
   const client = useQueryClient();
   const mobileReadOnly = useMobileMutationBlocked(root);
   const [page, setPage] = useState(0);
+  const [grantSearch, setGrantSearch] = useState("");
+  const query = useDeferredValue(grantSearch.trim());
   const [adding, setAdding] = useState(false);
   const [revoking, setRevoking] = useState<FederationCapabilityGrant | null>(null);
   const grants = useQuery({
-    queryKey: [...key, organization.id, page, authRevision],
+    queryKey: [...key, organization.id, page, authRevision, query],
     queryFn: async () =>
       z
         .array(FederationCapabilityGrantSchema)
         .parse(
           (
             await api.get<{ data: unknown }>(
-              `${root}?${new URLSearchParams({ orgId: organization.id, limit: String(pageSize), offset: String(page * pageSize) })}`,
+              `${root}?${new URLSearchParams({ orgId: organization.id, limit: String(pageSize), offset: String(page * pageSize), ...(query ? { search: query } : {}) })}`,
             )
           ).data,
         ),
@@ -172,7 +174,12 @@ function OrganizationGrants({
       await client.invalidateQueries({ queryKey: ["federation", "current-capabilities"] });
     },
   });
-  const disabled = mobileReadOnly || mutation.isPending || grants.isError || grants.isPending;
+  const disabled =
+    mobileReadOnly ||
+    mutation.isPending ||
+    grants.isError ||
+    grants.isPending ||
+    query !== grantSearch.trim();
   const save = (input: z.infer<typeof FederationCapabilityChangeSchema>) => {
     if (disabled) return;
     mutation.mutate(input);
@@ -239,6 +246,20 @@ function OrganizationGrants({
             {t("federation.cancel")}
           </Button>
         ) : null}
+        {!adding && (
+          <Input
+            type="search"
+            aria-label={t("federation.permissions.memberSearch")}
+            placeholder={t("federation.permissions.memberSearch")}
+            maxLength={200}
+            value={grantSearch}
+            disabled={mutation.isPending}
+            onChange={(event) => {
+              setGrantSearch(event.target.value);
+              setPage(0);
+            }}
+          />
+        )}
         {grants.isPending ? (
           <p role="status">{t("federation.loading")}</p>
         ) : federationReadFailed(grants) || !grants.data ? (
@@ -275,6 +296,7 @@ function OrganizationGrants({
                   variant="outline"
                   size="sm"
                   disabled={disabled || adding}
+                  aria-description={`${grant.email || grant.displayName || grant.userId} · ${t(`federation.permissions.capabilities.${grant.capability}`)}`}
                   onClick={() => {
                     mutation.reset();
                     setRevoking(grant);
@@ -286,7 +308,11 @@ function OrganizationGrants({
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">{t("federation.permissions.noGrants")}</p>
+          <p className="text-sm text-muted-foreground">
+            {t(
+              query ? "federation.permissions.noMatchingGrants" : "federation.permissions.noGrants",
+            )}
+          </p>
         )}
         {!adding && !revoking ? failure : null}
         {!federationReadFailed(grants) &&

@@ -45,6 +45,7 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [permissionChanged, setPermissionChanged] = useState(false);
   const [draft, setDraft] = useState<FederationSubmission | null>(null);
   const [confirming, setConfirming] = useState(false);
   const focus = useRef<HTMLElement | null>(null);
@@ -68,12 +69,15 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
   const allowed = useRef(false);
   allowed.current = canSubmit && !switching && !capabilities.isFetching;
   useEffect(() => {
-    if (!canSubmit) {
-      setConfirming(false);
+    if (!canSubmit) setConfirming(false);
+    // Resizing a phone must not discard the form. Clear it on a confirmed
+    // permission change so a second user cannot continue an old submission.
+    if (creating && !readOnly && capabilities.isSuccess && !canPrepare) {
+      setPermissionChanged(true);
       setCreating(false);
       setDraft(null);
     }
-  }, [canSubmit]);
+  }, [canSubmit, canPrepare, creating, readOnly, capabilities.isSuccess]);
   const context = useQuery({
     queryKey: [...key, "context"],
     enabled: canPrepare,
@@ -168,6 +172,7 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
       <FederationRefreshNotice query={capabilities} onRetry={() => void capabilities.refetch()} />
       <FederationRefreshNotice query={context} onRetry={() => void context.refetch()} />
       <FederationRefreshNotice query={list} onRetry={() => void list.refetch()} />
+      {permissionChanged && <p role="status">{t("federation.tasks.permissionChanged")}</p>}
       <FederationPanelHeader title={t("federation.tasks.title")}>
         {canPrepare && !creating && !selected ? (
           <Button
@@ -175,6 +180,7 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
             disabled={busy || !context.data || context.isError}
             onClick={() => {
               submit.reset();
+              setPermissionChanged(false);
               setCreating(true);
             }}
           >
@@ -183,7 +189,7 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
         ) : null}
       </FederationPanelHeader>
       {readOnly ? (
-        <p className="text-sm text-muted-foreground">{t("federation.agreements.desktopOnly")}</p>
+        <p className="text-sm text-muted-foreground">{t("federation.tasksDesktop")}</p>
       ) : null}
       {canSubmit && !canPrepare ? (
         <p role="status" className="text-sm">
@@ -192,51 +198,55 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
       ) : null}
       {context.isError ? <p role="alert">{t("federation.agreements.notConfigured")}</p> : null}
       {creating && context.data ? (
-        draft ? (
-          <div className="max-w-3xl space-y-4">
-            <dl className="grid gap-4 text-sm sm:grid-cols-2">
-              <AgreementFact label={t("federation.tasks.task")}>{draft.taskId}</AgreementFact>
-              <AgreementFact label={t("federation.tasks.agreement")}>
-                {draft.agreementRevisionId}
-              </AgreementFact>
-            </dl>
-            {submit.isError && !confirming ? (
-              <p role="alert">
-                {t(uncertain ? "federation.tasks.unknown" : "federation.tasks.failed")}
-                {submit.error instanceof ApiError ? ` (${submit.error.code})` : ""}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap gap-2">
-              <Button disabled={busy || !canSubmit} onClick={() => setConfirming(true)}>
-                {t(uncertain ? "federation.tasks.retryOriginal" : "federation.tasks.review")}
-              </Button>
-              <Button
-                variant="ghost"
-                disabled={busy || uncertain}
-                onClick={() => {
-                  setDraft(null);
-                  submit.reset();
-                }}
-              >
-                {t("federation.cancel")}
-              </Button>
-            </div>
+        <div hidden={readOnly}>
+          <div hidden={!!draft}>
+            <FederationTaskCreate
+              scope={scope}
+              localSiteId={context.data.localSiteId}
+              supportedModes={context.data.supportedModes}
+              disabled={busy || !!draft || !canPrepare}
+              onCancel={() => setCreating(false)}
+              onReview={(value) => {
+                focus.current =
+                  document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                setDraft(value);
+                setConfirming(true);
+              }}
+            />
           </div>
-        ) : (
-          <FederationTaskCreate
-            scope={scope}
-            localSiteId={context.data.localSiteId}
-            supportedModes={context.data.supportedModes}
-            disabled={busy}
-            onCancel={() => setCreating(false)}
-            onReview={(value) => {
-              focus.current =
-                document.activeElement instanceof HTMLElement ? document.activeElement : null;
-              setDraft(value);
-              setConfirming(true);
-            }}
-          />
-        )
+          {draft && (
+            <div className="max-w-3xl space-y-4">
+              <dl className="grid gap-4 text-sm sm:grid-cols-2">
+                <AgreementFact label={t("federation.tasks.task")}>{draft.taskId}</AgreementFact>
+                <AgreementFact label={t("federation.tasks.agreement")}>
+                  {draft.agreementRevisionId}
+                </AgreementFact>
+              </dl>
+              {submit.isError && !confirming ? (
+                <p role="alert">
+                  {t(uncertain ? "federation.tasks.unknown" : "federation.tasks.failed")}
+                  {submit.error instanceof ApiError ? ` (${submit.error.code})` : ""}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={busy || !canSubmit} onClick={() => setConfirming(true)}>
+                  {t(uncertain ? "federation.tasks.retryOriginal" : "federation.tasks.review")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={busy || uncertain}
+                  onClick={() => {
+                    setDraft(null);
+                    requestAnimationFrame(() => focus.current?.focus());
+                    submit.reset();
+                  }}
+                >
+                  {t("federation.tasks.editParameters")}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
       ) : selected ? (
         <FederationTaskDetail
           key={selected}
@@ -272,6 +282,13 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
                       <time className="text-xs text-muted-foreground" dateTime={row.createdAt}>
                         {new Date(row.createdAt).toLocaleString(i18n.language)}
                       </time>
+                      {row.lastError === "DELIVERY_UNAVAILABLE" &&
+                        !row.cancellation &&
+                        (row.state === "queued" || row.state === "sending") && (
+                          <span className="block max-w-prose text-xs text-muted-foreground">
+                            {t("federation.deliveryRetrying")}
+                          </span>
+                        )}
                     </span>
                     <Badge variant="outline" className="max-w-full whitespace-normal">
                       {t(

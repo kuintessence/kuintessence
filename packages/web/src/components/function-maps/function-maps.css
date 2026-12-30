@@ -94,11 +94,6 @@
   background: var(--brand-soft);
   color: var(--foreground);
 }
-@media (width < 768px) {
-  .function-map:not([data-map-type="process"]) {
-    display: none;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .function-map-canvas[data-flow="true"] .function-map-connection {
     stroke-opacity: 1;

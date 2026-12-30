@@ -134,7 +134,7 @@ export async function hasExplicitFederationCapability(
 export class FederationPermissionService {
   constructor(private readonly db: PgDb) {}
 
-  async list(orgId: string, limit: number, offset: number) {
+  async list(orgId: string, limit: number, offset: number, search = "") {
     return this.db
       .select({
         ...getTableColumns(federationCapabilities),
@@ -153,7 +153,14 @@ export class FederationPermissionService {
           eq(userOrgMemberships.orgId, federationCapabilities.orgId),
         ),
       )
-      .where(eq(federationCapabilities.orgId, orgId))
+      .where(
+        and(
+          eq(federationCapabilities.orgId, orgId),
+          search
+            ? or(ilike(users.email, `%${search}%`), ilike(users.displayName, `%${search}%`))
+            : undefined,
+        ),
+      )
       .orderBy(asc(federationCapabilities.userId), asc(federationCapabilities.capability))
       .limit(limit)
       .offset(offset);

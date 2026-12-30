@@ -9,6 +9,21 @@ import { Input, Textarea } from "../ui/input";
 import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 import { optionalText, parseTagInput } from "./software-fields";
 
+export function templateError(
+  yaml: string,
+  t: ReturnType<typeof useTranslation>["t"],
+): string | null {
+  if (!yaml.trim()) return t("software.manage.requiredField");
+  const result = parsePublishedWorkflowTemplate(yaml);
+  if (result.ok) return null;
+  if (result.position) return t("software.manage.yamlPosition", result.position);
+  const field = result.issues?.[0]?.path.map(String).join(".");
+  if (field) return t("software.manage.yamlField", { field });
+  if (result.message.includes("invalid CEL expression"))
+    return t("workflows.creation.invalidExpression");
+  return t("software.manage.checkTemplate");
+}
+
 const starterYaml = `name: first-workflow
 parameters: []
 spec:
@@ -37,11 +52,7 @@ export function WorkflowTemplateForm({
   const [attempted, setAttempted] = useState(false);
   const [yamlContent, setYamlContent] = useState("");
   const missing = t("software.manage.requiredField");
-  const yamlError = !yamlContent.trim()
-    ? missing
-    : attempted && !parsePublishedWorkflowTemplate(yamlContent).ok
-      ? t("software.manage.checkTemplate")
-      : null;
+  const yamlError = attempted ? templateError(yamlContent, t) : null;
   return (
     <form
       noValidate

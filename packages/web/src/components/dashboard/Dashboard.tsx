@@ -75,6 +75,7 @@ export function Dashboard() {
   // /api/agents 501s). Skip the fetch in that case to avoid a console error,
   // mirroring the audit-log skip above. Server mode always fetches.
   const localCaps = useLocalCapabilities();
+  const canViewWorkflows = !local || localCaps?.workflows === true;
   const canViewAgents = !local || localCaps?.agents === true;
 
   const jobsQ = useQuery({
@@ -84,6 +85,7 @@ export function Dashboard() {
   });
   const workflowsQ = useQuery({
     queryKey: ["dashboard", "workflows"],
+    enabled: canViewWorkflows,
     queryFn: () => api.get<WorkflowsResp>("/workflows"),
     refetchInterval: REFETCH_MS,
   });
@@ -139,7 +141,7 @@ export function Dashboard() {
 
   // A slow history request must not be treated as an empty workspace.
   const noHistory = totalJobs === 0 && totalRuns === 0;
-  const waitingForHistory = jobsQ.isPending || workflowsQ.isPending;
+  const waitingForHistory = jobsQ.isPending || (canViewWorkflows && workflowsQ.isPending);
   const waitingForResources = canViewAgents && agentsQ.isPending;
   if (noHistory && !dashboardError && (waitingForHistory || waitingForResources)) {
     return (
@@ -151,7 +153,10 @@ export function Dashboard() {
   }
   const showJobExample = jobsQ.isSuccess && totalJobs === 0;
   const showWorkflowExample =
-    workflowsQ.isSuccess && totalRuns === 0 && (local || workflowAccess.allowed);
+    canViewWorkflows &&
+    workflowsQ.isSuccess &&
+    totalRuns === 0 &&
+    (local || workflowAccess.allowed);
   const showThroughput =
     !partialJobs && (jobsQ.isPending || Boolean(jobsQ.error) || hourlyTotal > 0);
 
@@ -183,7 +188,13 @@ export function Dashboard() {
         />
       ) : null}
 
-      <div className="kq-stats grid grid-cols-2 gap-3 fluent:md:gap-4 xl:grid-cols-4">
+      <div
+        className={
+          canViewWorkflows && canViewAgents
+            ? "kq-stats grid grid-cols-2 gap-3 fluent:md:gap-4 xl:grid-cols-4"
+            : "kq-stats grid grid-cols-2 gap-3 fluent:md:gap-4"
+        }
+      >
         <StatCard
           title={t("dashboard.activeJobs")}
           icon={ListTodo}
@@ -199,38 +210,42 @@ export function Dashboard() {
           }
           testId="stat-active-jobs"
         />
-        <StatCard
-          title={t("dashboard.workflowsInFlight")}
-          icon={GitBranch}
-          tone="running"
-          value={
-            !workflowsQ.isSuccess || partialRuns
-              ? "—"
-              : (workflowsQ.data?.summary?.active ?? activeWorkflowCount(runs))
-          }
-          hint={
-            workflowsQ.isPending
-              ? loading
-              : workflowsQ.isError
-                ? unavailable
-                : t(partialRuns ? "dashboard.partial" : "common.total", { count: totalRuns })
-          }
-          testId="stat-active-workflows"
-        />
-        <StatCard
-          title={t("dashboard.agentsOnline")}
-          href={canViewAgents && !local ? "/agents" : undefined}
-          icon={Server}
-          value={canViewAgents && agentsQ.isSuccess ? onlineAgentCount(agents) : "—"}
-          hint={
-            waitingForResources
-              ? loading
-              : !canViewAgents || !agentsQ.isSuccess
-                ? unavailable
-                : t("dashboard.monitoredAgents", { count: agentsQ.data.agents.length })
-          }
-          testId="stat-agents-online"
-        />
+        {canViewWorkflows && (
+          <StatCard
+            title={t("dashboard.workflowsInFlight")}
+            icon={GitBranch}
+            tone="running"
+            value={
+              !workflowsQ.isSuccess || partialRuns
+                ? "—"
+                : (workflowsQ.data?.summary?.active ?? activeWorkflowCount(runs))
+            }
+            hint={
+              workflowsQ.isPending
+                ? loading
+                : workflowsQ.isError
+                  ? unavailable
+                  : t(partialRuns ? "dashboard.partial" : "common.total", { count: totalRuns })
+            }
+            testId="stat-active-workflows"
+          />
+        )}
+        {canViewAgents && (
+          <StatCard
+            title={t("dashboard.agentsOnline")}
+            href={canViewAgents && !local ? "/agents" : undefined}
+            icon={Server}
+            value={canViewAgents && agentsQ.isSuccess ? onlineAgentCount(agents) : "—"}
+            hint={
+              waitingForResources
+                ? loading
+                : !canViewAgents || !agentsQ.isSuccess
+                  ? unavailable
+                  : t("dashboard.monitoredAgents", { count: agentsQ.data.agents.length })
+            }
+            testId="stat-agents-online"
+          />
+        )}
         <StatCard
           title={t("dashboard.submissions24h")}
           icon={Activity}
@@ -248,7 +263,7 @@ export function Dashboard() {
       </div>
       <div
         className={
-          showThroughput
+          showThroughput && canViewAgents
             ? "grid grid-cols-1 items-start fluent:items-stretch gap-4 lg:grid-cols-3"
             : "space-y-4"
         }
@@ -272,20 +287,22 @@ export function Dashboard() {
           </section>
         ) : null}
 
-        <section className="kq-list-surface fluent:self-stretch" data-testid="agents-card">
-          <CardHeader>
-            <CardTitle className="kq-section-title">{t("dashboard.agents")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {waitingForResources ? (
-              loadingPanel
-            ) : canViewAgents && agentsQ.isSuccess ? (
-              <AgentsTable agents={agentsQ.data.agents} />
-            ) : (
-              unavailablePanel
-            )}
-          </CardContent>
-        </section>
+        {canViewAgents && (
+          <section className="kq-list-surface fluent:self-stretch" data-testid="agents-card">
+            <CardHeader>
+              <CardTitle className="kq-section-title">{t("dashboard.agents")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {waitingForResources ? (
+                loadingPanel
+              ) : canViewAgents && agentsQ.isSuccess ? (
+                <AgentsTable agents={agentsQ.data.agents} />
+              ) : (
+                unavailablePanel
+              )}
+            </CardContent>
+          </section>
+        )}
       </div>
       {canViewAuditLog ? (
         <section className="kq-list-surface" data-testid="events-card">

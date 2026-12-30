@@ -1,6 +1,6 @@
 import { apiErrorReason } from "@kuintessence/shared/browser";
 import { ApiError } from "../../lib/api-client";
-import { toUserFacingError } from "../../lib/user-facing-error";
+import { storageFailureMessage, toUserFacingError } from "../../lib/user-facing-error";
 
 const TRANSFER_ERROR_KEYS: Record<string, string> = {
   CLUSTER_SOURCE_FILE_UNAVAILABLE: "files.transfer.error.clusterSourceUnavailable",
@@ -46,7 +46,9 @@ function transferErrorKey(error: string): string | undefined {
 }
 
 export function formatTransferError(error: string, t: (key: string) => string): string {
-  return t(transferErrorKey(error) ?? "files.transfers.error.generic");
+  return (
+    storageFailureMessage(error) ?? t(transferErrorKey(error) ?? "files.transfers.error.generic")
+  );
 }
 
 export function formatTransferStartError(error: unknown, t: (key: string) => string): string {

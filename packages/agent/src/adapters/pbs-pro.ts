@@ -13,6 +13,7 @@ import {
   type ComputeHealthObservation,
   formatWallTime as formatWallTimeShared,
   isRetainedSchedulerLogJobId,
+  isTerminalSchedulerStatus,
   JobLogUnavailableError,
   type JobResult,
   type JobSpec,
@@ -22,6 +23,7 @@ import {
   type ListedJob,
   observedComputeHealth,
   parseExecHost,
+  pbsTerminalResult,
   type QueueTargetValidation,
   type QueueTargetValidationResult,
   realSpawner,
@@ -505,7 +507,7 @@ export class PbsProAdapter implements SchedulerAdapter {
 
   async confirmStopped(schedulerJobId: string): Promise<boolean> {
     const result = await this.status(schedulerJobId);
-    return result.status === "completed" || result.status === "failed";
+    return isTerminalSchedulerStatus(result.status);
   }
 
   async status(schedulerJobId: string): Promise<JobStatusResult> {
@@ -552,9 +554,7 @@ export class PbsProAdapter implements SchedulerAdapter {
       });
       const terminal = (result: JobStatusResult) =>
         withNode({ ...result, ...(accounting ? { accounting } : {}) });
-      const exitStatus = job.Exit_status ?? 0;
-      if (exitStatus === 0) return terminal({ status: "completed", exitCode: 0 });
-      return terminal({ status: "failed", exitCode: exitStatus, message: `Exit ${exitStatus}` });
+      return terminal(pbsTerminalResult(job.Exit_status, reason));
     }
     throw new Error(`Unknown PBS job state: ${state}`);
   }

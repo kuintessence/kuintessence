@@ -6,7 +6,7 @@
  * See docs/workflow-schema/README.md#dsl.
  */
 
-export { type CelValue, evalCel } from "./cel";
+export { type CelValue, evalCel, hasValidCelSyntax } from "./cel";
 export {
   type DataInputRef,
   DataInputRefSchema,

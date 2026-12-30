@@ -50,6 +50,9 @@
     "noUnread": "No unread notifications."
   },
   "common": {
+    "offlineNotice": "You are offline. Data may be out of date. Queries will resume when you reconnect.",
+    "discardConfirm": "Discard unsaved changes and close?",
+    "discardOnOrganizationChange": "Switch organizations and discard your unsaved changes?",
     "discardHint": "Leaving will discard your edits.",
     "retry": "Retry",
     "loading": "Loading…",
@@ -58,6 +61,7 @@
     "confirm": "Confirm",
     "submit": "Submit",
     "signOut": "Sign out",
+    "localSession": "Using the local account. Close the window to leave. The local scheduler will continue managing submitted jobs.",
     "login": "Login",
     "all": "All",
     "refresh": "Refresh",
@@ -258,7 +262,7 @@
     "supplementReason": "Additional details (required)",
     "reasonHint": "Project ID, intended use and duration",
     "returnReason": "Reason for return: {{reason}}",
-    "noReturnReason": "No reason provided. Add the intended use and duration.",
+    "noReturnReason": "No feedback was shared. Contact the reviewer to check what to update.",
     "expiresAt": "Access expires {{time}}",
     "noExpiry": "No expiration",
     "unknownExpiry": "Check the expiration date with the data provider.",
@@ -266,6 +270,16 @@
     "readyVersions": "Ready versions ({{total}} total, {{shown}} most recent shown)",
     "useInJob": "When creating a job, choose a use case with a dataset input, then select a version for that input.",
     "requestOwnerEntitlement": "Request owner entitlement",
+    "ownerReviews": "Owner requests for restricted materials",
+    "ownerUse": "Allow the applicant to use their own restricted material",
+    "internalReview": "Internal review notes are visible only to administrators.",
+    "applicantFeedback": "Reason and next steps for the applicant (required on rejection, visible to the applicant)",
+    "publicReviews": "Public dataset requests",
+    "publicAccess": "Public · {{mode}} · {{sensitivity}}",
+    "pendingPlatform": "Awaiting platform review. You can withdraw until a decision is made.",
+    "pendingProvider": "Awaiting provider review. You can withdraw until a decision is made.",
+    "confirmWithdraw": "Withdraw the request to use “{{name}}”?",
+    "withdraw": "Withdraw request",
     "ownerEntitlementReason": "Reason or license basis",
     "privateOwnerAccess": "Choose a ready version in a job that accepts this data type.",
     "requestCreated": "Access request submitted",
@@ -305,6 +319,8 @@
       "shared-to-orgs": "Shared with organizations"
     },
     "uploading": "Uploading…",
+    "emptyUpload": "Data asset files cannot be empty (0 bytes). Choose a file with content.",
+    "versionRetry": "Could not add a version to {{name}}. Check the file and your connection, then retry. Existing versions are unchanged.",
     "uploadRetry": "Created {{name}}, but the file upload failed. Retry to upload to the same asset.",
     "createFailed": "Could not create the asset. Try again.",
     "requestFailed": "Could not submit your request. Try again.",
@@ -340,6 +356,10 @@
     "ssoNote": "Use your organization account",
     "ssoLoading": "Loading single sign-on",
     "ssoUnavailable": "Contact an administrator to enable single sign-on.",
+    "pendingLogout": "Signed out in this browser. Waiting for the server to confirm. We will retry when you reconnect. On a shared device, wait for sign-in to become available before leaving.",
+    "expired": "Your session expired. Sign in again to continue.",
+    "ssoDenied": "Sign-in was cancelled or access was denied. Try again or ask your administrator to check your access.",
+    "ssoFailed": "Single sign-on failed. Try signing in again. If this continues, ask your administrator to check the identity service.",
     "ssoConfigFailed": "Could not load single sign-on settings.",
     "retry": "Retry",
     "showDevLogin": "Show developer login",
@@ -358,8 +378,8 @@
     "partial": "{{count}} total · Aggregate unavailable",
     "activeJobs": "Active jobs",
     "workflowsInFlight": "Workflows in flight",
-    "agentsOnline": "Agents online",
-    "monitoredAgents": "{{count}} visible to you",
+    "agentsOnline": "Visible online agents",
+    "monitoredAgents": "{{count}} visible. Use job preflight to check available resources.",
     "submissions24h": "Submissions / 24h",
     "hourlyBuckets": "Hourly buckets",
     "submissionsLast24h": "Submissions in the last 24 hours",
@@ -394,10 +414,113 @@
       "categoryAccess": "Access",
       "categoryFiles": "Files",
       "categoryJobs": "Jobs",
+      "action": {
+        "cluster_file_root": {
+          "create": "Added a cluster file root",
+          "update": "Edited a cluster file root",
+          "delete": "Removed a cluster file root"
+        },
+        "queue": {
+          "registry": {
+            "create": "Registered a queue",
+            "update": "Updated a queue",
+            "delete": "Removed a queue"
+          }
+        },
+        "sandbox": {
+          "execution-account": {
+            "status": "Changed execution account status"
+          },
+          "runtime": {
+            "create": "Registered a sandbox runtime"
+          },
+          "script": {
+            "create": "Created a sandbox script",
+            "revision": {
+              "create": "Saved a script revision"
+            }
+          }
+        },
+        "data": {
+          "disclosure_policy": {
+            "update": "Updated data disclosure policy"
+          }
+        },
+        "authz": {
+          "audit_capability": {
+            "grant": "Granted read-only audit access",
+            "revoke": "Revoked read-only audit access"
+          }
+        },
+        "agent": {
+          "registration_token": {
+            "create": "Created an agent registration code"
+          },
+          "registration": {
+            "complete": "Completed agent registration"
+          },
+          "heartbeat": {
+            "timeout": "Agent heartbeat timed out"
+          }
+        },
+        "agent_cert_issued": "Issued an agent certificate",
+        "agent_cert_revoked": "Revoked an agent certificate",
+        "federation": {
+          "capability": {
+            "set": "Changed federation permissions"
+          }
+        },
+        "data_market": {
+          "access_request_canceled": "Withdrew a data access request",
+          "owner_entitlement_requested": "Requested permission to use own restricted material",
+          "owner_entitlement_reviewed": "Reviewed permission to use own restricted material",
+          "owner_entitlement_revoked": "Revoked permission to use own restricted material",
+          "publication_review": "Reviewed dataset publication"
+        },
+        "software": {
+          "access_request": {
+            "create": "Requested software access",
+            "review": "Reviewed a software access request"
+          },
+          "asset": {
+            "submit": "Submitted software for review",
+            "review": "Reviewed a software asset",
+            "fork_official": "Created an official software fork",
+            "grants": {
+              "replace": "Updated software grants",
+              "complete_downstream": "Completed downstream software grants"
+            },
+            "lifecycle": "Changed software publication status"
+          },
+          "policy": {
+            "upsert": "Saved a software policy"
+          },
+          "spec": {
+            "distribute": "Distributed a software specification"
+          },
+          "operation": {
+            "close-interrupted": "Closed an interrupted software operation"
+          }
+        },
+        "ssh": {
+          "recording": {
+            "access": "Accessed an SSH recording",
+            "delete": "Deleted an SSH recording"
+          },
+          "session": {
+            "force_close": "Forcibly closed an SSH session"
+          },
+          "credential": {
+            "update": "Updated SSH connection settings",
+            "delete": "Deleted SSH connection settings"
+          }
+        }
+      },
       "categoryPlatform": "Platform",
       "categorySecurity": "Security",
       "jobCanceled": "Canceled a job",
       "jobSubmitted": "Submitted a job",
+      "jobLogsRead": "Read job logs",
       "netdriveFileMoved": "Moved or renamed a cloud file",
       "netdriveFileDeleted": "Deleted a cloud file",
       "netdriveFileSaved": "Saved a cloud file",
@@ -411,6 +534,7 @@
       "ssoUpdated": "Updated single sign-on settings",
       "automationCredentialCreated": "Created an automation credential",
       "automationCredentialRevoked": "Revoked an automation credential",
+      "platformRecord": "Platform record",
       "categoryCompute": "Compute",
       "provider_create": "Created compute center",
       "provider_update": "Updated compute center",
@@ -454,6 +578,8 @@
   },
   "jobs": {
     "title": "Jobs",
+    "localExecution": "Local execution",
+    "localGuidance": "The local scheduler will use its default queue. Use paths accessible to the execution node. The scheduler determines resource availability.",
     "commandMode": "Command",
     "subtitle": "Auto-refreshes every 5s while any job is pending or running.",
     "fromDashboard": {
@@ -475,7 +601,7 @@
       "previous": "Previous",
       "range": "{{start}}-{{end}} / {{total}}"
     },
-    "searchPlaceholder": "Search by name or id",
+    "searchPlaceholder": "Job name or platform job ID",
     "scope": {
       "label": "Access scope",
       "all": "All visible",
@@ -495,6 +621,8 @@
       "choose": "Choose JSON file",
       "replace": "Replace file",
       "fileLabel": "Job JSON file",
+      "unsupportedLocal": "Unsupported local fields {{fields}}. Specify resources either at the top level or inside resources, never both.",
+      "invalidLocal": "Check {{field}}. Include a name, a command, and positive integers for cpus and memoryMb.",
       "invalidJson": "The file does not contain valid JSON",
       "invalidField": "Check the value and type of {{field}}.",
       "invalidSchema": "The JSON does not match the JobSubmit format",
@@ -519,6 +647,11 @@
     },
     "submitJobTitle": "Submit job",
     "compose": {
+      "checking": "Checking…",
+      "checkFailed": "Check failed",
+      "previewChanged": "The request has changed. Check available resources again for an updated result.",
+      "placementCheck": "Preflight uses current cluster information. The scheduler checks queue policies and actual resources at submission.",
+      "stagingCheck": "Preflight matches compute resources. Work directory space is checked when input files are staged after submission.",
       "localDraft": "Draft in this tab · {{name}}",
       "resumeDraft": "Resume draft",
       "minInteger": "Enter an integer of {{min}} or more.",
@@ -557,6 +690,7 @@
     },
     "receipt": {
       "latest": "Latest submission · {{name}}",
+      "updating": "Job received. Updating the list…",
       "filtered": "Not on this page",
       "view": "View submitted job",
       "dismiss": "Dismiss submission receipt"
@@ -573,14 +707,15 @@
       "submit": "Confirm and submit new job",
       "original": "Original job {{name}} · {{cpus}} CPU · {{memory}} MiB",
       "hint": "Use case parameters and resources copied.",
-      "commandHint": "Resources copied. Enter the command again.",
+      "commandScope": "Reuses resources and queue settings. Enter the command again and reattach input files.",
+      "commandHint": "Resources and queue settings copied. Enter the command again and add any required input files.",
       "outOfMemory": "Out of memory. Request more memory or reduce the input size.",
       "diagnostics": "View error and exit code"
     },
     "usecaseChanges": "Changed inputs: {{fields}}. Values for the previous version are preserved.",
     "usecaseUnavailable": "Version withdrawn or unavailable. Choose another use case.",
     "checkingFiles": "Checking file permissions…",
-    "invalidFiles": "Could not verify access to {{fields}}. Reselect the files.",
+    "invalidFiles": "Files unavailable ({{fields}}). They may have been deleted, replaced or unshared. Choose the files again.",
     "submitJobDesc": "Set a use case or command and the resources it needs.",
     "removeDraftTitle": "Delete this draft?",
     "removeDraftDescription": "This removes the saved draft and unsent changes. You cannot undo this.",
@@ -614,7 +749,8 @@
       "warning": "Queue status warning. Availability will be checked at submission.",
       "blocked": "This target cannot be submitted right now."
     },
-    "queueEmptyDiagnostic": "No queues to select. Automatic placement is available.",
+    "refreshQueues": "Refresh queues",
+    "queueEmptyDiagnostic": "No queues are available for manual selection. Auto placement can still check available clusters. Refresh to see newly added queues.",
     "queueLabel": "Queue",
     "queueLoadFailed": "Queue list unavailable",
     "queueVisibilityHint": "Queues available to this organization.",
@@ -622,6 +758,10 @@
     "submitFailed": "Failed to submit job",
     "cancel": "Cancel job",
     "cancelling": "Cancelling…",
+    "cancelDispatched": "The platform cancelled {{name}} and requested a stop at the execution site.",
+    "cancelledByOwner": "The submitter cancelled this job.",
+    "cancelledByDelegate": "Another authorized user cancelled this job.",
+    "platformCancellation": "The cancellation time is recorded by the platform. Execution may have finished before the request arrived. Check outputs before resubmitting.",
     "cancelConfirm": "Cancel job {{name}}?",
     "cancelled": "Cancelled {{name}}",
     "cancelFailed": "Failed to cancel job",
@@ -644,7 +784,9 @@
     "overview": {
       "notStarted": "Not started",
       "cancelledAt": "Cancelled at",
-      "jobId": "Job ID",
+      "copyId": "Copy full job ID {{id}}",
+      "copiedId": "Full job ID copied",
+      "jobId": "Platform job ID",
       "name": "Name",
       "command": "Command",
       "submitterId": "Submitter ID",
@@ -664,18 +806,21 @@
       "failureDetails": "Failure details",
       "failureUnavailable": "No failure reason recorded. Check the job logs.",
       "exitCode": "Process exit code: {{value}}",
-      "failureGuidance": "Check stderr and the exit code in the logs.",
+      "failureGuidance": "Review the diagnostics below and check Logs for program output.",
+      "startUnconfirmed": "Start not confirmed",
+      "noRunGuidance": "No scheduler job ID or exit code was reported. Check the diagnostics below and the placement details first.",
       "identifier": "Job ID"
     },
     "resources": {
       "nodes": "Requested nodes",
-      "defaultNodes": "Default",
+      "defaultNodes": "1 (default)",
       "gpus": "Requested GPUs",
       "cpu": "Requested CPU cores",
       "memory": "Requested memory"
     },
     "logs": {
-      "noSchedulerLog": "The job ended without a scheduler log.",
+      "downloadDisplayed": "Download displayed log",
+      "noSchedulerLog": "The job ended without a scheduler log. Check Overview for status and diagnostics.",
       "waitingForScheduler": "Waiting for a scheduler job ID. Logs will appear here automatically.",
       "empty": "No log output yet.",
       "connecting": "Connecting to log feed…",
@@ -687,7 +832,7 @@
       "inputs": "Input files",
       "outputs": "Expected outputs",
       "noInputs": "No input files staged.",
-      "noOutputs": "No output files declared.",
+      "noOutputs": "No output files declared. Check Logs for output printed by the command.",
       "source": "Source",
       "stagePath": "Stage path",
       "batch": "Batch",
@@ -701,6 +846,7 @@
       "downloadOutput": "Download output file {{name}}",
       "downloadClusterOutput": "Download output from cluster {{name}}",
       "downloadFailed": "File download failed",
+      "browseDrive": "Open in drive",
       "openCloudDirectory": "Open cloud directory {{path}}",
       "notPublished": "Not published to cloud",
       "netdriveLoadFailed": "Unable to verify NetDrive artifacts.",
@@ -721,6 +867,7 @@
     },
     "usecase": {
       "noInputs": "No parameters or files required.",
+      "unmanaged": "The package is recorded without a managed software revision. Clusters enforcing licenses cannot run this use case. Ask the administrator to publish a version with a license policy, then ask the publisher to create a use case with it.",
       "unboundInputs": "Inputs are not mapped. Contact the publisher.",
       "invalidInput": "Invalid format or value out of range.",
       "boolean": {
@@ -761,7 +908,9 @@
       "datasetLoading": "Loading available datasets…",
       "datasetLoadFailed": "Unable to load available datasets",
       "datasetEmpty": "No datasets available",
-      "datasetEmptyHint": "No matching versions available.",
+      "requiredDatasetFormats": "Accepted formats · {{formats}}",
+      "noPrivateDataset": "This input does not accept private user data.",
+      "datasetEmptyHint": "No matching versions available. Clear filters or check that the version is ready and accessible in the data market.",
       "datasetPlaceholder": "Choose a dataset version",
       "datasetSearchPlaceholder": "Search by dataset name, version, ID or private file name",
       "datasetLoadMore": "Load more",
@@ -773,9 +922,13 @@
       "clearDataset": "Clear dataset"
     },
     "commandWorkdir": {
+      "copyPath": "Copy command path",
+      "copyManually": "Could not copy the path. Select the command path and copy it manually.",
+      "cloudOrigin": "Cloud source",
+      "copyCommandPath": "Copy command path {{path}}",
       "section": "Working directory",
       "title": "Job working directory",
-      "description": "Choose cloud files or upload local files. Use the working directory paths shown here in your command.",
+      "description": "Files go into the open working directory. Open a new folder before adding files to it. Use relative paths in the command.",
       "cloud": "NetDrive",
       "workdir": "Job working directory",
       "searchCloud": "Search cloud files",
@@ -902,6 +1055,7 @@
       "viewFailedJob": "View related job",
       "graphPending": "The workflow graph is not available yet.",
       "graphUnavailable": "No workflow graph was recorded for this run.",
+      "conditionFailed": "The condition could not be evaluated. Check the node condition, input parameters and upstream outputs in the editor before running again.",
       "failureGuidance": "Check the failed node's job logs, inputs, and software environment first. Downstream Cancelled nodes usually result from this failure.",
       "status": {
         "pending": "Pending",
@@ -927,6 +1081,10 @@
       "graph": "Graph",
       "cancel": "Cancel run",
       "cancelling": "Cancelling",
+      "openFailedRun": "View failed run {{id}} in a new tab",
+      "awaitingApprovalNotice": "Submitted for budget approval.",
+      "cancelConfirmed": "Workflow cancelled.",
+      "cancelNotApplied": "Workflow status is now {{status}}. Cancellation was not applied.",
       "cancelRequested": "Workflow cancellation requested",
       "awaitingApproval": "This run is waiting for placement-plan budget approval. Its status will update automatically after approval. You can also cancel it, adjust the budget and submit again.",
       "cancelTitle": "Stop “{{name}}”?",
@@ -959,6 +1117,7 @@
     },
     "creation": {
       "presetResources": "Set up resources",
+      "invalidExpression": "Invalid CEL expression. Check the operands, parentheses and quotation marks.",
       "incompleteBranch": "Complete the branch conditions and targets",
       "savedEarlier": "Earlier changes saved. Your latest edits are still unsaved.",
       "leaveTitle": "Leave the workflow editor?",
@@ -1004,7 +1163,8 @@
       "readinessChecking": "Checking submission requirements",
       "defaultName": "Workflow-{{date}}-1",
       "workflowName": "Workflow name",
-      "readyToSubmit": "Ready to submit",
+      "readyToSubmit": "Inputs checked. Capacity unconfirmed.",
+      "scriptPlacement": "Execution accounts, runtime images and capacity are checked after submission. Editor-only environments cannot run scripts. Check that the cluster has the required image.",
       "needsConfiguration": "Submission requirements not met",
       "saveDraft": "Save",
       "draftSaved": "Workflow draft saved",
@@ -1073,7 +1233,7 @@
         "datasetLoading": "Loading available datasets…",
         "datasetLoadFailed": "Unable to load available datasets",
         "datasetEmpty": "No datasets available",
-        "datasetEmptyHint": "No matching versions available.",
+        "datasetEmptyHint": "No matching versions available. Clear filters or check that the version is ready and accessible in the data market.",
         "datasetPlaceholder": "Choose a dataset version",
         "datasetSearchPlaceholder": "Search by dataset name, version, ID or private file name",
         "datasetLoadMore": "Load more",
@@ -1376,7 +1536,8 @@
       "preinstalledOnly": "This agent only permits software that is already installed.",
       "usecasePolicy": "The compute center has not enabled this scientific use case.",
       "lifecycle": "The software's current publication state does not allow new compute runs.",
-      "governance": "A license or runtime prerequisite is not satisfied. Request access or complete the runtime setup from the software details.",
+      "license": "A software license requirement is unmet. Check the terms and access grants in the software details.",
+      "runtime": "A runtime requirement is unmet. Check the configured runtime and cluster support in software governance.",
       "generic": "This agent does not currently meet the software requirements. Choose another agent or contact the compute center."
     },
     "title": "Software Center",
@@ -1423,6 +1584,7 @@
       "trusted": "Trusted",
       "untrusted": "Untrusted",
       "approve": "Approve",
+      "forkRequired": "Private until the platform creates an official fork",
       "forkOfficial": "Official fork",
       "completeGrants": "Complete grants",
       "deprecate": "Deprecate",
@@ -1439,6 +1601,7 @@
         "site-runtime": "Site runtime",
         "spack-package": "Spack package",
         "usecase": "Usecase",
+        "sandbox-script": "Sandbox script",
         "workflow-template": "Workflow template"
       },
       "source": {
@@ -1538,6 +1701,10 @@
     },
     "manage": {
       "requiredField": "This field is required.",
+      "unlistedVersion": "This recipe does not list the version. Installation may fail.",
+      "confirmUnlisted": "I checked the version or version range and want to use it.",
+      "yamlPosition": "Check YAML indentation, quotes and brackets near line {{line}}, column {{col}}.",
+      "yamlField": "Check for a missing or invalid workflow field at {{field}}.",
       "checkTemplate": "Check the workflow definition, node references and required parameters. Templates must pass static validation.",
       "publishAccessTitle": "Software ecosystem publishing",
       "publishAccessDenied": "Publishing access required",
@@ -1568,6 +1735,11 @@
       "editTemplate": "Publish a version from this template",
       "editTemplateVersionHint": "Publishing a version keeps the original template.",
       "publishTemplateVersion": "Publish new template version",
+      "reservedInput": "This name is reserved for internal scripts. Use a text parameter such as input, or leave it blank for no argument.",
+      "internalScript": "This version uses an internal script parameter and cannot be submitted directly. Ask the publisher for a version with a regular text parameter.",
+      "noPackageMetadata": "No package metadata found. Check the package class and version declarations in package.py.",
+      "useDesktop": "Use a desktop to publish software or request installation. Mobile supports viewing and approvals.",
+      "scriptLoadFailed": "Could not load this script. Check its link and your access.",
       "submitVersion": "Submit job with {{version}}",
       "preserveBindings": "Complex inputs and bindings will be preserved",
       "specSummary": "{{slots}} input slots · {{arguments}} arguments · {{env}} environment variables · {{filesIn}} input files · {{filesOut}} output files",
@@ -1585,7 +1757,7 @@
       "datasetDomain": "Application domain",
       "datasetPackageRequired": "Dataset inputs require a published software asset. Select a published managed package in the package picker.",
       "textSlotHint": "This text argument is passed to the command. Leave the slot name blank for no argument.",
-      "policyMissing": "No license policy is shown for this package. You can save the use case. Before running it, ask the software administrator to verify the published revision and policy.",
+      "policyMissing": "This package lacks a verifiable license policy. Saving records the package but does not enable workflow use. For workflows, ask a software administrator to publish a version with a license policy first.",
       "packageRequired": "Select a Spack package to create this use case.",
       "argumentFormat": "Argument format, e.g. --case {}",
       "noSoftwareOption": "Select a Spack package",
@@ -1645,7 +1817,7 @@
       "module": "Module name",
       "variants": "Variants",
       "spackSpec": "Spack spec",
-      "boundSoftware": "Bound software",
+      "boundSoftware": "Package and version",
       "variantRef": "Variant ref",
       "noTemplates": "No workflow templates yet.",
       "noUsecases": "No software usecases yet.",
@@ -1893,8 +2065,15 @@
       "mappingId": "Account mapping (optional)",
       "mappingAuto": "Leave empty to auto-select an approved mapping",
       "runTest": "Submit real Sandbox test run",
+      "reviewTest": "Latest sandbox test for this revision",
+      "noTest": "No verifiable test record. Confirm the runtime and results with the author before approval.",
       "openRun": "Open run, logs, and plan",
       "testSubmitted": "Sandbox test run submitted",
+      "requiredFixture": "Provide test data for the required input “{{field}}”.",
+      "invalidFile": "Choose a cloud file for “{{field}}”.",
+      "latestOnly": "Testing and review require the latest saved revision. Save your edits or select that revision.",
+      "staleRevision": "This revision changed. Refresh and check the latest content.",
+      "testFailed": "Test submission failed. Check the inputs, execution account mapping and sandbox runtime availability.",
       "saveBeforeTest": "Save the script before running a real test",
       "saveBeforePrompt": "Save the script before rendering a prompt",
       "sourceApp": "Source software",
@@ -1919,6 +2098,8 @@
     },
     "accounts": {
       "title": "Cluster account requests",
+      "withdraw": "Withdraw request",
+      "withdrawFailed": "Could not withdraw the request. Refresh and retry.",
       "awaitNotice": "You will receive an inbox notification after review.",
       "subtitle": "Check the account and expiration for the target cluster before running inline scripts, testing drafts or opening a terminal. The default account applies to tasks using a mapped identity. Select and preview the job queue separately.",
       "candidate": "Execution account candidate",
@@ -1939,6 +2120,7 @@
       "setDefault": "Set as default",
       "delegationRequired": "You do not have approval access for this compute center",
       "status": {
+        "withdrawn": "Withdrawn",
         "pending": "Pending",
         "approved": "Approved",
         "rejected": "Rejected",
@@ -1948,8 +2130,10 @@
       "reviewTitle": "Execution account requests",
       "reviewRecords": "Latest request per account and applicant",
       "validUntil": "Valid until {{time}}",
+      "unavailable": "This account is disabled and cannot be used.",
       "disabledAccount": "This account is disabled. Approval is unavailable.",
-      "reviewSearch": "Applicant, account or center"
+      "reviewSearch": "Applicant, account or center",
+      "ownRequest": "This is your own request. Check whether your institution requires review by a different administrator."
     },
     "security": {
       "title": "Sandbox platform security ceiling",
@@ -2018,6 +2202,7 @@
       "infrastructure": "Manage platform-level file roots and cost rates."
     },
     "restrictedDeepLink": {
+      "costGuidance": "Contact a super administrator to change platform rates, or return to the settings available to you.",
       "cost": "Only a super administrator can set platform rates.",
       "missing": "This settings link is no longer available",
       "title": "Platform configuration is restricted",
@@ -2037,11 +2222,14 @@
     "themeDark": "Dark",
     "themeSystem": "System",
     "developer": "Developer",
+    "interfaceLanguage": "Interface language",
     "sshRec": {
-      "disabled": "SSH recording is off. Configure object storage and enable SSH_SESSION_RECORDING.",
-      "playbackFailed": "无法播放该 SSH 录制，请稍后重试。",
+      "disabled": "SSH session recording is disabled on this platform.",
+      "scrollHint": "Swipe left or right in the playback area to see the full output.",
+      "listFailed": "Could not load SSH recordings. Please try again.",
+      "playbackFailed": "Could not play the SSH recording. Please try again.",
       "deleted": "Recording deleted",
-      "deleteFailed": "删除 SSH 录制失败，请稍后重试。",
+      "deleteFailed": "Could not delete the SSH recording. Please try again.",
       "title": "SSH session playback",
       "agentId": "Agent ID",
       "sessionId": "Session ID",
@@ -2108,6 +2296,7 @@
         "title": "Read-only audit access",
         "description": "View audit events, SSH recordings, and usage reports. Configuration changes and operations require additional permissions.",
         "searchLabel": "Search audit access by user",
+        "pendingSearch": "Press Enter or select Search to check results for the new search before making changes.",
         "searchHint": "Name or email",
         "search": "Search",
         "desktop": "Use a desktop to grant or revoke audit access.",
@@ -2251,6 +2440,7 @@
     },
     "sso": {
       "title": "Single Sign-On",
+      "unsaved": "Discard unsaved single sign-on settings?",
       "loginDisplayTitle": "Login page display",
       "loginDisplayDescription": "Set the sign-in provider name and greeting. Leave blank to use the defaults.",
       "providerDisplayName": "Identity provider name",
@@ -2282,6 +2472,7 @@
       "secretStored": "Secret stored (encrypted)"
     },
     "branding": {
+      "contentTitle": "Login page and public contact details",
       "titleCard": "Branding and support",
       "description": "Set the platform name, sign-in text and public support details for each language. All languages share the same images.",
       "languages": {
@@ -2384,6 +2575,7 @@
       "loadFailed": "Failed to load cluster file roots",
       "pathMustBeAbsolute": "Cluster file root path must be absolute",
       "check": "Check",
+      "unboundAgent": "Unassigned",
       "checkIdle": "Not checked",
       "checkComplete": "Cluster file root check completed",
       "checkFailed": "Check failed",
@@ -2485,6 +2677,7 @@
       "federation-trust": "Federation trust",
       "federation-clusters": "Federation clusters"
     },
+    "sessionMinutes_one": "{{count}} minute remaining",
     "sessionMinutes": "{{count}} minutes remaining",
     "sessionExpired": "Expired",
     "review": {
@@ -2604,7 +2797,7 @@
     "refreshAgents": "Refresh agents",
     "agentUnavailable": "The previous agent is offline. Choose another.",
     "accountUnavailable": "The previous account is unavailable. Choose another.",
-    "unauthorized": "Your account does not have terminal access. Contact your organization administrator to request access."
+    "unauthorized": "This account lacks interactive terminal access. Execution account approval does not grant it. Ask a platform administrator to check your role and membership using your email, institution and cluster name."
   },
   "ssh": {
     "terminal": {
@@ -2614,7 +2807,7 @@
       "connected": "Connected",
       "disconnected": "Disconnected",
       "reconnect": "Reconnect",
-      "unauthorized": "Your account cannot open SSH sessions. Contact your organization administrator to request terminal access.",
+      "unauthorized": "This account cannot open SSH on this cluster. Queue and execution account permissions do not grant SSH access. Give the platform administrator your email, institution and the cluster ID on this page to check your access.",
       "sessionExpired": "Your session has expired. Please sign in again.",
       "rateLimited": "Too many connection attempts. Please try again shortly.",
       "unavailable": "SSH is temporarily unavailable. Please try again shortly.",
@@ -2633,7 +2826,7 @@
     "useUnavailable": "You can view this file, but cannot download or use it in transfers.",
     "clusterTitle": "Cluster files",
     "clusterEmpty": "No entries in this authorized cluster path.",
-    "clusterNoAgent": "No online cluster agent.",
+    "clusterNoAgent": "No online cluster is available for file browsing with this account. For command jobs, add cloud files directly in Manage files.",
     "clusterAgent": "Cluster Agent",
     "clusterAgentUnavailable": "Current Agent unavailable; select another",
     "clusterAgentsLoadFailed": "Agents could not be loaded. Refresh and try again.",
@@ -2641,8 +2834,8 @@
     "clusterRoot": "Cluster File Root",
     "newTransfer": "New transfer",
     "storage": "My storage {{used}} / {{total}}",
-    "globalCloud": "Global NetDrive",
-    "cloudSelected": "Global NetDrive: {{value}}",
+    "globalCloud": "NetDrive: No file selected",
+    "cloudSelected": "NetDrive: {{value}}",
     "quota": {
       "period": "Duration",
       "grantCovered": "Existing quota covers this period. Increase the total or extend the duration.",
@@ -2724,7 +2917,8 @@
     },
     "pushToCluster": "Push to cluster",
     "pullToCloud": "Pull to cloud",
-    "selectionBar": "Current selection",
+    "linkSelectionHint": "The linked file is selected. Selecting a file does not start a transfer.",
+    "selectionBar": "Files selected for transfer",
     "cloudSelection": "Cloud: {{value}}",
     "clusterSelection": "Cluster: {{value}}",
     "selectedNoneShort": "None",
@@ -2736,6 +2930,7 @@
       "size": "Size",
       "modified": "Modified"
     },
+    "retryUploadHint": "Retry uploads this file again. If you leave this page, you will need to select it again.",
     "uploadProgress": "Uploading {{current}}/{{total}}: {{name}} → {{prefix}}",
     "uploadSucceeded": "Uploaded {{name}}",
     "uploadFailed": "Failed to upload {{name}}",
@@ -2760,7 +2955,8 @@
     "invalidFolder": "Separate folders with one /. Use letters, digits, spaces, round brackets (including full-width brackets), periods, hyphens or underscores. Avoid . and .. names or spaces at either end. Keep the full path within 2048 bytes.",
     "fileInPath": "A file already uses this path. Choose a different folder name.",
     "lookupDataset": "Looking for a dataset file? Search my private data",
-    "uploadTarget": "Upload target: {{prefix}}",
+    "myDrive": "My drive",
+    "uploadTarget": "Upload to my drive ({{prefix}})",
     "moreActions": "More actions for {{name}}",
     "context": {
       "menuLabel": "File actions for {{name}}",
@@ -2770,7 +2966,7 @@
       "copyPathFailed": "Failed to copy path"
     },
     "deleteDialog": {
-      "unavailable": "The file is unavailable or delete access could not be verified. Close this dialog, refresh, and try again.",
+      "unavailable": "The file moved, was deleted, or its delete permission could not be verified. Close the dialog and check the refreshed path.",
       "title": "Delete platform file?",
       "description": "After deletion, this file is unavailable for downloads, transfers, and job inputs.",
       "size": "Size: {{size}}",
@@ -2873,9 +3069,9 @@
     },
     "transfers": {
       "title": "Transfers",
-      "recentTitle": "Recent transfers",
+      "recentTitle": "Recent transfers between cloud and cluster",
       "ariaLabel": "Transfers",
-      "emptyFilter": "No transfers in this filter.",
+      "emptyFilter": "No transfers match this filter. For input staging, check the job details.",
       "all": "All",
       "active": "Active",
       "completed": "Completed",
@@ -2910,7 +3106,7 @@
       "queued": "queued",
       "totalActive": "{{total}} total, {{active}} active"
     },
-    "searchCloud": "Search this folder and subfolders",
+    "searchCloud": "Search folder and subfolders",
     "confirmReplace": "A file already exists at {{path}}. Uploading will replace your file there and invalidate links to the old file. Continue?",
     "cloudSelectionMissing": "The file is no longer available to you. Select another file.",
     "uploadAction": "Upload"
@@ -2948,6 +3144,9 @@
         "heading": "Passed"
       },
       "rejected": {
+        "nodes": "The requested node count exceeds the cluster total. If your program supports one node, try 1 node. You can also select an eligible queue and check again.",
+        "queueNotBound": "This cluster is not linked to the selected queue. Check other eligible clusters or select a different queue.",
+        "queueNodes": "The selected queue’s cluster cannot fit this request. Nodes requested: {{requested}}. Current upper limit: {{limit}}. Reduce the node count or select another queue and check again.",
         "label": "rejected",
         "heading": "Rejected",
         "generic": "This cluster did not pass this stage. Adjust the resource or queue constraints and try again."
@@ -2966,7 +3165,15 @@
         "title": "No agent passed the placement pipeline",
         "body": "Expand the stages below to see which filter rejected each candidate."
       },
-      "score": "score",
+      "score": "Composite score",
+      "priority": "Priority placement",
+      "scoreUsage": "Higher scores rank eligible clusters first. Scores can change at submission as load and queue conditions change.",
+      "factors": {
+        "load": "Cluster load",
+        "cost": "Run cost",
+        "locality": "Data location",
+        "queue-wait": "Queue wait"
+      },
       "scoreDetails": "Score details",
       "rawScore": "Raw score",
       "weightedScore": "Weighted score",
@@ -3009,7 +3216,8 @@
     "loading": "Loading…",
     "denied": "You cannot access compute center profiles",
     "empty": "No matching compute centers",
-    "total": "{{count}} compute centers",
+    "total_one": "{{count}} compute center",
+    "total_other": "{{count}} compute centers",
     "previous": "Previous",
     "next": "Next",
     "updatedAt": "Updated",
@@ -3202,6 +3410,7 @@
     "coordinatePair": "Enter both coordinates or leave both blank",
     "observationRequired": "Link status and metrics require an observation time and source",
     "futureObservation": "Observation time cannot be in the future",
+    "withinZone": "Leaving both clusters unset describes connectivity across this zone. For a specific link, select two different clusters.",
     "differentEndpoints": "Link endpoints must be different",
     "connectionType": "Link type",
     "standard": "Standard network",
@@ -3210,7 +3419,7 @@
     "fromCluster": "Source cluster",
     "toCluster": "Destination cluster",
     "allZoneClusters": "All clusters in the zone",
-    "networkHint": "Use a high-speed LAN within a zone, or a high-speed network or dedicated line across zones. Bandwidth is the configured value.",
+    "networkHint": "Within a zone, use a high-speed network or dedicated line. Leave both clusters blank or choose two different clusters. Standard networks are also available across zones.",
     "configuredBandwidth": "Configured bandwidth (Mbps)"
   },
   "adminAccess": {
@@ -3395,7 +3604,8 @@
     "selectedCount": "{{count}} selected",
     "clear": "Clear",
     "expand": "Expand selection",
-    "resultCount": "{{count}} results",
+    "resultCount_one": "{{count}} result",
+    "resultCount_other": "{{count}} results",
     "clearFilters": "Clear filters",
     "unavailable": "This option is currently unavailable. Choose another option.",
     "resizeColumn": "Resize {{column}} column"
@@ -3529,12 +3739,22 @@
     "scopeFunction": "{{names}}"
   },
   "logViewer": {
+    "actionCode": "Action code",
+    "version": "Software version",
+    "before": "Before",
+    "after": "After",
+    "fork": "Official fork",
+    "requestId": "Request ID",
+    "permission": "Requested access",
+    "size": "Size",
     "currentEmail": "Current email {{email}}",
     "previousPath": "Previous location",
     "resourcePath": "Location after change",
     "requestedQuota": "Requested total",
     "search": "Search action, actor or target",
     "subject": "Object name",
+    "pendingFilters": "Filters changed. These are the previous results. Use Search, Refresh, or Enter to apply the changes.",
+    "scopeHint": "Clicking an action or target switches the filter. Use the search box to narrow these results.",
     "sameTarget": "Same target",
     "sameAction": "Same action",
     "noMatches": "No matching records.",

@@ -2,8 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { CircleAlert, CopyPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { relativeFromNow } from "../../lib/format";
-import { toUserFacingExecutionFailure } from "../../lib/user-facing-error";
+import { executionGuidance, toUserFacingExecutionFailure } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
+import { JobIdButton } from "./JobsTable";
 import { canReuseJob, type JobDetail } from "./types";
 
 interface JobOverviewTabProps {
@@ -18,6 +19,18 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="min-w-0 break-words text-sm">{value ?? "—"}</dd>
     </div>
+  );
+}
+
+function JobTime({ value, language }: { value: string; language?: string }) {
+  if (!value || Number.isNaN(Date.parse(value))) return <>—</>;
+  return (
+    <>
+      {relativeFromNow(value, undefined, language)}{" "}
+      <time className="text-muted-foreground" dateTime={value} title={value}>
+        ({new Date(value).toLocaleString(language)})
+      </time>
+    </>
   );
 }
 
@@ -47,7 +60,9 @@ export function JobOverviewTab({ job, loading, onReuse }: JobOverviewTabProps) {
   const neverDispatched =
     cancelled && job.dispatchEpoch === 0 && !job.agentId && !job.schedulerJobId;
   const failed = job.status.toLowerCase() === "failed";
+  const failedBeforeScheduling = failed && !job.schedulerJobId && job.exitCode == null;
   const recordedFailure = job.errorMessage ?? job.reason;
+  const guidance = recordedFailure ? executionGuidance(recordedFailure) : null;
   const failureReason = recordedFailure
     ? toUserFacingExecutionFailure(recordedFailure, t("jobs.overview.failureUnavailable"))
     : t("jobs.overview.failureUnavailable");
@@ -59,6 +74,20 @@ export function JobOverviewTab({ job, loading, onReuse }: JobOverviewTabProps) {
   );
   return (
     <div className="space-y-3" data-testid="job-overview-tab">
+      {cancelled && job.cancellationSource && (
+        <p className="text-sm font-medium">
+          {t(
+            job.cancellationSource === "owner"
+              ? "jobs.cancelledByOwner"
+              : "jobs.cancelledByDelegate",
+          )}
+        </p>
+      )}
+      {cancelled && !neverDispatched && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("jobs.platformCancellation")}
+        </p>
+      )}
       {job.federationRunId ? (
         <Link
           to="/workflows/$runId"
@@ -79,33 +108,42 @@ export function JobOverviewTab({ job, loading, onReuse }: JobOverviewTabProps) {
             {t("jobs.overview.failureDetails")}
           </div>
           <p className="text-sm">
-            {t(outOfMemory ? "jobs.reuse.outOfMemory" : "jobs.overview.failureGuidance")}
+            {guidance ??
+              t(
+                outOfMemory
+                  ? "jobs.reuse.outOfMemory"
+                  : failedBeforeScheduling
+                    ? "jobs.overview.noRunGuidance"
+                    : "jobs.overview.failureGuidance",
+              )}
           </p>
-          <details open={!outOfMemory} className="text-xs text-muted-foreground">
+          <details open={!outOfMemory && !guidance} className="text-xs text-muted-foreground">
             <summary className="cursor-pointer">{t("jobs.reuse.diagnostics")}</summary>
             <p className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-foreground">
-              {failureReason}
+              {guidance ? recordedFailure : failureReason}
             </p>
             {job.exitCode !== null && job.exitCode !== undefined ? (
               <p>{t("jobs.overview.exitCode", { value: job.exitCode })}</p>
             ) : null}
           </details>
-          {onReuse && canReuseJob(job) ? (
-            <Button type="button" size="sm" onClick={() => onReuse(job)} data-testid="job-reuse">
-              <CopyPlus />
-              {t("jobs.reuse.action")}
-            </Button>
-          ) : null}
         </section>
+      ) : null}
+      {onReuse && canReuseJob(job) ? (
+        <div className="space-y-1">
+          <Button type="button" size="sm" onClick={() => onReuse(job)} data-testid="job-reuse">
+            <CopyPlus />
+            {t("jobs.reuse.action")}
+          </Button>
+          {!job.usecasePackageId && (
+            <p className="text-xs text-muted-foreground">{t("jobs.reuse.commandScope")}</p>
+          )}
+        </div>
       ) : null}
       {!failed && job.exitCode !== null && job.exitCode !== undefined ? (
         <p className="text-sm">{t("jobs.overview.exitCode", { value: job.exitCode })}</p>
       ) : null}
-      <details className="text-xs text-muted-foreground">
-        <summary className="cursor-pointer">{t("jobs.overview.identifier")}</summary>
-        <code className="mt-2 block select-all break-all">{job.id}</code>
-      </details>
-      <dl className="divide-y divide-border border-border empty:hidden">
+      <dl className="divide-y divide-border border-border">
+        <Field label={t("jobs.overview.jobId")} value={<JobIdButton id={job.id} showFull />} />
         {job.usecasePackageName ? (
           <Field
             label={t("jobs.overview.usecase", { defaultValue: "Usecase" })}
@@ -171,32 +209,25 @@ export function JobOverviewTab({ job, loading, onReuse }: JobOverviewTabProps) {
       <dl className="divide-y divide-border border-border">
         <Field
           label={t("jobs.overview.submitted")}
-          value={
-            <>
-              {relativeFromNow(job.submittedAt, undefined, language)}{" "}
-              <time
-                className="text-muted-foreground"
-                dateTime={job.submittedAt}
-                title={job.submittedAt}
-              >
-                ({new Date(job.submittedAt).toLocaleString(language)})
-              </time>
-            </>
-          }
+          value={<JobTime value={job.submittedAt} language={language} />}
         />
         <Field
           label={t("jobs.overview.started")}
           value={
-            neverDispatched
-              ? t("jobs.overview.notStarted")
-              : job.startedAt
-                ? relativeFromNow(job.startedAt, undefined, language)
-                : "—"
+            neverDispatched ? (
+              t("jobs.overview.notStarted")
+            ) : failedBeforeScheduling ? (
+              t("jobs.overview.startUnconfirmed")
+            ) : job.startedAt ? (
+              <JobTime value={job.startedAt} language={language} />
+            ) : (
+              "—"
+            )
           }
         />
         <Field
           label={t(cancelled ? "jobs.overview.cancelledAt" : "jobs.overview.completed")}
-          value={job.completedAt ? relativeFromNow(job.completedAt, undefined, language) : "—"}
+          value={job.completedAt ? <JobTime value={job.completedAt} language={language} /> : "—"}
         />
       </dl>
     </div>

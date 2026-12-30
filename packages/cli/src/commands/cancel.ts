@@ -1,3 +1,4 @@
+import { isTerminalSchedulerStatus } from "@kuintessence/agent/adapters";
 import type { Command } from "commander";
 import { ApiClient } from "../lib/api-client";
 import { loadCliConfig } from "../lib/config";
@@ -24,8 +25,21 @@ export function registerCancelCommand(program: Command): void {
       const scheduler = opts.scheduler ? parseScheduler(opts.scheduler) : undefined;
       try {
         const adapter = await detectLocalAdapter(scheduler);
-        await adapter.cancel(jobId);
-        console.log(`Job ${jobId} cancelled on ${adapter.type}.`);
+        const failure = await adapter.cancel(jobId).then(
+          () => null,
+          (error: unknown) => ({ error }),
+        );
+        // A repeat request or a race with completion can leave no live job to cancel.
+        const latest = await adapter.status(jobId).catch(() => undefined);
+        if (latest && isTerminalSchedulerStatus(latest.status)) {
+          console.log(`Job ${jobId} ${latest.status} on ${adapter.type}.`);
+        } else if (failure) {
+          throw failure.error;
+        } else {
+          console.log(
+            `Cancellation requested for job ${jobId} on ${adapter.type}. Check status to confirm.`,
+          );
+        }
       } catch (err) {
         console.error(localSchedulerErrorMessage("cancel", err));
         process.exit(1);

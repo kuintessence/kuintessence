@@ -108,3 +108,55 @@ export function useRestoreListPosition(position: ListEntry<unknown> | null, read
     return () => cancelAnimationFrame(frame);
   }, [position, ready]);
 }
+
+// A pagehide listener runs too late to replace the browser's history entry on reload.
+// Retain one snapshot per view in this tab, bound to its route entry and signed-in user.
+export function useReloadSnapshot<T>(
+  slot: "jobList" | "jobTab" | "auditSearch" | "cloudSelection" | "cpAuditForm" | "metering",
+  context: string,
+  capture: () => T | null,
+): T | null {
+  // The platform audit log spans organizations. The workspace remounts
+  // on a switch, but this search still belongs to the same user and route.
+  const platformAudit = slot === "auditSearch" && context === "/audit-log";
+  const platformReport = slot === "metering" && context === "platform";
+  const organization = useActiveOrganizationId(!platformAudit && !platformReport);
+  const { revision, role, email } = getAuthState();
+  const storageKey = `kq:reload:${slot}`;
+  const scope = JSON.stringify([context, revision, role, email, organization]);
+  const [initial] = useState<{ scope: string; value: T } | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const snapshot = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
+      const entry = window.history.state?.__TSR_key;
+      return entry && snapshot?.entry === entry ? snapshot : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    // Client-side navigation unmounts the previous view without firing pagehide.
+    // Bind to the entry in which the state was rendered, never the destination.
+    const entry = window.history.state?.__TSR_key;
+    function save() {
+      const value = capture();
+      try {
+        if (entry && value !== null) {
+          sessionStorage.setItem(storageKey, JSON.stringify({ entry, scope, value }));
+        } else {
+          sessionStorage.removeItem(storageKey);
+        }
+      } catch {
+        // Browsers may disable tab storage. The live view still works.
+      }
+    }
+    if (slot === "auditSearch" || slot === "cpAuditForm" || slot === "metering") save();
+    window.addEventListener("pagehide", save);
+    if (platformAudit) window.addEventListener("kq:active-organization-change", save, true);
+    return () => {
+      window.removeEventListener("pagehide", save);
+      window.removeEventListener("kq:active-organization-change", save, true);
+    };
+  }, [capture, scope, storageKey, platformAudit, slot]);
+  return initial?.scope === scope ? initial.value : null;
+}

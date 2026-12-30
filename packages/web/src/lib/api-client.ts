@@ -60,6 +60,8 @@ function mutationRequest<T>(
   method: "POST" | "PATCH" | "PUT" | "DELETE",
   scope?: ApiOrganizationScope,
   body?: unknown,
+  idempotencyKey?: string,
+  ifMatch?: string,
 ): Promise<T> {
   assertMobileMutationAllowed(path);
   // A 401 may refresh the session and resend the request after an organization switch.
@@ -70,6 +72,8 @@ function mutationRequest<T>(
   const payload = body ? JSON.stringify(body) : undefined;
   return request<T>(path, () => {
     const headers = authHeaders(initialScope);
+    if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+    if (ifMatch) headers["If-Match"] = ifMatch;
     if (method !== "DELETE") headers["Content-Type"] = "application/json";
     return { credentials: "same-origin", method, headers, body: payload };
   });
@@ -98,7 +102,10 @@ export async function downloadAuthedFile(path: string, filename: string): Promis
       typeof error === "object" ? error.details : undefined,
     );
   }
-  const blob = await res.blob();
+  saveBlob(await res.blob(), filename);
+}
+
+export function saveBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   try {
     const a = document.createElement("a");
@@ -119,14 +126,14 @@ export const api = {
       headers: authHeaders(scope),
       signal,
     })),
-  post: <T>(path: string, body?: unknown, scope?: ApiOrganizationScope) =>
-    mutationRequest<T>(path, "POST", scope, body),
+  post: <T>(path: string, body?: unknown, scope?: ApiOrganizationScope, idempotencyKey?: string) =>
+    mutationRequest<T>(path, "POST", scope, body, idempotencyKey),
   patch: <T>(path: string, body?: unknown, scope?: ApiOrganizationScope) =>
     mutationRequest<T>(path, "PATCH", scope, body),
   put: <T>(path: string, body?: unknown, scope?: ApiOrganizationScope) =>
     mutationRequest<T>(path, "PUT", scope, body),
-  delete: <T>(path: string, scope?: ApiOrganizationScope) =>
-    mutationRequest<T>(path, "DELETE", scope),
+  delete: <T>(path: string, scope?: ApiOrganizationScope, ifMatch?: string) =>
+    mutationRequest<T>(path, "DELETE", scope, undefined, undefined, ifMatch),
 };
 
 export async function resolveSoftwareAvailability(
@@ -151,10 +158,14 @@ export async function listSoftwareReviewQueue(limit: number, offset: number) {
   );
 }
 
-export async function submitSoftwareAsset(assetId: string, reason?: string) {
+export async function submitSoftwareAsset(
+  assetId: string,
+  reason?: string,
+  expectedUpdatedAt?: string,
+) {
   const body = await api.post<{ success: true; data: SoftwareAssetSummary }>(
     `/software/assets/${assetId}/submit`,
-    reason ? { reason } : {},
+    { ...(reason ? { reason } : {}), ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}) },
   );
   return body.data;
 }
@@ -207,6 +218,7 @@ export async function completeDownstreamSoftwareGrants(payload: {
 }
 
 export interface SoftwareReviewDetail {
+  scriptTest?: { status: string; errorCode: string | null; submittedAt: string } | null;
   asset: SoftwareAssetSummary;
   latestRevision: {
     id: string;

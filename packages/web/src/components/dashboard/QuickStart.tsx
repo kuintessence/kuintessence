@@ -6,8 +6,13 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import quickStartYaml from "../../../../../examples/workflows/quick-start.yaml?raw";
 import { api } from "../../lib/api-client";
+import { useJobSubmission } from "../../lib/use-job-submission";
 import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
-import { toUserFacingError } from "../../lib/user-facing-error";
+import {
+  failedWorkflowRunId,
+  jobSubmissionError,
+  toUserFacingError,
+} from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 
@@ -49,6 +54,7 @@ export function QuickStart({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const isCurrentView = useWorkspaceGuard();
+  const sendJob = useJobSubmission();
   const [busy, setBusy] = useState<"job" | "workflow" | null>(null);
 
   const [availability, setAvailability] = useState<
@@ -89,14 +95,14 @@ export function QuickStart({
   async function submitJob() {
     setBusy("job");
     try {
-      const r = await api.post<JobResp>("/jobs", DEMO_JOB_BODY);
+      const r = await sendJob<JobResp>("/jobs", DEMO_JOB_BODY);
       if (!isCurrentView()) return;
       toast.success(t("quickStart.submittedJob", { id: r.id.slice(0, 8) }));
       onSubmitted?.();
       void navigate({ to: "/jobs/$jobId", params: { jobId: r.id } });
     } catch (err) {
       if (!isCurrentView()) return;
-      toast.error(toUserFacingError(err, t("quickStart.failedJob")));
+      toast.error(jobSubmissionError(err, t("quickStart.failedJob")), { duration: 10000 });
     } finally {
       if (isCurrentView()) setBusy(null);
     }
@@ -107,11 +113,22 @@ export function QuickStart({
     try {
       const r = await api.post<SubmitResp>("/workflows", { yaml: quickStartYaml });
       if (!isCurrentView()) return;
-      toast.success(t("quickStart.startedWorkflow", { id: r.runId.slice(0, 8), count: 2 }));
+      toast.success(
+        r.status === "awaiting_approval"
+          ? t("workflows.run.awaitingApprovalNotice")
+          : t("quickStart.startedWorkflow", { id: r.runId.slice(0, 8), count: 2 }),
+      );
       onSubmitted?.();
       void navigate({ to: "/workflows/$runId", params: { runId: r.runId } });
     } catch (err) {
       if (!isCurrentView()) return;
+      const runId = failedWorkflowRunId(err);
+      if (runId) {
+        toast.error(t("workflows.run.errors.placementFailed.title"));
+        onSubmitted?.();
+        void navigate({ to: "/workflows/$runId", params: { runId } });
+        return;
+      }
       toast.error(toUserFacingError(err, t("quickStart.failedWorkflow")));
     } finally {
       if (isCurrentView()) setBusy(null);

@@ -1623,7 +1623,13 @@ describe("FilesPage transfer direction", () => {
     const storageCallsBeforeDelete = storageCalls;
     fireEvent.click(screen.getByTestId("files-delete-confirm"));
 
-    await waitFor(() => expect(remove).toHaveBeenCalledWith("/netdrive/files/file-1"));
+    await waitFor(() =>
+      expect(remove).toHaveBeenCalledWith(
+        "/netdrive/files/file-1",
+        undefined,
+        '"results%2Foutput.txt"',
+      ),
+    );
     await waitFor(() => expect(screen.queryByTestId("files-delete-dialog")).toBeNull());
     await waitFor(() => expect(screen.queryByTestId("files-cloud-row-file-1")).toBeNull());
     expect(screen.queryByTestId("files-cloud-selected")).toBeNull();

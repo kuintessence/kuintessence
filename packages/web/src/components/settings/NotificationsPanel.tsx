@@ -19,6 +19,7 @@ import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 
 interface Preferences {
   emailAvailable: boolean;
@@ -29,6 +30,7 @@ interface Item {
   id: string;
   kind: string;
   subjectId: string | null;
+  jobName?: string;
   message: string;
   readAt: string | null;
   createdAt: string;
@@ -81,6 +83,16 @@ function DeliverySettings({ account }: { account: string }) {
         save.mutate();
       }}
     >
+      <UnsavedChangesDialog
+        title={t("notifications.delivery")}
+        changed={() =>
+          save.isPending ||
+          !!secret ||
+          (email !== undefined && email !== prefs.data.emailEnabled) ||
+          address.trim() !== (prefs.data.webhookUrl ?? "")
+        }
+        saving={save.isPending}
+      />
       <fieldset className="max-w-xl space-y-4 pt-4" disabled={save.isPending}>
         <label className="flex items-center gap-2 text-sm">
           <input
@@ -189,8 +201,17 @@ function NotificationItem({
       <div className="flex min-w-0 flex-1 flex-col gap-x-5 gap-y-2 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
           <p className={item.readAt ? "font-medium" : "font-semibold"}>{title}</p>
+          {source === "job" && item.jobName && (
+            <p className="text-sm font-medium">{item.jobName}</p>
+          )}
           {source !== "cloud-quota" && detail && detail !== title && (
-            <p className="whitespace-pre-wrap text-sm">{detail}</p>
+            <p
+              className={
+                item.jobName ? "text-xs text-muted-foreground" : "whitespace-pre-wrap text-sm"
+              }
+            >
+              {detail}
+            </p>
           )}
           <time
             className="block text-xs tabular-nums text-muted-foreground"

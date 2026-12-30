@@ -10,6 +10,9 @@ const api = vi.hoisted(() => ({
   updateSandboxAccountQueues: vi.fn(),
 }));
 vi.mock("../../lib/sandbox-client", () => api);
+vi.mock("../../lib/use-cp-queues", () => ({
+  useCpQueues: () => ({ data: [{ agentId: "slurm", queueName: "batch", enabled: true }] }),
+}));
 vi.mock("../../lib/use-organization-name", () => ({
   useOrganizationName: () => (id: string) => id,
 }));
@@ -120,6 +123,9 @@ test("queue editor preserves existing names, retries errors, saves through scope
   expect(input).toHaveProperty("value", "old-queue, batch");
   api.updateSandboxAccountQueues.mockRejectedValueOnce(new Error("temporary failure"));
   fireEvent.change(nativeControl(input), { target: { value: "batch, debug, batch" } });
+  const confirmation = screen.getByRole("checkbox", { name: /debug/ });
+  expect(confirmation).toHaveProperty("required", true);
+  fireEvent.click(confirmation);
   fireEvent.click(screen.getByRole("button", { name: "保存" }));
   await screen.findByRole("alert");
   expect(input).toHaveProperty("value", "batch, debug, batch");

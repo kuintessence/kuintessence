@@ -1101,6 +1101,7 @@ function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
   const { t } = useTranslation();
   const prefix = useId();
   const [cases, setCases] = useState<SwitchCase[]>(raw.cases);
+  const invalidConditions = cases.map((branch) => !workflowDsl.hasValidCelSyntax(branch.when.expr));
   const [defaultTo, setDefaultTo] = useState(raw.default ?? "");
 
   useEffect(() => {
@@ -1227,8 +1228,10 @@ function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
               <Input
                 id={`${prefix}-rf-case-${index}`}
                 required
-                aria-invalid={!c.when.expr.trim()}
-                aria-describedby={!c.when.expr.trim() ? `${prefix}-case-error-${index}` : undefined}
+                aria-invalid={invalidConditions[index]}
+                aria-describedby={
+                  invalidConditions[index] ? `${prefix}-case-error-${index}` : undefined
+                }
                 data-branch-field={`when-${index}`}
                 data-testid={`rf-prop-switch-case-when-${index}`}
                 value={c.when.expr}
@@ -1237,9 +1240,13 @@ function SwitchFields({ id, raw, onPatch, nodes, edges }: SwitchFieldsProps) {
                 onChange={(e: ChangeEvent<HTMLInputElement>) => setCaseWhen(index, e.target.value)}
                 onBlur={() => commitCaseField(index)}
               />
-              {!c.when.expr.trim() && (
+              {invalidConditions[index] && (
                 <p className="text-xs text-status-failed" id={`${prefix}-case-error-${index}`}>
-                  {t("workflow.editor.properties.enterCondition")}
+                  {t(
+                    c.when.expr.trim()
+                      ? "workflows.creation.invalidExpression"
+                      : "workflow.editor.properties.enterCondition",
+                  )}
                 </p>
               )}
               <div className="grid min-w-0 gap-1">

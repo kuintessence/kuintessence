@@ -58,8 +58,8 @@ async function listLocalJobs(scheduler?: SchedulerType): Promise<JobRow[]> {
 
 export function registerListCommand(program: Command): void {
   withLocalSchedulerOptions(
-    program.command("list").description("List recent jobs"),
-    "All-in-one mode: list the local scheduler's jobs directly, no Server",
+    program.command("list").description("List recent server jobs or the local scheduler queue"),
+    "List the local scheduler queue. Use kq status <jobId> --local for finished jobs.",
   ).action(async (opts: { local?: boolean; scheduler?: string }) => {
     if (opts.local) {
       // Validate --scheduler before the catch so a bad value reports "Unknown

@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
+import { getAuthState } from "../../lib/auth";
+import { mappingRefreshInterval } from "../../lib/mapping-refresh";
 import {
   listSandboxMappingReviewQueue,
   reviewSandboxAccountMapping,
@@ -19,10 +21,11 @@ export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingRe
     queryKey: ["sandbox-account-mapping-review-queue", organizationId],
     queryFn: () => listSandboxMappingReviewQueue("all"),
     retry: false,
-    refetchInterval: 15_000,
+    refetchInterval: (query) => mappingRefreshInterval(query.state.data),
     refetchOnWindowFocus: true,
   });
   const rows = queueQuery.data ?? [];
+  const reviewerEmail = getAuthState().email?.toLowerCase();
 
   function refresh() {
     void queueQuery.refetch();
@@ -35,7 +38,7 @@ export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingRe
       key={organizationId ?? "all"}
       title={t("sandbox.accounts.reviewRecords")}
       statusLabels={Object.fromEntries(
-        ["pending", "approved", "rejected", "revoked", "expired"].map((status) => [
+        ["pending", "approved", "rejected", "revoked", "expired", "withdrawn"].map((status) => [
           status,
           t(`sandbox.accounts.status.${status}`),
         ]),
@@ -61,11 +64,16 @@ export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingRe
           id: mapping.id,
           title: account.displayName,
           status: mapping.status,
-          decidedAt: mapping.reviewedAt,
+          decidedAt: mapping.reviewedAt ?? mapping.revokedAt,
           target: [provider, siteName, account.agentId].filter(Boolean).join(" · "),
           requester:
             applicant?.displayName && applicant.email ? `${name} · ${applicant.email}` : name,
           identifiers: [
+            ...(mapping.status === "pending" &&
+            reviewerEmail &&
+            applicant?.email?.toLowerCase() === reviewerEmail
+              ? [t("sandbox.accounts.ownRequest")]
+              : []),
             `${t("cp.accounts.identity")} · ${identity}`,
             `${t("cp.accounts.queues")} · ${queues}`,
             ...(mapping.reviewedBy
@@ -91,7 +99,13 @@ export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingRe
               ? undefined
               : t("sandbox.accounts.delegationRequired"),
           approvalBlocked:
-            account.enabled === false ? t("sandbox.accounts.disabledAccount") : undefined,
+            account.enabled === false
+              ? t(
+                  mapping.status === "pending"
+                    ? "sandbox.accounts.disabledAccount"
+                    : "sandbox.accounts.unavailable",
+                )
+              : undefined,
         };
       })}
       decide={async (id, decision, _note, expiresAt) => {

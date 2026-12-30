@@ -18,6 +18,7 @@ import { PageHeader, PageShell } from "../components/ui/page";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { ApiError, api } from "../lib/api-client";
 import { statusLabel, statusToBadgeVariant } from "../lib/format";
+import { useJobDetailTab } from "../lib/use-job-detail-tab";
 import { useJobStatusStream } from "../lib/use-job-status-stream";
 import { toUserFacingError } from "../lib/user-facing-error";
 
@@ -59,9 +60,16 @@ export function JobDetailPage({
       void queryClient.invalidateQueries({ queryKey: ["jobs-list"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       toast.success(
-        t(job.status.toLowerCase() === "cancelled" ? "jobs.cancelled" : "jobs.cancelRequested", {
-          name: job.name,
-        }),
+        t(
+          job.status.toLowerCase() !== "cancelled"
+            ? "jobs.cancelRequested"
+            : job.agentId || job.schedulerJobId
+              ? "jobs.cancelDispatched"
+              : "jobs.cancelled",
+          {
+            name: job.name,
+          },
+        ),
       );
     },
     onError: (error) => {
@@ -69,6 +77,11 @@ export function JobDetailPage({
     },
   });
   useJobStatusStream(detailQ.isSuccess ? jobId : null);
+  const tabs = useJobDetailTab(
+    jobId,
+    detailQ.isSuccess && !detailQ.data?.federationRunId,
+    !!traceQ.data,
+  );
 
   if (detailQ.isPending) {
     return (
@@ -122,7 +135,7 @@ export function JobDetailPage({
           ) : null
         }
       />
-      <Tabs defaultValue="overview" className="space-y-4">
+      <Tabs {...tabs} className="space-y-4">
         <TabsList className="max-w-full overflow-x-auto">
           <TabsTrigger value="overview">{t("jobs.tab.overview")}</TabsTrigger>
           {!job.federationRunId ? (
@@ -139,7 +152,11 @@ export function JobDetailPage({
         </TabsContent>
         {!job.federationRunId ? (
           <TabsContent value="logs">
-            <JobLogsTab jobId={jobId} status={detailQ.data?.status} />
+            <JobLogsTab
+              jobId={jobId}
+              status={detailQ.data?.status}
+              exitCode={detailQ.data?.exitCode}
+            />
           </TabsContent>
         ) : null}
         <TabsContent value="resources">

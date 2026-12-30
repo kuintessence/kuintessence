@@ -1,3 +1,4 @@
+import { hasValidCelSyntax } from "./cel";
 import { inputSourceIds, switchTargets } from "./dependencies";
 import type { WorkflowNode, WorkflowSpec } from "./node";
 import type { Workflow } from "./workflow";
@@ -10,7 +11,7 @@ import type { Workflow } from "./workflow";
  * problems (empty = valid). Honors `advanced.skipStaticValidation` (D7a).
  *
  * Expression-level reference checks (e.g. `nodes.<id>` inside CEL strings)
- * require a CEL parser and are intentionally out of scope here.
+ * depend on runtime context. Here we check syntax only.
  */
 export function validateWorkflow(wf: Workflow): string[] {
   if (wf.advanced?.skipStaticValidation) return [];
@@ -59,6 +60,17 @@ function validateSpec(
   errors: string[],
   paramNames: ReadonlySet<string>,
 ): void {
+  function checkExpression(value: unknown, label: string) {
+    if (
+      value &&
+      typeof value === "object" &&
+      "expr" in value &&
+      typeof value.expr === "string" &&
+      !hasValidCelSyntax(value.expr)
+    ) {
+      errors.push(`${path}: invalid CEL expression in ${label}`);
+    }
+  }
   const nodes = spec.nodeDrafts;
   const ids = new Set<string>();
   const byId = new Map<string, WorkflowNode>();
@@ -66,11 +78,31 @@ function validateSpec(
     if (ids.has(n.id)) {
       errors.push(`${path}: duplicate node id "${n.id}"`);
     }
+    checkExpression(n.when, `${n.id}.when`);
+    if (n.type === "Switch") {
+      for (const [index, branch] of n.cases.entries()) {
+        checkExpression(branch.when, `${n.id}.cases[${index}].when`);
+      }
+    } else if (n.type === "Loop") {
+      checkExpression(n.until, `${n.id}.until`);
+      checkExpression(n.over, `${n.id}.over`);
+      checkExpression(n.maxIterations, `${n.id}.maxIterations`);
+    }
+    if ("inputSlots" in n) {
+      for (const slot of n.inputSlots ?? []) {
+        checkExpression(slot.from, `${n.id}.${slot.descriptor}.from`);
+        checkExpression(slot.select, `${n.id}.${slot.descriptor}.select`);
+      }
+    }
     ids.add(n.id);
     byId.set(n.id, n);
   }
 
   for (const rel of spec.nodeRelations) {
+    checkExpression(rel.when, `${rel.fromId} -> ${rel.toId}`);
+    for (const slot of rel.slotRelations) {
+      checkExpression(slot.when, `${rel.fromId}.${slot.fromSlot} -> ${rel.toId}.${slot.toSlot}`);
+    }
     const from = byId.get(rel.fromId);
     const to = byId.get(rel.toId);
     if (!from) {

@@ -220,7 +220,7 @@ describe("sandbox script routes", () => {
       ids.push(body.data.asset.id);
     }
     const [current, historical] = ids as [string, string];
-    for (const lifecycle of ["hidden", "deprecated", "revoked", "archived"]) {
+    for (const lifecycle of ["forked", "hidden", "deprecated", "revoked", "archived"]) {
       await db.update(softwareAssets).set({ lifecycle }).where(eq(softwareAssets.id, historical));
       const response = await app.request("/api/sandbox/scripts");
       expect(response.status).toBe(200);

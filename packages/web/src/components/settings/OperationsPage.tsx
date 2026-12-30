@@ -15,6 +15,7 @@ import { AuthzAdminPanel } from "./AuthzAdminPanel";
 import { CloudStorageGovernancePanel } from "./CloudStorageGovernancePanel";
 import { ClusterFileRootsPanel } from "./ClusterFileRootsPanel";
 import { CostRatesForm } from "./CostRatesForm";
+import { DataReviewQueues } from "./DataReviewQueues";
 import { FileTransferAuditConfigPanel } from "./FileTransferAuditConfigPanel";
 import { OperationsAttentionCards } from "./OperationsAttentionCards";
 import { isOperationsResourceArea, OperationsResources } from "./OperationsResources";
@@ -74,7 +75,14 @@ export function OperationsPage() {
         />
         <div className="flex items-start gap-3 border-border py-4 text-sm">
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
-          <p className="text-muted-foreground">{t("settings.operations.accessDenied.guidance")}</p>
+          <div className="space-y-3">
+            <p className="text-muted-foreground">
+              {t("settings.operations.accessDenied.guidance")}
+            </p>
+            <Button type="button" variant="outline" onClick={capabilityState.retry}>
+              {t("workspace.retryCapabilities")}
+            </Button>
+          </div>
         </div>
       </PageShell>
     );
@@ -213,12 +221,22 @@ function OperationsConfiguration({
             <FileTransferAuditConfigPanel canManage={platformAdmin} />
           </div>
         </details>
+        {capabilities.has("audit.recording.view") ? (
+          <Button asChild variant="outline">
+            <a href="/settings#security/ssh-recordings">{t("settings.sections.ssh-recordings")}</a>
+          </Button>
+        ) : null}
         <AuditLogPanel />
       </div>
     );
   }
   if (area === "governance" && platformAdmin) {
-    return <AuditCapabilityPanel />;
+    return (
+      <div className="space-y-6">
+        <AuditCapabilityPanel />
+        <DataReviewQueues />
+      </div>
+    );
   }
   return null;
 }

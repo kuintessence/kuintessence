@@ -62,7 +62,7 @@ function toForm(value: unknown): PlatformBranding {
   return parsed.success ? parsed.data : structuredClone(EMPTY_PLATFORM_BRANDING);
 }
 
-export function PlatformBrandingForm() {
+export function PlatformBrandingForm({ standalone = false }: { standalone?: boolean } = {}) {
   const { updateBranding } = useContext(PlatformBrandingContext);
   const { t } = useTranslation();
   const mobileReadOnly = useMobileMutationBlocked("/admin/branding");
@@ -208,7 +208,7 @@ export function PlatformBrandingForm() {
           </div>
           <div>
             <CardTitle>
-              {t("settings.branding.titleCard", { defaultValue: "平台品牌与支持" })}
+              {t(standalone ? "settings.branding.contentTitle" : "settings.branding.titleCard")}
             </CardTitle>
             <p className="mt-1 text-sm text-muted-foreground">
               {t("settings.branding.description", {

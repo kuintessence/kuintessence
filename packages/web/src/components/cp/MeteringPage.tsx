@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { downloadAuthedFile } from "../../lib/api-client";
+import { useReloadSnapshot } from "../../lib/use-list-history";
 import {
   type MeteringGrouping,
   type MeteringPeriod,
@@ -21,12 +22,19 @@ import { MeteringWebhooks } from "./MeteringWebhooks";
 import { recentRange, reportBoundary } from "./report-time-range";
 
 const PERIODS: MeteringPeriod[] = ["raw", "hourly", "daily", "monthly"];
-const GROUPINGS: MeteringGrouping[] = ["user", "org", "cluster", "app"];
+const GROUPINGS: MeteringGrouping[] = ["user", "org", "cluster", "app", "job"];
 
 const QUERY_LIMIT = 1000;
 
 function hours(seconds: number): string {
   return (seconds / 3600).toFixed(2);
+}
+
+interface MeteringFilters {
+  range: ReturnType<typeof recentRange>;
+  period: MeteringPeriod;
+  grouping: MeteringGrouping;
+  format: string;
 }
 
 export interface MeteringPageProps {
@@ -40,9 +48,15 @@ export function MeteringPage({
 }: MeteringPageProps) {
   const { t } = useTranslation();
 
-  const [range, setRange] = useState(() => recentRange(7));
-  const [period, setPeriod] = useState<MeteringPeriod>("raw");
-  const [grouping, setGrouping] = useState<MeteringGrouping>("org");
+  const restored = useReloadSnapshot<MeteringFilters>(
+    "metering",
+    scopeToActiveOrganization ? "center" : "platform",
+    (): MeteringFilters => selection,
+  );
+  const [selection, setFilters] = useState<MeteringFilters>(
+    () => restored ?? { range: recentRange(7), period: "raw", grouping: "org", format: "csv" },
+  );
+  const { range, period, grouping, format } = selection;
   const activeOrganizationId = useActiveOrganizationId(scopeToActiveOrganization);
 
   const fromIso = reportBoundary(range.from, "from");
@@ -54,35 +68,41 @@ export function MeteringPage({
         ? t("cp.metering.fromAfterTo")
         : null;
   // Rollups retain organization, user and cluster, but no application key.
-  const unsupportedGrouping = grouping === "app" && period !== "raw";
+  const unsupportedGrouping = (grouping === "app" || grouping === "job") && period !== "raw";
   const filtersValid = !rangeError && !unsupportedGrouping;
   const filters = { from: fromIso ?? "", to: toIso ?? "", period, grouping };
   const q = useMeteringQuery(
     {
       ...filters,
       limit: QUERY_LIMIT,
+      platformReport: !scopeToActiveOrganization,
       ...(activeOrganizationId ? { orgIds: [activeOrganizationId] } : {}),
     },
     filtersValid,
   );
   const rows = q.data?.rows ?? [];
   const organizationName = useOrganizationName(grouping === "org");
-  const groupLabel = (id: string) => (grouping === "org" ? organizationName(id) : id);
+  const userLabels = new Map(rows.map((row) => [row.groupKey, row.groupLabel]));
+  const groupLabel = (id: string) =>
+    grouping === "org" ? organizationName(id) : (userLabels.get(id) ?? id);
 
-  const [format, setFormat] = useState("csv");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<{ path: string; message: string } | null>(null);
   const exportParams = new URLSearchParams({ ...filters, format });
+  if (!scopeToActiveOrganization) exportParams.set("scope", "platform");
   if (activeOrganizationId) exportParams.set("orgIds", activeOrganizationId);
   const exportPath = `/metering/export?${exportParams.toString()}`;
-  const canExport = filtersValid && !exporting && !q.error && rows.length > 0;
+  const canExport = filtersValid && !exporting && !q.error && !q.isPaused && rows.length > 0;
 
   async function onExport(): Promise<void> {
     if (!canExport) return;
     setExporting(true);
     setExportError(null);
     try {
-      await downloadAuthedFile(exportPath, `metering-${period}-${grouping}.${format}`);
+      await downloadAuthedFile(
+        exportPath,
+        `metering-${period}-${grouping}-${range.from}_${range.to}.${format}`,
+      );
     } catch (err) {
       setExportError({
         path: exportPath,
@@ -94,12 +114,14 @@ export function MeteringPage({
   }
 
   function showRawRecords() {
-    setPeriod("raw");
+    setFilters({ ...selection, period: "raw" });
     document.getElementById("metering-period")?.focus();
   }
 
   const hideOverview = q.error || !filtersValid;
-  const overview = hideOverview ? null : q.isLoading ? (
+  const overview = hideOverview ? null : q.isPaused ? (
+    <p role="status">{t("cp.metering.paused")}</p>
+  ) : q.isLoading ? (
     <div className="text-sm text-muted-foreground">{t("cp.metering.loading")}</div>
   ) : rows.length === 0 ? (
     <div
@@ -130,11 +152,14 @@ export function MeteringPage({
             data-flow-target="g10.n2"
             tabIndex={-1}
           >
-            <Table className="min-w-[44rem] w-full text-sm" data-testid="metering-table">
-              <TableHeader className=" text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <Table
+              className="md:min-w-[44rem] w-full text-sm max-md:block"
+              data-testid="metering-table"
+            >
+              <TableHeader className="max-md:sr-only text-left text-xs uppercase tracking-wide text-muted-foreground">
                 <TableRow>
                   <TableHead className="px-3 py-2 font-medium">
-                    {t("cp.metering.col.key")}
+                    {t(grouping === "job" ? "cp.metering.grouping.job" : "cp.metering.col.key")}
                   </TableHead>
                   <TableHead className="px-3 py-2 font-medium text-right">
                     {t("cp.metering.col.cpuHours")}
@@ -150,26 +175,56 @@ export function MeteringPage({
                   </TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className="max-md:block">
                 {rows.map((r, i) => (
                   <TableRow
                     key={r.groupKey}
                     data-testid={`metering-row-${i}`}
-                    className=" border-border last:border-b-0"
+                    className="border-border last:border-b-0 max-md:grid max-md:grid-cols-2 max-md:py-2"
                   >
-                    <TableCell className="px-3 py-2 text-xs" title={r.groupKey}>
+                    <TableCell
+                      className="px-3 py-2 text-xs max-md:col-span-2 max-md:font-medium [overflow-wrap:anywhere]"
+                      title={r.groupKey}
+                    >
                       {groupLabel(r.groupKey)}
+                      {groupLabel(r.groupKey) !== r.groupKey && (
+                        <span className="block text-xs text-muted-foreground">{r.groupKey}</span>
+                      )}
                     </TableCell>
-                    <TableCell className="px-3 py-2 text-right font-mono text-xs tabular-nums">
+                    <TableCell className="px-3 py-2 text-right font-mono text-xs tabular-nums max-md:text-left">
+                      <span
+                        aria-hidden="true"
+                        className="block font-sans text-muted-foreground md:hidden"
+                      >
+                        {t("cp.metering.col.cpuHours")}
+                      </span>
                       {hours(r.cpuCoreSeconds)}
                     </TableCell>
-                    <TableCell className="px-3 py-2 text-right font-mono text-xs tabular-nums">
+                    <TableCell className="px-3 py-2 text-right font-mono text-xs tabular-nums max-md:text-left">
+                      <span
+                        aria-hidden="true"
+                        className="block font-sans text-muted-foreground md:hidden"
+                      >
+                        {t("cp.metering.col.gpuHours")}
+                      </span>
                       {hours(r.gpuSeconds)}
                     </TableCell>
-                    <TableCell className="px-3 py-2 text-right font-mono text-xs tabular-nums">
+                    <TableCell className="px-3 py-2 text-right font-mono text-xs tabular-nums max-md:text-left">
+                      <span
+                        aria-hidden="true"
+                        className="block font-sans text-muted-foreground md:hidden"
+                      >
+                        {t("cp.metering.col.memMbHours")}
+                      </span>
                       {hours(r.memoryMbSeconds)}
                     </TableCell>
-                    <TableCell className="px-3 py-2 text-right font-mono text-xs tabular-nums">
+                    <TableCell className="px-3 py-2 text-right font-mono text-xs tabular-nums max-md:text-left">
+                      <span
+                        aria-hidden="true"
+                        className="block font-sans text-muted-foreground md:hidden"
+                      >
+                        {t("cp.metering.col.jobCount")}
+                      </span>
                       {r.jobCount.toLocaleString()}
                     </TableCell>
                   </TableRow>
@@ -201,7 +256,7 @@ export function MeteringPage({
             <NativeSelect
               aria-label={t("cp.metering.exportFormat")}
               value={format}
-              onChange={(e) => setFormat(e.target.value)}
+              onChange={(e) => setFilters({ ...selection, format: e.target.value })}
             >
               <option value="csv">CSV</option>
               <option value="json">JSON</option>
@@ -240,7 +295,9 @@ export function MeteringPage({
               aria-invalid={unsupportedGrouping}
               aria-describedby={unsupportedGrouping ? "metering-grouping-error" : undefined}
               value={period}
-              onChange={(e) => setPeriod(e.target.value as MeteringPeriod)}
+              onChange={(e) =>
+                setFilters({ ...selection, period: e.target.value as MeteringPeriod })
+              }
             >
               {PERIODS.map((p) => (
                 <option key={p} value={p}>
@@ -257,7 +314,9 @@ export function MeteringPage({
               aria-invalid={unsupportedGrouping}
               aria-describedby={unsupportedGrouping ? "metering-grouping-error" : undefined}
               value={grouping}
-              onChange={(e) => setGrouping(e.target.value as MeteringGrouping)}
+              onChange={(e) =>
+                setFilters({ ...selection, grouping: e.target.value as MeteringGrouping })
+              }
             >
               {GROUPINGS.map((g) => (
                 <option key={g} value={g}>
@@ -269,7 +328,9 @@ export function MeteringPage({
           {unsupportedGrouping && (
             <div className="col-span-full flex flex-wrap items-center gap-x-3 @min-[55rem]:col-span-2 @min-[55rem]:col-start-1 @min-[55rem]:row-start-2">
               <p id="metering-grouping-error" className="text-xs text-status-failed" role="alert">
-                {t("cp.metering.noAppBreakdown")}
+                {t(
+                  grouping === "job" ? "cp.metering.noJobBreakdown" : "cp.metering.noAppBreakdown",
+                )}
               </p>
               <Button
                 type="button"
@@ -291,7 +352,9 @@ export function MeteringPage({
               aria-describedby={rangeError ? "metering-range-error" : undefined}
               type="datetime-local"
               value={range.from}
-              onChange={(event) => setRange({ ...range, from: event.target.value })}
+              onChange={(event) =>
+                setFilters({ ...selection, range: { ...range, from: event.target.value } })
+              }
             />
           </div>
           <div className="kq-form-field">
@@ -303,7 +366,9 @@ export function MeteringPage({
               aria-describedby={rangeError ? "metering-range-error" : undefined}
               type="datetime-local"
               value={range.to}
-              onChange={(event) => setRange({ ...range, to: event.target.value })}
+              onChange={(event) =>
+                setFilters({ ...selection, range: { ...range, to: event.target.value } })
+              }
             />
           </div>
           {rangeError && (
@@ -322,7 +387,7 @@ export function MeteringPage({
                 size="sm"
                 className="px-0 max-sm:min-h-11"
                 onClick={() => {
-                  setRange(recentRange(7));
+                  setFilters({ ...selection, range: recentRange(7) });
                   document.getElementById("metering-from")?.focus();
                 }}
               >

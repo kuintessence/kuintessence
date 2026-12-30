@@ -966,7 +966,7 @@ export class NetDriveService {
     });
   }
 
-  async deleteFile(ownerId: string, fileId: string): Promise<NetDriveFile> {
+  async deleteFile(ownerId: string, fileId: string, expectedPath?: string): Promise<NetDriveFile> {
     const [row] = await this.db
       .update(netdriveFiles)
       .set({
@@ -976,6 +976,7 @@ export class NetDriveService {
       .where(
         and(
           eq(netdriveFiles.id, fileId),
+          expectedPath === undefined ? undefined : eq(netdriveFiles.path, expectedPath),
           eq(netdriveFiles.ownerId, ownerId),
           isNull(netdriveFiles.deletedAt),
         ),

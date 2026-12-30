@@ -27,6 +27,13 @@ export function loginUrlForRedirect(redirect = currentLoginRedirect()): string {
 export function readLoginRedirect(): string {
   if (typeof window === "undefined") return "/";
   const params = new URLSearchParams(window.location.search);
+  if (params.has("ssoError") && !params.has("redirect")) {
+    try {
+      return sanitizeLoginRedirect(sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY));
+    } catch {
+      return "/";
+    }
+  }
   return sanitizeLoginRedirect(params.get("redirect"));
 }
 
@@ -50,8 +57,9 @@ export function takePostLoginRedirect(): string | null {
   }
 }
 
-export function redirectToLogin(): void {
+export function redirectToLogin(expired = false): void {
   if (typeof window === "undefined") return;
   if (pathOnly(window.location.pathname) === LOGIN_PATH) return;
-  window.location.assign(loginUrlForRedirect());
+  const url = loginUrlForRedirect();
+  window.location.assign(expired ? `${url}${url.includes("?") ? "&" : "?"}expired=1` : url);
 }

@@ -35,6 +35,7 @@ test("server search and pagination keep the correct user attached to grant actio
   fireEvent.change(nativeControl(screen.getByRole("searchbox")), {
     target: { value: "target@example.test" },
   });
+  expect(screen.queryByText("目标用户")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "搜索" }));
   await waitFor(() =>
     expect(api.get).toHaveBeenLastCalledWith(
@@ -44,6 +45,8 @@ test("server search and pagination keep the correct user attached to grant actio
   fireEvent.click(
     await screen.findByRole("button", { name: "授予 target@example.test 审计只读权限" }),
   );
+  expect(api.put).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "确认" }));
   await waitFor(() =>
     expect(api.put).toHaveBeenCalledWith("/admin/authz/audit-capabilities/target"),
   );

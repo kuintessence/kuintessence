@@ -34,7 +34,7 @@ export class ComputeHealthFilter implements FilterStage {
     this.now = options.now ?? (() => new Date());
   }
 
-  evaluate(agent: AgentRow, _ctx: PlacementContext): StageResult {
+  evaluate(agent: AgentRow, context: PlacementContext): StageResult {
     if (agent.computeHealthCapable !== true) {
       return this.unknownResult("legacy Agent did not advertise compute health");
     }
@@ -70,6 +70,25 @@ export class ComputeHealthFilter implements FilterStage {
 
     if (agent.computeHealthStatus !== "ready" || observedAt === null || observedAt === undefined) {
       return this.unknownResult("compute health is not ready");
+    }
+
+    // Only a fresh, valid total is an upper bound. Busy nodes can become available in the queue.
+    const requestedNodes = context.job.resources.schedulerLimits?.nodeCount ?? 1;
+    if (agent.computeHealthNodeCount != null && requestedNodes > agent.computeHealthNodeCount) {
+      const reason = "requested nodes exceed reported cluster size";
+      // The explicit queue has passed submission authorization. Other candidates may be unrelated.
+      const selectedQueue = context.queueSelection;
+      if (
+        context.userRole !== "guest" &&
+        selectedQueue?.agentId === agent.agentId &&
+        selectedQueue.schedulerType === agent.schedulerType
+      ) {
+        return {
+          kind: "reject",
+          reason: `${reason} (${requestedNodes} > ${agent.computeHealthNodeCount})`,
+        };
+      }
+      return { kind: "reject", reason };
     }
 
     return { kind: "pass" };

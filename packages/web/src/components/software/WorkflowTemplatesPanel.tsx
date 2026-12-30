@@ -19,6 +19,7 @@ import { SoftwareCard } from "./SoftwareCard";
 import { SoftwareCardGrid } from "./SoftwareCardGrid";
 import { favoriteKey, ServerPagination } from "./SoftwareCatalogControls";
 import { optionalText, parseTagInput, suggestNextTemplateVersion } from "./software-fields";
+import { templateError } from "./WorkflowTemplateForm";
 
 export interface TemplateView {
   template: WorkflowTemplate;
@@ -206,13 +207,27 @@ function WorkflowTemplateEditForm({
   const [description, setDescription] = useState(template.description ?? "");
   const [tags, setTags] = useState(template.tags.join(","));
   const [yamlContent, setYamlContent] = useState(template.yamlContent);
+  const [attempted, setAttempted] = useState(false);
+  const required = t("software.manage.requiredField");
   return (
     <form
       className="grid grid-cols-1 gap-3"
       data-testid={`software-template-edit-form-${template.id}`}
       onSubmit={(e) => {
         e.preventDefault();
-        if (!name.trim() || !version.trim() || !yamlContent.trim()) return;
+        if (isPending) return;
+        setAttempted(true);
+        const invalid = !name.trim()
+          ? "name"
+          : !version.trim()
+            ? "version"
+            : templateError(yamlContent, t)
+              ? "yamlContent"
+              : null;
+        if (invalid) {
+          document.getElementById(`${id}-${invalid}`)?.focus();
+          return;
+        }
         onSubmit({
           name: name.trim(),
           version: version.trim(),
@@ -223,10 +238,18 @@ function WorkflowTemplateEditForm({
       }}
     >
       <div className="grid gap-2 md:grid-cols-[1fr_140px]">
-        <FormField id={`${id}-name`} label={t("software.manage.templateName")}>
+        <FormField
+          id={`${id}-name`}
+          error={attempted && !name.trim() && required}
+          label={t("software.manage.templateName")}
+        >
           {(field) => <Input {...field} value={name} onChange={(e) => setName(e.target.value)} />}
         </FormField>
-        <FormField id={`${id}-version`} label={t("software.manage.version")}>
+        <FormField
+          id={`${id}-version`}
+          error={attempted && !version.trim() && required}
+          label={t("software.manage.version")}
+        >
           {(field) => (
             <Input {...field} value={version} onChange={(e) => setVersion(e.target.value)} />
           )}
@@ -240,7 +263,11 @@ function WorkflowTemplateEditForm({
       <FormField id={`${id}-tags`} label={t("software.manage.tags")}>
         {(field) => <Input {...field} value={tags} onChange={(e) => setTags(e.target.value)} />}
       </FormField>
-      <FormField id={`${id}-yamlContent`} label={t("software.detail.yamlSource")}>
+      <FormField
+        id={`${id}-yamlContent`}
+        error={attempted && templateError(yamlContent, t)}
+        label={t("software.detail.yamlSource")}
+      >
         {(field) => (
           <Textarea
             {...field}

@@ -14,6 +14,7 @@ import {
   formatWallTime as formatWallTimeShared,
   heredocDelimiter,
   isRetainedSchedulerLogJobId,
+  isTerminalSchedulerStatus,
   JobLogUnavailableError,
   type JobResult,
   type JobSpec,
@@ -216,7 +217,7 @@ function parseSlurmQueueInventory(
  * Map a raw Slurm job-state + exit code to a JobStatusResult. Shared by the
  * squeue/sacct/scontrol paths so a non-terminal state (esp. COMPLETING, or a
  * job still RUNNING when squeue is transiently empty) is never mis-reported as
- * failed. Genuinely terminal-but-bad states (FAILED/CANCELLED/TIMEOUT/…) and a
+ * failed. Terminal errors (FAILED/TIMEOUT/…) and a
  * COMPLETED with a non-zero exit fall through to failed.
  */
 /** Convert Slurm `squeue --json` `start_time` to ISO. Newer Slurm emits an
@@ -241,6 +242,12 @@ function slurmStateName(value: unknown): string {
     value.find((state): state is string => typeof state === "string") ??
     ""
   );
+}
+
+function accountingTimestamp(value?: string) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}T/.test(value)) return undefined;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : undefined;
 }
 
 function slurmEpochToIso(value: unknown): string | undefined {
@@ -271,6 +278,9 @@ function mapSlurmState(rawState: string, exitCode?: number): JobStatusResult {
   if (state === "COMPLETED" && exitCode === undefined)
     throw new Error("Slurm completed job exit code is unavailable; retry status reconciliation");
   if (state === "COMPLETED" && exitCode === 0) return { status: "completed", exitCode: 0 };
+  if (state === "CANCELLED") {
+    return { status: "cancelled", ...(exitCode === undefined ? {} : { exitCode }) };
+  }
   return {
     status: "failed",
     ...(exitCode === undefined ? {} : { exitCode }),
@@ -621,13 +631,18 @@ export class SlurmAdapter implements SchedulerAdapter {
           /^sbatch: error: invalid partition specified: [A-Za-z0-9_.-]+\r?\nsbatch: error: Batch job submission failed: Invalid partition name specified$/i;
         const policyReject =
           /^sbatch: error: \[Policy Reject\] Partition [\w.-]+: [^\r\n]+\r?\nsbatch: error: Batch job submission failed: Unspecified error$/;
-        if (
-          !stdout.trim() &&
-          (rejection.test(stderr.trim()) ||
-            invalidPartition.test(stderr.trim()) ||
-            policyReject.test(stderr.trim()))
-        )
-          throw new SchedulerSubmissionError("sbatch failed");
+        if (!stdout.trim()) {
+          const reason = rejection.exec(stderr.trim())?.[1]?.toLowerCase();
+          // Preserve a known reason without forwarding arbitrary scheduler output or policy text.
+          if (reason === "requested node configuration is not available")
+            throw new SchedulerSubmissionError("sbatch failed (NODE_CONFIGURATION_UNAVAILABLE)");
+          if (reason === "invalid partition name specified" || invalidPartition.test(stderr.trim()))
+            throw new SchedulerSubmissionError("sbatch failed (INVALID_PARTITION)");
+          if (reason === "invalid account or account/partition combination specified")
+            throw new SchedulerSubmissionError("sbatch failed (INVALID_ACCOUNT)");
+          if (reason || policyReject.test(stderr.trim()))
+            throw new SchedulerSubmissionError("sbatch failed (SCHEDULER_POLICY)");
+        }
         throw new SchedulerSubmissionUnknownError(
           "sbatch failed without a confirmed controller rejection",
         );
@@ -1052,7 +1067,7 @@ export class SlurmAdapter implements SchedulerAdapter {
 
   async confirmStopped(schedulerJobId: string): Promise<boolean> {
     const result = await this.status(schedulerJobId);
-    return result.status === "completed" || result.status === "failed";
+    return isTerminalSchedulerStatus(result.status);
   }
 
   async status(schedulerJobId: string): Promise<JobStatusResult> {
@@ -1142,7 +1157,7 @@ export class SlurmAdapter implements SchedulerAdapter {
     const reason = job.state_reason && job.state_reason !== "None" ? job.state_reason : undefined;
     let accounting: JobStatusResult["accounting"];
     if (
-      (result.status === "completed" || result.status === "failed") &&
+      isTerminalSchedulerStatus(result.status) &&
       this.terminalStatusBackend === "sacct" &&
       !(state === "COMPLETED" && returnCode === undefined)
     ) {
@@ -1176,8 +1191,8 @@ export class SlurmAdapter implements SchedulerAdapter {
         "-j",
         schedulerJobId,
         arrayElementId.test(schedulerJobId)
-          ? "--format=State%64,ExitCode,JobID%64,ElapsedRaw,AllocCPUS,TotalCPU"
-          : "--format=State%64,ExitCode,JobIDRaw,ElapsedRaw,AllocCPUS,TotalCPU",
+          ? "--format=State%64,ExitCode,JobID%64,ElapsedRaw,AllocCPUS,TotalCPU,Submit,Start,End"
+          : "--format=State%64,ExitCode,JobIDRaw,ElapsedRaw,AllocCPUS,TotalCPU,Submit,Start,End",
         "--duplicates",
         "--noheader",
         "--parsable2",
@@ -1197,7 +1212,13 @@ export class SlurmAdapter implements SchedulerAdapter {
     const parts = matches[0];
     if (!parts) return this.scontrolStatus(schedulerJobId);
     const result = mapSlurmState(parts[0] ?? "", slurmExitCode(parts[1]));
-    if (result.status !== "completed" && result.status !== "failed") return result;
+    const submittedAt = accountingTimestamp(parts[6]);
+    const startedAt = accountingTimestamp(parts[7]);
+    const completedAt = accountingTimestamp(parts[8]);
+    if (submittedAt) result.submittedAt = submittedAt;
+    if (startedAt) result.startedAt = startedAt;
+    if (completedAt) result.completedAt = completedAt;
+    if (!isTerminalSchedulerStatus(result.status)) return result;
     const elapsedSeconds = accountingInteger(parts[3]);
     const cpuTimeMilliseconds = accountingDuration(parts[5], true);
     // Slurm can expose terminal allocation rows before step accounting has finished merging.
@@ -1211,7 +1232,7 @@ export class SlurmAdapter implements SchedulerAdapter {
       const stepElapsed = accountingInteger(step[3]);
       const stepCpu = accountingDuration(step[5], true);
       if (
-        (state !== "completed" && state !== "failed") ||
+        !isTerminalSchedulerStatus(state) ||
         (elapsedSeconds !== undefined &&
           stepElapsed !== undefined &&
           BigInt(stepElapsed) > BigInt(elapsedSeconds)) ||

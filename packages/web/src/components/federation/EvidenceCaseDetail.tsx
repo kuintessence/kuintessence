@@ -360,7 +360,13 @@ export function EvidenceCaseDetail({
                 if (intent) mutation.mutate(intent);
               }}
             >
-              {t(unknown ? "federation.governance.recover" : "federation.governance.approve")}
+              {t(
+                unknown
+                  ? "federation.governance.recover"
+                  : intent === "close"
+                    ? "federation.evidence.close"
+                    : "federation.evidence.import",
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

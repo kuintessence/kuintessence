@@ -673,6 +673,20 @@
       "when": 1796266156320,
       "tag": "0095_hpc_site_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1798600000000,
+      "tag": "0096_script_fork_content_digest",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1798600100000,
+      "tag": "0097_owner_request_feedback",
+      "breakpoints": true
     }
   ]
 }

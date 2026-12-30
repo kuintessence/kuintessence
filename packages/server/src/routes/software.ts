@@ -1,5 +1,6 @@
 import {
   agents,
+  auditLog,
   orgs,
   type PgDb,
   softwareAccessRequests,
@@ -9,6 +10,7 @@ import {
   softwareMirrorCache,
   userCapabilities,
   users,
+  workflowRuns,
 } from "@kuintessence/db";
 import type {
   OwnershipPrincipal,
@@ -54,6 +56,7 @@ import type { AgentDispatcher } from "../grpc/dispatcher";
 import type { BoundPrincipal } from "../middleware/principal-binder";
 import { assertRole } from "../middleware/rbac";
 import { writeAudit } from "../services/audit-log-writer";
+import { hashSandboxScript } from "../services/sandbox-script";
 import type { SoftwareAvailabilityService } from "../services/software-availability";
 import type { InstalledRegistry } from "../software-governance/installed-registry";
 import type { SoftwareMirrorWorker } from "../software-governance/mirror-worker";
@@ -78,6 +81,7 @@ const DistributeBodySchema = z.object({
 const AvailabilityBodySchema = SoftwareAvailabilityRequestSchema.omit({ subject: true });
 
 const SubmitAssetBodySchema = z.object({
+  expectedUpdatedAt: z.string().datetime().optional(),
   reason: z.string().optional(),
 });
 
@@ -514,10 +518,35 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
       findOfficialFork(db, asset.id),
       loadAssetImpact(db, asset),
     ]);
+    // Reviewers need the outcome for this revision only, never the tester's files or inputs.
+    const [scriptTest] =
+      asset.kind === "sandbox-script" && latest
+        ? await db
+            .select({
+              status: workflowRuns.status,
+              errorCode: workflowRuns.errorCode,
+              submittedAt: auditLog.createdAt,
+            })
+            .from(auditLog)
+            .innerJoin(
+              workflowRuns,
+              sql`${workflowRuns.id}::text = ${auditLog.diff}->'after'->>'runId'`,
+            )
+            .where(
+              and(
+                eq(auditLog.target, asset.id),
+                eq(auditLog.action, "sandbox.script.test-run"),
+                sql`${auditLog.diff}->'after'->>'revision' = ${String(latest.revision)}`,
+              ),
+            )
+            .orderBy(desc(auditLog.createdAt))
+            .limit(1)
+        : [];
     return c.json({
       success: true,
       data: {
         asset: assetSummary(asset),
+        ...(asset.kind === "sandbox-script" ? { scriptTest: scriptTest ?? null } : {}),
         latestRevision: latest ? revisionView(latest) : null,
         previousRevision: previous ? revisionView(previous) : null,
         officialFork: fork ? assetSummary(fork) : null,
@@ -605,7 +634,15 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
         },
         updatedAt: nextReviewTimestamp,
       })
-      .where(and(eq(softwareAssets.id, asset.id), eq(softwareAssets.lifecycle, "draft")))
+      .where(
+        and(
+          eq(softwareAssets.id, asset.id),
+          eq(softwareAssets.lifecycle, "draft"),
+          body.expectedUpdatedAt
+            ? sql`date_trunc('milliseconds', ${softwareAssets.updatedAt}) = ${body.expectedUpdatedAt}::timestamp`
+            : undefined,
+        ),
+      )
       .returning();
     if (!updated)
       throw new AppError(
@@ -711,6 +748,19 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
       if (!fork) throw new AppError(ErrorCode.INTERNAL_ERROR, "Official fork insert failed", 500);
       await deps.authz?.enqueueMany(softwareAssetDerivedTuples(fork, "create"), transaction);
       const latest = await latestRevision(transaction, source.id);
+      if (source.kind === "sandbox-script") {
+        const payload = latest?.payload;
+        if (
+          payload?.kind !== "sandbox-script" ||
+          typeof payload.content !== "string" ||
+          hashSandboxScript(payload.content) !== latest?.contentSha256 ||
+          payload.sha256 !== latest?.contentSha256
+        ) {
+          throw new AppError(ErrorCode.VALIDATION_ERROR, "Invalid source script revision", 422, {
+            reason: "SCRIPT_REVISION_INVALID",
+          });
+        }
+      }
       await transaction.insert(softwareAssetRevisions).values({
         assetId: fork.id,
         revision: 1,
@@ -721,6 +771,7 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
           officialForkOfAssetId: source.id,
         },
         recipeSha256: latest?.recipeSha256 ?? null,
+        contentSha256: latest?.contentSha256 ?? null,
         createdBy: actorUserId,
       });
       await upsertGrant(

@@ -24,6 +24,7 @@ import { useActiveOrganizationId } from "../../lib/active-organization";
 import { ApiError, api, downloadAuthedFile, uploadFileToNetDrive } from "../../lib/api-client";
 import { type CloudLocation, savedCloudLocation } from "../../lib/cloud-browser-history";
 import { listAllNetDriveFiles, netDriveFilesKey } from "../../lib/netdrive-client";
+import { useReloadSnapshot } from "../../lib/use-list-history";
 import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import type { AgentRow } from "../agents/AgentCard";
@@ -84,8 +85,17 @@ export function FilesPage({
   const queryClient = useQueryClient();
   const activeOrganizationId = useActiveOrganizationId();
   const initialSearch = useMemo(() => new URLSearchParams(window.location.search), []);
+  const reloadedSelection = useReloadSnapshot(
+    "cloudSelection",
+    "/files",
+    (): { selected: string | null; prefix: string } => ({
+      selected: cloudSelected,
+      prefix: cloudPrefix,
+    }),
+  );
+  // A cleared selection must win over the original job link on reload.
   const [cloudSelected, setCloudSelected] = useState<string | null>(
-    initialSearch.get("cloudFileId"),
+    reloadedSelection ? reloadedSelection.selected : initialSearch.get("cloudFileId"),
   );
   const [missingCloudFile, setMissingCloudFile] = useState(false);
   const [clusterSelected, setClusterSelected] = useState<string | null>(null);
@@ -94,7 +104,12 @@ export function FilesPage({
   const [selectedClusterRoot, setSelectedClusterRoot] = useState("");
   const [knownClusterRoots, setKnownClusterRoots] = useState<string[]>([]);
   const [cloudPrefix, setCloudPrefix] = useState<string>(() =>
-    normalizeCloudPrefix(savedCloudLocation()?.prefix ?? initialSearch.get("cloudPrefix") ?? ""),
+    normalizeCloudPrefix(
+      reloadedSelection?.prefix ??
+        savedCloudLocation()?.prefix ??
+        initialSearch.get("cloudPrefix") ??
+        "",
+    ),
   );
   const previousEntry = useRef(historyEntry ?? historyFolder);
   const [folderRevision, setFolderRevision] = useState(0);
@@ -120,6 +135,12 @@ export function FilesPage({
   const [deletingCloudId, setDeletingCloudId] = useState<string | null>(null);
   const deletePendingRef = useRef<string | null>(null);
   const uploadPendingRef = useRef(false);
+  const [failedUploads, setFailedUploads] = useState<
+    Array<{ file: File; prefix: string; path: string; message: string; current: () => boolean }>
+  >([]);
+  function dismissUpload(path: string) {
+    setFailedUploads((previous) => previous.filter((entry) => entry.path !== path));
+  }
   const [uploadProgress, setUploadProgress] = useState<{
     current: number;
     total: number;
@@ -150,6 +171,7 @@ export function FilesPage({
 
   const cloudQ = useQuery({
     queryKey: netDriveFilesKey(activeOrganizationId),
+    staleTime: 0,
     queryFn: listAllNetDriveFiles,
     refetchInterval: 30_000,
   });
@@ -232,7 +254,7 @@ export function FilesPage({
     setCloudSelected(null);
     setCloudPrefix(next);
   }
-  const handleUpload = async (files: FileList, prefix: string) => {
+  const handleUpload = async (files: FileList | File[], prefix: string, listing = cloudObjects) => {
     if (uploadPendingRef.current || cloudActionsDisabled) return;
     const batch = Array.from(files);
     if (batch.length === 0) return;
@@ -253,7 +275,7 @@ export function FilesPage({
     }
     uploadPendingRef.current = true;
     const existingPaths = new Map(
-      cloudObjects.filter((entry) => entry.canDelete).map((entry) => [entry.path, entry.size]),
+      listing.filter((entry) => entry.canDelete).map((entry) => [entry.path, entry.size]),
     );
     let lastUploadedPath: string | undefined;
     try {
@@ -274,12 +296,18 @@ export function FilesPage({
         try {
           const uploaded = await uploadFileToNetDrive(file, folder);
           if (!isCurrentView()) return;
+          dismissUpload(path);
           existingPaths.set(uploaded.path, file.size);
           lastUploadedPath = uploaded.path;
           toast.success(t("files.uploadSucceeded", { name: uploaded.path }));
         } catch (err) {
           if (!isCurrentView()) return;
-          toast.error(toUserFacingError(err, t("files.uploadFailed", { name: file.name })));
+          const message = toUserFacingError(err, t("files.uploadFailed", { name: file.name }));
+          setFailedUploads((previous) => [
+            ...previous.filter((entry) => entry.path !== path && entry.current()),
+            { file, prefix, path, message, current: isCurrentView },
+          ]);
+          toast.error(message);
         }
       }
       if (!lastUploadedPath) return;
@@ -305,6 +333,21 @@ export function FilesPage({
       setUploadProgress(null);
     }
   };
+
+  async function retryUpload(entry: (typeof failedUploads)[number]) {
+    if (!entry.current() || uploadPendingRef.current) return;
+    // A lost response may hide a completed upload. Recheck before replacing anything.
+    uploadPendingRef.current = true;
+    const result = await cloudQ.refetch().finally(() => {
+      uploadPendingRef.current = false;
+    });
+    if (!entry.current()) return;
+    if (!result.isSuccess) {
+      toast.error(t("files.pathPicker.loadFailed"));
+      return;
+    }
+    await handleUpload([entry.file], entry.prefix, result.data.data.files);
+  }
 
   const clusterEntries = clusterQ.data?.entries ?? [];
   const selectedClusterEntry =
@@ -446,7 +489,9 @@ export function FilesPage({
   const deleteTargetVerified = Boolean(
     deleteTarget &&
       !cloudActionsDisabled &&
-      cloudObjects.some((file) => file.id === deleteTarget.id && file.canDelete),
+      cloudObjects.some(
+        (file) => file.id === deleteTarget.id && file.path === deleteTarget.path && file.canDelete,
+      ),
   );
 
   const requestCloudDelete = (obj: CloudPaneEntry) => {
@@ -462,7 +507,11 @@ export function FilesPage({
     setDeletingCloudId(target.id);
     setDeleteError(null);
     try {
-      await api.delete(`/netdrive/files/${encodeURIComponent(target.id)}`);
+      await api.delete(
+        `/netdrive/files/${encodeURIComponent(target.id)}`,
+        undefined,
+        `"${encodeURIComponent(target.path)}"`,
+      );
       setCloudSelected((current) => (current === target.id ? null : current));
       setDeleteTarget(null);
       toast.success(t("files.deleteDialog.succeeded", { name: target.path }));
@@ -474,6 +523,11 @@ export function FilesPage({
         queryClient.invalidateQueries({ queryKey: ["job-files-netdrive"] }),
       ]);
     } catch (err) {
+      if (err instanceof ApiError && (err.status === 412 || err.status === 404)) {
+        setDeleteError(t("files.deleteDialog.unavailable"));
+        await queryClient.invalidateQueries({ queryKey: ["files-cloud"] });
+        return;
+      }
       const message = toUserFacingError(err, t("files.deleteDialog.failed"));
       setDeleteError(message);
       toast.error(message);
@@ -570,6 +624,9 @@ export function FilesPage({
               })}
             </span>
           </div>
+          {cloudSelectionVerified && cloudSelected === initialSearch.get("cloudFileId") && (
+            <p className="mt-1 text-xs text-muted-foreground">{t("files.linkSelectionHint")}</p>
+          )}
         </div>
         <div className="kq-fill-row" data-testid="files-actions">
           <Button
@@ -622,6 +679,31 @@ export function FilesPage({
         onRetrySummary={() => void storageSummaryQ.refetch()}
       />
 
+      {failedUploads
+        .filter((entry) => entry.current())
+        .map((entry) => (
+          <div
+            key={entry.path}
+            role="alert"
+            className="flex flex-wrap items-center gap-2 py-3 text-sm"
+          >
+            <div className="min-w-0 flex-1 basis-56 [overflow-wrap:anywhere]">
+              <strong>{entry.path}</strong>
+              <p>{entry.message}</p>
+              <p className="text-muted-foreground">{t("files.retryUploadHint")}</p>
+            </div>
+            <Button
+              variant="outline"
+              disabled={cloudActionsDisabled || uploadProgress !== null || cloudQ.isFetching}
+              onClick={() => void retryUpload(entry)}
+            >
+              {t("common.retry")}
+            </Button>
+            <Button variant="ghost" onClick={() => dismissUpload(entry.path)}>
+              {t("common.close")}
+            </Button>
+          </div>
+        ))}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:gap-y-0 fluent:gap-x-4">
         <CloudPane
           key={JSON.stringify([cloudPrefix, folderRevision])}
@@ -765,6 +847,7 @@ export function FilesPage({
         open={newTransferOpen}
         onOpenChange={setNewTransferOpen}
         initialDirection={transferDirection}
+        cloudPrefix={cloudPrefix}
         cloudObjects={cloudActionsDisabled ? [] : cloudObjects}
         cloudListVerified={cloudQ.isSuccess && !cloudActionsDisabled}
         cloudSelected={cloudSelectionUsable ? cloudSelected : null}

@@ -155,6 +155,13 @@ export function createDataMarketRoutes(deps: DataMarketRoutesDeps): Hono {
     return c.json({ success: true, data });
   });
 
+  r.post("/data-market/access-requests/:requestId/cancel", async (c) => {
+    const requestId = z.string().uuid().safeParse(c.req.param("requestId"));
+    if (!requestId.success)
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "Invalid request ID", 400);
+    await deps.service.cancelAccessRequest(requireActor(c), requestId.data);
+    return c.json({ success: true, data: null });
+  });
   r.get("/data-market/access-requests/mine", async (c) => {
     const assetIds = parseAssetIds(c);
     const data = await deps.service.getMyAccessState(requireActor(c), assetIds);

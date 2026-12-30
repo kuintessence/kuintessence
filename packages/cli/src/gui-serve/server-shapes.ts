@@ -37,7 +37,7 @@ export interface JobDetail extends JobRow {
   startedAt: string | null;
   completedAt: string | null;
   exitCode: number | null;
-  resources: { cpus?: number; memoryMb?: number } | null;
+  resources: Pick<TuiJobDetail, "cpus" | "memoryMb" | "gpus" | "wallTimeSec"> | null;
 }
 
 export interface WorkflowRunRow {
@@ -92,15 +92,17 @@ export function toJobRow(job: TuiJob): JobRow {
 }
 
 export function toJobDetail(detail: TuiJobDetail): JobDetail {
-  const resources: { cpus?: number; memoryMb?: number } = {};
+  const resources: NonNullable<JobDetail["resources"]> = {};
   if (typeof detail.cpus === "number") resources.cpus = detail.cpus;
   if (typeof detail.memoryMb === "number") resources.memoryMb = detail.memoryMb;
-  const hasResources = resources.cpus !== undefined || resources.memoryMb !== undefined;
+  if (typeof detail.gpus === "number") resources.gpus = detail.gpus;
+  if (typeof detail.wallTimeSec === "number") resources.wallTimeSec = detail.wallTimeSec;
+  const hasResources = Object.keys(resources).length > 0;
   return {
     id: detail.id,
     name: detail.name,
     status: detail.status,
-    submittedAt: "",
+    submittedAt: detail.submittedAt ?? "",
     command: detail.command ?? null,
     schedulerJobId: detail.schedulerJobId ?? null,
     agentId: null,

@@ -292,14 +292,14 @@ test("counterparty response must preserve exact signature and body", async () =>
   mount();
   await openPayment();
   fireEvent.change(screen.getByLabelText("Counterparty signature"), {
-    target: { value: "peer.signature" },
+    target: { value: "peer.payment.signature" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Verify counterparty signature" }));
   confirm();
   await screen.findByText(/Write outcome unconfirmed/);
   expect(api.post).toHaveBeenCalledWith(
     `${base}/payments/${receiptId}/counterparty`,
-    { approvalJws: "peer.signature" },
+    { approvalJws: "peer.payment.signature" },
     scope,
   );
 });

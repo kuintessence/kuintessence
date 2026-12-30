@@ -725,6 +725,8 @@
         "schedulerAccount": "Scheduler account (optional)",
         "allowedQueues": "Allowed queues (comma-separated)",
         "sharedService": "Shared service account",
+        "registered": " Enabled queues: {{names}}.",
+        "unverified": "Could not verify that these queues are enabled: {{names}}. I checked the names and want to authorize them in advance.",
         "emptyQueuesHint": "Leaving this blank does not authorize submission to any named queue."
       },
       "noQueues": "No named queues authorized",
@@ -823,6 +825,7 @@
         "update": "Updated queue"
       },
       "accountActions": {
+        "withdraw": "Withdrew account request",
         "create": "Registered execution account",
         "status": "Updated account status",
         "queues": "Changed queue access",
@@ -851,6 +854,7 @@
         "expiresAt": "Expires at: {{value}}"
       },
       "totalCount": "{{total}} events",
+      "beforeSearch": "No search has run. Check the time range, then select Search or press Enter in the search field.",
       "appliedWindow": "Last search · {{from}} to {{to}}",
       "allActions": "All actions and targets",
       "restoreFilters": "Restore search filters",
@@ -993,7 +997,7 @@
       "agentEmpty": "No agents in this organization.",
       "managedRoot": "Managed root",
       "managedRootPlaceholder": "Choose an enabled managed root",
-      "managedRootEmpty": "No dataset roots registered. Configure AGENT_DATASET_ROOTS_JSON and reconnect the agent.",
+      "managedRootEmpty": "No dataset roots available. Ask the platform administrator to register and enable a directory for this agent. The center administrator must configure AGENT_DATASET_ROOTS_JSON with the same directory ID and reconnect the agent.",
       "relativePath": "Relative path",
       "managedRootRequired": "Select a managed root and enter a relative path.",
       "cpLocalHint": "Relative to the selected root, for example datasets/run-01.",
@@ -1002,6 +1006,16 @@
       "replicaRoot": "Target managed root",
       "createReplica": "Create replica",
       "cancelReplica": "Cancel replication",
+      "availability": {
+        "ready": "Ready",
+        "pending": "Pending",
+        "syncing": "Syncing",
+        "failed": "Failed",
+        "unavailable": "Unavailable",
+        "disabled": "Disabled",
+        "archived": "Archived",
+        "draft": "Draft"
+      },
       "runnableCenter": "{{center}} ({{status}})",
       "awaitingVersion": "Listed, no ready versions",
       "versionEmpty": "No versions yet.",
@@ -1036,7 +1050,9 @@
         "scopeValue": "Selected version in the current organization",
         "status": "This policy",
         "allowed": "Allowed",
-        "notAllowed": "Not authorized or expired",
+        "notAllowed": "Not authorized",
+        "expired": "Expired",
+        "revoked": "Revoked",
         "expiry": "Expires at",
         "reason": "Reason for approval or revocation",
         "permission": "Allow copies to other organizations. Each export needs approval. Recipients need separate import and usage rights.",
@@ -1097,6 +1113,7 @@
       "reviewed": "Request reviewed"
     },
     "metering": {
+      "paused": "Usage could not be verified offline. The report will refresh when you reconnect.",
       "title": "Usage metering",
       "subtitle": "Totals for the selected organization",
       "periodLabel": "Record type",
@@ -1127,6 +1144,7 @@
         "monthly": "Monthly aggregates"
       },
       "grouping": {
+        "job": "Platform job ID",
         "user": "User",
         "org": "Organization",
         "cluster": "Cluster",
@@ -1162,6 +1180,7 @@
         }
       },
       "resetRange": "Reset to the last 7 days",
+      "noJobBreakdown": "Aggregated usage has no per-job breakdown.",
       "noAppBreakdown": "Aggregated usage has no app breakdown.",
       "switchToRaw": "Use raw records"
     }

@@ -20,8 +20,7 @@ export function softwareAvailabilityReason(reason: string, t: Translate): string
   if (/^asset lifecycle '.+' blocks scheduling$/.test(reason)) {
     return t("software.availabilityReason.lifecycle");
   }
-  if (/^(LICENSE|RUNTIME)_[A-Z0-9_]+:/.test(reason)) {
-    return t("software.availabilityReason.governance");
-  }
+  if (/^LICENSE_[A-Z0-9_]+:/.test(reason)) return t("software.availabilityReason.license");
+  if (/^RUNTIME_[A-Z0-9_]+:/.test(reason)) return t("software.availabilityReason.runtime");
   return t("software.availabilityReason.generic");
 }

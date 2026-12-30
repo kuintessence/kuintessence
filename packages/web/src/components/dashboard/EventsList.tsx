@@ -67,10 +67,11 @@ function actorLabel(actor: string): string | null {
   return actor.length > 0 ? actor : null;
 }
 
-export function describeEvent(entry: EventDetails): EventCopy {
+export function describeEvent(entry: EventDetails, fallbackSubject = ""): EventCopy {
   const name = subjectName(entry);
   const actor = actorLabel(entry.actor);
-  const subject = name ?? readableTarget(entry.target) ?? actor ?? "平台记录";
+  const subject =
+    name ?? readableTarget(entry.target) ?? (compactUuid(entry.target) || actor || fallbackSubject);
   if (entry.action === "preferences.cluster_cost_rates.update") {
     return {
       labelKey: "dashboard.events.costRatesUpdated",
@@ -80,9 +81,10 @@ export function describeEvent(entry: EventDetails): EventCopy {
       subject: compactUuid(entry.target) || subject,
     };
   }
-  const mapping = /^sandbox\.account-mapping\.(request|approved|rejected|revoked|default)$/.exec(
-    entry.action,
-  );
+  const mapping =
+    /^sandbox\.account-mapping\.(request|withdraw|approved|rejected|revoked|default)$/.exec(
+      entry.action,
+    );
   if (mapping) {
     return {
       labelKey: `cp.audit.accountActions.${mapping[1]}`,
@@ -223,6 +225,14 @@ export function describeEvent(entry: EventDetails): EventCopy {
         defaultCategory: "作业",
         subject: compactUuid(entry.target) || subject,
       };
+    case "job.logs.read":
+      return {
+        labelKey: "dashboard.events.jobLogsRead",
+        defaultLabel: "读取了作业日志",
+        categoryKey: "dashboard.events.categoryJobs",
+        defaultCategory: "作业",
+        subject: compactUuid(entry.target?.replace(/^job:/, "") ?? "") || subject,
+      };
     case "job.cancel":
       return {
         labelKey: "dashboard.events.jobCanceled",
@@ -308,7 +318,7 @@ export function EventsList({ entries, forbidden, limit = 10 }: EventsListProps) 
   return (
     <ul className="space-y-2" data-testid="events-list">
       {entries.slice(0, limit).map((e) => {
-        const copy = describeEvent(e);
+        const copy = describeEvent(e, t("dashboard.events.platformRecord"));
         return (
           <li
             key={e.id}

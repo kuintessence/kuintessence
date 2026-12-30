@@ -2,6 +2,7 @@ import { Button as FluentButton } from "@fluentui/react-components";
 import { Check, ChevronDown, Plus, ShieldCheck, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { statusLabel } from "../../lib/format";
+import { isLocalMode } from "../../lib/local-mode";
 import { cn } from "../../lib/utils";
 import { useFluentAppearance } from "../ThemeProvider";
 import { Button } from "../ui/button";
@@ -99,34 +100,36 @@ export function JobsToolbar({
           ))}
         </NativeSelect>
         {!fluent && statusFilters}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-9 fluent:text-sm fluent:sm:flex-none fluent:font-normal"
-              data-testid="jobs-scope-filter"
-            >
-              {!fluent && <ShieldCheck className="h-4 w-4" />}
-              {t(`jobs.scope.${scope}`)}
-              <ChevronDown className="h-3.5 w-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <DropdownMenuLabel>{t("jobs.scope.label")}</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {ACCESS_SCOPE_FILTERS.map((option) => (
-              <DropdownMenuItem
-                key={option}
-                onSelect={() => onScopeChange(option)}
-                data-testid={`jobs-scope-${option}`}
+        {!isLocalMode() && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 fluent:text-sm fluent:sm:flex-none fluent:font-normal"
+                data-testid="jobs-scope-filter"
               >
-                <Check className={cn("h-4 w-4", option !== scope && "opacity-0")} />
-                {t(`jobs.scope.${option}`)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+                {!fluent && <ShieldCheck className="h-4 w-4" />}
+                {t(`jobs.scope.${scope}`)}
+                <ChevronDown className="h-3.5 w-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel>{t("jobs.scope.label")}</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {ACCESS_SCOPE_FILTERS.map((option) => (
+                <DropdownMenuItem
+                  key={option}
+                  onSelect={() => onScopeChange(option)}
+                  data-testid={`jobs-scope-${option}`}
+                >
+                  <Check className={cn("h-4 w-4", option !== scope && "opacity-0")} />
+                  {t(`jobs.scope.${option}`)}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </ListToolbar>
     </div>
   );
@@ -195,9 +198,11 @@ export function JobActions({
             <Upload />
             {t("jobs.uploadJson")}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onCreateFromUsecase} data-testid="jobs-submit-template">
-            {t("jobs.fromTemplate")}
-          </DropdownMenuItem>
+          {!isLocalMode() && (
+            <DropdownMenuItem onSelect={onCreateFromUsecase} data-testid="jobs-submit-template">
+              {t("jobs.fromTemplate")}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </>

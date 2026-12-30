@@ -73,6 +73,7 @@ import { slurmSpackProcess } from "./spack/slurm-process";
 import { SpackSourceAuditor } from "./spack/source-auditor";
 import { SshHandler } from "./ssh";
 import { DownloadPartials } from "./staging/download-partials";
+import { createObjectDownload } from "./staging/download-to-file";
 import { AgentStream } from "./stream";
 
 async function main() {
@@ -199,8 +200,10 @@ async function main() {
     config.AGENT_DATA_READONLY_MOUNT_DRIVER === "linux-bind"
       ? new LinuxBindReadonlyMountDriver(realSpawner)
       : undefined;
+  const downloadObject = createObjectDownload(config.AGENT_FILE_TRANSFER_CONNECT_TO);
   const dataDeliveryExecutor = new DataDeliveryExecutor({
     roots: dataRoots,
+    fetchImpl: downloadObject,
     readonlyMountDriver,
   });
   const baseCollectOutputs = createOutputCollector(outputReader, logger, globScanner);
@@ -741,7 +744,7 @@ async function main() {
     removeJobWorkRoot: (jobId) => dataRoots.removeJobRoot(jobId),
     dataDeliveryExecutor,
     dataScanner,
-    replicaStore: mtls.enabled ? new AgentReplicaStore(dataRoots) : undefined,
+    replicaStore: mtls.enabled ? new AgentReplicaStore(dataRoots, downloadObject) : undefined,
     managedDatasetRootIds: Object.keys(config.AGENT_DATASET_ROOTS_JSON),
   });
 

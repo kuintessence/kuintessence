@@ -463,13 +463,23 @@ describe("SubmitJobPage command workdir", () => {
     fireEvent.click(screen.getByTestId("submit-job-confirm"));
 
     await waitFor(() =>
-      expect(apiClient.api.post).toHaveBeenCalledWith("/jobs", expect.anything()),
+      expect(apiClient.api.post).toHaveBeenCalledWith(
+        "/jobs",
+        expect.anything(),
+        undefined,
+        expect.any(String),
+      ),
     );
-    expect(apiClient.api.post).toHaveBeenCalledWith("/jobs", {
-      name: "command-empty-folder",
-      command: "ls inputs",
-      resources: { cpus: 1, memoryMb: 1024 },
-    });
+    expect(apiClient.api.post).toHaveBeenCalledWith(
+      "/jobs",
+      {
+        name: "command-empty-folder",
+        command: "ls inputs",
+        resources: { cpus: 1, memoryMb: 1024 },
+      },
+      undefined,
+      expect.any(String),
+    );
   });
 
   test("submits command jobs with staged NetDrive files", async () => {
@@ -507,14 +517,24 @@ describe("SubmitJobPage command workdir", () => {
     fireEvent.click(screen.getByTestId("submit-job-confirm"));
 
     await waitFor(() =>
-      expect(apiClient.api.post).toHaveBeenCalledWith("/jobs", expect.anything()),
+      expect(apiClient.api.post).toHaveBeenCalledWith(
+        "/jobs",
+        expect.anything(),
+        undefined,
+        expect.any(String),
+      ),
     );
-    expect(apiClient.api.post).toHaveBeenCalledWith("/jobs", {
-      name: "command-with-inputs",
-      command: "cat inputs/a.txt",
-      resources: { cpus: 1, memoryMb: 1024 },
-      inputStaging: [{ fileMetadataId: "cloud-a", stagePath: "inputs/a.txt" }],
-    });
+    expect(apiClient.api.post).toHaveBeenCalledWith(
+      "/jobs",
+      {
+        name: "command-with-inputs",
+        command: "cat inputs/a.txt",
+        resources: { cpus: 1, memoryMb: 1024 },
+        inputStaging: [{ fileMetadataId: "cloud-a", stagePath: "inputs/a.txt" }],
+      },
+      undefined,
+      expect.any(String),
+    );
   });
 });
 
@@ -529,11 +549,16 @@ describe("SubmitJobPage queue placement", () => {
     fireEvent.click(screen.getByTestId("submit-job-confirm"));
 
     await waitFor(() =>
-      expect(apiClient.api.post).toHaveBeenCalledWith("/jobs", {
-        name: "auto-placement",
-        command: "python queue-placement.py",
-        resources: { cpus: 1, memoryMb: 1024 },
-      }),
+      expect(apiClient.api.post).toHaveBeenCalledWith(
+        "/jobs",
+        {
+          name: "auto-placement",
+          command: "python queue-placement.py",
+          resources: { cpus: 1, memoryMb: 1024 },
+        },
+        undefined,
+        expect.any(String),
+      ),
     );
   });
 
@@ -550,7 +575,7 @@ describe("SubmitJobPage queue placement", () => {
       async (path: string, payload: Record<string, unknown>) => {
         if (path === "/scheduler/preview-placement") {
           previewPayloads.push(payload);
-          return { candidates: [], stages: [], finalDecision: null };
+          return { preview: true, stages: [], finalDecision: { agentId: "available" } };
         }
         if (path === "/jobs") {
           submittedPayloads.push(payload);
@@ -756,7 +781,7 @@ describe("SubmitJobPage usecase picker", () => {
           };
         }
         if (path === "/scheduler/preview-placement") {
-          return { candidates: [], stages: [], finalDecision: null };
+          return { preview: true, stages: [], finalDecision: { agentId: "available" } };
         }
         if (path === "/jobs/usecase") {
           return { id: "job-dataset", name: payload.name, status: "pending" };
@@ -797,6 +822,8 @@ describe("SubmitJobPage usecase picker", () => {
       expect(apiClient.api.post).toHaveBeenCalledWith(
         "/jobs/usecase",
         expect.objectContaining({ dataInputs }),
+        undefined,
+        expect.any(String),
       ),
     );
   });

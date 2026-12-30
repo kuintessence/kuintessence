@@ -44,6 +44,7 @@ export function SessionPane({ session, closing, onClose }: SessionPaneProps) {
     if (!containerRef.current) return;
     const term = new Terminal({
       cursorBlink: true,
+      reflowCursorLine: true,
       fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, monospace",
       fontSize: 13,
       lineHeight: 1.35,

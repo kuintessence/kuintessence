@@ -370,6 +370,11 @@ function ProviderEditor({
   const { t } = useTranslation();
   const id = useId();
   const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  function requestClose() {
+    if (busy) return;
+    if (!dirty || window.confirm(t("common.discardConfirm"))) onClose();
+  }
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const defaults = item?.profile ?? ProviderProfileSchema.parse({});
@@ -398,14 +403,14 @@ function ProviderEditor({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open) requestClose();
       }}
     >
       <DialogContent
         aria-describedby={undefined}
         onCloseAutoFocus={onCloseAutoFocus}
         dismissible={!busy}
-        dirty
+        dirty={dirty}
         outsideDismissPolicy="never"
       >
         <DialogHeader>
@@ -413,8 +418,10 @@ function ProviderEditor({
         </DialogHeader>
         <form
           className="flex min-h-0 flex-col overflow-hidden"
+          onChangeCapture={() => setDirty(true)}
           onSubmit={async (event) => {
             event.preventDefault();
+            if (busy) return;
             const form = new FormData(event.currentTarget);
             const parsed = ComputeProviderInputSchema.safeParse({
               name: form.get("name"),
@@ -528,7 +535,7 @@ function ProviderEditor({
               variant="outline"
               className="ml-auto"
               disabled={busy}
-              onClick={onClose}
+              onClick={requestClose}
             >
               {t("providers.cancel")}
             </Button>

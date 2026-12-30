@@ -77,7 +77,26 @@ export function MetadataEditor({
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  function requestClose() {
+    if (busy) return;
+    if (!dirty || window.confirm(t("common.discardConfirm"))) onClose();
+  }
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  function describeConnections() {
+    const names = [
+      ...snapshot.clusters.filter((item) => center && item.centerId === center.id),
+      ...snapshot.links.filter(
+        (item) =>
+          (center && (item.fromCenterId === center.id || item.toCenterId === center.id)) ||
+          (cluster &&
+            (item.metadata.fromClusterId === cluster.id ||
+              item.metadata.toClusterId === cluster.id)),
+      ),
+    ].map((item) => item.metadata.name);
+    return [t("interconnect.connectionsRequired"), ...names].join(" · ");
+  }
   const metadata = center?.metadata ?? cluster?.metadata ?? link?.metadata;
   const kindName = {
     centers: t("interconnect.centerRecord"),
@@ -88,20 +107,22 @@ export function MetadataEditor({
   const [networkType, setNetworkType] = useState(defaults?.networkType ?? "standard");
   const [fromCenterId, setFromCenterId] = useState(link?.fromCenterId ?? "");
   const [toCenterId, setToCenterId] = useState(link?.toCenterId ?? "");
+  const sameZone = !!fromCenterId && fromCenterId === toCenterId;
+  const selectedNetwork = sameZone && networkType === "standard" ? "high-speed" : networkType;
   const [fromClusterId, setFromClusterId] = useState(defaults?.fromClusterId ?? "");
   const [toClusterId, setToClusterId] = useState(defaults?.toClusterId ?? "");
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open) requestClose();
       }}
     >
       <DialogContent
         aria-describedby={undefined}
         onCloseAutoFocus={() => target.returnFocusTo?.focus({ preventScroll: true })}
         dismissible={!busy}
-        dirty
+        dirty={dirty}
         outsideDismissPolicy="never"
       >
         <DialogHeader>
@@ -116,8 +137,10 @@ export function MetadataEditor({
           onChange={() => {
             if (Object.keys(fieldErrors).length) setFieldErrors({});
           }}
+          onChangeCapture={() => setDirty(true)}
           onSubmit={async (event) => {
             event.preventDefault();
+            if (busy) return;
             setError("");
             const form = new FormData(event.currentTarget);
             const text = (name: string) => String(form.get(name) ?? "").trim();
@@ -165,7 +188,7 @@ export function MetadataEditor({
                       toCenterId,
                       metadata: {
                         ...common,
-                        networkType,
+                        networkType: selectedNetwork,
                         fromClusterId: fromClusterId || null,
                         toClusterId: toClusterId || null,
                         configuredBandwidthMbps: number("configuredBandwidthMbps"),
@@ -285,10 +308,10 @@ export function MetadataEditor({
                   description={t("interconnect.networkHint")}
                 >
                   <NativeSelect
-                    value={networkType}
+                    value={selectedNetwork}
                     onChange={(event) => setNetworkType(event.target.value as typeof networkType)}
                   >
-                    <option value="standard">{t("interconnect.standard")}</option>
+                    {!sameZone && <option value="standard">{t("interconnect.standard")}</option>}
                     <option value="high-speed">{t("interconnect.highSpeed")}</option>
                     <option value="dedicated">{t("interconnect.dedicated")}</option>
                   </NativeSelect>
@@ -545,6 +568,9 @@ export function MetadataEditor({
                     );
                   })}
                 </div>
+                {sameZone && (!fromClusterId || !toClusterId) && (
+                  <p className="text-sm text-muted-foreground">{t("interconnect.withinZone")}</p>
+                )}
                 <Field label={t("interconnect.configuredBandwidth")}>
                   <Input
                     name="configuredBandwidthMbps"
@@ -635,7 +661,7 @@ export function MetadataEditor({
                   } catch (e) {
                     setError(
                       e && typeof e === "object" && "status" in e && e.status === 409
-                        ? t("interconnect.connectionsRequired")
+                        ? describeConnections()
                         : toUserFacingError(e, t("interconnect.deleteFailed")),
                     );
                   } finally {
@@ -651,7 +677,7 @@ export function MetadataEditor({
               className="ml-auto"
               variant="outline"
               disabled={busy}
-              onClick={onClose}
+              onClick={requestClose}
             >
               {t("interconnect.cancel")}
             </Button>

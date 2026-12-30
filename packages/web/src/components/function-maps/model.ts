@@ -35,6 +35,7 @@ export interface MapNode {
   capability?: string;
   applicantSection?: MapText;
   applicantSummary?: MapText;
+  localInstructions?: Pick<MapNode, "summary" | "purpose" | "prerequisites" | "input" | "output">;
   reviewStatus?: Pick<
     MapNode,
     "route" | "name" | "section" | "purpose" | "summary" | "prerequisites"

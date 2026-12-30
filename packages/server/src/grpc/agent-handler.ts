@@ -1099,6 +1099,12 @@ export function registerAgentHandler(router: ConnectRouter, deps: AgentHandlerDe
                   update.eventId || undefined,
                   {
                     ...(update.node ? { node: update.node } : {}),
+                    ...(update.schedulerStartedAt
+                      ? { schedulerStartedAt: update.schedulerStartedAt }
+                      : {}),
+                    ...(update.schedulerCompletedAt
+                      ? { schedulerCompletedAt: update.schedulerCompletedAt }
+                      : {}),
                     reason: failureCode.success ? failureCode.data : update.reason || null,
                     ...(update.accounting
                       ? {

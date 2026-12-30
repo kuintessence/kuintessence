@@ -11,7 +11,7 @@ import { WorkflowPanel } from "../workflows/WorkflowCreationLayout";
  *   - imported YAML -> graph: validated before it replaces the visual graph.
  */
 
-import { SoftwareAssetPayloadSchema, type workflowDsl } from "@kuintessence/shared/browser";
+import { SoftwareAssetPayloadSchema, workflowDsl } from "@kuintessence/shared/browser";
 import { useQuery } from "@tanstack/react-query";
 import { ReactFlowProvider } from "@xyflow/react";
 import { Activity, Copy, FileUp, Sparkles, Waypoints } from "lucide-react";
@@ -295,7 +295,8 @@ export function WorkflowEditorShell({
       if (raw.type !== "Switch") continue;
       const index = raw.cases.findIndex(
         (branch) =>
-          !branch.when.expr.trim() || !graph.nodes.some((target) => target.id === branch.to),
+          !workflowDsl.hasValidCelSyntax(branch.when.expr) ||
+          !graph.nodes.some((target) => target.id === branch.to),
       );
       if (index !== -1) return { node, index };
     }
@@ -865,9 +866,10 @@ export function WorkflowEditorShell({
                   const condition = panel?.querySelector<HTMLInputElement>(
                     `[data-branch-field="when-${incomplete.index}"]`,
                   );
-                  const field = condition?.value.trim()
-                    ? panel?.querySelector<HTMLElement>(`[id$="-target-${incomplete.index}"]`)
-                    : condition;
+                  const field =
+                    condition && workflowDsl.hasValidCelSyntax(condition.value)
+                      ? panel?.querySelector<HTMLElement>(`[id$="-target-${incomplete.index}"]`)
+                      : condition;
                   field?.focus();
                   field?.scrollIntoView({ block: "center" });
                 });

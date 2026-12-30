@@ -6,6 +6,7 @@ import {
 import type { Logger } from "pino";
 import {
   cancelAndConfirmStopped,
+  isTerminalSchedulerStatus,
   type JobSpec,
   type JobStatusResult,
   QueueValidationError,
@@ -38,6 +39,8 @@ type SubmissionAttempt =
 
 export interface JobStatusReport {
   accounting?: SchedulerAccounting;
+  schedulerStartedAt?: string;
+  schedulerCompletedAt?: string;
   jobId: string;
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
   schedulerJobId?: string;
@@ -371,8 +374,12 @@ export class JobRunner {
     let lastReason: string | undefined;
     let terminal = false;
 
+    // A short job can finish before the first regular scheduler poll.
+    // Check once early, then keep the normal cadence for long-running jobs.
+    let nextPollMs = completedResult ? 0 : Math.min(1000, pollIntervalMs);
     while (!this.shouldStopPolling()) {
-      await sleep(pollIntervalMs);
+      await sleep(nextPollMs);
+      nextPollMs = pollIntervalMs;
       if (this.shouldStopPolling()) break;
 
       let result: Awaited<ReturnType<typeof adapter.status>>;
@@ -454,13 +461,15 @@ export class JobRunner {
           message: reportMessage,
           node: result.node,
           reason: result.reason,
+          ...(result.startedAt ? { schedulerStartedAt: result.startedAt } : {}),
+          ...(result.completedAt ? { schedulerCompletedAt: result.completedAt } : {}),
           ...(result.accounting ? { accounting: result.accounting } : {}),
           collected,
           workingDir: spec.workingDir,
         });
       }
 
-      if (result.status === "completed" || result.status === "failed") {
+      if (isTerminalSchedulerStatus(result.status)) {
         terminal = true;
         break;
       }

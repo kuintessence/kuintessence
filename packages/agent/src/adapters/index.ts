@@ -5,6 +5,7 @@
  * without starting a long-running stream loop.
  */
 export {
+  isTerminalSchedulerStatus,
   type JobResult,
   type JobSpec,
   type JobStatusResult,

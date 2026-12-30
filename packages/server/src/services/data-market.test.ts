@@ -262,6 +262,33 @@ class MemoryRepository implements DataMarketRepository {
     this.accessRequests.set(request.id, request);
     return request;
   }
+  async listOwnerEntitlementRequests(query: { limit: number; offset: number }) {
+    const requests = [...this.accessRequests.values()].flatMap((request) => {
+      const asset = this.assets.find((item) => item.id === request.assetId);
+      if (
+        request.status !== "pending" ||
+        asset?.kind !== "licensed-material" ||
+        asset.visibility !== "private" ||
+        asset.accessMode !== "entitlement" ||
+        request.requesterUserId !== asset.ownerUserId ||
+        request.subjectKind !== "user" ||
+        request.subjectId !== asset.ownerUserId ||
+        request.capability !== "use"
+      )
+        return [];
+      return [{ ...request, assetName: asset.name, requesterEmail: request.requesterUserId }];
+    });
+    return {
+      requests: requests.slice(query.offset, query.offset + query.limit),
+      total: requests.length,
+    };
+  }
+  async cancelPendingAccessRequest(requestId: string, userId: string) {
+    const request = this.accessRequests.get(requestId);
+    if (request?.status !== "pending" || request.requesterUserId !== userId) return false;
+    this.accessRequests.set(requestId, { ...request, status: "canceled" });
+    return true;
+  }
   async listAccessRequests(input: Parameters<DataMarketRepository["listAccessRequests"]>[0]) {
     const requests = [...this.accessRequests.values()].filter((request) => {
       const asset = this.assets.find((value) => value.id === request.assetId);

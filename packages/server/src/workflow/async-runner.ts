@@ -1,5 +1,7 @@
 import {
+  AppError,
   createLogger,
+  ErrorCode,
   extractRunGraph,
   Role,
   type RoleName,
@@ -157,7 +159,22 @@ export class WorkflowAsyncRunner {
       budgetStatus = await this.deps.preparePlacement?.(runId, wf, placementConfig);
     } catch (error) {
       await this.deps.registry.failRun(runId, error, "WORKFLOW_PLACEMENT_FAILED");
-      throw error;
+      // Authorization has succeeded and the persisted failure is visible to the submitter.
+      const failure = error instanceof AppError ? error : null;
+      const details = failure?.details;
+      throw new AppError(
+        failure?.code ?? ErrorCode.VALIDATION_ERROR,
+        error instanceof Error ? error.message : "Workflow placement failed",
+        failure?.statusCode ?? 422,
+        {
+          ...(Array.isArray(details)
+            ? { blocks: details }
+            : typeof details === "object"
+              ? details
+              : {}),
+          failedRunId: runId,
+        },
+      );
     }
     if (budgetStatus === "awaiting-approval") {
       return { runId, name: wf.name, status: "awaiting_approval" };

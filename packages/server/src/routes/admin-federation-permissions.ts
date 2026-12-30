@@ -64,13 +64,14 @@ export function createAdminFederationPermissionRoutes(
       "query",
       z.object({
         orgId: z.uuid(),
+        search: z.string().trim().max(200).default(""),
         limit: z.coerce.number().int().min(1).max(100).default(50),
         offset: z.coerce.number().int().min(0).default(0),
       }),
     ),
     async (c) => {
-      const { orgId, limit, offset } = c.req.valid("query");
-      return c.json({ success: true, data: await service.list(orgId, limit, offset) });
+      const { orgId, limit, offset, search } = c.req.valid("query");
+      return c.json({ success: true, data: await service.list(orgId, limit, offset, search) });
     },
   );
   r.put(

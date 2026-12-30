@@ -17,7 +17,7 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "../../lib/api-client";
+import { ApiError, api } from "../../lib/api-client";
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
 import { FederationEmpty } from "./FederationLayout";
@@ -161,6 +161,17 @@ export function MediaLogisticsForm({
       return action.shipment.shipmentId;
     },
     onSuccess: onSaved,
+    onError: (error) => {
+      // A rejected registration can be edited. Ambiguous failures must replay the original ID.
+      if (
+        action.kind === "register" &&
+        error instanceof ApiError &&
+        error.status === 409 &&
+        error.code === "OPERATION_CONFLICT"
+      ) {
+        setRequest(null);
+      }
+    },
   });
   const blocked = busy || send.isPending;
   const locked = blocked || !!request;
@@ -416,7 +427,7 @@ export function MediaLogisticsForm({
                 ))}
               </ul>
             ) : (
-              <FederationEmpty>{t("federation.logistics.empty")}</FederationEmpty>
+              <FederationEmpty>{t("federation.needDevice")}</FederationEmpty>
             )}
             <MediaPagination
               page={devicePage}
@@ -495,7 +506,7 @@ export function MediaLogisticsForm({
                 ))}
               </ul>
             ) : (
-              <FederationEmpty>{t("federation.logistics.empty")}</FederationEmpty>
+              <FederationEmpty>{t("federation.needPackage")}</FederationEmpty>
             )}
             <MediaPagination
               page={packagePage}
@@ -511,16 +522,22 @@ export function MediaLogisticsForm({
           {t("federation.logistics.invalid")}
         </p>
       ) : null}
-      {send.isError ? (
+      {send.isError && !request ? (
+        <p role="alert" className="text-sm text-status-failed">
+          {t("federation.logistics.duplicateDevice")}
+        </p>
+      ) : send.isError ? (
         <div role="alert" className="space-y-2 text-sm text-status-failed">
           <p>{t("federation.logistics.uncertain")}</p>
-          <code className="block break-all">{request?.path}</code>
           <code className="block break-all">{identity}</code>
         </div>
       ) : null}
       <Button
         disabled={
           blocked ||
+          (!request &&
+            action.kind === "register" &&
+            (!name.trim() || !assetTag.trim() || !(Number(capacity) > 0))) ||
           (action.kind === "handoff" && !states.length) ||
           (!request &&
             action.kind === "shipment" &&
@@ -532,7 +549,7 @@ export function MediaLogisticsForm({
               available.isPending))
         }
       >
-        {t(send.isError ? "federation.logistics.retry" : "federation.logistics.save")}
+        {t(send.isError && request ? "federation.logistics.retry" : "federation.logistics.save")}
       </Button>
     </form>
   );

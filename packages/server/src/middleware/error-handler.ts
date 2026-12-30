@@ -3,6 +3,7 @@ import type { ErrorHandler, NotFoundHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { Logger } from "pino";
 import { ZodError } from "zod";
+import { SandboxPlannerError } from "../scheduler/sandbox-planner";
 
 const HTTP_STATUS_TO_CODE: Record<number, ErrorCodeName> = {
   400: ErrorCode.VALIDATION_ERROR,
@@ -13,6 +14,18 @@ const HTTP_STATUS_TO_CODE: Record<number, ErrorCodeName> = {
 
 export function createErrorHandler(logger: Logger): ErrorHandler {
   return (err, c) => {
+    if (err instanceof SandboxPlannerError && err.nodeId !== "graph") {
+      const failure = new AppError(
+        ErrorCode.VALIDATION_ERROR,
+        "No suitable execution target",
+        422,
+        {
+          reason: "NO_PLACEMENT_CANDIDATE",
+          nodeId: err.nodeId,
+        },
+      );
+      return c.json(failure.toJSON(), 422);
+    }
     if (err instanceof AppError) {
       const json: AppErrorJson = err.toJSON();
       return c.json(

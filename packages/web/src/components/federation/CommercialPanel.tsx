@@ -257,7 +257,7 @@ export function CommercialPanel({
         ) : null}
       </FederationPanelHeader>
       {readOnly ? (
-        <p className="text-sm text-muted-foreground">{t("federation.agreements.desktopOnly")}</p>
+        <p className="text-sm text-muted-foreground">{t("federation.commercialDesktop")}</p>
       ) : null}
       {context.isError ? (
         <FederationLoadError
@@ -744,7 +744,7 @@ export function CommercialPanel({
                         dateTime={row.createdAt}
                         className="block text-xs text-muted-foreground"
                       >
-                        {new Date(row.createdAt).toLocaleDateString()}
+                        {new Date(row.createdAt).toLocaleString()} · {row.revisionId.slice(0, 8)}
                       </time>
                     </span>
                     <span className="shrink-0 text-sm">

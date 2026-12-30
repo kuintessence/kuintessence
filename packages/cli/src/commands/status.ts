@@ -24,7 +24,9 @@ interface JobDetail {
 export function formatLocalStatus(jobId: string, result: JobStatusResult): string {
   const lines = [`Job ${jobId}`, `Status: ${result.status}`];
   if (result.node) lines.push(`Node: ${result.node}`);
+  if (result.submittedAt) lines.push(`Submitted: ${result.submittedAt}`);
   if (result.startedAt) lines.push(`Started: ${result.startedAt}`);
+  if (result.completedAt) lines.push(`Ended: ${result.completedAt}`);
   if (result.reason) lines.push(`Reason: ${result.reason}`);
   if (result.exitCode !== undefined) lines.push(`Exit code: ${result.exitCode}`);
   if (result.message) lines.push(result.message);

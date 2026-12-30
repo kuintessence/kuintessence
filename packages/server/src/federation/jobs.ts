@@ -13,7 +13,7 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { stringify } from "yaml";
 import type { AuthzService } from "../authz/service";
 import type { BoundPrincipal } from "../middleware/principal-binder";
-import type { JobService } from "../services/job-service";
+import type { JobService, NativeRequest } from "../services/job-service";
 import { registerWorkflowAuthorization } from "../services/workflow-authorization";
 import type { WorkflowAsyncRunner } from "../workflow/async-runner";
 import type { FederationClusterQueueService } from "./cluster-queues";
@@ -39,6 +39,7 @@ export class FederationJobService {
     principal: BoundPrincipal & { role: RoleName },
     node: RemoteNode,
     authorize: (jobId: string) => Promise<void>,
+    nativeRequest?: NativeRequest,
   ): Promise<Job> {
     if (!principal.userId || !principal.orgId)
       throw new AppError(ErrorCode.FORBIDDEN, "An active organization is required", 403);
@@ -72,7 +73,8 @@ export class FederationJobService {
             tx,
             { ...data, schedulingStrategy: undefined },
             userId,
-            { orgId },
+            // Save the request identity before this run is authorized to enter the queue.
+            { orgId, nativeRequest },
           );
           const [linked] = await tx
             .update(jobs)

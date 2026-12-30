@@ -17,6 +17,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -118,14 +119,14 @@ function inventoryQueueForm(intent: InventoryManageIntent): QueueFormState {
     agentId: intent.agentId,
     schedulerType: intent.inventory.schedulerType,
     targetMode: mode,
-    ...(mode === "named" ? { queueName: intent.fact.queueName } : {}),
+    queueName: intent.fact.queueName,
     enabled: intent.inventory.status === "available",
   };
 }
 
 function parseList(value: string): string[] {
   return value
-    .split(/[\n,]/)
+    .split(/[\n,，]/)
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
 }
@@ -371,6 +372,9 @@ function ManagedQueueTable({
         id: "visibility",
         accessorFn: (queue) =>
           queue.visibleOrgIds.map(organizationName).join(", ") || t("cp.queues.allProviderUsers"),
+        cell: ({ row }) =>
+          row.original.visibleOrgIds.map(organizationName).join(", ") ||
+          t("cp.queues.allProviderUsers"),
         header: t("cp.queues.col.visibility"),
         size: fluent ? 128 : 175,
       },
@@ -821,6 +825,8 @@ export function CpQueuesPage({
     form.targetMode === "named" &&
     selectedInventory !== undefined &&
     selectedInventory.status !== "available";
+  const submitting = useRef(false);
+  const edited = useRef(false);
   const pending = createQueue.isPending || updateQueue.isPending;
 
   const filteredQueues = useMemo(() => {
@@ -892,10 +898,15 @@ export function CpQueuesPage({
     });
   }, [dialogMode, form.agentId, selectedInventory]);
 
-  function closeDialog() {
+  function resetDialog() {
     setDialogMode(null);
     setEditingQueueId(null);
     setFormErrors({});
+  }
+
+  function closeDialog() {
+    if (submitting.current) return;
+    if (!edited.current || window.confirm(t("common.discardConfirm"))) resetDialog();
   }
 
   function retryFormSources() {
@@ -910,6 +921,8 @@ export function CpQueuesPage({
     const initial = newQueueForm(targetAgent?.providerOrgId ?? availableProviders[0]?.id ?? "");
     setForm(targetAgent ? { ...initial, agentId: targetAgent.id } : initial);
     setFormErrors({});
+    submitting.current = false;
+    edited.current = false;
     setDialogMode("create");
   }
 
@@ -918,6 +931,8 @@ export function CpQueuesPage({
     setEditingQueueId(queue.queueId);
     setForm(editQueueForm(queue));
     setFormErrors({});
+    submitting.current = false;
+    edited.current = false;
     setDialogMode("edit");
   }
 
@@ -926,6 +941,8 @@ export function CpQueuesPage({
     setEditingQueueId(null);
     setForm(inventoryQueueForm(intent));
     setFormErrors({});
+    submitting.current = false;
+    edited.current = false;
     setDialogMode("create");
   }
 
@@ -951,7 +968,7 @@ export function CpQueuesPage({
     setForm((current) => ({
       ...current,
       targetMode,
-      queueName: targetMode === "default" ? "" : current.queueName,
+
       ...(dialogMode === "create" && !fresh ? { enabled: false } : {}),
     }));
     setFormErrors((current) => ({ ...current, queueName: "" }));
@@ -959,7 +976,7 @@ export function CpQueuesPage({
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loadError || formLoadError || pending) return;
+    if (!dialogMode || loadError || formLoadError || pending || submitting.current) return;
     const nextErrors: Record<string, string> = {};
     const discovered = selectedInventory?.queues.map((fact) => fact.queueName) ?? [];
     if (!formAgents.some((agent) => agent.id === form.agentId)) {
@@ -984,6 +1001,7 @@ export function CpQueuesPage({
       setFormErrors(nextErrors);
       return;
     }
+    submitting.current = true;
     try {
       if (dialogMode === "create") {
         await createQueue.mutateAsync(
@@ -997,8 +1015,9 @@ export function CpQueuesPage({
         });
         toast.success(t("cp.queues.toast.updated"));
       }
-      closeDialog();
+      resetDialog();
     } catch (err) {
+      submitting.current = false;
       toast.error(toUserFacingError(err, t("cp.queues.toast.failed")));
     }
   }
@@ -1270,7 +1289,14 @@ export function CpQueuesPage({
         onOpenChange={(open) => !open && closeDialog()}
       >
         <DialogContent>
-          <form className="flex min-h-0 flex-col" onSubmit={onSubmit} noValidate>
+          <form
+            className="flex min-h-0 flex-col"
+            onChangeCapture={() => {
+              edited.current = true;
+            }}
+            onSubmit={onSubmit}
+            noValidate
+          >
             <DialogHeader>
               <DialogTitle>{t(titleKey)}</DialogTitle>
               <DialogDescription>{t("cp.queues.dialog.description")}</DialogDescription>
@@ -1559,7 +1585,7 @@ export function CpQueuesPage({
               </Field>
             </DialogBody>
             <DialogFooter className="flex justify-end gap-2 fluent:sm:[&>button]:flex-initial">
-              <Button type="button" variant="outline" onClick={closeDialog}>
+              <Button type="button" variant="outline" disabled={pending} onClick={closeDialog}>
                 {t("cp.common.cancel")}
               </Button>
               <Button

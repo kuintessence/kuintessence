@@ -90,6 +90,7 @@ export interface TuiSoftwarePage {
 }
 
 export interface TuiJobDetail {
+  submittedAt?: string;
   id: string;
   name: string;
   status: TuiJobStatus;

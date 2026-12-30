@@ -38,6 +38,8 @@ export function asDatasetInput(
 }
 
 interface DatasetOptionsResp {
+  acceptedFormats?: string[];
+  allowUserPrivate?: boolean;
   options: DatasetOption[];
   total: number;
   limit: number;
@@ -121,6 +123,7 @@ export function DatasetInputPicker({
     },
     retry: false,
   });
+  const requirements = optionsQ.data?.pages[0];
   const options = optionsQ.data?.pages.flatMap((page) => page.options) ?? [];
   const selected = options.find((option) => option.versionId === value?.versionId);
   const selectionValid = value === undefined || selectionVerified;
@@ -292,7 +295,19 @@ export function DatasetInputPicker({
         </p>
       ) : null}
       {!value && !optionsQ.isLoading && !optionsQ.isError && options.length === 0 ? (
-        <p className="text-xs text-muted-foreground">{t("jobs.usecase.datasetEmptyHint")}</p>
+        <p className="text-xs text-muted-foreground">
+          {t("jobs.usecase.datasetEmptyHint")}
+          {requirements?.acceptedFormats?.length ? (
+            <span className="block">
+              {t("jobs.usecase.requiredDatasetFormats", {
+                formats: requirements.acceptedFormats.join(", "),
+              })}
+            </span>
+          ) : null}
+          {requirements?.allowUserPrivate === false && (
+            <span className="block">{t("jobs.usecase.noPrivateDataset")}</span>
+          )}
+        </p>
       ) : null}
       {selected ? (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

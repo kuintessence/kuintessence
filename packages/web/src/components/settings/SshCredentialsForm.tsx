@@ -142,7 +142,7 @@ export function SshCredentialsForm() {
       if (form.privateKey) body.privateKey = form.privateKey;
       if (form.passphrase) body.passphrase = form.passphrase;
       body.jumpAgentIds = form.jumps
-        .split(",")
+        .split(/[,，]/)
         .map((name) => name.trim())
         .filter(Boolean);
       body.hostKeySha256 = form.hostKeySha256; // sent verbatim ("" clears the pin)

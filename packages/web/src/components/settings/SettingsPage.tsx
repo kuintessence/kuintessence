@@ -5,18 +5,15 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api } from "../../lib/api-client";
-import {
-  clearAuth,
-  clearServerAuthSession,
-  getAuthState,
-  setAuth,
-  subscribeAuthState,
-} from "../../lib/auth";
+import { clearServerAuthSession, getAuthState, setAuth, subscribeAuthState } from "../../lib/auth";
+import { isLocalMode } from "../../lib/local-runtime";
+import { usePlatformCapability } from "../../lib/platform-capabilities";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
 import { FederationPageTitle } from "../federation/FederationLayout";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { MapPreferencesPanel } from "../function-maps/MapPreferencesPanel";
+import { LanguageSelect } from "../LanguageSelect";
 import { type ThemePreference, useTheme } from "../ThemeProvider";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -325,8 +322,8 @@ export function SettingsPage() {
     ).includes(requestedSection);
   const activeTab = canManagePlatform && requestedPlatformTab ? requestedPlatformTab : "personal";
   const personalSection =
-    requestedSection === "notifications" ||
-    requestedSection === "execution-accounts" ||
+    (!isLocalMode() &&
+      (requestedSection === "notifications" || requestedSection === "execution-accounts")) ||
     requestedSection === "appearance"
       ? requestedSection
       : "account";
@@ -365,6 +362,9 @@ export function SettingsPage() {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [activeTab, requestedPlatformTab, requestedSection, focusSync]);
+  if (!canManagePlatform && locationHash === "security/ssh-recordings") {
+    return <AuditRecordings />;
+  }
   return (
     <PageShell
       id="settings-page"
@@ -392,7 +392,11 @@ export function SettingsPage() {
           <section>
             <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
               <p className="text-sm text-muted-foreground">
-                {t("settings.restrictedDeepLink.guidance")}
+                {t(
+                  restrictedCost
+                    ? "settings.restrictedDeepLink.costGuidance"
+                    : "settings.restrictedDeepLink.guidance",
+                )}
               </p>
               <Button type="button" variant="outline" onClick={() => navigate({ to: "/settings" })}>
                 {t("settings.restrictedDeepLink.returnToAccessible")}
@@ -421,20 +425,25 @@ export function SettingsPage() {
                       <dt className="text-muted-foreground">{t("settings.role")}</dt>
                       <dd className="min-w-0 break-all font-mono">{auth.role ?? "user"}</dd>
                     </dl>
-                    <ExpiryRow expiresAt={auth.expiresAt} />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      data-testid="settings-logout"
-                      onClick={async () => {
-                        clearAuth();
-                        await clearServerAuthSession();
-                        navigate({ to: "/login" });
-                      }}
-                    >
-                      <LogOut className="h-3.5 w-3.5" />
-                      {t("common.signOut")}
-                    </Button>
+                    {isLocalMode() ? (
+                      <p className="text-sm text-muted-foreground">{t("common.localSession")}</p>
+                    ) : (
+                      <>
+                        <ExpiryRow expiresAt={auth.expiresAt} />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          data-testid="settings-logout"
+                          onClick={async () => {
+                            void clearServerAuthSession();
+                            navigate({ to: "/login" });
+                          }}
+                        >
+                          <LogOut className="h-3.5 w-3.5" />
+                          {t("common.signOut")}
+                        </Button>
+                      </>
+                    )}
                   </CardContent>
                 </section>
               ) : null}
@@ -452,6 +461,7 @@ export function SettingsPage() {
                   </CardHeader>
                   <CardContent className="space-y-6">
                     <ThemeRow />
+                    <LanguageSelect />
                     <MapPreferencesPanel key={auth.email} />
                   </CardContent>
                 </section>
@@ -623,7 +633,7 @@ export function SettingsPage() {
 
           {activeTab === "branding" && (
             <section id="branding" className="min-w-0">
-              <PlatformBrandingForm />
+              <PlatformBrandingForm standalone />
             </section>
           )}
 
@@ -642,6 +652,25 @@ export function SettingsPage() {
             </div>
           ) : null}
         </>
+      )}
+    </PageShell>
+  );
+}
+
+function AuditRecordings() {
+  const { t } = useTranslation();
+  const access = usePlatformCapability("audit.recording.view");
+  if (access.error) {
+    return <Button onClick={access.retry}>{t("common.retry")}</Button>;
+  }
+  if (!access.ready) return <p role="status">{t("common.loading")}</p>;
+  return (
+    <PageShell id="settings-page">
+      <PageHeader title={t("settings.sections.ssh-recordings")} />
+      {access.allowed ? (
+        <SshRecordingPlayer readOnly />
+      ) : (
+        <p role="alert">{t("settings.restrictedDeepLink.title")}</p>
       )}
     </PageShell>
   );

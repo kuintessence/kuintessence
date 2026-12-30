@@ -33,6 +33,7 @@ import {
   governanceKinds,
   governanceSchemas,
 } from "./governance-policy";
+import { hasCompactSignatureFormat } from "./signature-format";
 
 type Props = {
   approval: CommercialAgreementApproval;
@@ -382,6 +383,7 @@ function PolicyPanel({
               <label className="grid gap-1 text-sm" htmlFor={`${id}-signature`}>
                 {t("federation.governance.counterpartySignature")}
                 <Textarea
+                  aria-invalid={!!signature.trim() && !hasCompactSignatureFormat(signature)}
                   id={`${id}-signature`}
                   aria-label={t("federation.governance.counterpartySignature")}
                   value={signature}
@@ -389,10 +391,20 @@ function PolicyPanel({
                   disabled={blocked || !!intent}
                   onChange={(event) => setSignature(event.target.value)}
                 />
+                {!!signature.trim() && !hasCompactSignatureFormat(signature) && (
+                  <p role="alert" className="text-sm text-status-failed">
+                    {t("federation.signatureFormat")}
+                  </p>
+                )}
               </label>
               <div className="flex flex-wrap gap-2">
                 <Button
-                  disabled={blocked || !!intent || !signature.trim() || !!selected.counterpartyJws}
+                  disabled={
+                    blocked ||
+                    !!intent ||
+                    !hasCompactSignatureFormat(signature) ||
+                    !!selected.counterpartyJws
+                  }
                   onClick={() =>
                     review({ action: "attach", row: selected, signature: signature.trim() })
                   }

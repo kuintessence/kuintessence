@@ -724,6 +724,8 @@
         "schedulerAccount": "调度账号（可选）",
         "allowedQueues": "允许队列（逗号分隔）",
         "sharedService": "公共服务账号",
+        "registered": " 已启用的队列有 {{names}}。",
+        "unverified": "未能确认以下队列已启用：{{names}}。我已核对名称，仍要预先授权。",
         "emptyQueuesHint": "留空时不允许向具名队列提交作业。"
       },
       "noQueues": "未授权具名队列",
@@ -822,6 +824,7 @@
         "update": "更新队列"
       },
       "accountActions": {
+        "withdraw": "撤回账号申请",
         "create": "登记执行账号",
         "status": "更新账号状态",
         "queues": "修改队列授权",
@@ -850,6 +853,7 @@
         "expiresAt": "过期于：{{value}}"
       },
       "totalCount": "共 {{total}} 条事件",
+      "beforeSearch": "尚未查询。确认时间范围后点“查询”，或在输入框按回车。",
       "appliedWindow": "上次查询 · {{from}} 至 {{to}}",
       "allActions": "全部动作和目标",
       "restoreFilters": "还原查询条件",
@@ -992,7 +996,7 @@
       "agentEmpty": "本机构暂无接入代理。",
       "managedRoot": "托管根目录",
       "managedRootPlaceholder": "选择已启用的托管根目录",
-      "managedRootEmpty": "未登记数据集根目录。请配置 AGENT_DATASET_ROOTS_JSON 并重新连接接入代理。",
+      "managedRootEmpty": "没有可用的数据集根目录。请平台管理员为此代理登记并启用目录，中心管理员用同一目录编号配置 AGENT_DATASET_ROOTS_JSON，然后重连代理。",
       "relativePath": "相对路径",
       "managedRootRequired": "请选择托管根目录并填写相对路径。",
       "cpLocalHint": "相对于所选根目录，例如 datasets/run-01。",
@@ -1001,6 +1005,16 @@
       "replicaRoot": "目标受管根",
       "createReplica": "创建副本",
       "cancelReplica": "取消复制",
+      "availability": {
+        "ready": "就绪",
+        "pending": "等待同步",
+        "syncing": "同步中",
+        "failed": "失败",
+        "unavailable": "不可用",
+        "disabled": "已停用",
+        "archived": "已归档",
+        "draft": "草稿"
+      },
       "runnableCenter": "{{center}}（{{status}}）",
       "awaitingVersion": "目录可见，暂无就绪版本",
       "versionEmpty": "暂无版本。",
@@ -1035,7 +1049,9 @@
         "scopeValue": "当前机构的所选版本",
         "status": "本策略",
         "allowed": "允许",
-        "notAllowed": "未授权或已到期",
+        "notAllowed": "未授权",
+        "expired": "已到期",
+        "revoked": "已撤销",
         "expiry": "有效期至",
         "reason": "授权或撤销原因",
         "permission": "允许将此版本复制到其他机构。每次导出仍需审批，接收方需另行申请导入和使用权限。",
@@ -1096,6 +1112,7 @@
       "reviewed": "申请已处理"
     },
     "metering": {
+      "paused": "网络已断开，暂时无法确认用量。恢复连接后会自动查询。",
       "title": "用量计量",
       "subtitle": "按所选机构汇总",
       "periodLabel": "记录层级",
@@ -1126,6 +1143,7 @@
         "monthly": "月汇总"
       },
       "grouping": {
+        "job": "平台作业 ID",
         "user": "用户",
         "org": "组织",
         "cluster": "集群",
@@ -1161,6 +1179,7 @@
         }
       },
       "resetRange": "恢复最近 7 天",
+      "noJobBreakdown": "汇总记录未保留单个作业的用量。",
       "noAppBreakdown": "汇总记录未保留应用信息。",
       "switchToRaw": "切换为原始记录"
     }

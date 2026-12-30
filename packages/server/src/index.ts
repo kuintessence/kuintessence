@@ -2901,6 +2901,7 @@ protectedApi.route(
 protectedApi.route(
   "/",
   buildMeteringRouter({
+    db,
     service: meteringService,
     webhookRepo,
     workflowAttribution: meteringWorkflowAttribution,

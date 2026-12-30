@@ -2,10 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "./api-client";
 
 export type MeteringPeriod = "raw" | "hourly" | "daily" | "monthly";
-export type MeteringGrouping = "user" | "org" | "cluster" | "app";
+export type MeteringGrouping = "user" | "org" | "cluster" | "app" | "job";
 
 export interface MeteringQueryRow {
   groupKey: string;
+  groupLabel?: string;
   cpuCoreSeconds: number;
   gpuSeconds: number;
   memoryMbSeconds: number;
@@ -25,6 +26,7 @@ export interface MeteringParams {
   period: MeteringPeriod;
   grouping: MeteringGrouping;
   orgIds?: string[];
+  platformReport?: boolean;
   limit?: number;
 }
 
@@ -40,6 +42,7 @@ export function useMeteringQuery(params: MeteringParams, enabled = true) {
         grouping: params.grouping,
         limit: String(params.limit ?? 200),
       });
+      if (params.platformReport) qs.set("scope", "platform");
       if (params.orgIds?.length) qs.set("orgIds", params.orgIds.join(","));
       return api.get<MeteringQueryResult>(`/metering/query?${qs.toString()}`);
     },

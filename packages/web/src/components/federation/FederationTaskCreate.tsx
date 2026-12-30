@@ -97,6 +97,12 @@ export function FederationTaskCreate({
     ) ?? [];
   const options = materials.data?.data.filter((row) => row.originSiteId === localSiteId) ?? [];
   const terms = selected?.terms;
+  function agreementLabel(agreement: FederationAgreementApproval) {
+    const source = agreement.sourceName || agreement.terms.sourceSiteId.slice(0, 8);
+    const target = agreement.targetName || agreement.terms.targetSiteId.slice(0, 8);
+    const created = new Date(agreement.createdAt).toLocaleString(i18n.language);
+    return `${source} → ${target} · ${created} · ${agreement.revisionId.slice(0, 8)}`;
+  }
   const busy = disabled || agreements.isFetching || materials.isFetching;
   const selectClass =
     "h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm";
@@ -209,19 +215,20 @@ export function FederationTaskCreate({
               {t("federation.tasks.chooseAgreement")}
             </option>
             {selected && !available.some((row) => row.revisionId === selected.revisionId) ? (
-              <option value={selected.revisionId}>
-                {selected.terms.sourceSiteId.slice(0, 8)} →{" "}
-                {selected.terms.targetSiteId.slice(0, 8)}
-              </option>
+              <option value={selected.revisionId}>{agreementLabel(selected)}</option>
             ) : null}
             {available.map((row) => (
               <option key={row.revisionId} value={row.revisionId}>
-                {row.terms.sourceSiteId.slice(0, 8)} → {row.terms.targetSiteId.slice(0, 8)},{" "}
-                {row.revisionId.slice(0, 8)}
+                {agreementLabel(row)}
               </option>
             ))}
           </select>
         </label>
+        {agreements.isSuccess && !agreements.isFetching && !available.length && !selected && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t("federation.tasks.noActiveAgreement")}
+          </p>
+        )}
         {agreementPage > 0 || agreements.data?.length === 20 ? (
           <div className="flex flex-wrap gap-2">
             <Button

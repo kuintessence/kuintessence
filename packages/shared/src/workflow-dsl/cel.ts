@@ -520,6 +520,16 @@ function toNum(v: CelValue): number {
   return v;
 }
 
+/** Check syntax without resolving parameters or executing the expression. */
+export function hasValidCelSyntax(expression: string): boolean {
+  try {
+    new Parser(lex(expression)).parse();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Parse and evaluate a guard expression against a read-only context. */
 export function evalCel(expr: string, ctx: Record<string, CelValue>): CelValue {
   const ast = new Parser(lex(expr)).parse();

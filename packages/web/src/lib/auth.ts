@@ -1,5 +1,7 @@
 import { platformApiUrl } from "./platform-paths";
 
+const EXPIRED_KEY = "kq_session_expired";
+const SIGN_OUT_KEY = "kq_sign_out";
 const TOKEN_KEY = "kq_token";
 const SESSION_KEY = "kq_session";
 const EMAIL_KEY = "kq_email";
@@ -17,7 +19,10 @@ export function subscribeAuthState(listener: () => void): () => void {
   const onStorage = (event: StorageEvent) => {
     if (
       event.storageArea === localStorage &&
-      (event.key === AUTH_REVISION_KEY || event.key === ROLE_KEY || event.key === null)
+      (event.key === SIGN_OUT_KEY ||
+        event.key === AUTH_REVISION_KEY ||
+        event.key === ROLE_KEY ||
+        event.key === null)
     ) {
       listener();
     }
@@ -81,6 +86,9 @@ export function setAuth({
   role,
   preserveRevision = false,
 }: SetAuthOptions): void {
+  if (preserveRevision && automaticLoginBlocked()) return;
+  if (!preserveRevision) localStorage.removeItem(SIGN_OUT_KEY);
+  localStorage.removeItem(EXPIRED_KEY);
   const previous = getAuthState();
   const revision =
     preserveRevision && previous.email === email && previous.role === (role ?? null)
@@ -106,7 +114,15 @@ export function setAuth({
   notifyAuthStateChanged();
 }
 
-export function clearAuth(): void {
+export function sessionExpired(): boolean {
+  return typeof localStorage !== "undefined" && localStorage.getItem(EXPIRED_KEY) === "1";
+}
+
+export function clearAuth(reason?: "expired"): void {
+  // Other tabs redirect independently. Publish the reason before invalidating
+  // their session, and clear it on the next login or explicit sign-out.
+  if (reason === "expired") localStorage.setItem(EXPIRED_KEY, "1");
+  else localStorage.removeItem(EXPIRED_KEY);
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem(EMAIL_KEY);
@@ -123,14 +139,42 @@ export function syncAuthRole(role: string, revision: string | null): void {
   notifyAuthStateChanged();
 }
 
-export async function clearServerAuthSession(): Promise<void> {
-  if (typeof fetch === "undefined") return;
-  try {
-    await fetch(platformApiUrl("/auth/logout"), {
+// Explicit sign-out must also fence any in-flight cookie refresh across tabs.
+// A fresh interactive sign-in releases the fence, even after a page reload.
+export function automaticLoginBlocked(): boolean {
+  return typeof localStorage !== "undefined" && localStorage.getItem(SIGN_OUT_KEY) !== null;
+}
+
+export function logoutPending(): boolean {
+  return typeof localStorage !== "undefined" && localStorage.getItem(SIGN_OUT_KEY) === "pending";
+}
+
+export async function retryPendingLogout(): Promise<void> {
+  async function revoke() {
+    if (!logoutPending()) return;
+    const response = await fetch(platformApiUrl("/auth/logout"), {
       credentials: "same-origin",
       method: "POST",
+      signal: AbortSignal.timeout(10000),
     });
-  } catch {
-    // Local logout must still clear browser-readable state when the Server is unreachable.
+    if (response.ok && logoutPending()) {
+      localStorage.setItem(SIGN_OUT_KEY, "confirmed");
+      notifyAuthStateChanged();
+    }
   }
+  try {
+    if (typeof navigator !== "undefined" && navigator.locks) {
+      await navigator.locks.request("kq-auth-refresh", revoke);
+    } else {
+      await revoke();
+    }
+  } catch {
+    // Keep the user signed out locally. Login shows a retry until the server confirms.
+  }
+}
+
+export function clearServerAuthSession(): Promise<void> {
+  localStorage.setItem(SIGN_OUT_KEY, "pending");
+  clearAuth();
+  return retryPendingLogout();
 }

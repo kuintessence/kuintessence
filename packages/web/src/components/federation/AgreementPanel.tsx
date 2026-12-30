@@ -36,6 +36,7 @@ import {
   FederationPanelHeader,
   FederationRefreshNotice,
 } from "./FederationLayout";
+import { hasCompactSignatureFormat } from "./signature-format";
 
 const path = "/federation/agreements";
 type Action =
@@ -70,8 +71,8 @@ export function AgreementPanel({
       ? capabilities.data.effectiveCapabilities
       : [];
   const canRead = currentCapabilities.includes("agreement.read");
-  const canApprove =
-    currentCapabilities.includes("agreement.approve") && !mobileReadOnly && !capabilities.isError;
+  const approvalGranted = currentCapabilities.includes("agreement.approve");
+  const canApprove = approvalGranted && !mobileReadOnly && !capabilities.isError;
   const context = useQuery({
     queryKey: [...key, "context"],
     enabled: canRead,
@@ -198,13 +199,13 @@ export function AgreementPanel({
           )}
         </p>
       ) : null}
-      {importing && context.data && canApprove && !context.isError ? (
-        <section className="border-t border-border pt-5">
+      {importing && context.data && approvalGranted ? (
+        <section hidden={!canApprove || context.isError} className="border-t border-border pt-5">
           <AgreementImport
             scope={scope}
             localSiteId={context.data.localSiteId}
             supportedModes={context.data.supportedModes}
-            disabled={busy}
+            disabled={busy || !canApprove}
             onReview={(terms, executionUserId) => confirm({ kind: "sign", terms, executionUserId })}
             onCancel={() => setImporting(false)}
           />
@@ -265,7 +266,8 @@ export function AgreementPanel({
                         )}
                       </span>
                       <span className="block break-all text-xs text-muted-foreground">
-                        {new Date(approval.createdAt).toLocaleDateString()}
+                        {new Date(approval.createdAt).toLocaleString()} ·{" "}
+                        {approval.revisionId.slice(0, 8)}
                       </span>
                     </span>
                     <span className="shrink-0 text-sm">
@@ -489,6 +491,7 @@ function AgreementDetail({
           ) : writable && approval.state !== "revoked" ? (
             <>
               <Textarea
+                aria-invalid={!!signature.trim() && !hasCompactSignatureFormat(signature)}
                 aria-label={t("federation.agreements.counterpartySignature")}
                 disabled={busy}
                 rows={5}
@@ -497,8 +500,13 @@ function AgreementDetail({
                 onChange={(event) => setSignature(event.target.value)}
                 className="font-mono text-xs"
               />
+              {!!signature.trim() && !hasCompactSignatureFormat(signature) && (
+                <p role="alert" className="text-sm text-status-failed">
+                  {t("federation.signatureFormat")}
+                </p>
+              )}
               <Button
-                disabled={busy || !signature.trim()}
+                disabled={busy || !hasCompactSignatureFormat(signature)}
                 onClick={() =>
                   onAction({
                     kind: "attach",

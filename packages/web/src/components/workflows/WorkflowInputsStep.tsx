@@ -88,6 +88,8 @@ interface DatasetOption {
 }
 
 interface DatasetOptionsResp {
+  acceptedFormats?: string[];
+  allowUserPrivate?: boolean;
   limit: number;
   offset: number;
   options: DatasetOption[];
@@ -153,7 +155,7 @@ async function readDroppedFiles(event: ReactDragEvent<HTMLElement>): Promise<Sta
   return Array.from(event.dataTransfer.files).map((file) => ({ file, path: file.name }));
 }
 
-function displayCloudPath(path: string): string {
+export function displayCloudPath(path: string): string {
   // Local uploads are isolated per draft and candidate. Show the user's folder hierarchy.
   return path.replace(/^workflows\/drafts\/[0-9a-f-]{36}\/(?:[0-9a-f-]{36}\/)?/, "");
 }
@@ -1165,6 +1167,7 @@ function DatasetInputPicker({
     },
     retry: false,
   });
+  const requirements = optionsQ.data?.pages[0];
   const options = optionsQ.data?.pages.flatMap((page) => page.options) ?? [];
   const selected = value
     ? options.find((option) => sameWorkflowDatasetInput(option.input, value))
@@ -1349,6 +1352,16 @@ function DatasetInputPicker({
       {!value && !optionsQ.isLoading && !optionsQ.isError && options.length === 0 ? (
         <p className="text-xs text-muted-foreground">
           {t("workflows.creation.inputs.datasetEmptyHint")}
+          {requirements?.acceptedFormats?.length ? (
+            <span className="block">
+              {t("jobs.usecase.requiredDatasetFormats", {
+                formats: requirements.acceptedFormats.join(", "),
+              })}
+            </span>
+          ) : null}
+          {requirements?.allowUserPrivate === false && (
+            <span className="block">{t("jobs.usecase.noPrivateDataset")}</span>
+          )}
         </p>
       ) : null}
       {selected ? (

@@ -4,6 +4,7 @@ import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
+import { mappingRefreshInterval } from "../../lib/mapping-refresh";
 import { PlatformBrandingContext, resolveBrandingForLanguage } from "../../lib/platform-branding";
 import { usePlatformCapability } from "../../lib/platform-capabilities";
 import {
@@ -11,6 +12,7 @@ import {
   listSandboxAccountMappings,
   requestSandboxAccountMapping,
   setDefaultSandboxAccountMapping,
+  withdrawSandboxAccountMapping,
 } from "../../lib/sandbox-client";
 import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
@@ -22,7 +24,12 @@ import { ResourceSelectField } from "../ui/resource-select-field";
 
 function statusVariant(status: string) {
   if (status === "approved") return "succeeded" as const;
-  if (status === "rejected" || status === "revoked" || status === "expired") {
+  if (
+    status === "rejected" ||
+    status === "revoked" ||
+    status === "expired" ||
+    status === "withdrawn"
+  ) {
     return "failed" as const;
   }
   return "pending" as const;
@@ -44,7 +51,7 @@ export function SandboxAccountMappingsPanel() {
     queryKey: ["sandbox-account-mappings"],
     queryFn: listSandboxAccountMappings,
     retry: false,
-    refetchInterval: 15_000,
+    refetchInterval: (query) => mappingRefreshInterval(query.state.data),
     refetchOnWindowFocus: true,
   });
   const candidatesQuery = useQuery({
@@ -54,9 +61,12 @@ export function SandboxAccountMappingsPanel() {
     refetchInterval: 15_000,
     refetchOnWindowFocus: true,
   });
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: ["sandbox-account-mappings"] });
-    void queryClient.invalidateQueries({ queryKey: ["sandbox-account-candidates"] });
+  const refresh = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["sandbox-account-mappings"] }),
+      queryClient.invalidateQueries({ queryKey: ["sandbox-account-candidates"] }),
+      queryClient.invalidateQueries({ queryKey: ["sandbox-account-mapping-review-queue"] }),
+    ]);
   };
   const requestMutation = useMutation({
     mutationFn: requestSandboxAccountMapping,
@@ -67,10 +77,16 @@ export function SandboxAccountMappingsPanel() {
     onError: (error) => toast.error(toUserFacingError(error, t("sandbox.accounts.requestFailed"))),
     onSettled: refresh,
   });
+  const withdrawMutation = useMutation({
+    mutationFn: withdrawSandboxAccountMapping,
+    onSuccess: () => toast.success(t("sandbox.accounts.status.withdrawn")),
+    onError: (error) => toast.error(toUserFacingError(error, t("sandbox.accounts.withdrawFailed"))),
+    onSettled: refresh,
+  });
   const defaultMutation = useMutation({
     mutationFn: setDefaultSandboxAccountMapping,
-    onSuccess: () => {
-      refresh();
+    onSuccess: async () => {
+      await refresh();
       toast.success(t("sandbox.accounts.defaultUpdated"));
     },
     onError: (error) => toast.error(toUserFacingError(error, t("sandbox.accounts.defaultFailed"))),
@@ -197,7 +213,7 @@ export function SandboxAccountMappingsPanel() {
         )}
         {!mappingsQuery.isError && mappings.length > 0 ? (
           <div className="divide-y divide-border border-t border-border" aria-live="polite">
-            {mappings.map(({ account, mapping }) => (
+            {mappings.map(({ account, mapping, siteName }) => (
               <div
                 key={mapping.id}
                 className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
@@ -209,7 +225,12 @@ export function SandboxAccountMappingsPanel() {
                     <Badge variant={statusVariant(mapping.status)}>
                       {t(`sandbox.accounts.status.${mapping.status}`)}
                     </Badge>
-                    {mapping.isDefault && mapping.status === "approved" ? (
+                    {account.enabled === false && (
+                      <Badge variant="failed">{t("sandbox.accounts.unavailable")}</Badge>
+                    )}
+                    {account.enabled !== false &&
+                    mapping.isDefault &&
+                    mapping.status === "approved" ? (
                       <Badge variant="brand">
                         <Star className="h-3 w-3" />
                         {t("sandbox.accounts.default")}
@@ -218,7 +239,8 @@ export function SandboxAccountMappingsPanel() {
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
                     <span>
-                      {allCandidates.find((candidate) => candidate.id === account.id)?.siteName ??
+                      {siteName ??
+                        allCandidates.find((candidate) => candidate.id === account.id)?.siteName ??
                         account.agentId}
                     </span>
                     {account.allowedQueues?.length ? (
@@ -226,7 +248,8 @@ export function SandboxAccountMappingsPanel() {
                         {t("jobs.queueLabel")} · {account.allowedQueues.join(", ")}
                       </span>
                     ) : null}
-                    {mapping.expiresAt ? (
+                    {mapping.expiresAt &&
+                    (mapping.status === "approved" || mapping.status === "expired") ? (
                       <time dateTime={mapping.expiresAt} className="tabular-nums">
                         {t("settings.review.until", {
                           date: new Date(mapping.expiresAt).toLocaleString(i18n?.language, {
@@ -249,16 +272,28 @@ export function SandboxAccountMappingsPanel() {
                   </div>
                 </div>
                 {mapping.status === "pending" && (
-                  <p className="text-sm text-muted-foreground">
-                    {t("sandbox.accounts.awaitNotice")}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm text-muted-foreground">
+                      {t("sandbox.accounts.awaitNotice")}
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={withdrawMutation.isPending}
+                      onClick={() => withdrawMutation.mutate(mapping)}
+                    >
+                      {t("sandbox.accounts.withdraw")}
+                    </Button>
+                  </div>
                 )}
                 {mapping.status === "approved" && account.enabled !== false && (
                   <Button asChild variant="outline" size="sm">
                     <a href="/jobs/new">{t("agents.checkPlacement")}</a>
                   </Button>
                 )}
-                {mapping.status === "approved" && !mapping.isDefault ? (
+                {account.enabled !== false &&
+                mapping.status === "approved" &&
+                !mapping.isDefault ? (
                   <Button
                     variant="outline"
                     size="sm"

@@ -9,9 +9,11 @@ export const Route = createFileRoute("/data-market")({
 
 function DataMarketRoute() {
   const lookup = useRouterState({ select: (state) => state.location.state.datasetLookup });
+  const scope = cloudHistoryScope();
+  const saved = lookup?.scope === scope ? lookup : undefined;
   return (
     <ProtectedRoute>
-      <DataMarketPage initialSearch={lookup?.scope === cloudHistoryScope() ? lookup.query : ""} />
+      <DataMarketPage key={scope} initialSearch={saved?.query} location={saved} />
     </ProtectedRoute>
   );
 }

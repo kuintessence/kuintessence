@@ -50,6 +50,9 @@
     "noUnread": "没有未读通知。"
   },
   "common": {
+    "offlineNotice": "当前已离线，数据可能不是最新。恢复连接后将继续查询。",
+    "discardConfirm": "放弃未保存的修改并关闭？",
+    "discardOnOrganizationChange": "切换组织会丢失尚未保存的修改。确定要切换吗？",
     "discardHint": "离开后会丢失此次修改。",
     "retry": "重试",
     "loading": "加载中…",
@@ -58,6 +61,7 @@
     "confirm": "确认",
     "submit": "提交",
     "signOut": "退出登录",
+    "localSession": "当前使用本机账户。关闭窗口可离开界面，已提交的作业会继续由本地调度器管理。",
     "login": "登录",
     "all": "全部",
     "refresh": "刷新",
@@ -257,7 +261,7 @@
     "supplementReason": "补充说明（必填）",
     "reasonHint": "项目编号、用途和使用期限",
     "returnReason": "退回原因：{{reason}}",
-    "noReturnReason": "审核人未填写原因。请补充用途和使用期限。",
+    "noReturnReason": "本次退回没有公开说明。请联系审核方确认需要补充的内容。",
     "expiresAt": "授权至 {{time}}",
     "noExpiry": "长期有效",
     "unknownExpiry": "有效期请向数据提供方确认。",
@@ -265,6 +269,16 @@
     "readyVersions": "已就绪 {{total}} 个版本，最近 {{shown}} 个",
     "useInJob": "新建作业时，先选择支持数据集输入的软件用例，再在对应的数据输入中选择版本。",
     "requestOwnerEntitlement": "申请自有使用授权",
+    "ownerReviews": "受限材料自用授权申请",
+    "ownerUse": "仅授权申请人使用自己的受限材料",
+    "internalReview": "内部审核说明仅供管理员查看。",
+    "applicantFeedback": "退回原因和补充要求（退回时必填，申请人可见）",
+    "publicReviews": "数据公开发布申请",
+    "publicAccess": "公开范围 · {{mode}} · {{sensitivity}}",
+    "pendingPlatform": "由平台管理员审核。处理前可撤回。",
+    "pendingProvider": "由数据提供方审核。处理前可撤回。",
+    "confirmWithdraw": "撤回对「{{name}}」的使用申请？",
+    "withdraw": "撤回申请",
     "ownerEntitlementReason": "授权原因或许可依据",
     "privateOwnerAccess": "在支持此数据类型的作业中，选择已就绪的版本。",
     "requestCreated": "访问申请已提交",
@@ -304,6 +318,8 @@
       "shared-to-orgs": "组织共享"
     },
     "uploading": "上传中…",
+    "emptyUpload": "数据资产文件不能为空（0 字节）。请选择有内容的文件。",
+    "versionRetry": "未能为「{{name}}」添加版本。请检查文件和网络后重试，原有版本未更改。",
     "uploadRetry": "已创建「{{name}}」，文件上传失败。重试会沿用这项资产。",
     "createFailed": "创建数据资产失败，请重试。",
     "requestFailed": "申请提交失败，请重试。",
@@ -339,6 +355,10 @@
     "ssoNote": "使用机构账号登录",
     "ssoLoading": "正在加载单点登录",
     "ssoUnavailable": "尚未启用单点登录，请联系管理员。",
+    "pendingLogout": "此浏览器已退出，服务器尚未确认。恢复联网后将自动重试。在公用设备上，请等到登录入口重新出现后再离开。",
+    "expired": "登录已过期，请重新登录以继续。",
+    "ssoDenied": "单点登录已取消或未获授权。请重试，或联系管理员确认访问权限。",
+    "ssoFailed": "单点登录未完成。请重新登录，若仍失败，请联系管理员检查身份服务配置。",
     "ssoConfigFailed": "单点登录配置加载失败。",
     "retry": "重试",
     "showDevLogin": "显示开发者登录",
@@ -357,8 +377,8 @@
     "partial": "共 {{count}} 条，完整统计暂不可用",
     "activeJobs": "活跃作业",
     "workflowsInFlight": "运行中工作流",
-    "agentsOnline": "在线接入代理",
-    "monitoredAgents": "可监控 {{count}} 个",
+    "agentsOnline": "可监控的在线代理",
+    "monitoredAgents": "共可监控 {{count}} 个。作业可用资源请看预检。",
     "submissions24h": "提交量 / 24h",
     "hourlyBuckets": "按小时统计",
     "submissionsLast24h": "过去 24 小时提交量",
@@ -393,10 +413,113 @@
       "categoryAccess": "访问",
       "categoryFiles": "云盘",
       "categoryJobs": "作业",
+      "action": {
+        "cluster_file_root": {
+          "create": "新增集群文件根目录",
+          "update": "修改集群文件根目录",
+          "delete": "删除集群文件根目录"
+        },
+        "queue": {
+          "registry": {
+            "create": "登记队列",
+            "update": "修改队列",
+            "delete": "删除队列"
+          }
+        },
+        "sandbox": {
+          "execution-account": {
+            "status": "变更执行账号状态"
+          },
+          "runtime": {
+            "create": "登记隔离运行环境"
+          },
+          "script": {
+            "create": "创建隔离脚本",
+            "revision": {
+              "create": "保存脚本修订"
+            }
+          }
+        },
+        "data": {
+          "disclosure_policy": {
+            "update": "修改数据披露策略"
+          }
+        },
+        "authz": {
+          "audit_capability": {
+            "grant": "授予审计只读权限",
+            "revoke": "撤销审计只读权限"
+          }
+        },
+        "agent": {
+          "registration_token": {
+            "create": "创建接入注册码"
+          },
+          "registration": {
+            "complete": "完成接入代理注册"
+          },
+          "heartbeat": {
+            "timeout": "接入代理心跳超时"
+          }
+        },
+        "agent_cert_issued": "签发接入代理证书",
+        "agent_cert_revoked": "吊销接入代理证书",
+        "federation": {
+          "capability": {
+            "set": "调整联邦权限"
+          }
+        },
+        "data_market": {
+          "access_request_canceled": "撤回数据使用申请",
+          "owner_entitlement_requested": "申请受限材料自用授权",
+          "owner_entitlement_reviewed": "审批受限材料自用授权",
+          "owner_entitlement_revoked": "撤销受限材料自用授权",
+          "publication_review": "审批数据公开发布"
+        },
+        "software": {
+          "access_request": {
+            "create": "提交软件使用申请",
+            "review": "审批软件使用申请"
+          },
+          "asset": {
+            "submit": "提交软件审核",
+            "review": "审核软件资产",
+            "fork_official": "创建软件官方派生版本",
+            "grants": {
+              "replace": "更新软件授权",
+              "complete_downstream": "补齐下游软件授权"
+            },
+            "lifecycle": "变更软件发布状态"
+          },
+          "policy": {
+            "upsert": "保存软件策略"
+          },
+          "spec": {
+            "distribute": "分发软件规格"
+          },
+          "operation": {
+            "close-interrupted": "关闭已中断的软件操作"
+          }
+        },
+        "ssh": {
+          "recording": {
+            "access": "访问 SSH 录像",
+            "delete": "删除 SSH 录像"
+          },
+          "session": {
+            "force_close": "强制关闭 SSH 会话"
+          },
+          "credential": {
+            "update": "更新 SSH 连接配置",
+            "delete": "删除 SSH 连接配置"
+          }
+        }
+      },
       "categoryPlatform": "平台",
       "categorySecurity": "安全",
       "jobCanceled": "取消了作业",
       "jobSubmitted": "提交了作业",
+      "jobLogsRead": "读取了作业日志",
       "netdriveFileMoved": "移动或重命名了云盘文件",
       "netdriveFileDeleted": "删除了云盘文件",
       "netdriveFileSaved": "保存了云盘文件",
@@ -410,6 +533,7 @@
       "ssoUpdated": "更新了单点登录配置",
       "automationCredentialCreated": "创建了自动化凭据",
       "automationCredentialRevoked": "撤销了自动化凭据",
+      "platformRecord": "平台记录",
       "categoryCompute": "算力",
       "provider_create": "新增算力中心",
       "provider_update": "修改算力中心",
@@ -473,7 +597,7 @@
       "previous": "上一页",
       "range": "{{start}}-{{end}} / {{total}}"
     },
-    "searchPlaceholder": "按名称或 ID 搜索",
+    "searchPlaceholder": "作业名称或平台作业编号",
     "scope": {
       "label": "可见范围",
       "all": "全部可见",
@@ -493,6 +617,8 @@
       "choose": "选择 JSON 文件",
       "replace": "更换文件",
       "fileLabel": "Job JSON 文件",
+      "unsupportedLocal": "本地作业不支持这些字段，请检查 {{fields}}。资源字段请勿同时写在顶层和 resources 中。",
+      "invalidLocal": "请检查 {{field}}。本地作业须有名称、命令和正整数 cpus、memoryMb。",
       "invalidJson": "文件不是有效的 JSON",
       "invalidField": "请检查 {{field}} 的值和类型。",
       "invalidSchema": "JSON 不符合 JobSubmit 格式",
@@ -517,6 +643,11 @@
     },
     "submitJobTitle": "提交作业",
     "compose": {
+      "checking": "预检中…",
+      "checkFailed": "预检未通过",
+      "previewChanged": "申请内容已修改，建议重新检查可用资源。",
+      "placementCheck": "预检匹配当前集群信息。队列策略和实际资源由调度器在提交时确认。",
+      "stagingCheck": "预检用于匹配计算资源。提交后才会检查集群工作目录空间并准备输入文件。",
       "localDraft": "本标签页的草稿 · {{name}}",
       "resumeDraft": "继续填写",
       "minInteger": "填写不小于 {{min}} 的整数。",
@@ -555,6 +686,7 @@
     },
     "receipt": {
       "latest": "最近提交 · {{name}}",
+      "updating": "作业已收到，正在更新列表。",
       "filtered": "不在当前列表页",
       "view": "查看本次作业",
       "dismiss": "关闭本次提交回执"
@@ -571,14 +703,15 @@
       "submit": "确认提交新作业",
       "original": "原作业 {{name}} · {{cpus}} CPU · {{memory}} MiB",
       "hint": "已复制用例参数和资源配置。",
-      "commandHint": "已复制资源配置，请重新填写命令。",
+      "commandScope": "沿用资源和队列设置。命令需重新填写，输入文件需重新添加。",
+      "commandHint": "已复制资源和队列设置。请重新填写命令，按需添加输入文件。",
       "outOfMemory": "内存不足。请增加申请内存或缩小输入规模后重试。",
       "diagnostics": "查看错误信息与退出码"
     },
     "usecaseChanges": "输入项变化：{{fields}}。原版本的参数已保留。",
     "usecaseUnavailable": "此版本已撤回或无权使用，请重选用例。",
     "checkingFiles": "正在核对文件权限…",
-    "invalidFiles": "文件权限校验失败：{{fields}}。请重选文件。",
+    "invalidFiles": "无法使用这些文件（{{fields}}）。文件可能已删除、被替换或不再共享，请重新选择。",
     "submitJobDesc": "配置用例或命令及运行资源。",
     "removeDraftTitle": "删除这份作业草稿？",
     "removeDraftDescription": "已保存的草稿和未提交的修改都会被删除，删除后无法恢复。",
@@ -612,7 +745,8 @@
       "warning": "队列状态异常，提交时将重新校验。",
       "blocked": "该目标当前不可提交。"
     },
-    "queueEmptyDiagnostic": "暂无可选队列，可使用自动选址。",
+    "refreshQueues": "刷新队列",
+    "queueEmptyDiagnostic": "当前没有可手动选择的队列。自动选址仍可检查可用集群。新接入的队列可以刷新查看。",
     "queueLabel": "队列",
     "queueLoadFailed": "队列列表不可用",
     "queueVisibilityHint": "仅列出本机构可用的队列。",
@@ -620,6 +754,10 @@
     "submitFailed": "提交作业失败",
     "cancel": "取消作业",
     "cancelling": "正在取消…",
+    "cancelDispatched": "平台已取消 {{name}}，已请求执行端停止。",
+    "cancelledByOwner": "提交人已取消作业。",
+    "cancelledByDelegate": "其他获授权人员已代为取消作业。",
+    "platformCancellation": "取消时间以平台记录为准。执行端收到请求前任务可能已经完成，重新提交前请核对输出，避免重复执行。",
     "cancelConfirm": "确定取消作业 {{name}} 吗？",
     "cancelled": "已取消 {{name}}",
     "cancelFailed": "取消作业失败",
@@ -642,7 +780,9 @@
     "overview": {
       "notStarted": "未开始",
       "cancelledAt": "取消时间",
-      "jobId": "作业 ID",
+      "copyId": "复制完整作业编号 {{id}}",
+      "copiedId": "已复制完整作业编号",
+      "jobId": "平台作业编号",
       "name": "名称",
       "command": "命令",
       "submitterId": "提交人编号",
@@ -662,18 +802,21 @@
       "failureDetails": "异常详情",
       "failureUnavailable": "未记录失败原因，请查看作业日志。",
       "exitCode": "进程退出码：{{value}}",
-      "failureGuidance": "在日志中查看 stderr 和退出码。",
+      "failureGuidance": "查看下方诊断信息，在“日志”中核对程序输出。",
+      "startUnconfirmed": "未确认启动",
+      "noRunGuidance": "暂未收到调度器作业编号或退出码。请先核对下方诊断信息和选址记录。",
       "identifier": "作业编号"
     },
     "resources": {
       "nodes": "申请节点数",
-      "defaultNodes": "默认",
+      "defaultNodes": "1（默认）",
       "gpus": "申请 GPU（卡）",
       "cpu": "申请 CPU（核）",
       "memory": "申请内存"
     },
     "logs": {
-      "noSchedulerLog": "作业已结束，没有可读取的调度器日志。",
+      "downloadDisplayed": "下载当前日志",
+      "noSchedulerLog": "作业已结束，没有可读取的调度器日志。请在概览中查看状态和诊断信息。",
       "waitingForScheduler": "正在等待调度器分配作业编号。日志可用后会自动显示。",
       "empty": "暂无日志输出。",
       "connecting": "连接日志流中…",
@@ -685,7 +828,7 @@
       "inputs": "输入文件",
       "outputs": "预期输出",
       "noInputs": "未暂存输入文件。",
-      "noOutputs": "未声明输出文件。",
+      "noOutputs": "未声明输出文件。命令打印的内容请到“日志”查看。",
       "source": "来源",
       "stagePath": "暂存路径",
       "batch": "批量",
@@ -699,6 +842,7 @@
       "downloadOutput": "下载输出文件 {{name}}",
       "downloadClusterOutput": "从集群下载输出 {{name}}",
       "downloadFailed": "文件下载失败",
+      "browseDrive": "打开云盘",
       "openCloudDirectory": "打开云盘目录 {{path}}",
       "notPublished": "未发布到云盘",
       "netdriveLoadFailed": "无法验证平台文件空间产物。",
@@ -719,6 +863,7 @@
     },
     "usecase": {
       "noInputs": "此用例无需填写参数或选择文件。",
+      "unmanaged": "已登记软件包，但尚未关联受管软件版本。启用许可管理的集群无法运行此用例。请联系软件管理员发布含许可策略的版本，再由发布者用该版本创建用例。",
       "unboundInputs": "输入尚未绑定，请联系用例发布者。",
       "invalidInput": "格式或取值范围有误。",
       "boolean": {
@@ -759,7 +904,9 @@
       "datasetLoading": "正在加载可用数据集…",
       "datasetLoadFailed": "无法加载可用数据集",
       "datasetEmpty": "暂无可用数据集",
-      "datasetEmptyHint": "没有可用的匹配版本。",
+      "requiredDatasetFormats": "接受的格式 · {{formats}}",
+      "noPrivateDataset": "此输入不接受个人私有数据。",
+      "datasetEmptyHint": "没有可用的匹配版本。 请清除筛选条件，或在数据市场确认版本已就绪且已获授权。",
       "datasetPlaceholder": "选择数据集版本",
       "datasetSearchPlaceholder": "搜索名称、版本、编号或私有文件名",
       "datasetLoadMore": "加载更多",
@@ -771,9 +918,13 @@
       "clearDataset": "清除数据集"
     },
     "commandWorkdir": {
+      "cloudOrigin": "云盘来源",
+      "copyPath": "复制命令路径",
+      "copyManually": "未能复制。请选中命令路径，手动复制。",
+      "copyCommandPath": "复制命令路径 {{path}}",
       "section": "工作目录",
       "title": "作业工作目录",
-      "description": "添加云盘文件或上传本地文件。命令中请使用工作目录里的文件路径。",
+      "description": "文件会添加到当前打开的工作目录。要放到新建的文件夹，请先点击进入。命令中请使用工作目录里的相对路径。",
       "cloud": "云盘",
       "workdir": "作业工作目录",
       "searchCloud": "搜索云盘文件",
@@ -817,6 +968,8 @@
     },
     "noMatches": "没有符合筛选条件的作业",
     "loading": "正在加载作业…",
+    "localExecution": "本地执行",
+    "localGuidance": "命令将提交到本机调度器的默认队列。请使用执行节点可访问的文件路径，资源以调度器实际分配为准。",
     "commandMode": "直接命令",
     "loadFailed": "无法加载作业列表，请重试。",
     "executionDetails": "执行详情",
@@ -901,6 +1054,7 @@
       "viewFailedJob": "查看关联作业",
       "graphPending": "工作流运行图暂未就绪。",
       "graphUnavailable": "本次运行未记录工作流运行图。",
+      "conditionFailed": "无法计算条件。请在工作流编辑器中检查此节点的条件、输入参数和上游输出，再重新运行。",
       "failureGuidance": "先检查失败节点的作业日志、输入数据和软件环境；下游 Cancelled 节点通常是由该失败传播产生。",
       "status": {
         "pending": "等待执行",
@@ -926,6 +1080,10 @@
       "graph": "运行图",
       "cancel": "取消运行",
       "cancelling": "取消中",
+      "openFailedRun": "新标签页查看失败记录 {{id}}",
+      "awaitingApprovalNotice": "已提交，等待预算审批。",
+      "cancelConfirmed": "工作流已取消。",
+      "cancelNotApplied": "工作流状态已变为“{{status}}”，本次取消未生效。",
       "cancelRequested": "已请求取消工作流",
       "awaitingApproval": "当前运行正在等待调度方案的预算审批。审批完成后会自动更新状态；也可以取消后调整预算并重新提交。",
       "cancelTitle": "停止“{{name}}”？",
@@ -958,6 +1116,7 @@
     },
     "creation": {
       "presetResources": "预设资源",
+      "invalidExpression": "CEL 表达式不完整或语法有误。请检查运算符两侧的值、括号和引号。",
       "incompleteBranch": "请补全分支条件和目标节点",
       "savedEarlier": "已保存先前版本，最新修改尚未保存",
       "leaveTitle": "离开工作流编辑器？",
@@ -1003,7 +1162,8 @@
       "readinessChecking": "正在检查提交条件",
       "defaultName": "工作流{{date}}-1",
       "workflowName": "工作流名称",
-      "readyToSubmit": "可以提交",
+      "readyToSubmit": "输入检查通过，算力待确认",
+      "scriptPlacement": "提交后才会检查执行账号、运行镜像和可用算力。仅供编辑的环境无法执行脚本，请先确认目标集群已部署对应镜像。",
       "needsConfiguration": "尚未满足提交条件",
       "saveDraft": "保存",
       "draftSaved": "工作流草稿已保存",
@@ -1072,7 +1232,7 @@
         "datasetLoading": "正在加载可选 Dataset…",
         "datasetLoadFailed": "无法加载可选 Dataset",
         "datasetEmpty": "没有可选 Dataset",
-        "datasetEmptyHint": "没有可用的匹配版本。",
+        "datasetEmptyHint": "没有可用的匹配版本。 请清除筛选条件，或在数据市场确认版本已就绪且已获授权。",
         "datasetPlaceholder": "选择 Dataset 版本",
         "datasetSearchPlaceholder": "搜索名称、版本、编号或私有文件名",
         "datasetLoadMore": "加载更多",
@@ -1375,7 +1535,8 @@
       "preinstalledOnly": "该集群只允许使用已预装软件。",
       "usecasePolicy": "该科学用例尚未被当前算力中心放行。",
       "lifecycle": "该软件当前的发布状态不允许新的计算任务。",
-      "governance": "当前 license 或 runtime 前置条件未满足，请按软件详情申请授权或补齐运行环境。",
+      "license": "软件许可条件未满足。请在软件详情中核对许可条款及使用授权。",
+      "runtime": "运行环境条件未满足。请在软件治理中核对运行环境配置和集群支持情况。",
       "generic": "该集群当前不满足软件运行条件，请选择其他集群或联系算力中心。"
     },
     "title": "软件中心",
@@ -1422,6 +1583,7 @@
       "trusted": "可信",
       "untrusted": "未可信",
       "approve": "通过",
+      "forkRequired": "尚未公开，待平台创建官方派生版本",
       "forkOfficial": "创建官方派生版本",
       "completeGrants": "补齐授权",
       "deprecate": "弃用",
@@ -1438,6 +1600,7 @@
         "site-runtime": "站点预装运行时",
         "spack-package": "Spack package",
         "usecase": "软件用例",
+        "sandbox-script": "沙箱脚本",
         "workflow-template": "工作流模板"
       },
       "source": {
@@ -1537,6 +1700,10 @@
     },
     "manage": {
       "requiredField": "请填写此项。",
+      "unlistedVersion": "当前配方没有列出此版本，安装可能失败。",
+      "confirmUnlisted": "我已核对版本或版本范围，仍要使用此配置。",
+      "yamlPosition": "请检查 YAML 第 {{line}} 行第 {{col}} 列附近的缩进、引号和括号。",
+      "yamlField": "请检查工作流字段 {{field}} 是否缺失或格式错误。",
       "checkTemplate": "请检查工作流定义、节点引用和必填参数。发布前需通过静态校验。",
       "publishAccessTitle": "软件生态发布",
       "publishAccessDenied": "没有发布权限",
@@ -1567,6 +1734,11 @@
       "editTemplate": "基于此模板发布新版本",
       "editTemplateVersionHint": "发布新版本会保留原模板。",
       "publishTemplateVersion": "发布新模板版本",
+      "reservedInput": "此标识用于内部脚本。请改用 input 等文本参数名，或留空表示不传参数。",
+      "internalScript": "此版本包含内部脚本参数，不能在作业页直接提交。请联系发布者提供使用普通文本参数的版本。",
+      "noPackageMetadata": "未识别出软件包信息。请核对 package.py 中的软件包类和版本声明。",
+      "useDesktop": "请在电脑上发布软件或申请安装。手机可查看和审批。",
+      "scriptLoadFailed": "脚本加载失败，请核对脚本链接和访问权限。",
       "submitVersion": "用 {{version}} 提交作业",
       "preserveBindings": "复合输入与关联配置将原样保留",
       "specSummary": "输入槽 {{slots}} · 参数 {{arguments}} · 环境变量 {{env}} · 输入文件 {{filesIn}} · 输出文件 {{filesOut}}",
@@ -1584,7 +1756,7 @@
       "datasetDomain": "应用领域",
       "datasetPackageRequired": "数据集输入需要已发布的软件资产。请在软件包选择器中选择已发布的受管软件。",
       "textSlotHint": "文本参数直接传给命令。输入槽标识留空表示不传参数。",
-      "policyMissing": "当前目录项没有可核对的许可策略。可以保存用例，运行前请联系软件管理员确认已发布的软件版本与许可策略。",
+      "policyMissing": "当前软件包没有可核对的许可策略。保存后只能登记软件包信息，无法加入工作流。若需要工作流，请先让软件管理员发布含许可策略的版本。",
       "packageRequired": "请先选择 Spack 软件包，再创建用例。",
       "argumentFormat": "参数格式，例如 --case {}",
       "noSoftwareOption": "请选择 Spack 软件包",
@@ -1644,7 +1816,7 @@
       "module": "模块名",
       "variants": "构建选项",
       "spackSpec": "Spack 规格",
-      "boundSoftware": "绑定软件",
+      "boundSoftware": "软件包与版本",
       "variantRef": "构建变体引用",
       "noTemplates": "暂无工作流模板。",
       "noUsecases": "暂无软件用例。",
@@ -1892,8 +2064,15 @@
       "mappingId": "执行账号映射（可选）",
       "mappingAuto": "留空时自动选择已批准映射",
       "runTest": "提交真实隔离运行测试",
+      "reviewTest": "当前修订的最近一次隔离测试",
+      "noTest": "暂无可核实的测试记录。审批前请向作者确认运行环境与测试结果。",
       "openRun": "查看运行、日志与计划",
       "testSubmitted": "隔离运行测试已提交",
+      "requiredFixture": "请为必填输入「{{field}}」提供测试数据。",
+      "invalidFile": "「{{field}}」需要文件，请从云盘选择。",
+      "latestOnly": "仅可测试和送审最新的已保存修订。请先保存修改或切回最新修订。",
+      "staleRevision": "修订已变化，请刷新后核对最新内容。",
+      "testFailed": "测试未提交。请检查输入、执行账号映射和隔离运行环境是否可用。",
       "saveBeforeTest": "请先保存脚本，再运行真实测试",
       "saveBeforePrompt": "请先保存脚本，再生成提示词",
       "sourceApp": "来源软件",
@@ -1918,6 +2097,8 @@
     },
     "accounts": {
       "title": "集群账号申请",
+      "withdraw": "撤回申请",
+      "withdrawFailed": "撤回申请失败，请刷新后重试。",
       "awaitNotice": "审批后会收到站内通知。",
       "subtitle": "运行内联脚本、测试草稿或打开终端前，核对目标集群的账号授权和期限。默认账号用于需要映射身份的任务。作业队列请在提交页另行选择并预检。",
       "candidate": "可申请执行账号",
@@ -1938,6 +2119,7 @@
       "setDefault": "设为默认",
       "delegationRequired": "当前账号没有此算力中心的审批权限",
       "status": {
+        "withdrawn": "已撤回",
         "pending": "待审批",
         "approved": "已批准",
         "rejected": "已拒绝",
@@ -1947,8 +2129,10 @@
       "reviewTitle": "执行账号审批",
       "reviewRecords": "每个账号与申请人的最新申请",
       "validUntil": "有效期至 {{time}}",
+      "unavailable": "账号已停用，当前不可使用。",
       "disabledAccount": "账号已停用，暂时无法批准。",
-      "reviewSearch": "搜索申请人、账号或中心"
+      "reviewSearch": "搜索申请人、账号或中心",
+      "ownRequest": "这是你本人的申请。请核对所在机构是否要求其他管理员审批。"
     },
     "security": {
       "title": "隔离运行环境平台安全上限",
@@ -2017,6 +2201,7 @@
       "infrastructure": "管理平台级文件根目录与成本费率。"
     },
     "restrictedDeepLink": {
+      "costGuidance": "请联系超级管理员调整平台默认费率，或返回可访问的设置。",
       "cost": "平台默认费率仅限超级管理员设置。",
       "missing": "此设置链接已失效",
       "title": "平台配置受限",
@@ -2036,8 +2221,11 @@
     "themeDark": "深色",
     "themeSystem": "跟随系统",
     "developer": "开发者",
+    "interfaceLanguage": "界面语言",
     "sshRec": {
-      "disabled": "SSH 录制未启用。请配置对象存储并开启 SSH_SESSION_RECORDING。",
+      "disabled": "平台未启用 SSH 会话录制。",
+      "scrollHint": "左右滑动回放区可查看完整内容。",
+      "listFailed": "暂时无法加载 SSH 录像列表，请稍后重试。",
       "playbackFailed": "加载录屏失败",
       "deleted": "录屏已删除",
       "deleteFailed": "删除录屏失败",
@@ -2107,6 +2295,7 @@
         "title": "审计只读权限",
         "description": "可查看审计记录、SSH 录屏和计量报告。变更配置和执行操作需另行授权。",
         "searchLabel": "搜索审计授权用户",
+        "pendingSearch": "搜索条件已改变。请按回车或点击搜索，核对结果后再操作。",
         "searchHint": "姓名或邮箱",
         "search": "搜索",
         "desktop": "请在桌面端授予或撤销审计只读权限。",
@@ -2250,6 +2439,7 @@
     },
     "sso": {
       "title": "单点登录",
+      "unsaved": "放弃未保存的单点登录配置？",
       "loginDisplayTitle": "登录页展示",
       "loginDisplayDescription": "设置登录页的认证名称和欢迎语。留空使用默认文案。",
       "providerDisplayName": "身份认证名称",
@@ -2281,6 +2471,7 @@
       "secretStored": "密钥已加密保存"
     },
     "branding": {
+      "contentTitle": "登录页与公开联系方式",
       "titleCard": "平台品牌与支持",
       "description": "按语言设置平台名称、登录页文案和公开支持渠道。图片由所有语言共用。",
       "languages": {
@@ -2383,6 +2574,7 @@
       "loadFailed": "加载集群文件根目录失败",
       "pathMustBeAbsolute": "集群文件根目录路径必须是绝对路径",
       "check": "检查",
+      "unboundAgent": "未绑定",
       "checkIdle": "未检查",
       "checkComplete": "集群文件根目录检查完成",
       "checkFailed": "检查失败",
@@ -2603,7 +2795,7 @@
     "refreshAgents": "刷新代理列表",
     "agentUnavailable": "原代理已离线，请重新选择",
     "accountUnavailable": "原账号已不可用，请重新选择",
-    "unauthorized": "当前账号没有终端权限。如需使用，请联系组织管理员。"
+    "unauthorized": "当前账号没有交互终端权限。申请执行账号不会开通终端。如工作需要，请将登录邮箱、所属机构和集群名称交给平台管理员核对岗位和机构权限。"
   },
   "ssh": {
     "terminal": {
@@ -2613,7 +2805,7 @@
       "connected": "已连接",
       "disconnected": "已断开",
       "reconnect": "重新连接",
-      "unauthorized": "当前账号无法打开 SSH 会话，请联系组织管理员开通终端访问权限。",
+      "unauthorized": "此账号没有该集群的 SSH 访问权限。作业队列和执行账号的授权不包含 SSH。如需交互登录，请将邮箱、所属机构和本页集群编号交给平台管理员核对权限。",
       "sessionExpired": "登录状态已失效，请重新登录。",
       "rateLimited": "连接请求过于频繁，请稍后再试。",
       "unavailable": "SSH 服务暂时不可用，请稍后重试。",
@@ -2632,7 +2824,7 @@
     "useUnavailable": "你可以查看此文件，但当前无权下载或用于传输。",
     "clusterTitle": "集群文件",
     "clusterEmpty": "当前已授权集群路径下没有条目。",
-    "clusterNoAgent": "没有在线集群接入代理。",
+    "clusterNoAgent": "当前账号暂无可浏览文件的在线集群。提交命令作业时，可在“管理文件”中直接添加云盘文件。",
     "clusterAgent": "集群 Agent",
     "clusterAgentUnavailable": "当前 Agent 不可用，请重新选择",
     "clusterAgentsLoadFailed": "暂时无法加载接入代理，请刷新后重试。",
@@ -2640,8 +2832,8 @@
     "clusterRoot": "集群文件根目录",
     "newTransfer": "新建传输",
     "storage": "我的云盘 {{used}} / {{total}}",
-    "globalCloud": "全局平台文件空间",
-    "cloudSelected": "全局平台文件空间：{{value}}",
+    "globalCloud": "平台云盘：未选择文件",
+    "cloudSelected": "平台云盘：{{value}}",
     "quota": {
       "period": "有效期",
       "grantCovered": "已有配额覆盖所选期限。请提高总额或延长有效期。",
@@ -2723,7 +2915,8 @@
     },
     "pushToCluster": "推送到集群",
     "pullToCloud": "拉取到云端",
-    "selectionBar": "当前选择",
+    "linkSelectionHint": "已选中链接中的文件。选中文件不会自动开始传输。",
+    "selectionBar": "传输文件选择",
     "cloudSelection": "云盘：{{value}}",
     "clusterSelection": "集群：{{value}}",
     "selectedNoneShort": "未选择",
@@ -2735,6 +2928,7 @@
       "size": "大小",
       "modified": "最近修改"
     },
+    "retryUploadHint": "重试会重新上传此文件。离开本页后需要重新选择文件。",
     "uploadProgress": "正在上传 {{current}}/{{total}}：{{name}} → {{prefix}}",
     "uploadSucceeded": "已上传 {{name}}",
     "uploadFailed": "上传 {{name}} 失败",
@@ -2759,7 +2953,8 @@
     "invalidFolder": "用单个 / 分隔目录。可用汉字、字母、数字、空格、中英文圆括号、点、短横线和下划线。名称不能是 . 或 ..，首尾不能有空格。完整路径限 2048 字节。",
     "fileInPath": "路径中已有同名文件。请换一个目录名。",
     "lookupDataset": "查找数据集文件？前往我的私有数据",
-    "uploadTarget": "上传目标：{{prefix}}",
+    "myDrive": "我的云盘",
+    "uploadTarget": "上传到我的云盘（{{prefix}}）",
     "moreActions": "{{name}}的更多操作",
     "context": {
       "menuLabel": "{{name}} 的文件操作",
@@ -2769,7 +2964,7 @@
       "copyPathFailed": "复制路径失败"
     },
     "deleteDialog": {
-      "unavailable": "文件不存在或当前无法验证删除权限，请关闭对话框并刷新后重试。",
+      "unavailable": "文件已移动、已删除或当前无法验证删除权限。请关闭对话框，核对刷新后的路径再操作。",
       "title": "删除平台文件？",
       "description": "删除后，此文件将无法下载、传输或用作作业输入。",
       "size": "大小：{{size}}",
@@ -2872,9 +3067,9 @@
     },
     "transfers": {
       "title": "传输",
-      "recentTitle": "最近传输",
+      "recentTitle": "最近的云盘与集群传输",
       "ariaLabel": "传输列表",
-      "emptyFilter": "当前筛选条件下没有传输。",
+      "emptyFilter": "当前筛选条件下没有传输。作业准备输入文件的记录请在作业详情中查看。",
       "all": "全部",
       "active": "活跃",
       "completed": "已完成",
@@ -2947,6 +3142,9 @@
         "heading": "通过"
       },
       "rejected": {
+        "nodes": "申请的节点数超过该集群上报的节点总数。如果程序支持单节点运行，可改为 1 个节点再预检。也可指定可提交的队列再检查。",
+        "queueNotBound": "此集群未关联所选队列。请查看其他候选集群，或更换队列。",
+        "queueNodes": "申请的节点数超过所选队列所在集群的上限。申请了 {{requested}} 个节点，本次预检最多支持 {{limit}} 个节点。请减少节点数或改选其他队列再预检。",
         "label": "剔除",
         "heading": "剔除",
         "generic": "该集群未通过此阶段筛选，请调整资源或队列约束后重试。"
@@ -2965,7 +3163,15 @@
         "title": "没有集群通过选址流水线",
         "body": "展开下方阶段以查看每个候选被剔除的原因。"
       },
-      "score": "得分",
+      "score": "综合分",
+      "priority": "按优先顺序选址",
+      "scoreUsage": "分数越高越优先。提交时会按最新负载和排队情况等重新评分，分数可能与预检不同。",
+      "factors": {
+        "load": "集群负载",
+        "cost": "运行成本",
+        "locality": "数据位置",
+        "queue-wait": "排队时间"
+      },
       "scoreDetails": "评分明细",
       "rawScore": "原始分",
       "weightedScore": "加权分",
@@ -3201,6 +3407,7 @@
     "coordinatePair": "经纬度须同时填写或同时留空",
     "observationRequired": "链路状态和指标须提供观测时间及来源",
     "futureObservation": "观测时间不能在未来",
+    "withinZone": "两端都选“全区”表示该可用区内的整体互联。要记录特定链路，请分别选择两个不同集群。",
     "differentEndpoints": "链路两端必须不同",
     "connectionType": "链路类型",
     "standard": "普通网络",
@@ -3209,7 +3416,7 @@
     "fromCluster": "起点集群",
     "toCluster": "终点集群",
     "allZoneClusters": "可用区内所有集群",
-    "networkHint": "区内可选高速内网，跨区可选高速网络或专线。带宽为配置值。",
+    "networkHint": "同区可选高速网络或专线。两端集群应同时留空，或选择两个不同的集群。跨区还可选普通网络。",
     "configuredBandwidth": "配置带宽（Mbps）"
   },
   "adminAccess": {
@@ -3528,12 +3735,22 @@
     "scopeFunction": "{{names}}"
   },
   "logViewer": {
+    "actionCode": "操作代码",
+    "version": "软件版本",
+    "before": "变更前",
+    "after": "变更后",
+    "fork": "官方派生版本",
+    "requestId": "申请编号",
+    "permission": "申请权限",
+    "size": "大小",
     "currentEmail": "当前邮箱 {{email}}",
     "previousPath": "变更前归属",
     "resourcePath": "变更后归属",
     "requestedQuota": "申请总额",
     "search": "搜索操作、操作者或目标",
     "subject": "对象名称",
+    "pendingFilters": "筛选条件已修改。当前仍显示上次结果，点击检索、刷新或按回车键应用新条件。",
+    "scopeHint": "点击操作或对象会切换范围。要在当前范围内查找，请用上方检索框。",
     "sameTarget": "查同一对象",
     "sameAction": "查同类操作",
     "noMatches": "没有匹配的记录。",

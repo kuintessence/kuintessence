@@ -8,7 +8,6 @@ import { api } from "../../lib/api-client";
 import { getAuthState, subscribeAuthState } from "../../lib/auth";
 import { isLocalMode, useLocalCapabilities } from "../../lib/local-mode";
 import { toCapabilitySet, useMeCapabilities } from "../../lib/platform-capabilities";
-import { useMediaQuery } from "../../lib/use-media-query";
 import { Button } from "../ui/button";
 import { NativeSelect } from "../ui/native-select";
 import { mapDestination, visibleMap } from "./access";
@@ -130,9 +129,7 @@ function ScopedMaps({ ids, runtime, onOpen, hiddenNodeIds = [], section }: Funct
     federation: new Set(grants),
     ready: local ? !!localCapabilities : platform.status === "ready",
   };
-  const mobile = useMediaQuery("(max-width: 767px)");
   const allowed = models.filter((model) => {
-    if (mobile && model.type !== "process") return false;
     const visible = visibleMap(model, access);
     if (model.type === "process") return visible.edges.length > 0;
     return visible.nodes.length > 0;

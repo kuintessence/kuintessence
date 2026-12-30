@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, RefreshCw, ShieldOff } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getAuthState } from "../../lib/auth";
 import { type SoftwareSection, softwareCatalogDestination } from "../../lib/software-navigation";
@@ -20,6 +20,10 @@ export function SoftwarePublisherRoute({
 }) {
   const { t } = useTranslation();
   const access = useSoftwarePublishingAccess();
+  const [opened, setOpened] = useState(false);
+  useLayoutEffect(() => {
+    if (access.canPublish) setOpened(true);
+  }, [access.canPublish]);
   if (!access.ready) return null;
   if (access.error) {
     return (
@@ -39,17 +43,24 @@ export function SoftwarePublisherRoute({
   }
   const role = getAuthState().role;
   const hasPlatformScope = role === "platform_admin" || role === "super_admin";
-  if (!access.canPublish || (platformOnly && !hasPlatformScope)) {
+  const allowedScope = !platformOnly || hasPlatformScope;
+  const keepDraft = opened && access.authorized && allowedScope && access.desktopRequired;
+  const showEditor = access.canPublish && allowedScope;
+  function notice() {
     return (
       <PageShell data-testid="software-publisher-denied">
         <PageHeader
           title={t("software.manage.publishAccessTitle")}
-          subtitle={t("software.manage.publishAccessDenied")}
+          subtitle={t(
+            access.desktopRequired
+              ? "software.manage.useDesktop"
+              : "software.manage.publishAccessDenied",
+          )}
         />
         <div className="flex items-start gap-2 border-border py-4 text-sm text-muted-foreground">
           <ShieldOff className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="space-y-3">
-            <p>{t("software.manage.publishAccessGuidance")}</p>
+            {!access.desktopRequired && <p>{t("software.manage.publishAccessGuidance")}</p>}
             <Button asChild type="button" variant="outline" size="sm">
               <Link state={carryListReturn} {...softwareCatalogDestination(returnSection)}>
                 <ArrowLeft />
@@ -61,5 +72,18 @@ export function SoftwarePublisherRoute({
       </PageShell>
     );
   }
-  return <>{children}</>;
+  return (
+    <>
+      {(showEditor || keepDraft) && (
+        <div
+          className={showEditor ? "contents" : "hidden"}
+          hidden={!showEditor}
+          inert={!showEditor}
+        >
+          {children}
+        </div>
+      )}
+      {!showEditor && notice()}
+    </>
+  );
 }

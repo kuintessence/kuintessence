@@ -1,10 +1,10 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type SandboxExecutionAccount, updateSandboxAccountQueues } from "../../lib/sandbox-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
-import { Input } from "../ui/input";
+import { AccountQueuesField, parseAccountQueues } from "./AccountQueuesField";
 
 export function EditAccountQueues({
   account,
@@ -16,8 +16,6 @@ export function EditAccountQueues({
   onSaved: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const id = useId();
-  const [queues, setQueues] = useState(account.allowedQueues.join(", "));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -27,7 +25,7 @@ export function EditAccountQueues({
         if (!open && !busy) onClose();
       }}
     >
-      <DialogContent aria-describedby={`${id}-hint`} dirty outsideDismissPolicy="never">
+      <DialogContent dirty outsideDismissPolicy="never">
         <DialogHeader>
           <DialogTitle>
             {t("cp.accounts.editQueues")}, {account.displayName}
@@ -41,14 +39,11 @@ export function EditAccountQueues({
             setBusy(true);
             setError("");
             try {
-              await updateSandboxAccountQueues(account.id, [
-                ...new Set(
-                  queues
-                    .split(",")
-                    .map((name) => name.trim())
-                    .filter(Boolean),
-                ),
-              ]);
+              const data = new FormData(event.currentTarget);
+              await updateSandboxAccountQueues(
+                account.id,
+                parseAccountQueues(String(data.get("allowedQueues") ?? "")),
+              );
               await onSaved();
             } catch (error) {
               setError(toUserFacingError(error, t("cp.accounts.queuesSaveFailed")));
@@ -57,19 +52,11 @@ export function EditAccountQueues({
             }
           }}
         >
-          <label className="grid gap-2 text-sm" htmlFor={id}>
-            {t("cp.accounts.registration.allowedQueues")}
-            <Input
-              id={id}
-              value={queues}
-              disabled={busy}
-              onChange={(event) => setQueues(event.target.value)}
-              aria-describedby={`${id}-hint`}
-            />
-          </label>
-          <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-            {t("cp.accounts.registration.emptyQueuesHint")}
-          </p>
+          <AccountQueuesField
+            agentId={account.agentId}
+            initialQueues={account.allowedQueues}
+            disabled={busy}
+          />
           {error && (
             <p role="alert" className="text-sm text-status-failed">
               {error}

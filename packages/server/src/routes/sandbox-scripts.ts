@@ -114,6 +114,7 @@ const RuntimeBodySchema = z.strictObject({
 });
 
 const TestRunBodySchema = z.strictObject({
+  expectedRevision: z.number().int().positive().optional(),
   fixtures: z.record(z.string().min(1), z.unknown()).default({}),
   mappingId: z.string().uuid().optional(),
   plannerMode: z.enum(["Global", "Lookahead", "Greedy"]).default("Lookahead"),
@@ -182,7 +183,7 @@ async function loadScript(db: PgDb, assetId: string): Promise<AssetRow> {
     .from(softwareAssets)
     .where(eq(softwareAssets.id, assetId))
     .limit(1);
-  if (!asset || asset.kind !== "sandbox-script") {
+  if (asset?.kind !== "sandbox-script") {
     throw new AppError(ErrorCode.NOT_FOUND, "Sandbox script not found", 404);
   }
   return asset;
@@ -284,7 +285,13 @@ export function createSandboxScriptRoutes(deps: SandboxScriptRoutesDeps): Hono {
       .where(
         and(
           eq(softwareAssets.kind, "sandbox-script"),
-          notInArray(softwareAssets.lifecycle, ["hidden", "deprecated", "revoked", "archived"]),
+          notInArray(softwareAssets.lifecycle, [
+            "forked",
+            "hidden",
+            "deprecated",
+            "revoked",
+            "archived",
+          ]),
         ),
       )
       .orderBy(desc(softwareAssets.updatedAt));
@@ -592,6 +599,9 @@ export function createSandboxScriptRoutes(deps: SandboxScriptRoutesDeps): Hono {
       .where(eq(softwareAssetRevisions.assetId, asset.id))
       .orderBy(desc(softwareAssetRevisions.revision))
       .limit(1);
+    if (body.expectedRevision !== undefined && body.expectedRevision !== revision?.revision) {
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "Script revision changed", 409);
+    }
     if (!revision?.contentSha256) {
       throw new AppError(ErrorCode.VALIDATION_ERROR, "Script revision hash is missing", 400);
     }
@@ -662,26 +672,41 @@ export function createSandboxScriptRoutes(deps: SandboxScriptRoutesDeps): Hono {
         ],
       },
     });
-    const result = await deps.submitTestRun({
-      yaml,
-      submittedBy: value.userId,
-      role: value.role as RoleName,
-      plannerMode: body.plannerMode,
-      ...(body.mappingId ? { mappingId: body.mappingId } : {}),
-      authorizeRun: (runId) =>
-        registerWorkflowAuthorization(
-          deps.authz,
-          runId,
-          value.userId,
-          value.orgId ?? value.orgIds[0] ?? null,
-        ),
-    });
-    await writeAudit(db, {
-      actor: value.userId,
-      action: "sandbox.script.test-run",
-      target: asset.id,
-      diff: { after: { revision: revision.revision, plannerMode: body.plannerMode } },
-    });
+    const recordTest = (runId: string) =>
+      writeAudit(db, {
+        actor: value.userId,
+        action: "sandbox.script.test-run",
+        target: asset.id,
+        diff: { after: { revision: revision.revision, plannerMode: body.plannerMode, runId } },
+      });
+    const result = await deps
+      .submitTestRun({
+        yaml,
+        submittedBy: value.userId,
+        role: value.role as RoleName,
+        plannerMode: body.plannerMode,
+        ...(body.mappingId ? { mappingId: body.mappingId } : {}),
+        authorizeRun: (runId) =>
+          registerWorkflowAuthorization(
+            deps.authz,
+            runId,
+            value.userId,
+            value.orgId ?? value.orgIds[0] ?? null,
+          ),
+      })
+      .catch(async (error: unknown) => {
+        const details = error instanceof AppError ? error.details : null;
+        if (
+          details &&
+          typeof details === "object" &&
+          "failedRunId" in details &&
+          typeof details.failedRunId === "string"
+        ) {
+          await recordTest(details.failedRunId);
+        }
+        throw error;
+      });
+    await recordTest(result.runId);
     return c.json({ success: true, data: result }, 202);
   });
 

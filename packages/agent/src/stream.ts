@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
-import { rm, stat } from "node:fs/promises";
+import { type FileHandle, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -596,6 +596,8 @@ export function jobStatusReportToProto(report: JobStatusReport, eventId = ""): A
         collected: report.collected ?? {},
         eventId,
         workingDir: report.workingDir ?? "",
+        schedulerStartedAt: report.schedulerStartedAt ?? "",
+        schedulerCompletedAt: report.schedulerCompletedAt ?? "",
         accounting: report.accounting
           ? create(SchedulerAccountingSchema, {
               source: report.accounting.source,
@@ -6029,17 +6031,20 @@ export class AgentStream {
   ): Promise<void> {
     const file = await openTransferSource(sourcePath);
     try {
-      const pinned = `/proc/self/fd/${file.fd}`;
-      if (uploadId)
+      if (uploadId) {
+        // Reuse the verified handle. The multipart path opener rejects symlinks, including /proc/self/fd.
         await this.runHostClusterToCloudMultipart(
           requestId,
-          pinned,
+          file,
           partSize,
           signal,
           uploadId,
           transferId,
         );
-      else await this.runHostClusterToCloudSinglePut(requestId, pinned, uploadUrl, signal);
+      } else {
+        const pinned = `/proc/self/fd/${file.fd}`;
+        await this.runHostClusterToCloudSinglePut(requestId, pinned, uploadUrl, signal);
+      }
     } finally {
       await file.close();
     }
@@ -6191,7 +6196,7 @@ export class AgentStream {
 
   private async runHostClusterToCloudMultipart(
     requestId: string,
-    sourcePath: string,
+    sourceFile: FileHandle,
     partSize: number,
     signal: AbortSignal,
     uploadId: string,
@@ -6199,7 +6204,7 @@ export class AgentStream {
   ): Promise<void> {
     let copied = 0;
     try {
-      const sourceStat = await stat(sourcePath);
+      const sourceStat = await sourceFile.stat();
       let lastEmit = 0;
       const { parts, sha256, size } = await multipartUploadFromFile({
         checkpoint: this.deps.fileTransferStateDir
@@ -6211,7 +6216,7 @@ export class AgentStream {
               uploadId,
             }
           : undefined,
-        filePath: sourcePath,
+        fileHandle: sourceFile,
         size: sourceStat.size,
         partSize,
         getPartUrls: (partNumbers) =>

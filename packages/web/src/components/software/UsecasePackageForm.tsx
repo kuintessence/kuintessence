@@ -8,6 +8,7 @@ import type {
   UsecasePackageCreate,
 } from "../../lib/software-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
+import { isScriptDescriptor } from "../jobs/job-usecase-inputs";
 import { Button } from "../ui/button";
 import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
@@ -60,7 +61,7 @@ export function UsecasePackageForm({
   const [dataset, setDataset] = useState(false);
   const [domain, setDomain] = useState("");
   const [datasetName, setDatasetName] = useState("dataset");
-  const [inputDescriptor, setInputDescriptor] = useState("script");
+  const [inputDescriptor, setInputDescriptor] = useState("input");
   const [argumentFormat, setArgumentFormat] = useState("{}");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedPackage, setSelectedPackage] = useState<SpackCatalogPackage | null>(null);
@@ -99,6 +100,10 @@ export function UsecasePackageForm({
         }).find(([, value]) => !value.trim());
         if (missingField) {
           document.getElementById(`${id}-${missingField[0]}`)?.focus();
+          return;
+        }
+        if (!dataset && isScriptDescriptor(inputDescriptor)) {
+          document.getElementById(`${id}-inputDescriptor`)?.focus();
           return;
         }
         const binding =
@@ -141,7 +146,7 @@ export function UsecasePackageForm({
                 dataset ||
                 domain ||
                 datasetName !== "dataset" ||
-                inputDescriptor !== "script" ||
+                inputDescriptor !== "input" ||
                 argumentFormat !== "{}" ||
                 version !== "0.1.0",
             ))
@@ -313,7 +318,11 @@ export function UsecasePackageForm({
           <p id={`${id}-inputKind`} className="text-xs text-muted-foreground md:col-span-2">
             {t("software.manage.textSlotHint")}
           </p>
-          <FormField id={`${id}-inputDescriptor`} label={t("software.manage.inputDescriptor")}>
+          <FormField
+            id={`${id}-inputDescriptor`}
+            label={t("software.manage.inputDescriptor")}
+            error={isScriptDescriptor(inputDescriptor) && t("software.manage.reservedInput")}
+          >
             {(field) => (
               <Input
                 {...field}

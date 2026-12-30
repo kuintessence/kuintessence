@@ -114,7 +114,7 @@ export class PoolJobLauncher implements LocalJobLauncher {
   }
 
   private onTransition(report: JobStatusReport): void {
-    if (report.status !== "completed" && report.status !== "failed") {
+    if (report.status === "running" || report.status === "queued") {
       return;
     }
     const resolve = this.pending.get(report.jobId);
@@ -123,7 +123,8 @@ export class PoolJobLauncher implements LocalJobLauncher {
     }
     this.pending.delete(report.jobId);
     resolve({
-      status: report.status,
+      // The workflow executor has a binary step outcome. Cancellation cannot publish outputs.
+      status: report.status === "completed" ? "completed" : "failed",
       ...(report.collected ? { collected: report.collected } : {}),
       ...(report.schedulerJobId ? { schedulerJobId: report.schedulerJobId } : {}),
       ...(report.message ? { errorMessage: report.message } : {}),

@@ -1,6 +1,7 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Copy } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { compactUuid, relativeFromNow } from "../../lib/format";
 import { useCompactLayout } from "../../lib/use-compact-layout";
 import { useFluentAppearance } from "../ThemeProvider";
@@ -26,6 +27,32 @@ function completionTime(job: JobRow, language?: string) {
     second: "2-digit",
     hour12: false,
   });
+}
+
+export function JobIdButton({ id, showFull = false }: { id: string; showFull?: boolean }) {
+  const { t } = useTranslation();
+  async function copyId() {
+    try {
+      await navigator.clipboard.writeText(id);
+      toast.success(t("jobs.overview.copiedId"));
+    } catch {
+      window.prompt(t("jobs.overview.copyId", { id }), id);
+    }
+  }
+  return (
+    <button
+      type="button"
+      title={id}
+      aria-label={t("jobs.overview.copyId", { id })}
+      onClick={copyId}
+      className="inline-flex w-fit max-w-full min-h-10 items-center gap-1 font-mono text-xs text-muted-foreground hover:text-brand sm:min-h-8"
+    >
+      <span className={showFull ? "min-w-0 break-all text-left text-foreground" : "truncate"}>
+        {showFull ? id : compactUuid(id)}
+      </span>
+      <Copy className="size-3.5 shrink-0" aria-hidden />
+    </button>
+  );
 }
 
 export function JobsTable({
@@ -57,6 +84,7 @@ export function JobsTable({
             >
               {row.original.name}
             </button>
+            {!fluent && <JobIdButton id={row.original.id} />}
           </div>
         ),
       },
@@ -71,14 +99,7 @@ export function JobsTable({
             {
               accessorKey: "id",
               header: t("jobs.overview.jobId"),
-              cell: ({ row }) => (
-                <span
-                  className="block truncate font-mono text-[13px] text-muted-foreground"
-                  title={row.original.id}
-                >
-                  {compactUuid(row.original.id)}
-                </span>
-              ),
+              cell: ({ row }) => <JobIdButton id={row.original.id} />,
             } satisfies DataTableColumn<JobRow>,
           ]
         : []),
@@ -120,30 +141,32 @@ export function JobsTable({
           </div>
         ) : (
           jobs.map((job) => (
-            <button
-              key={job.id}
-              type="button"
-              data-testid={`job-row-${job.id}`}
-              onClick={() => onRowClick(job)}
-              className="flex w-full flex-col gap-3 fluent:gap-2 border-border py-4 text-left transition-colors hover:bg-muted/50"
-            >
-              <div className="min-w-0">
-                <div
-                  className="text-sm fluent:text-base font-semibold [overflow-wrap:anywhere]"
-                  title={job.name}
-                >
-                  {job.name}
+            <div key={job.id} className="py-2">
+              <button
+                type="button"
+                data-testid={`job-row-${job.id}`}
+                onClick={() => onRowClick(job)}
+                className="flex w-full flex-col gap-3 fluent:gap-2 border-border py-2 text-left transition-colors hover:bg-muted/50"
+              >
+                <div className="min-w-0">
+                  <div
+                    className="text-sm fluent:text-base font-semibold [overflow-wrap:anywhere]"
+                    title={job.name}
+                  >
+                    {job.name}
+                  </div>
                 </div>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <RunStatusBadge status={job.status} language={language} />
-                <span className="whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-sm">
-                  {useCompletedTime
-                    ? `${t("jobs.fromDashboard.completedTime")} ${completionTime(job, language)}`
-                    : relativeFromNow(job.submittedAt, undefined, language)}
-                </span>
-              </div>
-            </button>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <RunStatusBadge status={job.status} language={language} />
+                  <span className="whitespace-nowrap font-mono text-[11px] text-muted-foreground tabular-nums fluent:font-sans fluent:text-sm">
+                    {useCompletedTime
+                      ? `${t("jobs.fromDashboard.completedTime")} ${completionTime(job, language)}`
+                      : relativeFromNow(job.submittedAt, undefined, language)}
+                  </span>
+                </div>
+              </button>
+              <JobIdButton id={job.id} />
+            </div>
           ))
         )}
       </div>

@@ -27,6 +27,7 @@ import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { RefreshButton } from "../ui/refresh-button";
 import { checkCaseBinding, DecisionViewSchema, type EvidenceCase } from "./evidence-case-view";
+import { FederationFailure } from "./FederationFailure";
 
 const LedgerViewSchema = z.object({
   payload: CaseArbitrationDecisionSchema,
@@ -389,7 +390,11 @@ export function ArbitrationDecisionPanel({
                 >
                   <span className="min-w-0 break-all">{item.receivingSiteId}</span>
                   <span>{t(`federation.evidence.states.${item.state}`)}</span>
-                  {item.lastError ? <span className="break-words">{item.lastError}</span> : null}
+                  {item.lastError ? (
+                    <span className="break-words">
+                      <FederationFailure code={item.lastError} />
+                    </span>
+                  ) : null}
                   {item.acknowledgedAt ? (
                     <time dateTime={item.acknowledgedAt}>
                       {new Date(item.acknowledgedAt).toLocaleString(i18n.language)}
@@ -430,7 +435,9 @@ export function ArbitrationDecisionPanel({
                     )}
                   </p>
                   {ledgerStatus.data.data?.lastError ? (
-                    <p role="alert">{ledgerStatus.data.data.lastError}</p>
+                    <p role="alert">
+                      <FederationFailure code={ledgerStatus.data.data.lastError} />
+                    </p>
                   ) : null}
                   {ledgerStatus.data.data?.receipt ? (
                     <p className="break-all text-sm">{ledgerStatus.data.data.receipt.recordId}</p>

@@ -6,10 +6,11 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
 import type { AuditEntry } from "../../lib/dashboard-data";
+import { useReloadSnapshot } from "../../lib/use-list-history";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { describeEvent } from "../dashboard/EventsList";
 import { formatQuota } from "../files/path-picker-utils";
-import { AuditResourcePath } from "./audit-resource-path";
+import { AuditDetails, auditDiffText } from "./audit-resource-path";
 import { Button } from "./button";
 import { Input } from "./input";
 import { PaginationControls } from "./pagination-controls";
@@ -50,6 +51,13 @@ interface RelatedFilter {
 }
 const emptyFilter = { search: "", from: "", to: "", related: null as RelatedFilter | null };
 
+interface AuditSearchSnapshot {
+  draft: typeof emptyFilter;
+  filter: typeof emptyFilter;
+  page: number;
+  previousSearch: string;
+}
+
 export function LogViewer({
   endpoint,
   title,
@@ -61,10 +69,20 @@ export function LogViewer({
 }) {
   const { t, i18n } = useTranslation();
   const resultsStatus = useRef<HTMLDivElement>(null);
-  const [draft, setDraft] = useState(emptyFilter);
-  const [filter, setFilter] = useState(emptyFilter);
-  const previousSearch = useRef("");
-  const [page, setPage] = useState(0);
+  const restored = useReloadSnapshot(
+    "auditSearch",
+    endpoint,
+    (): AuditSearchSnapshot => ({
+      draft,
+      filter,
+      page,
+      previousSearch: previousSearch.current,
+    }),
+  );
+  const [draft, setDraft] = useState(restored?.draft ?? restored?.filter ?? emptyFilter);
+  const [filter, setFilter] = useState(restored?.filter ?? emptyFilter);
+  const previousSearch = useRef(restored?.previousSearch ?? "");
+  const [page, setPage] = useState(restored?.page ?? 0);
   const rangeError = Boolean(draft.from && draft.to && draft.from > draft.to);
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   function applyFilter(next: typeof emptyFilter) {
@@ -108,7 +126,9 @@ export function LogViewer({
         const actions = auditActionCodes.filter((action) => {
           const event = describeEvent({ action, actor: "", target: "" });
           const label = t(event.labelKey, { defaultValue: event.defaultLabel });
-          return label.toLocaleLowerCase(i18n.language).includes(term);
+          const actionLabel = label.toLocaleLowerCase(i18n.language);
+          // Chinese event labels use the completed form (提交了作业). Also accept the button label (提交作业).
+          return actionLabel.includes(term) || actionLabel.replace("了", "").includes(term);
         });
         if (actions.length) params.set("searchActions", actions.join(","));
       }
@@ -133,6 +153,15 @@ export function LogViewer({
       : t("logViewer.search");
   const searchUnavailable = searchDisabled && fields?.createdAt === false;
   const filtered = Boolean(filter.search || filter.related || filter.from || filter.to);
+  const pendingFilters =
+    draft.search.trim() !== filter.search || draft.from !== filter.from || draft.to !== filter.to;
+
+  function searchRecords() {
+    if (rangeError || searchUnavailable) return;
+    applyFilter({ ...draft, search: draft.search.trim() });
+    if (!pendingFilters && page === 0) void query.refetch();
+  }
+
   return (
     <section className="space-y-3" data-testid="platform-audit-log">
       <div className="flex items-start justify-between gap-3">
@@ -143,7 +172,11 @@ export function LogViewer({
         <RefreshButton
           onClick={() => {
             resultsStatus.current?.focus();
-            void query.refetch();
+            if (pendingFilters) {
+              searchRecords();
+            } else {
+              void query.refetch();
+            }
           }}
           disabled={query.isFetching || rangeError}
           data-testid="platform-audit-refresh"
@@ -153,8 +186,7 @@ export function LogViewer({
         className="flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (rangeError || searchUnavailable) return;
-          applyFilter({ ...draft, search: draft.search.trim() });
+          searchRecords();
         }}
       >
         <Input
@@ -205,6 +237,12 @@ export function LogViewer({
             <span className="sr-only">{t("logViewer.clear")}</span>
           </Button>
         )}
+        {pendingFilters && !rangeError && !searchUnavailable && (
+          <span role="status" className="font-medium text-foreground">
+            {t("logViewer.pendingFilters")}
+          </span>
+        )}
+        {filter.related && !searchDisabled && <span>{t("logViewer.scopeHint")}</span>}
         <span>
           {fields?.createdAt === false
             ? t("logViewer.noTimeFilter")
@@ -221,11 +259,13 @@ export function LogViewer({
         >
           {rangeError
             ? null
-            : query.isFetching
-              ? t("common.loading")
-              : query.isSuccess
-                ? t("logViewer.total", { count: query.data.total })
-                : null}
+            : query.isPaused
+              ? t("common.offlineNotice")
+              : query.isFetching
+                ? t("common.loading")
+                : query.isSuccess
+                  ? t("logViewer.total", { count: query.data.total })
+                  : null}
         </div>
       </div>
       {rangeError && (
@@ -341,12 +381,12 @@ export function LogViewer({
                           targetLabel
                         )}
                       </TableCell>
-                      <TableCell className="px-3 py-2">
-                        <details>
+                      <TableCell className="px-3 py-2 md:max-w-sm">
+                        <details className="md:open:w-72">
                           <summary className="cursor-pointer text-xs text-brand">
                             {t("logViewer.detail")}
                           </summary>
-                          <AuditResourcePath action={entry.action} diff={entry.diff} />
+                          <AuditDetails entry={entry} />
                           {quota && (
                             <div className="mt-2 space-y-1">
                               {quota.before && (
@@ -359,9 +399,16 @@ export function LogViewer({
                               </p>
                             </div>
                           )}
-                          <pre className="mt-2 max-h-64 max-w-full overflow-auto md:max-w-md whitespace-pre-wrap break-all text-xs">
-                            {JSON.stringify(entry, null, 2)}
-                          </pre>
+                          {entry.diff && (
+                            <details>
+                              <summary className="cursor-pointer text-xs text-brand">
+                                {t("logViewer.raw")}
+                              </summary>
+                              <pre className="mt-2 max-h-64 max-w-full overflow-auto whitespace-pre-wrap break-all text-xs">
+                                {auditDiffText(entry.diff)}
+                              </pre>
+                            </details>
+                          )}
                         </details>
                       </TableCell>
                     </TableRow>

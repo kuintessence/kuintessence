@@ -9,7 +9,12 @@ import { useTranslation } from "react-i18next";
 import { type ApiOrganizationScope, api } from "../../lib/api-client";
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
-import { AgreementFields, type Draft, newAgreementDraft } from "./AgreementFields";
+import {
+  AgreementFields,
+  agreementIssueLabel,
+  type Draft,
+  newAgreementDraft,
+} from "./AgreementFields";
 import { AgreementTerms } from "./AgreementTerms";
 
 export function AgreementImport({
@@ -78,7 +83,7 @@ export function AgreementImport({
           t("federation.agreements.invalidTerms", {
             fields: parsed.error.issues
               .slice(0, 3)
-              .map((issue) => issue.path.join(".") || issue.message)
+              .map((issue) => agreementIssueLabel(issue, t))
               .join(", "),
           }),
         );
