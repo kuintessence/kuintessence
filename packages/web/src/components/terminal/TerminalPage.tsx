@@ -401,6 +401,9 @@ function ClosedSessions({ sessions }: { sessions: TerminalSession[] }) {
               <p className="font-medium">
                 {session.remoteUser}@{session.siteId}
               </p>
+              {session.reason === "TERMINAL_MAPPING_UNAVAILABLE" && (
+                <p className="text-sm text-muted-foreground">{t("terminal.mappingEnded")}</p>
+              )}
               <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
                 <span>{session.agentId}</span>
                 <span className="font-mono" title={session.id}>

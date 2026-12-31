@@ -138,6 +138,7 @@ export function ClusterFileRootsPanel() {
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [policyState, setPolicyState] = useState({ dirty: false, saving: false });
   const [expandedPolicyRootIds, setExpandedPolicyRootIds] = useState<Set<string>>(new Set());
 
   const refresh = useCallback(async () => {
@@ -172,6 +173,9 @@ export function ClusterFileRootsPanel() {
   };
 
   const togglePolicy = (rootId: string) => {
+    if (policyState.saving) return;
+    if (policyState.dirty && !window.confirm(t("common.discardConfirm"))) return;
+    setPolicyState({ dirty: false, saving: false });
     setExpandedPolicyRootIds((current) => {
       const next = new Set(current);
       if (next.has(rootId)) next.delete(rootId);
@@ -274,9 +278,10 @@ export function ClusterFileRootsPanel() {
   const selectedRoot = roots.find((root) => root.id === selectedId);
   const creatingDirty = showCreate && JSON.stringify(newRoot) !== JSON.stringify(EMPTY_NEW_ROOT);
   const editingDirty =
-    !!selectedRoot &&
-    JSON.stringify(drafts[selectedRoot.id]) !== JSON.stringify(rootToDraft(selectedRoot));
-  const saving = creating || savingId !== null || deleting;
+    policyState.dirty ||
+    (!!selectedRoot &&
+      JSON.stringify(drafts[selectedRoot.id]) !== JSON.stringify(rootToDraft(selectedRoot)));
+  const saving = creating || savingId !== null || deleting || policyState.saving;
   const openRoot = (root: ClusterFileRootView) => {
     setDrafts((prev) => ({ ...prev, [root.id]: rootToDraft(root) }));
     setSelectedId(root.id);
@@ -609,8 +614,9 @@ export function ClusterFileRootsPanel() {
       <Dialog
         open={!!selectedRoot && loadError === null}
         onOpenChange={(open) => {
-          if (open || savingId) return;
+          if (open || savingId || policyState.saving) return;
           if (editingDirty && !window.confirm(t("common.discardConfirm"))) return;
+          setPolicyState({ dirty: false, saving: false });
           setSelectedId(null);
         }}
       >
@@ -619,7 +625,7 @@ export function ClusterFileRootsPanel() {
             const root = selectedRoot;
             const draft = drafts[root.id] ?? rootToDraft(root);
             return (
-              <DialogContent dismissible={!savingId}>
+              <DialogContent dismissible={!savingId && !policyState.saving}>
                 <DialogHeader>
                   <DialogTitle>{root.label}</DialogTitle>
                   <DialogDescription>{root.path}</DialogDescription>
@@ -704,6 +710,7 @@ export function ClusterFileRootsPanel() {
                         size="sm"
                         variant="outline"
                         onClick={() => togglePolicy(root.id)}
+                        disabled={policyState.saving}
                         aria-expanded={expandedPolicyRootIds.has(root.id)}
                       >
                         <HardDrive />
@@ -737,7 +744,10 @@ export function ClusterFileRootsPanel() {
                     </div>
                   </div>
                   {expandedPolicyRootIds.has(root.id) ? (
-                    <ClusterStoragePolicyEditor rootId={root.id} />
+                    <ClusterStoragePolicyEditor
+                      rootId={root.id}
+                      onEditStateChange={setPolicyState}
+                    />
                   ) : null}
                 </DialogBody>
               </DialogContent>

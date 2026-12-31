@@ -29,6 +29,7 @@ import { AgreementBacklog } from "./AgreementBacklog";
 import { AgreementExchangeStatus } from "./AgreementExchangeStatus";
 import { AgreementImport } from "./AgreementImport";
 import { AgreementFact, AgreementTerms } from "./AgreementTerms";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import {
   FederationAccessNotice,
   FederationEmpty,
@@ -51,7 +52,7 @@ export function AgreementPanel({
   scope: ApiOrganizationScope;
   switching: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const client = useQueryClient();
   const key = ["federation", "agreements", scope.organizationId, scope.authRevision];
   const mobileReadOnly = useMobileMutationBlocked(path);
@@ -128,6 +129,8 @@ export function AgreementPanel({
       await client.invalidateQueries({ queryKey: key });
     },
   });
+  const { confirmDiscard } = useFederationNavigation();
+  useFederationDraft(false, !!confirmation && mutation.isPending);
   const busy =
     switching ||
     mutation.isPending ||
@@ -207,7 +210,9 @@ export function AgreementPanel({
             supportedModes={context.data.supportedModes}
             disabled={busy || !canApprove}
             onReview={(terms, executionUserId) => confirm({ kind: "sign", terms, executionUserId })}
-            onCancel={() => setImporting(false)}
+            onCancel={() => {
+              if (confirmDiscard()) setImporting(false);
+            }}
           />
         </section>
       ) : selected ? (
@@ -216,7 +221,9 @@ export function AgreementPanel({
             className="self-start"
             variant="ghost"
             disabled={mutation.isPending}
-            onClick={() => setSelected(null)}
+            onClick={() => {
+              if (confirmDiscard()) setSelected(null);
+            }}
           >
             {t("federation.agreements.back")}
           </Button>
@@ -266,7 +273,7 @@ export function AgreementPanel({
                         )}
                       </span>
                       <span className="block break-all text-xs text-muted-foreground">
-                        {new Date(approval.createdAt).toLocaleString()} ·{" "}
+                        {new Date(approval.createdAt).toLocaleString(i18n?.language)} ·{" "}
                         {approval.revisionId.slice(0, 8)}
                       </span>
                     </span>
@@ -382,6 +389,12 @@ function AgreementDetail({
   const { t } = useTranslation();
   const [signature, setSignature] = useState("");
   const [copyState, setCopyState] = useState<"copied" | "copyFailed" | null>(null);
+  useFederationDraft(
+    writable &&
+      approval.state !== "revoked" &&
+      !approval.counterpartyApprovalJws &&
+      !!signature.trim(),
+  );
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(approval.approvalJws);

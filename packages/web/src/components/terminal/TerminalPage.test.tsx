@@ -222,6 +222,8 @@ describe("TerminalPage", () => {
     expect(api.post).toHaveBeenCalledWith("/terminal/sessions", {
       siteId: "Docker Slurm AIO",
       agentId: "scheduler-slurm",
+      mappingId: "mapping-scheduler-slurm",
+      mappingRequestedAt: expect.any(String),
       remoteUser: "me",
       authMethod: "key",
     });

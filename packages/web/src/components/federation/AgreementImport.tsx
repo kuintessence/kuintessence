@@ -4,18 +4,20 @@ import {
   FederationExecutionAccountsSchema,
 } from "@kuintessence/shared/federation";
 import { useQuery } from "@tanstack/react-query";
-import { useDeferredValue, useId, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type ApiOrganizationScope, api } from "../../lib/api-client";
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
 import {
   AgreementFields,
-  agreementIssueLabel,
+  agreementValidationMessage,
   type Draft,
   newAgreementDraft,
+  parseTermsJson,
 } from "./AgreementFields";
 import { AgreementTerms } from "./AgreementTerms";
+import { useFederationDraft } from "./FederationDraftGuard";
 
 export function AgreementImport({
   scope,
@@ -37,11 +39,13 @@ export function AgreementImport({
   const form = useRef<HTMLElement>(null);
   const fileSequence = useRef(0);
   const [json, setJson] = useState("");
+  const [emptyFieldsJson, setEmptyFieldsJson] = useState("");
   const savedDraft = useRef<Draft | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [terms, setTerms] = useState<FederationAgreement | null>(null);
-  const [invalid, setInvalid] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState<{ path: string; message: string } | null>(null);
   const [executionUserId, setExecutionUserId] = useState("");
+  useFederationDraft(!!json.trim() && json !== emptyFieldsJson);
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [page, setPage] = useState(0);
@@ -64,41 +68,40 @@ export function AgreementImport({
         ),
       ),
   });
-  const validate = () => {
-    try {
-      if (new TextEncoder().encode(json).length > 550000) {
-        setInvalid(t("federation.agreements.tooLarge"));
-        return;
-      }
-      const parsed = FederationAgreementSchema.safeParse(JSON.parse(json));
-      if (!parsed.success) {
-        const path = parsed.error.issues[0]?.path.join(".");
-        if (draft && path) {
-          const input = Array.from(
-            form.current?.querySelectorAll<HTMLInputElement>("[name]") ?? [],
-          ).find((field) => field.name === path);
-          input?.focus();
-        }
-        setInvalid(
-          t("federation.agreements.invalidTerms", {
-            fields: parsed.error.issues
-              .slice(0, 3)
-              .map((issue) => agreementIssueLabel(issue, t))
-              .join(", "),
-          }),
-        );
-        return;
-      }
-      if (parsed.data.sourceSiteId !== localSiteId && parsed.data.targetSiteId !== localSiteId) {
-        setInvalid(t("federation.agreements.wrongSite"));
-        return;
-      }
-      setTerms(parsed.data);
-      setInvalid(null);
-      setExecutionUserId("");
-    } catch {
-      setInvalid(t("federation.agreements.invalidJson"));
+  useEffect(() => {
+    if (invalid) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [invalid]);
+  const parseTerms = () => {
+    const input = parseTermsJson(json, t);
+    if (input.error) {
+      setInvalid({ path: draft ? "" : "json", message: input.error });
+      return null;
     }
+    const parsed = FederationAgreementSchema.safeParse(input.value);
+    if (parsed.success) return parsed.data;
+
+    const issues = parsed.error.issues;
+    setInvalid({
+      path: draft ? (issues[0]?.path.join(".") ?? "") : "json",
+      message: draft
+        ? agreementValidationMessage(issues.slice(0, 1), t, "fields")
+        : agreementValidationMessage(issues, t, "json"),
+    });
+    return null;
+  };
+  const validate = () => {
+    const parsed = parseTerms();
+    if (!parsed) return;
+    if (parsed.sourceSiteId !== localSiteId && parsed.targetSiteId !== localSiteId) {
+      setInvalid({
+        path: draft ? "sourceSiteId" : "json",
+        message: t("federation.agreements.wrongSite"),
+      });
+      return;
+    }
+    setTerms(parsed);
+    setInvalid(null);
+    setExecutionUserId("");
   };
   const supported = terms && supportedModes.includes(terms.mode);
   const expired = terms && Date.parse(terms.validUntil) <= Date.now();
@@ -119,17 +122,18 @@ export function AgreementImport({
                 setDraft(null);
                 return;
               }
-              try {
-                let next = savedDraft.current;
-                if (!next || json !== JSON.stringify(next, null, 2))
-                  next = json.trim()
-                    ? FederationAgreementSchema.parse(JSON.parse(json))
-                    : newAgreementDraft(localSiteId);
-                setDraft(next);
-                setJson(JSON.stringify(next, null, 2));
-              } catch {
-                setInvalid(t("federation.agreements.correctJson"));
+              let next = savedDraft.current;
+              if (!next || json !== JSON.stringify(next, null, 2)) {
+                if (json.trim()) {
+                  next = parseTerms();
+                } else {
+                  next = newAgreementDraft(localSiteId);
+                  setEmptyFieldsJson(JSON.stringify(next, null, 2));
+                }
               }
+              if (!next) return;
+              setDraft(next);
+              setJson(JSON.stringify(next, null, 2));
             }}
           >
             {t(draft ? "federation.agreements.termsJson" : "federation.agreements.editFields")}
@@ -137,6 +141,7 @@ export function AgreementImport({
           {draft ? (
             <AgreementFields
               draft={draft}
+              invalid={invalid}
               disabled={disabled}
               supportedModes={supportedModes}
               onChange={(next) => {
@@ -152,6 +157,8 @@ export function AgreementImport({
               </label>
               <Input
                 id={`${fieldId}-file`}
+                aria-invalid={invalid?.path === "file" || undefined}
+                aria-describedby={invalid?.path === "file" ? `${fieldId}-error` : undefined}
                 type="file"
                 accept="application/json,.json"
                 disabled={disabled}
@@ -160,7 +167,7 @@ export function AgreementImport({
                   const file = event.target.files?.[0];
                   if (!file) return;
                   if (file.size > 550000) {
-                    setInvalid(t("federation.agreements.tooLarge"));
+                    setInvalid({ path: "file", message: t("federation.agreements.tooLarge") });
                     return;
                   }
                   try {
@@ -171,7 +178,7 @@ export function AgreementImport({
                     }
                   } catch {
                     if (sequence === fileSequence.current)
-                      setInvalid(t("federation.agreements.readFailed"));
+                      setInvalid({ path: "file", message: t("federation.agreements.readFailed") });
                   }
                 }}
               />
@@ -180,6 +187,8 @@ export function AgreementImport({
               </label>
               <Textarea
                 id={`${fieldId}-json`}
+                aria-invalid={invalid?.path === "json" || undefined}
+                aria-describedby={invalid?.path === "json" ? `${fieldId}-error` : undefined}
                 value={json}
                 maxLength={550000}
                 rows={12}
@@ -188,13 +197,18 @@ export function AgreementImport({
                 onChange={(event) => {
                   fileSequence.current++;
                   setJson(event.target.value);
+                  setInvalid(null);
                 }}
               />
             </>
           )}
-          {invalid ? (
-            <p role="alert" className="text-sm text-status-failed">
-              {invalid}
+          {invalid && (!draft || !invalid.path) ? (
+            <p
+              id={`${fieldId}-error`}
+              role="alert"
+              className="text-sm text-status-failed [overflow-wrap:anywhere]"
+            >
+              {invalid.message}
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">

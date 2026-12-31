@@ -115,7 +115,9 @@ test("provisions an account, edits its name and confirms its deletion", async ()
   fireEvent.change(nativeControl(screen.getByLabelText("显示名称")), {
     target: { value: user.displayName },
   });
-  fireEvent.click(screen.getByRole("button", { name: "保存" }));
+  const save = screen.getByRole("button", { name: "保存" });
+  fireEvent.click(save);
+  fireEvent.click(save);
   await waitFor(() =>
     expect(api.post).toHaveBeenCalledWith("/platform/users", {
       email: user.email,
@@ -123,6 +125,8 @@ test("provisions an account, edits its name and confirms its deletion", async ()
     }),
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  expect(api.post).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByRole("button", { name: "编辑" }));
   fireEvent.change(nativeControl(screen.getByLabelText("显示名称")), {

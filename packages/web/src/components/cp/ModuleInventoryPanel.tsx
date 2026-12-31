@@ -32,6 +32,7 @@ import {
 } from "../../lib/cp-client";
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 import { ModuleScanPanel } from "./ModuleScanPanel";
 import { NativeAccessForm } from "./NativeAccessForm";
 
@@ -156,6 +157,11 @@ function Editor({
   return (
     <div className="space-y-2 text-sm">
       <p>{t("cp.modules.help")}</p>
+      <UnsavedChangesDialog
+        title={t("cp.modules.title")}
+        changed={() => busy || (draft !== null && draft.text !== lines(inventory.modules))}
+        saving={busy}
+      />
       <Textarea
         aria-label={t("cp.modules.title")}
         value={text}

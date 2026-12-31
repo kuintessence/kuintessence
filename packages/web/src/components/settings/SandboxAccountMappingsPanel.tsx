@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, KeyRound, Loader2, ServerCog, Star } from "lucide-react";
 import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,6 +14,7 @@ import {
   setDefaultSandboxAccountMapping,
   withdrawSandboxAccountMapping,
 } from "../../lib/sandbox-client";
+import { useFormMutation } from "../../lib/use-form-mutation";
 import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
@@ -68,22 +69,22 @@ export function SandboxAccountMappingsPanel() {
       queryClient.invalidateQueries({ queryKey: ["sandbox-account-mapping-review-queue"] }),
     ]);
   };
-  const requestMutation = useMutation({
+  const requestMutation = useFormMutation({
     mutationFn: requestSandboxAccountMapping,
-    onSuccess: () => {
-      setCandidateId("");
-      toast.success(t("sandbox.accounts.requested"));
+    onSuccess: () => toast.success(t("sandbox.accounts.requested")),
+    onError: (error, accountId) => {
+      setCandidateId(accountId);
+      toast.error(toUserFacingError(error, t("sandbox.accounts.requestFailed")));
     },
-    onError: (error) => toast.error(toUserFacingError(error, t("sandbox.accounts.requestFailed"))),
     onSettled: refresh,
   });
-  const withdrawMutation = useMutation({
+  const withdrawMutation = useFormMutation({
     mutationFn: withdrawSandboxAccountMapping,
     onSuccess: () => toast.success(t("sandbox.accounts.status.withdrawn")),
     onError: (error) => toast.error(toUserFacingError(error, t("sandbox.accounts.withdrawFailed"))),
     onSettled: refresh,
   });
-  const defaultMutation = useMutation({
+  const defaultMutation = useFormMutation({
     mutationFn: setDefaultSandboxAccountMapping,
     onSuccess: async () => {
       await refresh();
@@ -169,7 +170,11 @@ export function SandboxAccountMappingsPanel() {
               </ResourceSelectField>
               <Button
                 size="sm"
-                onClick={() => selectedCandidate && requestMutation.mutate(selectedCandidate.id)}
+                onClick={() => {
+                  if (!selectedCandidate) return;
+                  setCandidateId("");
+                  requestMutation.mutate(selectedCandidate.id);
+                }}
                 disabled={!selectedCandidate || requestMutation.isPending}
               >
                 {t("sandbox.accounts.request")}

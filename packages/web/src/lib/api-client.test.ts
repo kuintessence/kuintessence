@@ -277,6 +277,7 @@ describe("uploadFileToNetDrive", () => {
     };
     const fetchSpy = vi
       .fn()
+      .mockResolvedValueOnce(Response.json({ success: true }))
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -302,8 +303,13 @@ describe("uploadFileToNetDrive", () => {
       "workflows/drafts/draft-1/苹果硬件资料",
     );
 
-    const mintBody = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body)) as { path: string };
-    const commitBody = JSON.parse(String(fetchSpy.mock.calls[2]?.[1]?.body)) as { path: string };
+    expect(fetchSpy.mock.calls[0]?.[0]).toMatch(/\/netdrive\/upload-preflight$/);
+    expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({
+      path: committed.path,
+      size: committed.size,
+    });
+    const mintBody = JSON.parse(String(fetchSpy.mock.calls[1]?.[1]?.body)) as { path: string };
+    const commitBody = JSON.parse(String(fetchSpy.mock.calls[3]?.[1]?.body)) as { path: string };
     expect(mintBody.path).toBe(committed.path);
     expect(commitBody.path).toBe(committed.path);
   });

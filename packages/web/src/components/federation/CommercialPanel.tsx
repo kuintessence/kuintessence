@@ -45,6 +45,7 @@ import { CommercialRefundPanel } from "./CommercialRefundPanel";
 import { CommercialSettlementPanel } from "./CommercialSettlementPanel";
 import { CommercialTerms } from "./CommercialTerms";
 import { CommercialUsagePanel } from "./CommercialUsagePanel";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import {
   FederationAccessNotice,
   FederationEmpty,
@@ -66,7 +67,7 @@ export function CommercialPanel({
   scope: ApiOrganizationScope;
   switching: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const client = useQueryClient();
   const key = ["federation", "commercial", scope.organizationId, scope.authRevision];
   const readOnly = useMobileMutationBlocked(path);
@@ -108,9 +109,11 @@ export function CommercialPanel({
       ? capabilities.data.effectiveCapabilities
       : [];
   const canRead = grants.includes("agreement.read");
+  const { confirmDiscard, activationMode } = useFederationNavigation();
   const openDispute =
     !readOnly && grants.includes("dispute.open")
       ? (subject: CommercialDispute["subject"]) => {
+          if (!confirmDiscard()) return;
           setDisputeSubject(subject);
           setSection("disputes");
         }
@@ -216,6 +219,7 @@ export function CommercialPanel({
     mutation.reset();
     setConfirmation(action);
   };
+  useFederationDraft(false, !!confirmation && mutation.isPending);
   const refresh = () => {
     void capabilities.refetch();
     void context.refetch();
@@ -275,7 +279,9 @@ export function CommercialPanel({
           localSiteId={context.data.localSiteId}
           disabled={busy}
           onReview={(terms) => confirm({ kind: "sign", terms })}
-          onCancel={() => setCreating(false)}
+          onCancel={() => {
+            if (confirmDiscard()) setCreating(false);
+          }}
         />
       ) : selected ? (
         <>
@@ -283,7 +289,9 @@ export function CommercialPanel({
             className="self-start"
             variant="ghost"
             disabled={mutation.isPending}
-            onClick={() => setSelected(null)}
+            onClick={() => {
+              if (confirmDiscard()) setSelected(null);
+            }}
           >
             {t("federation.commercial.back")}
           </Button>
@@ -293,9 +301,11 @@ export function CommercialPanel({
             <p role="status">{t("federation.loading")}</p>
           ) : (
             <Tabs
+              activationMode={activationMode}
               key={detail.data.revisionId}
               value={section}
               onValueChange={(value) => {
+                if (value === section || !confirmDiscard()) return;
                 setSection(value);
                 setDisputeSubject(null);
                 setClosingRecord(null);
@@ -362,6 +372,7 @@ export function CommercialPanel({
                       return true;
                     if (tab === "payments" && detail.data.terms.consideration !== "paid")
                       return true;
+                    if (tab === section || !confirmDiscard()) return true;
                     setSection(tab);
                     return true;
                   }}
@@ -503,13 +514,16 @@ export function CommercialPanel({
                     !readOnly &&
                     grants.includes("attestation.recover") &&
                     detail.data.terms.agreement.mode === "bilateral_attested"
-                      ? (submissionId) =>
+                      ? (submissionId) => {
+                          if (activeRecovery?.submissionId === submissionId) return;
+                          if (activeRecovery && !confirmDiscard()) return;
                           setRecovering({
                             organizationId: scope.organizationId,
                             authRevision: scope.authRevision,
                             revisionId: detail.data.revisionId,
                             submissionId,
-                          })
+                          });
+                        }
                       : undefined
                   }
                 />
@@ -570,6 +584,7 @@ export function CommercialPanel({
                   onDraftBill={
                     canBill
                       ? (reportId) => {
+                          if (!confirmDiscard()) return;
                           setBillingReport(reportId);
                           setSection("bills");
                         }
@@ -593,6 +608,7 @@ export function CommercialPanel({
                   onOpenPayments={
                     detail.data.terms.consideration === "paid"
                       ? (billId) => {
+                          if (!confirmDiscard()) return;
                           setPaymentBill(billId);
                           setSection("payments");
                         }
@@ -601,6 +617,7 @@ export function CommercialPanel({
                   onDraftSettlement={
                     canSettle
                       ? (billId) => {
+                          if (!confirmDiscard()) return;
                           setSettlementBill(billId);
                           setSection("settlements");
                         }
@@ -620,6 +637,7 @@ export function CommercialPanel({
                   }
                   billId={settlementBill}
                   onOpenAdjustments={(settlementId) => {
+                    if (!confirmDiscard()) return;
                     setAdjustmentSettlement(settlementId);
                     setSection("adjustments");
                   }}
@@ -643,6 +661,7 @@ export function CommercialPanel({
                   busy={busy || detail.isFetching}
                   settlementId={adjustmentSettlement}
                   onOpenSettlement={(recordId) => {
+                    if (!confirmDiscard()) return;
                     setClosingRecord({ kind: "settlement", recordId });
                     setSettlementBill(undefined);
                     setPaymentBill(undefined);
@@ -659,6 +678,7 @@ export function CommercialPanel({
                   busy={busy || detail.isFetching}
                   billId={paymentBill}
                   onOpenBill={(recordId) => {
+                    if (!confirmDiscard()) return;
                     setClosingRecord({ kind: "bill", recordId });
                     setBillingReport(undefined);
                     setSection("bills");
@@ -697,6 +717,7 @@ export function CommercialPanel({
                   canSettle={canSettle}
                   busy={busy || detail.isFetching}
                   onOpenRecord={(kind, recordId) => {
+                    if (!confirmDiscard()) return;
                     setClosingRecord({ kind, recordId });
                     setBillingReport(undefined);
                     setSettlementBill(undefined);
@@ -744,7 +765,8 @@ export function CommercialPanel({
                         dateTime={row.createdAt}
                         className="block text-xs text-muted-foreground"
                       >
-                        {new Date(row.createdAt).toLocaleString()} · {row.revisionId.slice(0, 8)}
+                        {new Date(row.createdAt).toLocaleString(i18n?.language)} ·{" "}
+                        {row.revisionId.slice(0, 8)}
                       </time>
                     </span>
                     <span className="shrink-0 text-sm">

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
@@ -19,6 +19,7 @@ import {
 import { type SoftwareSection, softwareCatalogDestination } from "../../lib/software-navigation";
 import { carryListReturn } from "../../lib/use-list-history";
 import { useOrganizationContext } from "../../lib/use-organization-name";
+import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { ProviderOrganizationSelector } from "../cp/ProviderOrganizationSelector";
 import { Button } from "../ui/button";
@@ -26,6 +27,7 @@ import { PageHeader, PageShell } from "../ui/page";
 import { SpackCatalogPackageForm } from "./SpackCatalogPackageForm";
 import { SPACK_CATALOG_PAGE_SIZE } from "./spack-catalog";
 import { UsecasePackageForm } from "./UsecasePackageForm";
+import { useSoftwareMutation } from "./use-software-mutation";
 import { WorkflowTemplateForm } from "./WorkflowTemplateForm";
 
 function CreatePageShell({
@@ -65,9 +67,11 @@ export function SoftwareWorkflowTemplateCreatePage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const published = useRef(false);
-  const createTemplate = useMutation({
+  const isCurrentView = useWorkspaceGuard();
+  const createTemplate = useSoftwareMutation({
     mutationFn: createWorkflowTemplate,
     onSuccess: () => {
+      if (!isCurrentView()) return;
       toast.success(t("software.manage.templateCreated"));
       void queryClient.invalidateQueries({ queryKey: ["software-templates"] });
       published.current = true;
@@ -91,6 +95,7 @@ export function SoftwareUsecaseCreatePage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const published = useRef(false);
+  const isCurrentView = useWorkspaceGuard();
   const activeOrganizationId = useActiveOrganizationId();
   const [chosenOrganization, setChosenOrganization] = useState<string | null>();
   const publishTo = chosenOrganization === undefined ? activeOrganizationId : chosenOrganization;
@@ -118,10 +123,11 @@ export function SoftwareUsecaseCreatePage() {
     setSpackCatalogSource(value);
     setSpackCatalogPage(1);
   };
-  const createUsecase = useMutation({
+  const createUsecase = useSoftwareMutation({
     mutationFn: (payload: UsecasePackageCreate) =>
       createUsecasePackage(payload, publishTo ?? undefined),
     onSuccess: () => {
+      if (!isCurrentView()) return;
       toast.success(t("software.manage.usecaseCreated"));
       void queryClient.invalidateQueries({ queryKey: ["software-usecases"] });
       published.current = true;
@@ -168,16 +174,18 @@ export function SoftwareSpackCatalogCreatePage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const published = useRef(false);
+  const isCurrentView = useWorkspaceGuard();
   const activeOrganizationId = useActiveOrganizationId();
   const [chosenOrganization, setChosenOrganization] = useState<string | null>();
   const publishTo = chosenOrganization === undefined ? activeOrganizationId : chosenOrganization;
-  const createPackage = useMutation({
+  const createPackage = useSoftwareMutation({
     mutationFn: (payload: Parameters<typeof createSpackCatalogPackage>[0]) =>
       createSpackCatalogPackage(
         payload,
         payload.source === "vendor" ? (publishTo ?? undefined) : undefined,
       ),
     onSuccess: (_created, payload) => {
+      if (!isCurrentView()) return;
       toast.success(t("software.manage.catalogPackageCreated"));
       void queryClient.invalidateQueries({ queryKey: ["software-spack-catalog"] });
       published.current = true;

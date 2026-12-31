@@ -4,7 +4,7 @@ import {
   type SoftwareAccessRequest,
   type SoftwareAssetSummary,
 } from "@kuintessence/shared/browser";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Boxes,
@@ -93,6 +93,7 @@ import { PageHeader, PageShell } from "../ui/page";
 import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 import { LicenseEntitlementPanel } from "./EcosystemGovernancePanels";
 import { RecipeRepositoriesPanel } from "./RecipeRepositoriesPanel";
 import { SandboxScriptCatalog } from "./SandboxScriptCatalog";
@@ -106,6 +107,7 @@ import { SpackSoftwarePanel } from "./SpackSoftwarePanel";
 import { sourceLabel } from "./software-fields";
 import { SPACK_CATALOG_PAGE_SIZE } from "./spack-catalog";
 import { UsecasePackagesPanel } from "./UsecasePackagesPanel";
+import { useSoftwareMutation } from "./use-software-mutation";
 import { describeTemplate, WorkflowTemplatesPanel } from "./WorkflowTemplatesPanel";
 
 export { WORKFLOW_TEMPLATE_PAGE_SIZE } from "./SoftwareCatalogControls";
@@ -182,10 +184,9 @@ export function SoftwarePage() {
     if (isCurrentView()) toast.error(toUserFacingError(error, fallback));
   }
   const role = getAuthState().role;
-  const { canPublish, desktopRequired } = useSoftwarePublishingAccess();
+  const { canPublish, authorized, desktopRequired } = useSoftwarePublishingAccess();
   const canManagePlatform = role === "platform_admin" || role === "super_admin";
   const canManageOrganization = canPublish;
-  const canEditPlatform = canManagePlatform && !desktopRequired;
   const [managementOpen, setManagementOpen] = useState(false);
   const management = useRef<HTMLDetailsElement>(null);
   const reviewRequested = softwareHash.replace(/^#/, "") === "access-requests";
@@ -436,6 +437,7 @@ export function SoftwarePage() {
   const alreadyRequested = accessRequests.some(
     (request) =>
       request.asset.id === requestedAsset?.id &&
+      request.requesterOrgId === activeOrganizationId &&
       request.status === "pending" &&
       request.capability === "install" &&
       request.subject.kind === "user" &&
@@ -478,7 +480,7 @@ export function SoftwarePage() {
     void queryClient.invalidateQueries({ queryKey: ["software-mirror-cache-status"] });
     void queryClient.invalidateQueries({ queryKey: ["sandbox-scripts"] });
   };
-  const updateTemplate = useMutation({
+  const updateTemplate = useSoftwareMutation({
     mutationFn: ({ id, payload }: { id: string; payload: WorkflowTemplateUpdate }) =>
       updateWorkflowTemplate(id, payload),
     onSuccess: (template, variables) => {
@@ -491,12 +493,14 @@ export function SoftwarePage() {
     },
     onError: (err) => reportFailure(err, t("software.manage.updateFailed")),
   });
-  const updateCatalogPackage = useMutation({
+  const updateCatalogPackage = useSoftwareMutation({
     mutationFn: ({ id, payload }: { id: string; payload: SpackCatalogPackageUpdate }) =>
       updateSpackCatalogPackage(
         id,
         payload,
-        payload.source === "vendor" ? (activeOrganizationId ?? undefined) : undefined,
+        payload.source === "vendor"
+          ? (spackCatalogPackages.find((pkg) => pkg.id === id)?.ownerOrgId ?? undefined)
+          : undefined,
       ),
     onSuccess: () => {
       reportSuccess(t("software.manage.catalogPackageUpdated"));
@@ -504,7 +508,7 @@ export function SoftwarePage() {
     },
     onError: (err) => reportFailure(err, t("software.manage.updateFailed")),
   });
-  const removeCatalogPackage = useMutation({
+  const removeCatalogPackage = useSoftwareMutation({
     mutationFn: deleteSpackCatalogPackage,
     onSuccess: () => {
       reportSuccess(t("software.manage.catalogPackageDeleted"));
@@ -512,7 +516,7 @@ export function SoftwarePage() {
     },
     onError: (err) => reportFailure(err, t("software.manage.deleteFailed")),
   });
-  const updateUsecase = useMutation({
+  const updateUsecase = useSoftwareMutation({
     mutationFn: ({ id, payload }: { id: string; payload: UsecasePackageUpdate }) =>
       updateUsecasePackage(id, payload),
     onSuccess: (pkg, variables) => {
@@ -525,7 +529,7 @@ export function SoftwarePage() {
     },
     onError: (err) => reportFailure(err, t("software.manage.updateFailed")),
   });
-  const submitAsset = useMutation({
+  const submitAsset = useSoftwareMutation({
     mutationFn: (assetId: string) => submitSoftwareAsset(assetId),
     onSuccess: () => {
       reportSuccess(t("software.governance.submitted"));
@@ -541,7 +545,7 @@ export function SoftwarePage() {
     }
     reportFailure(error, t("software.governance.actionFailed"));
   }
-  const forkAsset = useMutation({
+  const forkAsset = useSoftwareMutation({
     mutationFn: forkOfficialSoftwareAsset,
     onSuccess: () => {
       reportSuccess(t("software.governance.forked"));
@@ -551,7 +555,7 @@ export function SoftwarePage() {
     onError: reportReviewError,
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["software-review-queue"] }),
   });
-  const completeGrants = useMutation({
+  const completeGrants = useSoftwareMutation({
     mutationFn: (asset: SoftwareAssetSummary) =>
       completeDownstreamSoftwareGrants({
         assetRef: { kind: asset.kind, id: asset.id },
@@ -564,7 +568,7 @@ export function SoftwarePage() {
     },
     onError: (err) => reportFailure(err, t("software.governance.actionFailed")),
   });
-  const requestAccess = useMutation({
+  const requestAccess = useSoftwareMutation({
     mutationFn: (asset: SoftwareAssetSummary) =>
       createSoftwareAccessRequest({
         assetRef: { kind: asset.kind, id: asset.id },
@@ -747,6 +751,11 @@ export function SoftwarePage() {
             dirty={!!requestReason}
             outsideDismissPolicy="when-pristine"
           >
+            <UnsavedChangesDialog
+              title={t("workflows.creation.leaveDetail")}
+              changed={() => !!requestReason.trim() || requestAccess.isPending}
+              saving={requestAccess.isPending}
+            />
             <DialogHeader>
               <DialogTitle>{t("software.access.requestInstall")}</DialogTitle>
               <DialogDescription className="[overflow-wrap:anywhere]">
@@ -848,7 +857,8 @@ export function SoftwarePage() {
             directoryLoading
           ) : (
             <WorkflowTemplatesPanel
-              canManage={canEditPlatform}
+              canManage={canManagePlatform}
+              readOnly={desktopRequired}
               favorites={favorites}
               hasFilter={hasTemplateFilter}
               hasNext={templatePageResult?.hasNext ?? false}
@@ -878,7 +888,8 @@ export function SoftwarePage() {
             directoryLoading
           ) : (
             <UsecasePackagesPanel
-              canManage={canManageOrganization}
+              canManage={authorized}
+              readOnly={desktopRequired}
               catalog={spackCatalog}
               catalogSearch={spackCatalogSearch}
               catalogSource={spackCatalogSource}
@@ -920,8 +931,9 @@ export function SoftwarePage() {
             directoryLoading
           ) : (
             <SpackSoftwarePanel
-              canManage={canManageOrganization}
-              canManagePlatform={canEditPlatform}
+              canManage={authorized}
+              canManagePlatform={canManagePlatform}
+              readOnly={desktopRequired}
               favorites={favorites}
               activeOrganizationId={activeOrganizationId}
               removeCatalogPackage={(id, onSuccess) =>
@@ -929,7 +941,7 @@ export function SoftwarePage() {
               }
               removeCatalogPackagePending={removeCatalogPackage.isPending}
               canRequestAccess={canRequestAccess}
-              canSubmitAssets={canSubmitAssets}
+              canSubmitAssets={canSubmitAssets && !submitAsset.isPending}
               requestAccess={(asset) => {
                 if (!canRequestAccess) return;
                 requestAccess.reset();
@@ -1257,7 +1269,7 @@ function SoftwareGovernancePanel({
     refetchInterval: script ? 15000 : false,
   });
   const latestTest = scriptReview.data?.scriptTest;
-  const decisionMutation = useMutation({
+  const decisionMutation = useSoftwareMutation({
     mutationFn: async () => {
       const reason = opinion.trim();
       if (!selected || !current || !reason) throw new Error(t("software.governance.changed"));
@@ -1445,6 +1457,11 @@ function SoftwareGovernancePanel({
             dirty={Boolean(opinion.trim())}
             outsideDismissPolicy="when-pristine"
           >
+            <UnsavedChangesDialog
+              title={t("workflows.creation.leaveDetail")}
+              changed={() => !!opinion.trim() || busy}
+              saving={busy}
+            />
             <DialogHeader>
               <DialogTitle>
                 {t("software.governance.confirmDecision", {

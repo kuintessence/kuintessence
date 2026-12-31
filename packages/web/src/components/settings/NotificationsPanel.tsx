@@ -111,6 +111,7 @@ function DeliverySettings({ account }: { account: string }) {
             <Input
               {...props}
               type="url"
+              autoComplete="off"
               pattern="https://.+"
               maxLength={2048}
               value={address}

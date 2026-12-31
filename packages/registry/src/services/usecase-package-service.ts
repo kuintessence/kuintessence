@@ -600,11 +600,20 @@ function escapeLike(value: string): string {
 }
 
 async function findByIdentity(
-  db: PgDb | PgTransaction,
+  db: PgTransaction,
   name: string,
   version: string,
   scope: UsecasePackageScope,
 ) {
+  const owner =
+    scope.namespace === "org"
+      ? scope.ownerOrgId
+      : scope.namespace === "user"
+        ? scope.ownerSubject
+        : "";
+  // Serialize both create and publish-new-version before checking the immutable identity.
+  const identity = JSON.stringify(["usecase", scope.namespace, owner, name, version]);
+  await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${identity}, 0))`);
   const filters = [
     eq(usecasePackages.name, name),
     eq(usecasePackages.version, version),

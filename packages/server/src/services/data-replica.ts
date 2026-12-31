@@ -95,7 +95,11 @@ async function source(
   )
     throw forbidden();
   const expiry = await disclosureExpiry(tx, actor, asset.id, versionId, now);
-  if (expiry === null) throw forbidden();
+  if (expiry === null) {
+    throw new AppError(ErrorCode.FORBIDDEN, "DATA_REPLICA_AUTHORITY_CHANGED", 403, {
+      reason: "DATA_REPLICA_DISCLOSURE_REQUIRED",
+    });
+  }
   const manifest = await tx
     .select()
     .from(dataAssetManifestEntries)
@@ -214,6 +218,8 @@ function view(task: Task, location: Location): DataAssetReplica {
     siteId: task.targetSiteId,
     clusterId: task.targetClusterId ?? "",
     status: task.status as DataAssetReplica["status"],
+    cleanupPending: task.cleanupPending,
+    disclosureRequired: task.errorMessage === "DATA_REPLICA_DISCLOSURE_REQUIRED",
     locationKind: "cp-local",
     verifiedAt: task.verifiedAt,
   };
@@ -235,7 +241,14 @@ async function finish(
   location: Location,
   status: string,
   now: Date,
+  cause?: AppError,
 ) {
+  const details = cause?.details;
+  const disclosureRequired =
+    details &&
+    typeof details === "object" &&
+    "reason" in details &&
+    details.reason === "DATA_REPLICA_DISCLOSURE_REQUIRED";
   await tx
     .update(dataReplicas)
     .set({
@@ -246,6 +259,7 @@ async function finish(
       leaseUntil: null,
       verifiedAt: null,
       cleanupPending: true,
+      errorMessage: disclosureRequired ? "DATA_REPLICA_DISCLOSURE_REQUIRED" : null,
     })
     .where(eq(dataReplicas.id, task.id));
   await tx
@@ -544,7 +558,7 @@ export class DataReplicaCoordinator {
           );
         } catch (err) {
           if (!(err instanceof AppError)) throw err;
-          await finish(tx, task, location, "failed", now);
+          await finish(tx, task, location, "failed", now, err);
           return;
         }
       }
@@ -632,8 +646,7 @@ export class DataReplicaCoordinator {
       const row = await taskRow(tx, range.replicaId);
       const now = this.clock();
       if (
-        !row ||
-        row.task.status !== "syncing" ||
+        row?.task.status !== "syncing" ||
         row.task.attemptId !== range.attemptId ||
         !row.task.leaseUntil ||
         row.task.leaseUntil <= now ||
@@ -752,7 +765,7 @@ export class DataReplicaCoordinator {
         );
       } catch (err) {
         if (!(err instanceof AppError)) throw err;
-        await finish(tx, task, location, "failed", now);
+        await finish(tx, task, location, "failed", now, err);
         return;
       }
       const files = new Map(receipt.files.map((f) => [f.relativePath, f]));

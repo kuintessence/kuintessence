@@ -76,7 +76,7 @@ function sameRecording(left: RecordingIdentity, right: RecordingIdentity) {
 }
 
 export function SshRecordingPlayer({ readOnly = false }: { readOnly?: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [agentId, setAgentId] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [status, setStatus] = useState<Status>("idle");
@@ -272,7 +272,7 @@ export function SshRecordingPlayer({ readOnly = false }: { readOnly?: boolean })
                   </span>
                   <span className="block truncate text-muted-foreground">
                     {fmtDuration(rec.durationMs)}, {fmtBytes(rec.sizeBytes)},{" "}
-                    {new Date(rec.endedAt).toLocaleString()}
+                    {new Date(rec.endedAt).toLocaleString(i18n?.language)}
                   </span>
                 </span>
                 <Play className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />

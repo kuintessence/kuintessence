@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, RefreshCw, ShieldOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ProtectedRoute } from "../../components/ProtectedRoute";
+import { SchedulingForm } from "../../components/SchedulingOrganization";
 import { Button } from "../../components/ui/button";
 import { PageHeader, PageShell } from "../../components/ui/page";
 import { NewWorkflowPage } from "../../components/workflows/NewWorkflowPage";
@@ -64,5 +65,9 @@ function WorkflowCreationRoute() {
       </PageShell>
     );
   }
-  return <NewWorkflowPage />;
+  return (
+    <SchedulingForm>
+      <NewWorkflowPage />
+    </SchedulingForm>
+  );
 }

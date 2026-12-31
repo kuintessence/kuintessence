@@ -24,6 +24,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { AgreementFact } from "./AgreementTerms";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import {
   FederationAccessNotice,
   FederationEmpty,
@@ -33,6 +34,10 @@ import {
 } from "./FederationLayout";
 import { FederationTaskCreate } from "./FederationTaskCreate";
 import { FederationTaskDetail } from "./FederationTaskDetail";
+
+function submissionDenied(error: unknown) {
+  return error instanceof ApiError && (error.status === 403 || error.code === "POLICY_DENIED");
+}
 
 export function FederationTasksPanel(props: { scope: ApiOrganizationScope; switching: boolean }) {
   return (
@@ -126,6 +131,11 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
         throw new Error("Delegation response mismatch");
       return row.operationId;
     },
+    onError: (error) => {
+      if (submissionDenied(error)) {
+        void capabilities.refetch();
+      }
+    },
     onSuccess: async (operationId) => {
       setConfirming(false);
       setCreating(false);
@@ -134,9 +144,18 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
       await client.invalidateQueries({ queryKey: key });
     },
   });
+  const { confirmDiscard } = useFederationNavigation();
+  useFederationDraft(!!draft, !!draft && submit.isPending);
+  const denied = submissionDenied(submit.error);
   const uncertain =
     submit.isError &&
-    !(submit.error instanceof ApiError && [400, 403, 409].includes(submit.error.status));
+    !denied &&
+    !(submit.error instanceof ApiError && [400, 409].includes(submit.error.status));
+  const submissionError = denied
+    ? "federation.tasks.submissionDenied"
+    : uncertain
+      ? "federation.tasks.unknown"
+      : "federation.tasks.failed";
   const busy =
     switching ||
     capabilities.isFetching ||
@@ -205,7 +224,9 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
               localSiteId={context.data.localSiteId}
               supportedModes={context.data.supportedModes}
               disabled={busy || !!draft || !canPrepare}
-              onCancel={() => setCreating(false)}
+              onCancel={() => {
+                if (confirmDiscard()) setCreating(false);
+              }}
               onReview={(value) => {
                 focus.current =
                   document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -224,7 +245,7 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
               </dl>
               {submit.isError && !confirming ? (
                 <p role="alert">
-                  {t(uncertain ? "federation.tasks.unknown" : "federation.tasks.failed")}
+                  {t(submissionError)}
                   {submit.error instanceof ApiError ? ` (${submit.error.code})` : ""}
                 </p>
               ) : null}
@@ -371,7 +392,7 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
             ) : null}
             {submit.isError ? (
               <p role="alert">
-                {t(uncertain ? "federation.tasks.unknown" : "federation.tasks.failed")}
+                {t(submissionError)}
                 {submit.error instanceof ApiError ? ` (${submit.error.code})` : ""}
               </p>
             ) : null}

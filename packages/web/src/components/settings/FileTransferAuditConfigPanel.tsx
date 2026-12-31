@@ -3,7 +3,7 @@ import type {
   FileTransferDownloadEvidenceMode,
 } from "@kuintessence/shared/browser";
 import { AlertTriangle, Loader2, Save } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api } from "../../lib/api-client";
@@ -13,6 +13,7 @@ import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 
 interface FormState {
   userPlatformRetentionDays: string;
@@ -53,7 +54,9 @@ export function FileTransferAuditConfigPanel({
     document.getElementById(id)?.focus();
   }
 
-  const loadFailedLabel = t("settings.operations.fileTransferAudit.loadFailed");
+  const onLoadError = useEffectEvent((error: unknown) => {
+    setLoadError(toUserFacingError(error, t("settings.operations.fileTransferAudit.loadFailed")));
+  });
   useEffect(() => {
     if (loadError) return;
     let cancelled = false;
@@ -68,12 +71,12 @@ export function FileTransferAuditConfigPanel({
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        setLoadError(toUserFacingError(error, loadFailedLabel));
+        onLoadError(error);
       });
     return () => {
       cancelled = true;
     };
-  }, [loadFailedLabel, loadError]);
+  }, [loadError]);
 
   if (loadError) {
     return (
@@ -153,6 +156,11 @@ export function FileTransferAuditConfigPanel({
         <CardTitle>{t("settings.operations.fileTransferAudit.title")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4" onChange={() => setInvalidField(null)}>
+        <UnsavedChangesDialog
+          title={t("settings.operations.fileTransferAudit.title")}
+          changed={() => saving || JSON.stringify(form) !== JSON.stringify(toForm(config))}
+          saving={saving}
+        />
         <div className="grid gap-4 md:grid-cols-2">
           <RetentionField
             id="user-platform-retention-days"

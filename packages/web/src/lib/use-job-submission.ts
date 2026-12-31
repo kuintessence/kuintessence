@@ -49,6 +49,7 @@ export function useJobSubmission(draftKey?: string | null) {
         // The in-memory intent still protects retries when storage is unavailable.
       }
     }
+    if (!isCurrentView()) throw new Error("Submission context changed");
     const intent = { key, signature };
     pending.current = intent;
     const receipt = await api.post<T>(path, body, undefined, key);

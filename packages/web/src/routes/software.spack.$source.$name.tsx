@@ -3,12 +3,25 @@ import { SoftwareSpackDetailPage } from "../components/software/SoftwareDetailPa
 
 function SoftwareSpackDetailRoute() {
   const { name, source } = Route.useParams();
-  const { usecaseId } = Route.useSearch();
-  return <SoftwareSpackDetailPage name={name} source={source} usecaseId={usecaseId} />;
+  const { usecaseId, packageId } = Route.useSearch();
+  return (
+    <SoftwareSpackDetailPage
+      name={name}
+      source={source}
+      usecaseId={usecaseId}
+      packageId={packageId}
+    />
+  );
 }
 
 export const Route = createFileRoute("/software/spack/$source/$name")({
-  validateSearch: (search: Record<string, unknown>): { usecaseId?: string } =>
-    typeof search.usecaseId === "string" && search.usecaseId ? { usecaseId: search.usecaseId } : {},
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { usecaseId?: string; packageId?: string } => ({
+    usecaseId:
+      typeof search.usecaseId === "string" && search.usecaseId ? search.usecaseId : undefined,
+    packageId:
+      typeof search.packageId === "string" && search.packageId ? search.packageId : undefined,
+  }),
   component: SoftwareSpackDetailRoute,
 });

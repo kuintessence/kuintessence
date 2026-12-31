@@ -1,10 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { ApiError, api } from "../../lib/api-client";
+import { useFormMutation } from "../../lib/use-form-mutation";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
@@ -85,7 +86,7 @@ function Memberships({ organizationId }: { organizationId: string | null }) {
       ),
     enabled: editor !== null && editor.existing === null,
   });
-  const mutation = useMutation({
+  const mutation = useFormMutation({
     mutationFn: (
       change:
         | { action: "save"; userId: string; orgId: string; role: MemberRole; createOnly: boolean }
@@ -155,7 +156,11 @@ function Memberships({ organizationId }: { organizationId: string | null }) {
           >
             <RefreshCw />
           </Button>
-          <Button size="sm" disabled={mobileReadOnly} onClick={() => startEdit(null)}>
+          <Button
+            size="sm"
+            disabled={mobileReadOnly || mutation.isPending}
+            onClick={() => startEdit(null)}
+          >
             <Plus />
 
             {t("adminAccess.add")}
@@ -214,7 +219,7 @@ function Memberships({ organizationId }: { organizationId: string | null }) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    disabled={mobileReadOnly}
+                    disabled={mobileReadOnly || mutation.isPending}
                     aria-label={t("adminAccess.editMember", {
                       name: member.displayName || member.email || member.userId,
                     })}
@@ -226,7 +231,7 @@ function Memberships({ organizationId }: { organizationId: string | null }) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    disabled={mobileReadOnly}
+                    disabled={mobileReadOnly || mutation.isPending}
                     aria-label={t("adminAccess.removeMember", {
                       name: member.displayName || member.email || member.userId,
                     })}

@@ -74,27 +74,58 @@ export const FederationAgreementSchema = z
   })
   .superRefine((value, ctx) => {
     if (value.attestationLimits && value.mode !== "bilateral_attested")
-      ctx.addIssue({ code: "custom", message: "Attestation limits require attested cooperation" });
+      ctx.addIssue({
+        code: "custom",
+        path: ["attestationLimits"],
+        message: "Attestation limits require attested cooperation",
+      });
     if (value.sourceSiteId === value.targetSiteId)
-      ctx.addIssue({ code: "custom", message: "Cooperation requires different sites" });
+      ctx.addIssue({
+        code: "custom",
+        path: ["targetSiteId"],
+        message: "Cooperation requires different sites",
+      });
     if (Date.parse(value.validUntil) <= Date.parse(value.validFrom))
-      ctx.addIssue({ code: "custom", message: "Agreement interval must be positive" });
+      ctx.addIssue({
+        code: "custom",
+        path: ["validUntil"],
+        message: "Agreement interval must be positive",
+      });
     if (BigInt(value.maxTaskAmount) > BigInt(value.budgetLimit))
-      ctx.addIssue({ code: "custom", message: "Task limit exceeds budget" });
+      ctx.addIssue({
+        code: "custom",
+        path: ["maxTaskAmount"],
+        message: "Task limit exceeds budget",
+      });
     if (
       value.resultPolicy &&
       Date.parse(value.resultPolicy.availableUntil) <= Date.parse(value.validFrom)
     )
       ctx.addIssue({
         code: "custom",
+        path: ["resultPolicy", "availableUntil"],
         message: "Result release deadline must follow agreement start",
       });
     const targets = value.executionTargets ?? [];
-    if (new Set(targets.map((target) => target.queueId)).size !== targets.length)
-      ctx.addIssue({ code: "custom", message: "Execution queues must be unique" });
-    if (value.templates.some((ref) => ref.kind !== "workflow" && ref.kind !== "script"))
+    const queueIds = new Set<string>();
+    for (const [index, target] of targets.entries()) {
+      if (queueIds.has(target.queueId)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["executionTargets", index, "queueId"],
+          message: "Execution queues must be unique",
+        });
+        break;
+      }
+      queueIds.add(target.queueId);
+    }
+    const invalidTemplate = value.templates.findIndex(
+      (ref) => ref.kind !== "workflow" && ref.kind !== "script",
+    );
+    if (invalidTemplate !== -1)
       ctx.addIssue({
         code: "custom",
+        path: ["templates", invalidTemplate, "kind"],
         message: "Executable templates must be workflows or scripts",
       });
   });

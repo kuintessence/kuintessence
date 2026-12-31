@@ -19,7 +19,7 @@ import {
   SoftwareAssetPayloadSchema,
   type workflowDsl,
 } from "@kuintessence/shared";
-import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 import { sandboxRuntimeContractKey } from "./license-runtime-governance";
 import { hashSandboxScript } from "./sandbox-script";
 
@@ -51,8 +51,7 @@ interface RuntimeTarget {
   schedulerType: string;
 }
 
-function activeMappingCondition() {
-  const now = new Date(Date.now());
+export function activeMappingCondition(now: Date | SQL = new Date(Date.now())) {
   return and(
     eq(userClusterAccountMappings.status, "approved"),
     isNull(userClusterAccountMappings.revokedAt),
@@ -395,7 +394,8 @@ export class SandboxExecutionResolver {
   ): Promise<boolean> {
     if (["revoked", "archived"].includes(asset.lifecycle)) return false;
     if (asset.ownerUserId === userId) return true;
-    if (asset.visibility === "platform-public" && asset.lifecycle === "published") return true;
+    if (asset.lifecycle !== "published" || asset.visibility === "hidden") return false;
+    if (asset.visibility === "platform-public") return true;
     const orgQuery = this.db
       .select({ orgId: userOrgMemberships.orgId })
       .from(userOrgMemberships)

@@ -7,6 +7,16 @@
 import { formatDistanceStrict } from "date-fns";
 import { enUS, zhCN } from "date-fns/locale";
 
+export function formatDateTime(
+  value: string,
+  language: string,
+  options?: Intl.DateTimeFormatOptions,
+): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString(language, options);
+}
+
 /**
  * Friendly relative time, e.g. "5 minutes ago".
  *
@@ -95,4 +105,8 @@ export function compactUuid(value: string): string {
 
 export function formatVersion(version: string): string {
   return /^[0-9]/.test(version) ? `v${version}` : version;
+}
+
+export function formatVersionedName({ name, version }: { name: string; version?: string }): string {
+  return version ? `${name} · ${formatVersion(version)}` : name;
 }

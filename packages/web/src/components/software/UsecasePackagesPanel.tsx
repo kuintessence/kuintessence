@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { Edit3, Eye, FlaskConical, Save, Undo2 } from "lucide-react";
+import { Edit3, Eye, FlaskConical } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { formatVersion } from "../../lib/format";
+import { formatVersion, formatVersionedName } from "../../lib/format";
 import type {
   SpackCatalog,
   SpackCatalogPackage,
@@ -15,14 +15,6 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
-import {
-  Sheet,
-  SheetBody,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "../ui/sheet";
 import { CatalogEmptyState } from "./CatalogEmptyState";
 import {
   cardActionLayerClass,
@@ -33,6 +25,7 @@ import {
 import { SmallEmpty } from "./SmallEmpty";
 import { SoftwareCardGrid } from "./SoftwareCardGrid";
 import { FavoriteButton, favoriteKey, ServerPagination } from "./SoftwareCatalogControls";
+import { SoftwareEditSheet } from "./SoftwareEditSheet";
 import { CatalogPackagePickerField, SpackCatalogPickerDialog } from "./SpackCatalogPicker";
 import { SpackSpecPickerField } from "./SpackSpecPicker";
 import { optionalText, suggestNextTemplateVersion } from "./software-fields";
@@ -48,6 +41,7 @@ import {
 
 export function UsecasePackagesPanel({
   canManage,
+  readOnly,
   catalog,
   catalogSearch,
   catalogSource,
@@ -66,6 +60,7 @@ export function UsecasePackagesPanel({
   usecases,
 }: {
   canManage: boolean;
+  readOnly: boolean;
   catalog: SpackCatalog | null;
   catalogSearch: string;
   catalogSource: SpackCatalogSourceFilter;
@@ -98,7 +93,7 @@ export function UsecasePackagesPanel({
               actionTo="/software/usecases/new"
               description={t("software.usecaseEmptyDescription")}
               icon={<FlaskConical />}
-              showAction={canManage}
+              showAction={canManage && !readOnly}
               testId="software-usecase-empty"
               title={t("software.usecaseEmptyTitle")}
             />
@@ -119,7 +114,7 @@ export function UsecasePackagesPanel({
                   <UsecaseCard
                     key={pkg.id}
                     favorite={favorites.has(key)}
-                    onEdit={canManage ? () => setEditingId(pkg.id) : undefined}
+                    onEdit={canManage && !readOnly ? () => setEditingId(pkg.id) : undefined}
                     onToggleFavorite={() => toggleFavorite(key)}
                     pkg={pkg}
                   />
@@ -138,37 +133,22 @@ export function UsecasePackagesPanel({
         )}
       </div>
       {canManage && editingUsecase ? (
-        <Sheet
-          open={true}
-          onOpenChange={(open) => !open && !updateUsecasePending && setEditingId(null)}
-        >
-          <SheetContent
-            width="max-w-2xl"
-            data-testid="software-usecase-edit-sheet"
-            dismissible={!updateUsecasePending}
-          >
-            <SheetHeader>
-              <SheetTitle>{t("software.manage.publishUsecaseVersion")}</SheetTitle>
-              <SheetDescription className="sr-only">{editingUsecase.name}</SheetDescription>
-            </SheetHeader>
-            <SheetBody>
-              <UsecasePackageEditForm
-                catalog={catalog}
-                catalogSearch={catalogSearch}
-                catalogSource={catalogSource}
-                isPending={updateUsecasePending}
-                pkg={editingUsecase}
-                onCancel={() => setEditingId(null)}
-                onSubmit={(payload) => {
-                  updateUsecase(editingUsecase.id, payload, () => setEditingId(null));
-                }}
-                setCatalogPage={setCatalogPage}
-                setCatalogSearch={setCatalogSearch}
-                setCatalogSource={setCatalogSource}
-              />
-            </SheetBody>
-          </SheetContent>
-        </Sheet>
+        <UsecasePackageEditForm
+          key={editingUsecase.id}
+          catalog={catalog}
+          catalogSearch={catalogSearch}
+          catalogSource={catalogSource}
+          isPending={updateUsecasePending}
+          readOnly={readOnly}
+          pkg={editingUsecase}
+          onCancel={() => setEditingId(null)}
+          onSubmit={(payload) => {
+            updateUsecase(editingUsecase.id, payload, () => setEditingId(null));
+          }}
+          setCatalogPage={setCatalogPage}
+          setCatalogSearch={setCatalogSearch}
+          setCatalogSource={setCatalogSource}
+        />
       ) : null}
     </div>
   );
@@ -187,6 +167,7 @@ function UsecaseCard({
 }) {
   const { t } = useTranslation();
   const softwareLabel = softwareSummary(pkg);
+  const label = formatVersionedName(pkg);
   const moduleName = pkg.spec.software.kind === "Spack" ? pkg.spec.software.moduleName : null;
   const compiler = pkg.spec.software.kind === "Spack" ? pkg.spec.software.compiler : null;
   const variantRef = pkg.spec.software.kind === "Spack" ? pkg.spec.software.variantRef : null;
@@ -200,7 +181,7 @@ function UsecaseCard({
         to="/software/usecases/$usecaseId"
         params={{ usecaseId: pkg.id }}
         className={cardSurfaceLinkClass}
-        aria-label={`${t("software.manage.view")}: ${pkg.name}`}
+        aria-label={`${t("software.manage.view")}: ${label}`}
         data-testid={`software-usecase-card-surface-${pkg.id}`}
       />
       <div className={`flex items-start justify-between gap-3 ${cardContentLayerClass}`}>
@@ -208,11 +189,7 @@ function UsecaseCard({
           <div className="truncate text-sm font-semibold">{pkg.name}</div>
         </div>
         <div className={`flex shrink-0 items-center gap-1 ${cardActionLayerClass}`}>
-          <FavoriteButton
-            name={`${pkg.name} ${formatVersion(pkg.version)}`}
-            active={favorite}
-            onClick={onToggleFavorite}
-          />
+          <FavoriteButton name={label} active={favorite} onClick={onToggleFavorite} />
           <Badge variant="outline">{formatVersion(pkg.version)}</Badge>
         </div>
       </div>
@@ -231,6 +208,7 @@ function UsecaseCard({
       <div className={`mt-auto flex flex-wrap gap-1.5 pt-1 ${cardActionLayerClass}`}>
         <Button asChild variant="outline" size="sm" data-testid={`software-view-usecase-${pkg.id}`}>
           <Link
+            aria-label={`${t("software.manage.view")}: ${label}`}
             state={carryListReturn}
             to="/software/usecases/$usecaseId"
             params={{ usecaseId: pkg.id }}
@@ -240,7 +218,12 @@ function UsecaseCard({
           </Link>
         </Button>
         {onEdit ? (
-          <Button variant="outline" size="sm" onClick={onEdit}>
+          <Button
+            aria-label={`${t("software.manage.edit")}: ${label}`}
+            variant="outline"
+            size="sm"
+            onClick={onEdit}
+          >
             <Edit3 />
             {t("software.manage.edit")}
           </Button>
@@ -255,6 +238,7 @@ function UsecasePackageEditForm({
   catalogSearch,
   catalogSource,
   isPending,
+  readOnly,
   onCancel,
   onSubmit,
   pkg,
@@ -266,6 +250,7 @@ function UsecasePackageEditForm({
   catalogSearch: string;
   catalogSource: SpackCatalogSourceFilter;
   isPending: boolean;
+  readOnly: boolean;
   onCancel: () => void;
   onSubmit: (payload: UsecasePackageUpdate) => void;
   pkg: UsecasePackage;
@@ -275,14 +260,18 @@ function UsecasePackageEditForm({
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const packages = catalog?.packages ?? [];
   const currentSoftware = pkg.spec.software;
-  const initialPackage =
-    currentSoftware.kind === "Spack" ? findCatalogPackage(packages, currentSoftware) : null;
+  // Keep the original binding stable across package searches and pagination.
+  const [initialPackage] = useState(() =>
+    currentSoftware.kind === "Spack"
+      ? findCatalogPackage(catalog?.packages ?? [], currentSoftware)
+      : null,
+  );
   const [name, setName] = useState(pkg.name);
-  const [version, setVersion] = useState(
+  const [initialVersion] = useState(
     () => pkg.suggestedVersion ?? suggestNextTemplateVersion(pkg.version),
   );
+  const [version, setVersion] = useState(initialVersion);
   const [description, setDescription] = useState(pkg.description ?? "");
   const [commandFile, setCommandFile] = useState(pkg.spec.usecase.commandFile);
   const [confirmRemoval, setConfirmRemoval] = useState(false);
@@ -328,20 +317,29 @@ function UsecasePackageEditForm({
     changedArgument &&
       t(removing ? "software.manage.removingInput" : "software.manage.inputDescriptor"),
   ].filter(Boolean);
+  const dirty =
+    name !== pkg.name ||
+    version !== initialVersion ||
+    description !== (pkg.description ?? "") ||
+    commandFile !== original.usecase.commandFile ||
+    inputDescriptor !== (previousArgument?.descriptor ?? "") ||
+    argumentFormat !== (previousArgument?.valueFormat ?? "{}") ||
+    Boolean(changedSoftware);
   return (
-    <form
-      className="kq-field-grid grid-cols-1"
-      data-testid={`software-usecase-edit-form-${pkg.id}`}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (
-          !name.trim() ||
-          !version.trim() ||
-          !commandFile.trim() ||
-          (removing && !confirmRemoval) ||
-          isPending
-        )
-          return;
+    <SoftwareEditSheet
+      title={t("software.manage.publishUsecaseVersion")}
+      description={pkg.name}
+      sheetTestId="software-usecase-edit-sheet"
+      formTestId={`software-usecase-edit-form-${pkg.id}`}
+      dirty={dirty}
+      isPending={isPending}
+      readOnly={readOnly}
+      submitLabel={t("software.manage.publishVersion")}
+      submitDisabled={
+        (removing && !confirmRemoval) || !version.trim() || !name.trim() || !commandFile.trim()
+      }
+      onCancel={onCancel}
+      onSubmit={() => {
         const spec = {
           ...original,
           usecase: { ...original.usecase, commandFile: commandFile.trim() },
@@ -484,27 +482,7 @@ function UsecasePackageEditForm({
           </label>
         )}
       </div>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={onCancel} disabled={isPending}>
-          <Undo2 />
-          {t("software.manage.cancel")}
-        </Button>
-        <Button
-          type="submit"
-          size="sm"
-          disabled={
-            isPending ||
-            (removing && !confirmRemoval) ||
-            !version.trim() ||
-            !name.trim() ||
-            !commandFile.trim()
-          }
-        >
-          <Save />
-          {t("software.manage.publishVersion")}
-        </Button>
-      </div>
-    </form>
+    </SoftwareEditSheet>
   );
 }
 
@@ -532,8 +510,10 @@ function findCatalogPackage(
     : undefined;
   if (byRef) return byRef;
   const packageName = spackPackageNameFromSpecName(software.name);
-  const byName = packages.find((item) => item.name === packageName);
-  if (byName) return byName;
+  if (!software.variantRef) {
+    const matches = packages.filter((item) => item.name === packageName);
+    if (matches.length === 1) return matches[0] ?? null;
+  }
   if (!packageName) return null;
   const refParts = software.variantRef?.split(":") ?? [];
   const source =

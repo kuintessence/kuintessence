@@ -24,7 +24,7 @@ import {
 } from "../ui/dialog";
 import { AgreementFact } from "./AgreementTerms";
 import { FederationFailure } from "./FederationFailure";
-import { FederationRefreshNotice } from "./FederationLayout";
+import { FederationLoadError, FederationRefreshNotice } from "./FederationLayout";
 
 type Action =
   | { kind: "retry" | "cancel" | "cancel-retry" }
@@ -121,6 +121,24 @@ export function FederationTaskDetail({
     },
     refetchOnWindowFocus: false,
   });
+  // Only importing depends on a current manifest. A failed lookup must leave
+  // task status, cancellation and independent transfers accessible.
+  const transferUnavailable = imports.isError || imports.isFetching;
+  const manifestFailed = showResults && canReadResults && federationReadFailed(results);
+  const retryImportId = uncertain?.kind === "import" ? uncertain.id : null;
+  const canImport =
+    canReadResults &&
+    showResults &&
+    results.isSuccess &&
+    !results.isFetching &&
+    imports.isSuccess &&
+    !imports.isFetching &&
+    !imports.data.data.some(
+      (item) =>
+        item.id !== retryImportId &&
+        item.state !== "cancelled" &&
+        item.manifestDigest === results.data.report.manifestDigest,
+    );
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: key });
   };
@@ -132,7 +150,10 @@ export function FederationTaskDetail({
     mutationFn: async (action: Action) => {
       if (!allowed.current.writable || !allowed.current.grants.includes(required(action)) || !row)
         throw new Error("Task operation unavailable");
+      if (required(action) === "result.read" && transferUnavailable)
+        throw new Error("Result transfers unavailable");
       if (action.kind === "import") {
+        if (!canImport) throw new Error("Result manifest unavailable");
         const value = FederationResultImportViewSchema.parse(
           (
             await api.post<{ data: unknown }>(
@@ -209,18 +230,8 @@ export function FederationTaskDetail({
     },
   });
   const pending =
-    busy ||
-    mutation.isPending ||
-    remote.isPending ||
-    detail.isFetching ||
-    detail.isError ||
-    imports.isError ||
-    (showResults && results.isError);
-  allowed.current.writable =
-    allowed.current.writable &&
-    !detail.isError &&
-    !imports.isError &&
-    !(showResults && results.isError);
+    busy || mutation.isPending || remote.isPending || detail.isFetching || detail.isError;
+  allowed.current.writable = allowed.current.writable && !detail.isError;
   const state = row?.cancellation
     ? `cancel_${row.cancellation.state}`
     : row?.remoteStatus.workflow
@@ -235,7 +246,7 @@ export function FederationTaskDetail({
       </div>
       <FederationRefreshNotice query={detail} onRetry={() => void detail.refetch()} />
       {federationReadFailed(detail) ? (
-        <p role="alert">{t("federation.loadFailed")}</p>
+        <FederationLoadError onRetry={() => void detail.refetch()} />
       ) : !row ? (
         <p role="status">{t("federation.loading")}</p>
       ) : (
@@ -329,19 +340,17 @@ export function FederationTaskDetail({
               </Button>
             ) : null}
           </div>
-          {remote.isError || federationReadFailed(results) || download.isError ? (
+          {remote.isError || manifestFailed || download.isError ? (
             <p role="alert" className="text-sm text-status-failed">
               {t(
-                federationReadFailed(results)
-                  ? "federation.tasks.manifestUnavailable"
-                  : "federation.tasks.failed",
+                manifestFailed ? "federation.tasks.manifestUnavailable" : "federation.tasks.failed",
               )}
             </p>
           ) : null}
           {showResults && canReadResults ? (
             <FederationRefreshNotice query={results} onRetry={() => void results.refetch()} />
           ) : null}
-          {showResults && canReadResults && !federationReadFailed(results) && results.data ? (
+          {showResults && canReadResults && !manifestFailed && results.data ? (
             <section className="space-y-3 border-t border-border pt-5">
               <h4 className="font-semibold">{t("federation.tasks.results")}</h4>
               <p className="text-xs text-muted-foreground">
@@ -365,16 +374,7 @@ export function FederationTaskDetail({
               </ul>
               {!readOnly ? (
                 <Button
-                  disabled={
-                    pending ||
-                    imports.isFetching ||
-                    imports.isError ||
-                    imports.data?.data.some(
-                      (value) =>
-                        value.state !== "cancelled" &&
-                        value.manifestDigest === results.data?.report.manifestDigest,
-                    )
-                  }
+                  disabled={pending || !canImport}
                   onClick={() => review({ kind: "import", id: crypto.randomUUID() })}
                 >
                   {t("federation.tasks.importResults")}
@@ -387,7 +387,7 @@ export function FederationTaskDetail({
               <h4 className="font-semibold">{t("federation.tasks.transfers")}</h4>
               <FederationRefreshNotice query={imports} onRetry={() => void imports.refetch()} />
               {federationReadFailed(imports) ? (
-                <p role="alert">{t("federation.loadFailed")}</p>
+                <FederationLoadError onRetry={() => void imports.refetch()} />
               ) : imports.isPending || !imports.data ? (
                 <p role="status">{t("federation.loading")}</p>
               ) : (
@@ -410,7 +410,7 @@ export function FederationTaskDetail({
                             value.state !== "cancelled" ? (
                               <Button
                                 variant="ghost"
-                                disabled={pending}
+                                disabled={pending || transferUnavailable}
                                 onClick={() => review({ kind: "import-cancel", id: value.id })}
                               >
                                 {t("federation.tasks.cancelTransfer")}
@@ -423,7 +423,7 @@ export function FederationTaskDetail({
                               {!readOnly && value.receipt.state === "pending" ? (
                                 <Button
                                   variant="ghost"
-                                  disabled={pending}
+                                  disabled={pending || transferUnavailable}
                                   onClick={() => review({ kind: "receipt-retry", id: value.id })}
                                 >
                                   {t("federation.tasks.retryReceipt")}
@@ -550,6 +550,8 @@ export function FederationTaskDetail({
               disabled={
                 pending ||
                 !intent ||
+                (intent.kind === "import" && !canImport) ||
+                (required(intent) === "result.read" && transferUnavailable) ||
                 !allowed.current.writable ||
                 !allowed.current.grants.includes(required(intent))
               }

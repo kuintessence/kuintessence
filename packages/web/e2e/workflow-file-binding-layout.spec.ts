@@ -168,6 +168,9 @@ test.describe("Workflow file binding layout", () => {
       route.fulfill(json({ usecasePackages: [fileUsecase], packages: [fileUsecase], tags: [] })),
     );
 
+    await page.route("**/api/netdrive/upload-preflight", (route) =>
+      route.fulfill(json({ success: true })),
+    );
     await page.route("**/api/netdrive/upload-url", (route) =>
       route.fulfill(
         json({

@@ -25,6 +25,7 @@ import {
 import { Input } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 
 type Kind = "reservation" | "terminal";
 type Policy = ReservationPolicy | TerminalPolicy;
@@ -56,6 +57,18 @@ export function CommercialAutomationPanel(props: Props) {
   );
 }
 
+const initialInput = {
+  maxTaskAmount: "",
+  maxTotalAmount: "",
+  maxTasks: "1",
+  validUntil: "",
+  allowMarketPublish: false,
+  allowMarketClaim: false,
+  allowActivation: false,
+  allowExecutionConfirmation: false,
+  outcomes: ["completed"] as (typeof outcomes)[number][],
+};
+
 function AutomationPanel({ approval, scope, grants, writable, busy }: Props) {
   const { t, i18n } = useTranslation();
   const client = useQueryClient();
@@ -67,17 +80,7 @@ function AutomationPanel({ approval, scope, grants, writable, busy }: Props) {
   const [intent, setIntent] = useState<Action | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const [invalid, setInvalid] = useState(false);
-  const [input, setInput] = useState({
-    maxTaskAmount: "",
-    maxTotalAmount: "",
-    maxTasks: "1",
-    validUntil: "",
-    allowMarketPublish: false,
-    allowMarketClaim: false,
-    allowActivation: false,
-    allowExecutionConfirmation: false,
-    outcomes: ["completed"] as (typeof outcomes)[number][],
-  });
+  const [input, setInput] = useState(initialInput);
   const terms = approval.terms.agreement;
   const enabled = terms.mode === "ledger_coordinated" && !!approval.counterpartyJws;
   const canUse = (flag: (typeof flags)[number]) =>
@@ -256,6 +259,17 @@ function AutomationPanel({ approval, scope, grants, writable, busy }: Props) {
       </div>
     </dl>
   );
+  const { confirmDiscard } = useFederationNavigation();
+  const changed =
+    editing &&
+    (input.maxTaskAmount !== initialInput.maxTaskAmount ||
+      input.maxTotalAmount !== initialInput.maxTotalAmount ||
+      input.maxTasks !== initialInput.maxTasks ||
+      !!input.validUntil ||
+      flags.some((flag) => input[flag]) ||
+      input.outcomes.length !== 1 ||
+      input.outcomes[0] !== initialInput.outcomes[0]);
+  useFederationDraft(changed, mutation.isPending && !!intent);
   if (!enabled) return <p role="status">{t("federation.automation.unavailable")}</p>;
   return (
     <div className="space-y-5">
@@ -280,6 +294,7 @@ function AutomationPanel({ approval, scope, grants, writable, busy }: Props) {
                 policies.data?.some((row) => !row.revokedAt)
               }
               onClick={() => {
+                setInput(initialInput);
                 setEditing(true);
                 setInvalid(false);
                 mutation.reset();
@@ -444,7 +459,13 @@ function AutomationPanel({ approval, scope, grants, writable, busy }: Props) {
                 ) : null}
                 <div className="flex flex-wrap gap-2">
                   <Button type="submit">{t("federation.automation.review")}</Button>
-                  <Button variant="outline" type="button" onClick={() => setEditing(false)}>
+                  <Button
+                    variant="outline"
+                    type="button"
+                    onClick={() => {
+                      if (confirmDiscard()) setEditing(false);
+                    }}
+                  >
                     {t("federation.cancel")}
                   </Button>
                 </div>

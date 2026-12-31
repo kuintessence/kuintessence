@@ -1,5 +1,5 @@
 import { ApiError } from "@kuintessence/shared/browser";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PaginationState, SortingState } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
+import { useFormMutation } from "../../lib/use-form-mutation";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
@@ -40,7 +41,7 @@ interface PlatformUser {
 
 type UserAction = { type: "create" } | { type: "edit" | "status" | "delete"; user: PlatformUser };
 
-export function PlatformUsersTable() {
+export function PlatformUsersTable({ canManageAudit = false }: { canManageAudit?: boolean }) {
   const { t } = useTranslation();
   const organizationId = useActiveOrganizationId();
   const searchField = useRef<HTMLInputElement>(null);
@@ -88,7 +89,7 @@ export function PlatformUsersTable() {
     const last = Math.max(0, Math.ceil(query.data.total / pagination.pageSize) - 1);
     if (pagination.pageIndex > last) setPagination((current) => ({ ...current, pageIndex: last }));
   }, [pagination, query.data, query.isPlaceholderData]);
-  const update = useMutation({
+  const update = useFormMutation({
     mutationFn: async (intent: UserAction) => {
       if (intent.type === "create") {
         await api.post("/platform/users", { email: email.trim(), displayName });
@@ -228,14 +229,19 @@ export function PlatformUsersTable() {
             : t("operations.users.platformScope"),
         })}
         actions={
-          query.data?.canCreate &&
-          !query.error &&
-          !mobileReadOnly && (
-            <Button className="sm:flex-none" onClick={() => open({ type: "create" })}>
-              <Plus aria-hidden="true" />
-              {t("operations.users.create")}
-            </Button>
-          )
+          <>
+            {canManageAudit && (
+              <Button asChild variant="outline">
+                <a href="/operations#governance">{t("settings.operations.auditAccess.title")}</a>
+              </Button>
+            )}
+            {query.data?.canCreate && !query.error && !mobileReadOnly && (
+              <Button className="sm:flex-none" onClick={() => open({ type: "create" })}>
+                <Plus aria-hidden="true" />
+                {t("operations.users.create")}
+              </Button>
+            )}
+          </>
         }
       />
       {mobileReadOnly && (

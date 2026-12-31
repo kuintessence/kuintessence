@@ -14,6 +14,10 @@ const directory = {
 };
 
 const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useBlocker: () => ({ status: "idle" }),
+}));
 vi.mock("../../lib/api-client", () => ({ api }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({

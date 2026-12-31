@@ -124,6 +124,7 @@ message AgentMessage {
     ReplicaRange replica_range_request = 31;
     ReplicaRangeResult replica_range_result = 32;
     JobWorkRootReleaseAck sandbox_pvc_release_ack = 33;
+    JobTerminalCheckResult job_terminal_check_result = 34;
   }
   reserved 15;
 }
@@ -181,6 +182,7 @@ message ServerMessage {
     ReplicaRangeResult replica_range_result = 40;
     ReleaseJobWorkRoot release_sandbox_pvc = 41;
     SshRouteOpen ssh_route_open = 42;
+    JobTerminalCheck job_terminal_check = 43;
   }
 }
 
@@ -332,6 +334,7 @@ message RegisterRequest {
   bool replica_range_transfer = 45;
   bool job_scheduler_limits = 44;
   bool module_scan_v1 = 46;
+  bool job_terminal_check = 47;
 }
 
 message RegisterResponse {
@@ -784,6 +787,19 @@ message ExpectedOutput {
   bool paths_only = 4;
 }
 
+// An authorized cancellation may race the next scheduler poll. A positive
+// result stops cancellation; only JobStatusUpdate can publish a terminal state.
+message JobTerminalCheck {
+  string request_id = 1;
+  string job_id = 2;
+  string scheduler_job_id = 3;
+}
+
+message JobTerminalCheckResult {
+  string request_id = 1;
+  bool terminal = 2;
+}
+
 message CancelJob {
   string job_id = 1;
   int64 revoked_epoch = 2;
@@ -1144,6 +1160,9 @@ message FileTransferRequest {
 // Unknown or already-terminal request IDs are idempotent no-ops.
 message FileTransferCancel {
   string request_id = 1;
+  // Only an explicit cancellation may discard this request's new download partial.
+  // Relay disconnects and legacy senders leave it available for resume.
+  bool discard_download_partial = 2;
 }
 
 // Multi-shot progress event. Server treats `state="running"` updates as

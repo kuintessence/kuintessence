@@ -14,6 +14,8 @@ import {
   type SoftwareAssetSummary,
   type workflowDsl,
 } from "@kuintessence/shared/browser";
+import { getStoredActiveOrganizationId } from "./active-organization";
+import { getAuthSessionKey } from "./auth";
 import { assertMobileMutationAllowed } from "./mobile-management-policy";
 
 const SOFTWARE_BASE = "/software/api";
@@ -831,9 +833,16 @@ export interface PendingTemplate {
   source?: string;
 }
 
-export function stashPendingTemplate(t: PendingTemplate): void {
+export function stashPendingTemplate(template: PendingTemplate): void {
   if (typeof sessionStorage === "undefined") return;
-  sessionStorage.setItem(PENDING_TEMPLATE_KEY, JSON.stringify(t));
+  sessionStorage.setItem(
+    PENDING_TEMPLATE_KEY,
+    JSON.stringify({
+      template,
+      session: getAuthSessionKey(),
+      organizationId: getStoredActiveOrganizationId(),
+    }),
+  );
 }
 
 export function consumePendingTemplate(): PendingTemplate | null {
@@ -842,7 +851,18 @@ export function consumePendingTemplate(): PendingTemplate | null {
   if (!raw) return null;
   sessionStorage.removeItem(PENDING_TEMPLATE_KEY);
   try {
-    return JSON.parse(raw) as PendingTemplate;
+    // A member may select an organization on the way to the editor. Never
+    // carry a template across logins or away from an already selected scope.
+    const pending = JSON.parse(raw) as {
+      template: PendingTemplate;
+      session: string;
+      organizationId: string | null;
+    };
+    if (pending.session !== getAuthSessionKey()) return null;
+    if (pending.organizationId && pending.organizationId !== getStoredActiveOrganizationId()) {
+      return null;
+    }
+    return pending.template;
   } catch {
     return null;
   }

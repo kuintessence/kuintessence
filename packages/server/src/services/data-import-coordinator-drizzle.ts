@@ -17,7 +17,7 @@ import {
   ErrorCode,
   ManagedDatasetRootIdsSchema,
 } from "@kuintessence/shared";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type {
   DataImportCoordinator,
   DataImportScanAttestation,
@@ -257,10 +257,7 @@ export class PgDataImportCoordinator implements DataImportCoordinator {
           .update(dataAssetImports)
           .set({ status: "failed", errorMessage, completedAt })
           .where(eq(dataAssetImports.id, scan.importId));
-        await tx
-          .update(dataAssetVersions)
-          .set({ status: "failed" })
-          .where(eq(dataAssetVersions.id, scan.versionId));
+        await failPendingVersion(tx, scan, completedAt);
         return;
       }
       const agent = source.agent;
@@ -383,14 +380,32 @@ export class PgDataImportCoordinator implements DataImportCoordinator {
             eq(dataScanRequests.status, "pending"),
           ),
         )
-        .returning({ requestId: dataScanRequests.requestId });
+        .returning({ versionId: dataScanRequests.versionId, assetId: dataScanRequests.assetId });
       if (!scan) return;
+      await failPendingVersion(tx, scan, input.completedAt);
       await tx
         .update(dataAssetImports)
         .set({ status: "failed", errorMessage: input.error, completedAt: input.completedAt })
         .where(eq(dataAssetImports.id, input.importId));
     });
   }
+}
+
+async function failPendingVersion(
+  tx: PgTransaction,
+  scan: Pick<DataScanRequestRow, "versionId" | "assetId">,
+  completedAt: Date,
+) {
+  await tx
+    .update(dataAssetVersions)
+    .set({ status: "failed", updatedAt: completedAt })
+    .where(
+      and(
+        eq(dataAssetVersions.id, scan.versionId),
+        eq(dataAssetVersions.dataAssetId, scan.assetId),
+        inArray(dataAssetVersions.status, ["draft", "validating"]),
+      ),
+    );
 }
 
 function toPersistedRequest(row: DataScanRequestRow): PersistedDataScanRequest {

@@ -105,8 +105,17 @@ export function StorageQuotaRequestDialog({
   };
   const requestsQ = useQuery({
     queryKey: ["storage-quota-requests"],
-    queryFn: () => api.get<{ requests: QuotaRequestRow[] }>("/storage/quota-requests"),
+    queryFn: async () => {
+      try {
+        return await api.get<{ requests: QuotaRequestRow[] }>("/storage/quota-requests");
+      } finally {
+        // Read usage after the decision so a newly approved request cannot
+        // appear next to a cached quota from before the approval.
+        await queryClient.invalidateQueries({ queryKey: ["storage-summary"] });
+      }
+    },
     enabled: open,
+    refetchInterval: 30_000,
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
@@ -132,10 +141,7 @@ export function StorageQuotaRequestDialog({
       );
     } finally {
       setConfirmWithdrawal(null);
-      await Promise.all([
-        requestsQ.refetch(),
-        queryClient.invalidateQueries({ queryKey: ["storage-summary"] }),
-      ]);
+      await requestsQ.refetch();
       submittingRef.current = false;
       setSubmitting(false);
     }
@@ -253,15 +259,11 @@ export function StorageQuotaRequestDialog({
       await api.post("/storage/quota-requests", input.data);
       toast.success(t("files.quota.requestCreated"));
       updateDraft(EMPTY_QUOTA_DRAFT);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["storage-quota-requests"] }),
-        queryClient.invalidateQueries({ queryKey: ["storage-summary"] }),
-      ]);
+      await queryClient.invalidateQueries({ queryKey: ["storage-quota-requests"] });
       setView("history");
       if (targetRequestId !== undefined) onOpenChange(true);
     } catch (error) {
       void requestsQ.refetch();
-      void queryClient.invalidateQueries({ queryKey: ["storage-summary"] });
       setSubmitError(
         error instanceof ApiError && error.status === 409
           ? t("files.quota.pendingExists")
@@ -329,6 +331,17 @@ export function StorageQuotaRequestDialog({
                 label={t("files.quota.approval")}
                 value={t(`files.quota.mode.${summary.policy.requestMode}`)}
               />
+              {summary.reservedBytes !== undefined && summary.reservedBytes > 0 && (
+                <div className="col-span-full text-xs tabular-nums">
+                  <dt className="sr-only">{t("files.netdriveUsageTitle")}</dt>
+                  <dd>
+                    {t("files.quota.transferSpace", {
+                      reserved: fmtBytes(summary.reservedBytes),
+                      available: fmtBytes(summary.availableBytes),
+                    })}
+                  </dd>
+                </div>
+              )}
             </dl>
           )}
           {pending && (
@@ -378,7 +391,6 @@ export function StorageQuotaRequestDialog({
                 onClick={() => {
                   setSubmitError(null);
                   void requestsQ.refetch();
-                  void queryClient.invalidateQueries({ queryKey: ["storage-summary"] });
                 }}
               >
                 <RefreshCw />
@@ -414,6 +426,11 @@ export function StorageQuotaRequestDialog({
               noValidate
               onSubmit={(event) => event.preventDefault()}
             >
+              {dirty && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t(draftSaved ? "files.quota.draftScope" : "files.quota.draftUnavailable")}
+                </p>
+              )}
               <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-semibold">
                   {t(source ? "files.quota.revise" : "files.quota.action")}

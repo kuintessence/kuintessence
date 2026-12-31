@@ -5,6 +5,7 @@ import { z } from "zod";
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
 import { type AssetAction, AssetMaterialSchema, materialDigest } from "./asset-material";
+import { useFederationDraft } from "./FederationDraftGuard";
 
 export function FederationAssetImport({
   kind,
@@ -36,6 +37,15 @@ export function FederationAssetImport({
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const busy = disabled || working;
+  useFederationDraft(
+    !!origin ||
+      !!json.trim() ||
+      !!localRevision ||
+      reference.kind !== "script" ||
+      !!reference.id ||
+      !!reference.revision ||
+      !!reference.digest,
+  );
   return (
     <form
       className="max-w-3xl space-y-4"

@@ -30,6 +30,7 @@ import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader } from "../ui/card";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 import { FederationClusterProfiles } from "./FederationClusterProfiles";
 
 const root = "/admin/federation/clusters";
@@ -164,7 +165,9 @@ function ClusterQueueForm({
   onSaved: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState(initial?.config ?? empty(orgId));
+  const [baseline] = useState(() => initial?.config ?? empty(orgId));
+  const [draft, setDraft] = useState(baseline);
+  const changed = JSON.stringify(draft) !== JSON.stringify(baseline);
   const [error, setError] = useState<string | null>(null);
   const blocked = useMobileMutationBlocked(root);
   const [memberSearch, setMemberSearch] = useState("");
@@ -258,6 +261,7 @@ function ClusterQueueForm({
     onSuccess: onSaved,
     onError: (cause: unknown) => setError(toUserFacingError(cause, t("federation.submitFailed"))),
   });
+  const saving = save.isPending || disable.isPending;
   function chooseAgreement(value: string) {
     const selected = agreements.data?.find((a) => a.revisionId === value);
     setDraft((current) => ({
@@ -269,6 +273,11 @@ function ClusterQueueForm({
   }
   return (
     <Card data-testid="federation-cluster-form">
+      <UnsavedChangesDialog
+        title={t("federation.clusters.title")}
+        changed={() => changed || saving}
+        saving={saving}
+      />
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <FederationSectionTitle
           title={initial ? draft.clusterName : t("federation.clusters.add")}
@@ -276,8 +285,10 @@ function ClusterQueueForm({
         <Button
           variant="outline"
           size="sm"
-          onClick={onBack}
-          disabled={save.isPending || disable.isPending}
+          onClick={() => {
+            if (!changed || window.confirm(t("common.discardConfirm"))) onBack();
+          }}
+          disabled={saving}
         >
           <ArrowLeft className="size-4" />
           {t("common.back")}
@@ -292,10 +303,7 @@ function ClusterQueueForm({
             save.mutate();
           }}
         >
-          <fieldset
-            disabled={blocked || save.isPending || disable.isPending}
-            className="space-y-6 disabled:opacity-60"
-          >
+          <fieldset disabled={blocked || saving} className="space-y-6 disabled:opacity-60">
             {agreements.isSuccess && !agreements.data.length && (
               <p role="status" className="text-sm text-muted-foreground">
                 {t("federation.clusters.noTargets")}

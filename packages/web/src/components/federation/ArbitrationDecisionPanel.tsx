@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { type ApiOrganizationScope, api } from "../../lib/api-client";
+import { isGovernanceRejection } from "../../lib/federation-query-state";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -27,6 +28,7 @@ import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { RefreshButton } from "../ui/refresh-button";
 import { checkCaseBinding, DecisionViewSchema, type EvidenceCase } from "./evidence-case-view";
+import { useFederationDraft } from "./FederationDraftGuard";
 import { FederationFailure } from "./FederationFailure";
 
 const LedgerViewSchema = z.object({
@@ -322,14 +324,27 @@ export function ArbitrationDecisionPanel({
           scope,
         );
     },
-    onSuccess: () => {
+    onSuccess: (_, action) => {
       if (!active.current) return;
+      if (action.kind === "decision") {
+        setReview(null);
+        setTarget("");
+        setAmount("0");
+        setReason("");
+      }
+      if (action.kind === "ledger") setDomainId("");
       setIntent(null);
       setUnknown(false);
       refresh();
     },
-    onError: () => setUnknown(true),
+    onError: (error) => {
+      if (!isGovernanceRejection(error)) setUnknown(true);
+    },
   });
+  const decisionChanged =
+    !!review &&
+    (outcome !== review.context.policy.actions[0] || !!target || amount !== "0" || !!reason);
+  useFederationDraft(!row.closedAt && (decisionChanged || !!domainId), mutation.isPending);
   const blocked = busy || mutation.isPending || generate.isPending || inspection.isPending;
   return (
     <section className="space-y-4">
@@ -597,7 +612,7 @@ export function ArbitrationDecisionPanel({
           if (!open && !mutation.isPending && !unknown) setIntent(null);
         }}
       >
-        <DialogContent>
+        <DialogContent dismissible={!mutation.isPending && !unknown}>
           <DialogHeader>
             <DialogTitle>
               {t(
@@ -645,6 +660,11 @@ export function ArbitrationDecisionPanel({
                 {JSON.stringify(intent && "payload" in intent ? intent.payload : intent, null, 2)}
               </pre>
             </details>
+            {mutation.isError && mutation.variables === intent && !unknown ? (
+              <p role="alert" className="text-sm text-status-failed">
+                {t("federation.governance.rejected")}
+              </p>
+            ) : null}
           </DialogBody>
           <DialogFooter>
             <Button

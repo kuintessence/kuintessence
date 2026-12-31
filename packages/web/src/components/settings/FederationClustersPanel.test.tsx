@@ -9,6 +9,10 @@ vi.mock("../cp/ProviderOrganizationSelector", () => ({ ProviderOrganizationSelec
 vi.mock("../../lib/api-client", () => ({
   api: { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() },
 }));
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  useBlocker: () => ({ status: "idle" }),
+}));
 vi.mock("../../lib/active-organization", () => ({
   useActiveOrganizationId: () => "11111111-1111-4111-8111-111111111111",
 }));

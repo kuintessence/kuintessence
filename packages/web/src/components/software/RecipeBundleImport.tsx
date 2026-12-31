@@ -32,13 +32,14 @@ export function RecipeBundleImport({
   const [items, setItems] = useState<ImportItem[]>([]);
   const [fileError, setFileError] = useState(false);
   const [running, setRunning] = useState(false);
-  const runningRef = useRef(false);
+  const activeImport = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const fileInputId = useId();
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      activeImport.current?.abort();
     };
   }, []);
   const pending = items.filter((item) => item.status !== "succeeded");
@@ -57,26 +58,35 @@ export function RecipeBundleImport({
   }
 
   async function upload() {
-    if (!ready || runningRef.current || fileError) return;
-    runningRef.current = true;
+    if (!ready || activeImport.current || fileError) return;
+    const controller = new AbortController();
+    activeImport.current = controller;
     setRunning(true);
     try {
       for (const item of pending) {
-        if (!mounted.current || !canWriteRepository(item.repository)) break;
+        if (controller.signal.aborted || !mounted.current || !canWriteRepository(item.repository))
+          break;
         patchItem(item.id, { status: "uploadingItem", error: undefined });
         try {
-          const result = await importRecipeRepository(item.repository, item.file);
+          const result = await importRecipeRepository(
+            item.repository,
+            item.file,
+            controller.signal,
+          );
+          if (!mounted.current) break;
           await onImported(result);
           patchItem(item.id, { status: "succeeded" });
         } catch (error) {
           patchItem(item.id, {
             status: "failed",
-            error: toUserFacingError(error, t("recipes.importFailed")),
+            error: controller.signal.aborted
+              ? t("recipes.importInterrupted")
+              : toUserFacingError(error, t("recipes.importFailed")),
           });
         }
       }
     } finally {
-      runningRef.current = false;
+      activeImport.current = null;
       if (mounted.current) setRunning(false);
     }
   }
@@ -193,6 +203,16 @@ export function RecipeBundleImport({
           {running ? <Loader2 className="animate-spin" /> : <Upload />}
           {t(running ? "recipes.uploading" : "recipes.import")}
         </Button>
+        {running && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => activeImport.current?.abort()}
+          >
+            {t("recipes.stopImport")}
+          </Button>
+        )}
         {!running && success + failed > 0 ? (
           <p role="status" className="text-xs">
             {t("recipes.importSummary", { success, failed })}

@@ -36,7 +36,11 @@ import type { FederationClusterQueueService } from "../federation/cluster-queues
 import type { FederationJobService } from "../federation/jobs";
 import { CpRbacError, deriveCpScope } from "../middleware/cp-rbac";
 import { applyDesensitizationToBody } from "../middleware/desensitize";
-import { type BoundPrincipal, schedulingOrganizationId } from "../middleware/principal-binder";
+import {
+  type BoundPrincipal,
+  schedulingOrganizationContext,
+  schedulingOrganizationId,
+} from "../middleware/principal-binder";
 import { parseUuidParam } from "../middleware/uuid-param";
 import { kqValidator } from "../middleware/validator";
 import { PgDataPrerequisiteRepository } from "../services/data-prerequisite-repository-drizzle";
@@ -156,6 +160,7 @@ export interface JobRouteOptions {
   federationJobs?: FederationJobService;
   authz?: AuthzService;
   defaultRunBase?: string;
+  checkJobTerminal?: (agentId: string, jobId: string, schedulerJobId: string) => Promise<boolean>;
   jobLogs?: Pick<JobLogsService, "get">;
   jobLogAccessAudit?: Pick<JobLogAccessAuditor, "record">;
   jobLogsPollIntervalMs?: number;
@@ -250,6 +255,7 @@ export function createJobRoutes(
 
   routes.post(
     "/jobs",
+    schedulingOrganizationContext,
     kqValidator("json", JobSubmitSchema, "Invalid job submission body"),
     async (c) => {
       const data = c.req.valid("json");
@@ -286,6 +292,7 @@ export function createJobRoutes(
 
   routes.get(
     "/jobs/usecase/:id/dataset-options",
+    schedulingOrganizationContext,
     kqValidator("query", DatasetOptionsQuerySchema, "Invalid Dataset options query"),
     async (c) => {
       const query = c.req.valid("query");
@@ -297,6 +304,7 @@ export function createJobRoutes(
 
   routes.post(
     "/jobs/usecase/:id/dataset-options/validate",
+    schedulingOrganizationContext,
     kqValidator("json", DatasetOptionValidationSchema, "Invalid Dataset validation body"),
     async (c) => {
       const body = c.req.valid("json");
@@ -312,6 +320,7 @@ export function createJobRoutes(
 
   routes.post(
     "/jobs/usecase/materialize",
+    schedulingOrganizationContext,
     kqValidator("json", JobUsecaseSubmitSchema, "Invalid usecase job body"),
     async (c) => {
       const body = c.req.valid("json");
@@ -329,6 +338,7 @@ export function createJobRoutes(
 
   routes.post(
     "/jobs/usecase/preview-placement",
+    schedulingOrganizationContext,
     kqValidator("json", JobUsecaseSubmitSchema, "Invalid usecase job body"),
     async (c) => {
       const body = c.req.valid("json");
@@ -369,6 +379,7 @@ export function createJobRoutes(
 
   routes.post(
     "/jobs/usecase",
+    schedulingOrganizationContext,
     kqValidator("json", JobUsecaseSubmitSchema, "Invalid usecase job body"),
     async (c) => {
       const body = c.req.valid("json");
@@ -727,6 +738,16 @@ export function createJobRoutes(
           503,
         );
       return c.json(await opts.federationJobs.cancel(existing));
+    }
+    // Check outside the transaction. The Agent must be able to publish its normal
+    // terminal update while the request waits. cancel() rechecks under the row lock.
+    if (
+      !TERMINAL_JOB_STATUSES.has(existing.status) &&
+      existing.agentId &&
+      existing.schedulerJobId &&
+      (await opts.checkJobTerminal?.(existing.agentId, id, existing.schedulerJobId))
+    ) {
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "Job is already in a terminal state", 409);
     }
     const job = await jobService.cancel(id, caller);
     // Propagate to the agent so it actually kills the scheduler job (scancel/

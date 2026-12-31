@@ -1,5 +1,5 @@
 import { Copy, Loader2, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api } from "../../lib/api-client";
@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { RefreshButton } from "../ui/refresh-button";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 
 type RuleScope = "global" | "provider" | "cluster";
 type RuleAction = "passthrough" | "hash" | "alias" | "redact" | "hide";
@@ -35,6 +36,7 @@ let draftSequence = 0;
 export function DesensitizeAdminPanel() {
   const { t } = useTranslation();
   const mobileReadOnly = useMobileMutationBlocked("/admin/desensitize");
+  const [baseline, setBaseline] = useState<string>();
   const [globalEnabled, setGlobalEnabled] = useState(false);
   const [rules, setRules] = useState<DesensitizeRule[]>([]);
   const [exportEnabled, setExportEnabled] = useState(false);
@@ -50,13 +52,13 @@ export function DesensitizeAdminPanel() {
   } | null>(null);
 
   const applyConfig = useCallback((config: DesensitizeConfigView) => {
+    const loadedRules = config.rules.map(({ updatedAt: _updatedAt, ...rule }) => ({
+      ...rule,
+      scopeId: rule.scopeId ?? null,
+    }));
     setGlobalEnabled(config.globalEnabled);
-    setRules(
-      config.rules.map(({ updatedAt: _updatedAt, ...rule }) => ({
-        ...rule,
-        scopeId: rule.scopeId ?? null,
-      })),
-    );
+    setRules(loadedRules);
+    setBaseline(JSON.stringify([config.globalEnabled, loadedRules]));
     setExportEnabled(config.exportEnabled);
   }, []);
 
@@ -72,9 +74,10 @@ export function DesensitizeAdminPanel() {
     }
   }, [applyConfig, t]);
 
+  const loadConfig = useEffectEvent(refresh);
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    void loadConfig();
+  }, []);
 
   useEffect(() => {
     if (!envelope) return;
@@ -151,6 +154,14 @@ export function DesensitizeAdminPanel() {
         <p className="text-sm text-muted-foreground">{t("settings.desensitize.description")}</p>
       </CardHeader>
       <CardContent className="space-y-5">
+        <UnsavedChangesDialog
+          title={t("settings.desensitize.title")}
+          changed={() =>
+            saving ||
+            (baseline !== undefined && baseline !== JSON.stringify([globalEnabled, rules]))
+          }
+          saving={saving}
+        />
         {loading ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />

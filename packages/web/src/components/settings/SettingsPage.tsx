@@ -547,51 +547,34 @@ export function SettingsPage() {
                   </FederationPageTitle>
                 </section>
               ) : null}
-              {canManagePlatform ? (
-                <section
-                  id="sandbox-security"
-                  hidden={selectedSection !== "sandbox-security"}
-                  className="min-w-0 scroll-mt-4"
-                >
+              {canManagePlatform && selectedSection === "sandbox-security" ? (
+                <section id="sandbox-security" className="min-w-0 scroll-mt-4">
                   <SandboxSecurityPanel />
                 </section>
               ) : null}
-              {canManagePlatform ? (
-                <section
-                  id="authz"
-                  hidden={selectedSection !== "authz"}
-                  className="min-w-0 scroll-mt-4"
-                >
+              {canManagePlatform && selectedSection === "authz" ? (
+                <section id="authz" key={locationHash} className="min-w-0 scroll-mt-4">
                   <AuthzAdminPanel
                     showBreakGlass={auth.role === "super_admin"}
                     focusSync={focusSync}
                   />
                 </section>
               ) : null}
-              {canManagePlatform ? (
-                <section
-                  id="sso"
-                  hidden={selectedSection !== "sso"}
-                  className="min-w-0 scroll-mt-4"
-                >
+              {canManagePlatform && selectedSection === "sso" ? (
+                <section id="sso" className="min-w-0 scroll-mt-4">
                   <SSOConfigForm />
                 </section>
               ) : null}
-              {canManagePlatform ? (
-                <section
-                  id="desensitize"
-                  hidden={selectedSection !== "desensitize"}
-                  className="min-w-0 scroll-mt-4"
-                >
+              {canManagePlatform && selectedSection === "desensitize" ? (
+                <section id="desensitize" className="min-w-0 scroll-mt-4">
                   <DesensitizeAdminPanel />
                 </section>
               ) : null}
-              {canManagePlatform ? (
+              {canManagePlatform && selectedSection === "ssh-vault" ? (
                 <section
                   id="ssh-vault"
                   data-flow-target="g14.n1"
                   tabIndex={-1}
-                  hidden={selectedSection !== "ssh-vault"}
                   className="min-w-0 scroll-mt-4"
                 >
                   <SshCredentialsForm />
@@ -625,7 +608,7 @@ export function SettingsPage() {
                   hidden={selectedSection !== "ssh-recordings"}
                   className="min-w-0 scroll-mt-4"
                 >
-                  <SshRecordingPlayer />
+                  {selectedSection === "ssh-recordings" && <RecordingAccess readOnly={false} />}
                 </section>
               ) : null}
             </div>
@@ -659,19 +642,21 @@ export function SettingsPage() {
 
 function AuditRecordings() {
   const { t } = useTranslation();
-  const access = usePlatformCapability("audit.recording.view");
+  return (
+    <PageShell id="settings-page">
+      <PageHeader title={t("settings.sections.ssh-recordings")} />
+      <RecordingAccess readOnly />
+    </PageShell>
+  );
+}
+
+function RecordingAccess({ readOnly }: { readOnly: boolean }) {
+  const { t } = useTranslation();
+  const access = usePlatformCapability("audit.recording.view", true);
   if (access.error) {
     return <Button onClick={access.retry}>{t("common.retry")}</Button>;
   }
   if (!access.ready) return <p role="status">{t("common.loading")}</p>;
-  return (
-    <PageShell id="settings-page">
-      <PageHeader title={t("settings.sections.ssh-recordings")} />
-      {access.allowed ? (
-        <SshRecordingPlayer readOnly />
-      ) : (
-        <p role="alert">{t("settings.restrictedDeepLink.title")}</p>
-      )}
-    </PageShell>
-  );
+  if (!access.allowed) return <p role="alert">{t("settings.restrictedDeepLink.title")}</p>;
+  return <SshRecordingPlayer readOnly={readOnly} />;
 }

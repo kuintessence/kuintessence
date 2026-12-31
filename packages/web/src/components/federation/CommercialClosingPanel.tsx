@@ -23,6 +23,7 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 
 type Kind = ClosingPolicyInput["kind"];
 type Intent =
@@ -173,9 +174,9 @@ function ClosingPanel({ approval, scope, canBill, canSettle, busy, onOpenRecord 
       } else if (row.id !== action.policy.id || row.revokedAt === null)
         throw new Error("Policy revocation mismatch");
     },
-    onSuccess: async () => {
+    onSuccess: async (_, action) => {
       setIntent(null);
-      setEditing(null);
+      if (action.action === "grant") setEditing(null);
       await client.invalidateQueries({ queryKey: key });
     },
     onError: (_, action) => {
@@ -187,6 +188,16 @@ function ClosingPanel({ approval, scope, canBill, canSettle, busy, onOpenRecord 
       }
     },
   });
+  const { confirmDiscard } = useFederationNavigation();
+  const changed =
+    !!editing &&
+    (!!input.maxAmount ||
+      !!input.maxTotalAmount ||
+      input.maxRecords !== "1" ||
+      !!input.validUntil ||
+      input.outcomes.length !== 1 ||
+      input.outcomes[0] !== (editing === "refund" ? "cancelled" : "completed"));
+  useFederationDraft(changed, mutation.isPending && !!intent);
   const blocked = busy || mutation.isPending || policies.isError || policies.isPending;
   const review = (value: Intent) => {
     mutation.reset();
@@ -405,7 +416,9 @@ function ClosingPanel({ approval, scope, canBill, canSettle, busy, onOpenRecord 
                 type="button"
                 variant="outline"
                 disabled={blocked}
-                onClick={() => setEditing(null)}
+                onClick={() => {
+                  if (confirmDiscard()) setEditing(null);
+                }}
               >
                 {t("federation.cancel")}
               </Button>

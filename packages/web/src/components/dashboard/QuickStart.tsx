@@ -55,6 +55,7 @@ export function QuickStart({
   const navigate = useNavigate();
   const isCurrentView = useWorkspaceGuard();
   const sendJob = useJobSubmission();
+  const submissionPending = useRef(false);
   const [busy, setBusy] = useState<"job" | "workflow" | null>(null);
 
   const [availability, setAvailability] = useState<
@@ -93,6 +94,8 @@ export function QuickStart({
   }
 
   async function submitJob() {
+    if (submissionPending.current) return;
+    submissionPending.current = true;
     setBusy("job");
     try {
       const r = await sendJob<JobResp>("/jobs", DEMO_JOB_BODY);
@@ -104,11 +107,14 @@ export function QuickStart({
       if (!isCurrentView()) return;
       toast.error(jobSubmissionError(err, t("quickStart.failedJob")), { duration: 10000 });
     } finally {
+      submissionPending.current = false;
       if (isCurrentView()) setBusy(null);
     }
   }
 
   async function submitWorkflow() {
+    if (submissionPending.current) return;
+    submissionPending.current = true;
     setBusy("workflow");
     try {
       const r = await api.post<SubmitResp>("/workflows", { yaml: quickStartYaml });
@@ -131,6 +137,7 @@ export function QuickStart({
       }
       toast.error(toUserFacingError(err, t("quickStart.failedWorkflow")));
     } finally {
+      submissionPending.current = false;
       if (isCurrentView()) setBusy(null);
     }
   }

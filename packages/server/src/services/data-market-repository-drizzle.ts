@@ -50,6 +50,7 @@ import type {
 } from "./data-market";
 import {
   DataMarketObjectUploadService,
+  duplicateVersionError,
   PgDataMarketObjectUploadRepository,
 } from "./data-market-upload";
 import { enqueueNotification } from "./notifications";
@@ -194,17 +195,29 @@ export class PgDataMarketRepository implements DataMarketRepository {
 
   async listVersions(assetId: string, query: { limit: number; offset: number }) {
     const filter = eq(dataAssetVersions.dataAssetId, assetId);
+    // Earlier failed scans left draft versions behind. Resolve them independently
+    // of the page of imports loaded by the client, without modifying historical rows.
+    const failedImport = sql<boolean>`exists (
+      select 1 from ${dataAssetImports}
+      where ${dataAssetImports.targetAssetId} = ${dataAssetVersions.dataAssetId}
+        and ${dataAssetImports.targetVersion} = ${dataAssetVersions.version}
+        and ${dataAssetImports.sourceKind} = 'cp-local'
+        and ${dataAssetImports.status} in ('failed', 'canceled')
+    )`;
     const [rows, totalRows] = await Promise.all([
       this.db
-        .select()
+        .select({ version: dataAssetVersions, failedImport })
         .from(dataAssetVersions)
         .where(filter)
-        .orderBy(desc(dataAssetVersions.createdAt))
+        .orderBy(desc(dataAssetVersions.createdAt), desc(dataAssetVersions.id))
         .limit(query.limit)
         .offset(query.offset),
       this.db.select({ total: count() }).from(dataAssetVersions).where(filter),
     ]);
-    return { versions: rows.map(toVersion), total: totalRows[0]?.total ?? 0 };
+    return {
+      versions: rows.map(({ version, failedImport }) => toVersion(version, failedImport)),
+      total: totalRows[0]?.total ?? 0,
+    };
   }
 
   async listReplicas(versionId: string, query: { limit: number; offset: number }) {
@@ -229,6 +242,9 @@ export class PgDataMarketRepository implements DataMarketRepository {
         siteId: location?.siteId ?? replica.targetSiteId,
         clusterId: replica.targetClusterId ?? "",
         status: replica.status as DataAssetReplica["status"],
+        // Older rows predate agent cleanup receipts. A default false is not proof of release.
+        cleanupPending: replica.idempotencyKey ? replica.cleanupPending : undefined,
+        disclosureRequired: replica.errorMessage === "DATA_REPLICA_DISCLOSURE_REQUIRED",
         locationKind: (location?.kind ?? "cp-local") as DataAssetReplica["locationKind"],
         verifiedAt: replica.verifiedAt,
       })),
@@ -290,9 +306,15 @@ export class PgDataMarketRepository implements DataMarketRepository {
         .select({ row: dataAssetImports, root: clusterFileRoots })
         .from(dataAssetImports)
         .innerJoin(dataAssets, eq(dataAssetImports.targetAssetId, dataAssets.id))
-        .leftJoin(clusterFileRoots, eq(dataAssetImports.sourceManagedRootId, clusterFileRoots.id))
+        .leftJoin(
+          clusterFileRoots,
+          and(
+            eq(dataAssetImports.sourceManagedRootId, clusterFileRoots.id),
+            eq(clusterFileRoots.providerOrgId, dataAssets.providerOrgId),
+          ),
+        )
         .where(filter)
-        .orderBy(desc(dataAssetImports.createdAt))
+        .orderBy(desc(dataAssetImports.createdAt), desc(dataAssetImports.id))
         .limit(query.limit)
         .offset(query.offset),
       this.db
@@ -891,9 +913,9 @@ export class PgDataMarketRepository implements DataMarketRepository {
         immutableAt: null,
         createdBy: input.createdBy,
       })
+      .onConflictDoNothing({ target: [dataAssetVersions.dataAssetId, dataAssetVersions.version] })
       .returning();
-    if (!row)
-      throw new AppError(ErrorCode.INTERNAL_ERROR, "Data version insert returned no row", 500);
+    if (!row) throw duplicateVersionError();
     return toVersion(row);
   }
 
@@ -943,10 +965,7 @@ export class PgDataMarketRepository implements DataMarketRepository {
           );
         return { version: toVersion(existing), dataImport: toImport(receipt), replayed: true };
       }
-      if (existing)
-        throw new AppError(ErrorCode.VALIDATION_ERROR, "Data asset version already exists", 409, {
-          reason: "DATA_VERSION_EXISTS",
-        });
+      if (existing) throw duplicateVersionError();
       const [file] = await tx
         .select()
         .from(netdriveFiles)
@@ -1177,7 +1196,7 @@ export class PgDataMarketRepository implements DataMarketRepository {
         }
         return {
           created: false,
-          version: toVersion(version),
+          version: toVersion(version, ["failed", "canceled"].includes(existing.dataImport.status)),
           dataImport: toImport(existing.dataImport, existing.root.agentId),
         };
       }
@@ -1203,7 +1222,9 @@ export class PgDataMarketRepository implements DataMarketRepository {
       const [agent] = await tx
         .select({ agentId: agents.agentId, topology: agents.topology })
         .from(agents)
-        .where(eq(agents.agentId, input.agentId))
+        .where(
+          and(eq(agents.agentId, input.agentId), eq(agents.providerOrgId, input.providerOrgId)),
+        )
         .limit(1);
       if (!agent) throw new AppError(ErrorCode.VALIDATION_ERROR, "Agent is not registered", 400);
       if (
@@ -1227,9 +1248,10 @@ export class PgDataMarketRepository implements DataMarketRepository {
           immutableAt: null,
           createdBy: input.createdBy,
         })
+        .onConflictDoNothing({ target: [dataAssetVersions.dataAssetId, dataAssetVersions.version] })
         .returning();
       if (!version) {
-        throw new AppError(ErrorCode.INTERNAL_ERROR, "Data version insert returned no row", 500);
+        throw duplicateVersionError();
       }
       const [dataImport] = await tx
         .insert(dataAssetImports)
@@ -1355,18 +1377,40 @@ function toAsset(row: typeof dataAssets.$inferSelect): DataAsset {
   };
 }
 
-function toVersion(row: typeof dataAssetVersions.$inferSelect): DataAssetVersion {
+function toVersion(
+  row: typeof dataAssetVersions.$inferSelect,
+  failedImport = false,
+): DataAssetVersion {
+  const failedDraft = failedImport && (row.status === "draft" || row.status === "validating");
   return {
     id: row.id,
     assetId: row.dataAssetId,
     version: row.version,
-    status: row.status as DataAssetVersion["status"],
+    status: failedDraft ? "failed" : (row.status as DataAssetVersion["status"]),
     manifestDigest: row.manifestDigest,
     manifest: row.manifest,
     immutableAt: row.immutableAt,
     createdBy: row.createdBy ?? "",
     createdAt: row.createdAt,
   };
+}
+
+// Keep Agent diagnostics (including absolute paths) in the database only.
+function publicImportError(message: string | null) {
+  if (!message) return null;
+  const fileError = /\b(ENOENT|ENOTDIR|EACCES|EPERM)\b/.exec(message);
+  if (fileError) return fileError[0];
+  const knownErrors = [
+    "Dataset path must be a managed directory without symbolic links",
+    "Dataset contains a symbolic link",
+    "Dataset contains a non-regular file",
+    "Requested managedRootId is not configured on this Agent",
+    "Managed data source authorization was withdrawn",
+    "CP-local data scan timed out",
+    "Managed replicas cannot be imported as ordinary datasets",
+    "Federation media requires source-authorized publication",
+  ];
+  return knownErrors.find((cause) => message.includes(cause)) ?? "Agent scan failed";
 }
 
 function toImport(
@@ -1385,7 +1429,7 @@ function toImport(
     agentId,
     managedRootId: row.sourceManagedRootId,
     relativePath: row.sourceRelativePath,
-    errorMessage: row.errorMessage,
+    errorMessage: row.status === "failed" ? publicImportError(row.errorMessage) : null,
     createdAt: row.createdAt,
     completedAt: row.completedAt,
   };

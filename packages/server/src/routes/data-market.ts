@@ -120,14 +120,7 @@ export const CpDataImportInputSchema = z
           relativePath: z
             .string()
             .trim()
-            .min(1)
-            .max(2_048)
-            .refine(
-              (value) =>
-                !value.startsWith("/") &&
-                !value.split(/[\\/]/).some((part) => part === "" || part === ".."),
-              "relativePath must be relative without parent traversal",
-            ),
+            .pipe(z.union([z.literal("."), DataAssetEntryPathSchema])),
         })
         .strict(),
     ]),

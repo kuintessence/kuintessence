@@ -13,6 +13,8 @@ import { type ApiOrganizationScope, api } from "../../lib/api-client";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
+import { useFederationDraft } from "./FederationDraftGuard";
+import { marketFieldsChanged } from "./market-fields";
 import { buildMarketRequest, policyUsable } from "./market-request-view";
 
 export function MarketRequestForm({
@@ -94,8 +96,13 @@ export function MarketRequestForm({
   const busy = disabled || policies.isFetching || materials.isFetching;
   const selectClass =
     "h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm";
+  const [fieldsChanged, setFieldsChanged] = useState(false);
+  useFederationDraft(
+    fieldsChanged || !!policy || !!snapshots.inputs || !!snapshots["environment-lock"],
+  );
   return (
     <form
+      onChange={(event) => setFieldsChanged(marketFieldsChanged(event.currentTarget))}
       className="max-w-3xl space-y-5"
       onSubmit={(event) => {
         event.preventDefault();

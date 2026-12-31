@@ -1,5 +1,11 @@
 import { readSiteTransport, siteCurlArgs } from "@kuintessence/shared/site-transport";
 
+export class FileTransferCancelled extends Error {
+  constructor(readonly discardDownloadPartial: boolean) {
+    super("Transfer cancelled by Server");
+  }
+}
+
 // The shell keeps the destination directory as its cwd and the private staging
 // directory open across download, verification and rename. Paths and URLs are argv data.
 const DOWNLOAD_SCRIPT = `set -eu

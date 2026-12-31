@@ -1,8 +1,9 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useId, useState, useSyncExternalStore } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type RefObject, useEffect, useId, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { type ApiOrganizationScope, api } from "../../lib/api-client";
 import { getAuthState, subscribeAuthState } from "../../lib/auth";
+import { useFormMutation } from "../../lib/use-form-mutation";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -31,7 +32,9 @@ interface PolicyView {
 export function DataDisclosurePolicyPanel({
   organizationId,
   versionId,
+  draftEdited,
 }: {
+  draftEdited?: RefObject<boolean>;
   organizationId: string;
   versionId: string;
 }) {
@@ -45,13 +48,23 @@ export function DataDisclosurePolicyPanel({
       key={`${organizationId}:${versionId}:${revision}`}
       scope={{ organizationId, authRevision: revision }}
       versionId={versionId}
+      draftEdited={draftEdited}
     />
   );
 }
 
-function PolicyEditor({ scope, versionId }: { scope: ApiOrganizationScope; versionId: string }) {
+function PolicyEditor({
+  scope,
+  versionId,
+  draftEdited,
+}: {
+  scope: ApiOrganizationScope;
+  versionId: string;
+  draftEdited?: RefObject<boolean>;
+}) {
   const { t, i18n } = useTranslation();
   const formId = useId();
+  const client = useQueryClient();
   const path = `/cp/data/versions/${versionId}/disclosure-policy`;
   const readOnly = useMobileMutationBlocked(path);
   const [reason, setReason] = useState("");
@@ -68,8 +81,33 @@ function PolicyEditor({ scope, versionId }: { scope: ApiOrganizationScope; versi
     setDraftRevision((previous) =>
       previous === undefined ? (policy?.updatedAt ?? null) : previous,
     );
+  useEffect(() => {
+    if (!draftEdited) return;
+    draftEdited.current = Boolean(reason || expiry);
+    return () => {
+      draftEdited.current = false;
+    };
+  }, [draftEdited, reason, expiry]);
+
+  const [, setLastCheck] = useState(0);
+  const now = Date.now();
+  const expiryTime = Date.parse(expiry);
+  const nextExpiry = Math.min(
+    ...[
+      expiryTime,
+      Date.parse(policy?.expiresAt ?? ""),
+      ...(query.data?.otherPolicies ?? []).map((rule) => Date.parse(rule.expiresAt ?? "")),
+    ].filter((timestamp) => timestamp > now),
+  );
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiry)) return;
+    // Reschedule for dates beyond the browser's signed 32-bit timeout limit.
+    const delay = Math.min(2_147_483_647, Math.max(0, nextExpiry - now));
+    const timer = window.setTimeout(() => setLastCheck(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [nextExpiry, now]);
   const enabled =
-    policy?.status === "active" && (!policy.expiresAt || Date.parse(policy.expiresAt) > Date.now());
+    policy?.status === "active" && (!policy.expiresAt || Date.parse(policy.expiresAt) > now);
   const status = enabled
     ? "allowed"
     : policy?.status === "revoked"
@@ -77,7 +115,7 @@ function PolicyEditor({ scope, versionId }: { scope: ApiOrganizationScope; versi
       : policy?.status === "expired" || policy?.status === "active"
         ? "expired"
         : "notAllowed";
-  const mutation = useMutation({
+  const mutation = useFormMutation({
     mutationFn: async (allow: boolean) => {
       if (readOnly || needsRefresh || query.isError || !query.data?.editable)
         throw new Error("Policy unavailable");
@@ -103,29 +141,36 @@ function PolicyEditor({ scope, versionId }: { scope: ApiOrganizationScope; versi
       setDraftRevision(undefined);
       const result = await query.refetch();
       setNeedsRefresh(result.isError);
+      await client.invalidateQueries({
+        queryKey: ["cp-data", scope.organizationId, "replicas", versionId],
+      });
     },
     onError: () => setNeedsRefresh(true),
   });
   const refresh = async () => {
     const result = await query.refetch();
     if (!result.isError) {
-      setReason("");
-      setExpiry("");
-      setDraftRevision(undefined);
+      // An explicit refresh lets the administrator review the new revision
+      // before resubmitting. Keep the entered reason and date.
+      setDraftRevision(reason || expiry ? (result.data?.policy?.updatedAt ?? null) : undefined);
       setNeedsRefresh(false);
       mutation.reset();
     }
   };
   const disabled =
     readOnly || needsRefresh || query.isFetching || mutation.isPending || !reason.trim();
+  const invalidExpiry = !Number.isFinite(expiryTime) || expiryTime <= now;
+  const allowDisabled = disabled || !query.data?.canApprove || invalidExpiry;
   const rules =
     query.data?.otherPolicies.filter(
-      (p) => p.status === "active" && (!p.expiresAt || Date.parse(p.expiresAt) > Date.now()),
+      (p) => p.status === "active" && (!p.expiresAt || Date.parse(p.expiresAt) > now),
     ) ?? [];
   return (
     <section className="space-y-3 border-t pt-4" aria-label={t("cp.data.disclosure.title")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">{t("cp.data.disclosure.title")}</h3>
+        <h3 id="cp-disclosure-policy" tabIndex={-1} className="scroll-mt-24 text-sm font-semibold">
+          {t("cp.data.disclosure.title")}
+        </h3>
         <RefreshButton
           variant="ghost"
           type="button"
@@ -195,6 +240,11 @@ function PolicyEditor({ scope, versionId }: { scope: ApiOrganizationScope; versi
               className="space-y-3"
               onSubmit={(event) => {
                 event.preventDefault();
+                if (allowDisabled) return;
+                if (expiryTime <= Date.now()) {
+                  setLastCheck(Date.now());
+                  return;
+                }
                 mutation.mutate(true);
               }}
             >
@@ -209,6 +259,8 @@ function PolicyEditor({ scope, versionId }: { scope: ApiOrganizationScope; versi
                 <Input
                   id={`${formId}-expiry`}
                   type="datetime-local"
+                  aria-invalid={Boolean(expiry && invalidExpiry)}
+                  aria-describedby={expiry && invalidExpiry ? `${formId}-expiry-error` : undefined}
                   value={expiry}
                   onChange={(e) => {
                     beginEdit();
@@ -217,6 +269,15 @@ function PolicyEditor({ scope, versionId }: { scope: ApiOrganizationScope; versi
                   required
                   disabled={needsRefresh || mutation.isPending}
                 />
+                {expiry && invalidExpiry && (
+                  <span
+                    id={`${formId}-expiry-error`}
+                    role="alert"
+                    className="text-xs text-status-failed"
+                  >
+                    {t("cp.data.futureExpiry")}
+                  </span>
+                )}
               </label>
               <label className="kq-form-field" htmlFor={`${formId}-reason`}>
                 <span>{t("cp.data.disclosure.reason")}</span>
@@ -233,16 +294,7 @@ function PolicyEditor({ scope, versionId }: { scope: ApiOrganizationScope; versi
                 />
               </label>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  type="submit"
-                  disabled={
-                    disabled ||
-                    !query.data?.canApprove ||
-                    !expiry ||
-                    !Number.isFinite(Date.parse(expiry)) ||
-                    Date.parse(expiry) <= Date.now()
-                  }
-                >
+                <Button type="submit" disabled={allowDisabled}>
                   {t(enabled ? "cp.data.disclosure.renew" : "cp.data.disclosure.allow")}
                 </Button>
                 {enabled ? (

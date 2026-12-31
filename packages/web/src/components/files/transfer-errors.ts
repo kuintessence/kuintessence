@@ -1,6 +1,55 @@
-import { apiErrorReason } from "@kuintessence/shared/browser";
+import { apiErrorReason, NETDRIVE_MAX_PART_BYTES } from "@kuintessence/shared/browser";
+import type { TFunction } from "i18next";
 import { ApiError } from "../../lib/api-client";
 import { storageFailureMessage, toUserFacingError } from "../../lib/user-facing-error";
+import { formatQuota } from "./path-picker-utils";
+
+export function uploadFailure(error: unknown, file: File, t: TFunction) {
+  const fallback = t("files.uploadFailed", { name: file.name });
+  if (!(error instanceof ApiError)) return { message: fallback, retryable: true };
+
+  const sizeLimit = t("files.uploadPartLimit", { limit: formatQuota(NETDRIVE_MAX_PART_BYTES) });
+  if (
+    error.code === "STORAGE_QUOTA_EXCEEDED" ||
+    apiErrorReason(error) === "STORAGE_QUOTA_EXCEEDED"
+  ) {
+    const details = error.details as
+      | { quotaBytes?: number; projectedBytes?: number; canRequestIncrease?: boolean }
+      | undefined;
+    const quota = details?.quotaBytes;
+    const projected = details?.projectedBytes;
+    const shortage =
+      typeof quota === "number" && typeof projected === "number" && projected > quota
+        ? t("files.uploadQuotaShortfall", {
+            quota: formatQuota(quota),
+            shortage: formatQuota(projected - quota),
+          })
+        : t("files.uploadQuotaExceeded");
+    const guidance = t(
+      details?.canRequestIncrease === false
+        ? "files.uploadQuotaCleanup"
+        : "files.uploadQuotaRequest",
+    );
+    const tooLarge = file.size > NETDRIVE_MAX_PART_BYTES;
+    return {
+      message: [shortage, guidance, tooLarge && sizeLimit].filter(Boolean).join(" "),
+      retryable: !tooLarge,
+    };
+  }
+  if (error.code === "NETDRIVE_FILE_TOO_LARGE") return { message: sizeLimit, retryable: false };
+  if (error.status === 413) return { message: t("files.uploadSizeRejected"), retryable: false };
+  if (error.code === "NETDRIVE_PREFLIGHT_UNAVAILABLE") {
+    return { message: t("files.uploadPreflightFailed"), retryable: true };
+  }
+  if (error.code === "NETDRIVE_FILE_READ_FAILED") {
+    return { message: t("files.uploadReadFailed"), retryable: false };
+  }
+  if (error.code === "NETDRIVE_FILE_HASH_FAILED") {
+    return { message: t("files.uploadHashFailed"), retryable: true };
+  }
+  if (error.code === "UPLOAD_FAILED") return { message: fallback, retryable: true };
+  return { message: toUserFacingError(error, fallback), retryable: true };
+}
 
 const TRANSFER_ERROR_KEYS: Record<string, string> = {
   CLUSTER_SOURCE_FILE_UNAVAILABLE: "files.transfer.error.clusterSourceUnavailable",

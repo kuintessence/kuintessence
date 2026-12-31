@@ -938,7 +938,7 @@ export function WorkflowEditorShell({
           if (!open) setPendingNode(null);
         }}
         open={pendingNode?.kind === "Script"}
-        scripts={scriptsQ.data ?? []}
+        scripts={scriptsQ.isSuccess ? scriptsQ.data : []}
       />
     </WorkflowPanel>
   );

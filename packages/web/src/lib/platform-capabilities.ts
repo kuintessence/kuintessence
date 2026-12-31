@@ -16,26 +16,48 @@ export type CapabilityLoadState =
   | { status: "ready"; data: MeCapabilities; error: null }
   | { status: "error"; data: null; error: Error };
 
-export function useMeCapabilities(enabled: boolean) {
+function hasReportAccess(data: MeCapabilities | undefined) {
+  return data?.capabilities.some(
+    (capability) =>
+      capability === "workspace.audit.view" || capability === "workspace.provider.view",
+  );
+}
+
+const REPORT_REFRESH_MS = 5_000;
+const REPORT_ACCESS_MAX_AGE_MS = 10_000;
+
+export function useMeCapabilities(enabled: boolean, report = false) {
   const auth = getAuthState();
   const identity = `${auth.email ?? "anonymous"}:${auth.revision ?? "legacy"}`;
   const activeOrganizationId = useActiveOrganizationId(enabled);
   const query = useQuery({
     queryKey: ["me", "capabilities", identity, activeOrganizationId ?? "all"],
-    queryFn: async () => MeCapabilitiesSchema.parse(await api.get<unknown>("/me/capabilities")),
+    queryFn: async ({ signal }) => {
+      const requestSignal = report
+        ? AbortSignal.any([signal, AbortSignal.timeout(REPORT_ACCESS_MAX_AGE_MS)])
+        : signal;
+      const response = await api.get<unknown>("/me/capabilities", undefined, requestSignal);
+      return MeCapabilitiesSchema.parse(response);
+    },
     enabled,
     retry: false,
-    refetchInterval: 15_000,
+    // Report tabs can outlive a grant. Keep checking in the background and
+    // stop exposing a previous grant if a refresh stalls or the tab is suspended.
+    refetchInterval: (query) =>
+      report && hasReportAccess(query.state.data) ? REPORT_REFRESH_MS : 15_000,
+    refetchIntervalInBackground: report,
+    staleTime: report ? REPORT_ACCESS_MAX_AGE_MS : 30_000,
     refetchOnWindowFocus: "always",
     refetchOnMount: "always",
     refetchOnReconnect: "always",
   });
+  const expired = report && hasReportAccess(query.data) && (query.isPaused || query.isStale);
 
   useEffect(() => {
-    if (enabled && query.data && !query.error) {
+    if (enabled && query.data && !query.error && !expired) {
       syncAuthRole(query.data.principal.role, auth.revision);
     }
-  }, [enabled, query.data, query.error, auth.revision]);
+  }, [enabled, query.data, query.error, auth.revision, expired]);
 
   useEffect(() => {
     if (!auth.isAuthenticated || isLocalMode()) {
@@ -52,7 +74,7 @@ export function useMeCapabilities(enabled: boolean) {
   }, [query.refetch]);
   if (!enabled) return { status: "idle", data: null, error: null, retry } as const;
   if (query.isPending) return { status: "loading", data: null, error: null, retry } as const;
-  if (query.error) {
+  if (query.error || expired) {
     return {
       status: "error",
       data: null,
@@ -67,17 +89,22 @@ export function toCapabilitySet(data: MeCapabilities | null): ReadonlySet<Platfo
   return new Set(data?.capabilities ?? []);
 }
 
-export function usePlatformCapability(capability: PlatformCapability): {
+export function usePlatformCapability(
+  capability: PlatformCapability,
+  report = false,
+): {
   allowed: boolean;
+  contexts: MeCapabilities["contexts"];
   ready: boolean;
   error: Error | null;
   retry: () => void;
 } {
   const auth = getAuthState();
   const local = isLocalMode();
-  const state = useMeCapabilities(auth.isAuthenticated && !local);
+  const state = useMeCapabilities(auth.isAuthenticated && !local, report);
   return {
     allowed: !local && state.status === "ready" && toCapabilitySet(state.data).has(capability),
+    contexts: state.data?.contexts ?? [],
     ready: local || state.status === "ready" || state.status === "error",
     error: state.error,
     retry: state.retry,

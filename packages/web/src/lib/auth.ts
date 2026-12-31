@@ -21,6 +21,7 @@ export function subscribeAuthState(listener: () => void): () => void {
       event.storageArea === localStorage &&
       (event.key === SIGN_OUT_KEY ||
         event.key === AUTH_REVISION_KEY ||
+        event.key === EXPIRES_AT_KEY ||
         event.key === ROLE_KEY ||
         event.key === null)
     ) {

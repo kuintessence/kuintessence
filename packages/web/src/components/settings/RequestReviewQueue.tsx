@@ -1,7 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { useFormMutation } from "../../lib/use-form-mutation";
 import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
@@ -31,11 +32,18 @@ interface ReviewRequest {
   reason: string | null;
   createdAt: string;
   status?: string;
+  additionalStatus?: string;
   decidedAt?: string | null;
   decidedAtLabel?: string;
   decisionNote?: string | null;
   approvalBlocked?: string;
   reviewBlocked?: string;
+  revocation?: {
+    label: string;
+    confirmation: string;
+    success: string;
+    execute: () => Promise<void>;
+  };
 }
 
 interface RequestReviewQueueProps {
@@ -118,7 +126,9 @@ export function RequestReviewQueue({
   const filter = search.trim().toLowerCase();
   const filteredByStatus =
     statusLabels && statusFilter !== "all"
-      ? requests.filter((request) => request.status === statusFilter)
+      ? requests.filter(
+          (request) => request.status === statusFilter || request.additionalStatus === statusFilter,
+        )
       : requests;
   function matchesSearch(item: ReviewRequest) {
     if (!filter) return true;
@@ -160,8 +170,14 @@ export function RequestReviewQueue({
   const detail = active ?? selected;
   const completed = !!detail && isHistory(detail);
   const viewOnly = readOnly || completed;
-  const review = useMutation({
-    mutationFn: async (decision: "approved" | "rejected") => {
+  const review = useFormMutation({
+    mutationFn: async (decision: "approved" | "rejected" | "revoked") => {
+      if (decision === "revoked") {
+        if (readOnly || failed || active?.status !== "approved" || !active.revocation)
+          throw new Error(t("settings.review.unavailable"));
+        await active.revocation.execute();
+        return active.revocation.success;
+      }
       if (!active || failed || viewOnly || active.reviewBlocked) {
         throw new Error(t("settings.review.unavailable"));
       }
@@ -178,11 +194,11 @@ export function RequestReviewQueue({
       } else {
         await decide(active.id, decision, note.trim(), expiresAt);
       }
-      return active.title;
+      return t(`settings.review.${decision}`, { title: active.title });
     },
-    onSuccess: (requestTitle, decision) => {
+    onSuccess: (message) => {
       if (!isCurrentView()) return;
-      toast.success(t(`settings.review.${decision}`, { title: requestTitle }));
+      toast.success(message);
       decisionSaved.current = true;
       setSelected(null);
     },
@@ -611,6 +627,18 @@ export function RequestReviewQueue({
               >
                 {t(viewOnly ? "common.close" : "common.cancel")}
               </Button>
+              {!readOnly && active?.status === "approved" && active.revocation && (
+                <Button
+                  variant="destructive"
+                  disabled={failed || review.isPending}
+                  onClick={() => {
+                    if (active.revocation && window.confirm(active.revocation.confirmation))
+                      review.mutate("revoked");
+                  }}
+                >
+                  {active.revocation.label}
+                </Button>
+              )}
               {!viewOnly && (
                 <div className="ml-auto flex flex-wrap justify-end gap-2 [&>button]:min-w-20">
                   <Button

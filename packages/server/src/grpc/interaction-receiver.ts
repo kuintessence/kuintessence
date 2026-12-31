@@ -11,7 +11,7 @@ export async function receiveInteraction(
     | "transferRegistry"
     | "partUrlMinter"
     | "federationAccounting"
-  >,
+  > & { dispatcher?: Pick<AgentHandlerDeps["dispatcher"], "resolveJobTerminalCheck"> },
   agent: string,
   message: AgentMessage,
   send: (message: ServerMessage) => void,
@@ -21,6 +21,9 @@ export async function receiveInteraction(
     case "sshClosed":
     case "sshOutput":
       deps.sshGateway?.handleAgentMessage(agent, message);
+      return;
+    case "jobTerminalCheckResult":
+      deps.dispatcher?.resolveJobTerminalCheck(agent, p.value.requestId, p.value.terminal);
       return;
     case "jobLogsResponse":
       deps.jobLogsService?.resolve(

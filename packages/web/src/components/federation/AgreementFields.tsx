@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { Button } from "../ui/button";
+import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 
@@ -24,21 +25,94 @@ export interface Draft {
   [key: string]: Value;
 }
 
-export function agreementIssueLabel(issue: z.core.$ZodIssue, t: TFunction): string {
-  if (issue.code === "custom" && issue.message === "Task limit exceeds budget") {
-    return t("federation.limitExceedsBudget");
+export function parseTermsJson(json: string, t: TFunction) {
+  if (new TextEncoder().encode(json).length > 550000) {
+    return { error: t("federation.agreements.tooLarge") };
   }
-  if (!issue.path.length && issue.code === "custom") return issue.message;
-  const names = issue.path.map((part) =>
-    typeof part === "number"
-      ? String(part + 1)
-      : t(`federation.agreements.fields.${String(part)}`, { defaultValue: String(part) }),
-  );
-  const label = names.join(" › ") || t("federation.agreements.title");
+  try {
+    const value: unknown = JSON.parse(json);
+    return { value };
+  } catch {
+    return { error: t("federation.agreements.invalidJson") };
+  }
+}
+
+export function agreementValidationMessage(
+  issues: z.core.$ZodIssue[],
+  t: TFunction,
+  source: "json" | "fields",
+): string {
+  const fields = issues
+    .slice(0, 3)
+    .map((issue) => agreementIssueLabel(issue, t, source))
+    .join(", ");
+  return source === "fields" ? fields : t("federation.agreements.invalidTerms", { fields });
+}
+
+function agreementIssueLabel(
+  issue: z.core.$ZodIssue,
+  t: TFunction,
+  source: "json" | "fields",
+): string {
+  if (issue.code === "unrecognized_keys") {
+    const fields = issue.keys
+      .slice(0, 3)
+      .map((key) => JSON.stringify([...issue.path, key].join(".")))
+      .join(", ");
+    return t("federation.agreements.removeUnsupportedFields", { fields });
+  }
+  if (!issue.path.length) {
+    return issue.code === "custom" ? issue.message : t("federation.agreements.objectRequired");
+  }
+  const names = issue.path.map((part) => {
+    if (typeof part === "number") return String(part + 1);
+    if (part === "agreement") return t("federation.agreements.agreements");
+    if (part === "domainId") return t("federation.commercial.domain");
+    if (part === "prices" || part === "amount" || part === "perQuantity") {
+      return t(`federation.commercial.${part}`);
+    }
+    return t(`federation.agreements.fields.${String(part)}`, { defaultValue: String(part) });
+  });
+  const field = names.join(" › ");
+  const path = issue.path.join(".");
+  const label = source === "json" && path !== field ? `${field} (${path})` : field;
+  const name = issue.path.at(-1);
+  if (issue.code === "custom") {
+    if (name === "maxTaskAmount") {
+      const message = t("federation.limitExceedsBudget");
+      return source === "json" ? `${message} (${path})` : message;
+    }
+    return t(`federation.agreements.constraints.${String(name)}`, {
+      label,
+      defaultValue: issue.message,
+    });
+  }
+  if (
+    name === "budgetLimit" ||
+    name === "maxTaskAmount" ||
+    name === "maxOutstandingAmount" ||
+    name === "amount"
+  ) {
+    return t(
+      issue.code === "invalid_type"
+        ? "federation.agreements.amountStringRequired"
+        : "federation.agreements.amountRequired",
+      { label },
+    );
+  }
   if (issue.code === "invalid_format" && issue.format === "uuid") {
     return t("federation.uuidRequired", { label });
   }
-  return label;
+  if (issue.code === "invalid_type") {
+    return t(`federation.agreements.expected.${issue.expected}`, { label, defaultValue: label });
+  }
+  if (issue.code === "too_small" && issue.origin === "number") {
+    return t("federation.agreements.minimum", { label, value: issue.minimum });
+  }
+  if (issue.code === "too_big" && issue.origin === "number") {
+    return t("federation.agreements.maximum", { label, value: issue.maximum });
+  }
+  return source === "fields" ? t("federation.agreements.invalidTerms", { fields: label }) : label;
 }
 
 const schema = z.toJSONSchema(FederationAgreementSchema) as Field;
@@ -68,11 +142,13 @@ export function newAgreementDraft(siteId: string): Draft {
 
 export function AgreementFields({
   draft,
+  invalid,
   onChange,
   supportedModes,
   disabled,
 }: {
   draft: Draft;
+  invalid: { path: string; message: string } | null;
   onChange: (draft: Draft) => void;
   supportedModes: readonly string[];
   disabled: boolean;
@@ -136,41 +212,50 @@ export function AgreementFields({
           {renderObject(field, value as Draft, update, path)}
         </fieldset>
       );
+    const error = invalid?.path === path ? invalid.message : undefined;
     if (field.enum) {
       const options = name === "kind" ? ["workflow", "script"] : field.enum;
       return (
-        <label className="grid gap-1">
-          {label}
-          <NativeSelect value={String(value)} onChange={(e) => update(e.target.value)}>
-            {options.map((option) => (
-              <option
-                key={option}
-                value={option}
-                disabled={name === "mode" && !supportedModes.includes(option)}
-              >
-                {name === "mode" ? t(`federation.agreements.modes.${option}`) : option}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
+        <FormField label={label} error={error}>
+          {(control) => (
+            <NativeSelect
+              {...control}
+              name={path}
+              value={String(value)}
+              onChange={(e) => update(e.target.value)}
+            >
+              {options.map((option) => (
+                <option
+                  key={option}
+                  value={option}
+                  disabled={name === "mode" && !supportedModes.includes(option)}
+                >
+                  {name === "mode" ? t(`federation.agreements.modes.${option}`) : option}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+        </FormField>
       );
     }
     const numeric = field.type === "integer";
     return (
-      <label className="grid gap-1">
-        {label}
-        <Input
-          name={path}
-          type={numeric ? "number" : "text"}
-          min={field.minimum}
-          max={field.maximum}
-          maxLength={field.maxLength}
-          value={String(value)}
-          onChange={(e) =>
-            update(numeric && e.target.value !== "" ? e.target.valueAsNumber : e.target.value)
-          }
-        />
-      </label>
+      <FormField label={label} error={error}>
+        {(control) => (
+          <Input
+            {...control}
+            name={path}
+            type={numeric ? "number" : "text"}
+            min={field.minimum}
+            max={field.maximum}
+            maxLength={field.maxLength}
+            value={String(value)}
+            onChange={(e) =>
+              update(numeric && e.target.value !== "" ? e.target.valueAsNumber : e.target.value)
+            }
+          />
+        )}
+      </FormField>
     );
   }
   function renderObject(
@@ -180,7 +265,7 @@ export function AgreementFields({
     parent: string,
   ): React.ReactNode {
     return (
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid items-start gap-3 sm:grid-cols-2">
         {Object.entries(field.properties ?? {}).map(([name, child]) => {
           if (
             child.const !== undefined ||

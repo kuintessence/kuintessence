@@ -491,8 +491,10 @@ Web 主链路用 cookie，CLI 通过 Authorization header 认证。
 - `enforce` 使用 `ssh_session#open`，获此权限的非管理员角色也可打开会话。
 - session owner、并发计数、open-rate 和 recording actor 使用 canonical `users.id`。
 - open 前建立临时 Agent/platform 关系；成功后补 opener；关闭时删除 session 关系。
-- Legacy HTTP terminal 通过 Agent service-account 执行短命令，不提供 SSH PTY。
-  Unix mapping 仅用于审计，不切换进程的 POSIX 身份。
+
+HTTP 命令控制台逐条派发短命令。打开会话和提交每条命令时，Server 同时核对 Agent 操作权限及当前用户在该 Agent 上的有效 Unix 账号映射。映射用于核实审计身份，命令仍以 Agent 服务账号运行，不切换进程的 POSIX 身份。
+映射到期、撤销或账号停用后，已有会话不能提交新命令。刷新会话列表或查询详情时，无有效映射的会话转入已关闭列表。重新申请获批须新建会话。升级前未绑定申请记录的会话同样需要重新打开。已经受理的命令仍会记录返回结果，历史审计按原期限保留。
+SSH 使用独立的会话授权与保管库凭据，Unix 账号映射的到期时间不控制 SSH 会话。
 
 ### Credential Vault
 

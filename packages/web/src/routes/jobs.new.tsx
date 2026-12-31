@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { JobSubmissionReceipt } from "../components/jobs/JobsPage";
 import { SubmitJobPage } from "../components/jobs/SubmitJobPage";
 import { canReuseJob, type JobDetail } from "../components/jobs/types";
+import { SchedulingForm } from "../components/SchedulingOrganization";
 import { Button } from "../components/ui/button";
 import { useActiveOrganizationId } from "../lib/active-organization";
 import { api } from "../lib/api-client";
@@ -18,7 +19,11 @@ export const Route = createFileRoute("/jobs/new")({
       ? { retryId: search.retryId, fromDetail: search.fromDetail === true }
       : {}),
   }),
-  component: NewJobRoute,
+  component: () => (
+    <SchedulingForm>
+      <NewJobRoute />
+    </SchedulingForm>
+  ),
 });
 
 function NewJobRoute() {

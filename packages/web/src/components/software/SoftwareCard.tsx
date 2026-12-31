@@ -2,7 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Box, CalendarClock, CircleAlert, Edit3, Eye, GitBranch } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { formatVersion } from "../../lib/format";
+import { formatDateTime, formatVersion, formatVersionedName } from "../../lib/format";
 import { stashPendingTemplate, type WorkflowTemplate } from "../../lib/software-client";
 import { carryListReturn } from "../../lib/use-list-history";
 import { Badge } from "../ui/badge";
@@ -31,25 +31,15 @@ export interface SoftwareCardProps {
   };
 }
 
-function formatCreatedAt(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
-}
-
 export function SoftwareCard({
   favorite = false,
   onEdit,
   onToggleFavorite,
   view,
 }: SoftwareCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { template } = view;
+  const label = formatVersionedName(template);
   return (
     <article
       data-testid={`software-card-${template.id}`}
@@ -60,7 +50,7 @@ export function SoftwareCard({
         to="/software/workflow-templates/$templateId"
         params={{ templateId: template.id }}
         className={cardSurfaceLinkClass}
-        aria-label={`${t("software.manage.view")}: ${template.name}`}
+        aria-label={`${t("software.manage.view")}: ${label}`}
         data-testid={`software-card-surface-${template.id}`}
       />
       <CardHeader
@@ -74,11 +64,7 @@ export function SoftwareCard({
         </div>
         <div className={`flex shrink-0 items-center gap-1 ${cardActionLayerClass}`}>
           {onToggleFavorite ? (
-            <FavoriteButton
-              name={`${template.name} ${formatVersion(template.version)}`}
-              active={!!favorite}
-              onClick={onToggleFavorite}
-            />
+            <FavoriteButton name={label} active={!!favorite} onClick={onToggleFavorite} />
           ) : null}
           <Badge variant="outline" className="font-mono">
             {formatVersion(template.version)}
@@ -91,7 +77,12 @@ export function SoftwareCard({
         <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
           <span className="flex items-center gap-1">
             <CalendarClock className="h-3 w-3" />
-            {formatCreatedAt(template.createdAt)}
+            {formatDateTime(template.createdAt, i18n?.language, {
+              month: "short",
+              day: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
           </span>
           {view.isValidWorkflow && view.nodeCount !== null && view.edgeCount !== null ? (
             <dl className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -140,6 +131,7 @@ export function SoftwareCard({
         <div className={`mt-auto flex flex-wrap gap-1.5 pt-1 ${cardActionLayerClass}`}>
           <Button asChild variant="outline" size="sm" data-testid={`software-view-${template.id}`}>
             <Link
+              aria-label={`${t("software.manage.view")}: ${label}`}
               state={carryListReturn}
               to="/software/workflow-templates/$templateId"
               params={{ templateId: template.id }}
@@ -153,6 +145,7 @@ export function SoftwareCard({
               variant="outline"
               size="sm"
               onClick={onEdit}
+              aria-label={`${t("software.manage.edit")}: ${label}`}
               data-testid={`software-edit-template-${template.id}`}
             >
               <Edit3 />
@@ -178,6 +171,7 @@ export function UseWorkflowTemplateButton({
   return (
     <Button
       size="sm"
+      aria-label={`${t("software.card.use")}: ${formatVersionedName(template)}`}
       data-testid={`software-use-${template.id}`}
       disabled={!valid}
       title={valid ? undefined : t("software.card.invalidUseUnavailable")}

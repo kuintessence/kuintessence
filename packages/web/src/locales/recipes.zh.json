@@ -55,6 +55,8 @@
     "import": "导入 bundle",
     "uploading": "正在导入 bundle",
     "importFailed": "导入失败，请检查 Git bundle 和目标仓库权限。",
+    "stopImport": "停止导入",
+    "importInterrupted": "已停止上传。服务器可能已收到文件，请刷新仓库列表并核对提交后再重试。",
     "importSummary": "{{success}} 个已导入，{{failed}} 个失败",
     "queued": "等待导入",
     "uploadingItem": "导入中",

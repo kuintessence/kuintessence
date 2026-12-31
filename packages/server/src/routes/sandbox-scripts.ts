@@ -158,9 +158,9 @@ function grantMatches(grant: GrantRow, value: BoundPrincipal): boolean {
 }
 
 function canView(asset: AssetRow, grants: readonly GrantRow[], value: BoundPrincipal): boolean {
-  if (isPlatform(value) || asset.ownerUserId === value.userId) return true;
-  if (asset.ownerOrgId && value.orgIds.includes(asset.ownerOrgId)) return true;
-  if (asset.visibility === "platform-public" && asset.lifecycle === "published") return true;
+  if (canEdit(asset, value)) return true;
+  if (asset.lifecycle !== "published" || asset.visibility === "hidden") return false;
+  if (asset.visibility === "platform-public") return true;
   return grants.some(
     (grant) =>
       grantMatches(grant, value) &&
@@ -221,6 +221,8 @@ async function assertView(
     if (!localAllowed) throw new AppError(ErrorCode.FORBIDDEN, "Script access denied", 403);
     return;
   }
+  // A projected organization relationship must not expose an unpublished revision.
+  if (!localAllowed) throw new AppError(ErrorCode.FORBIDDEN, "Script access denied", 403);
   if (
     asset.ownerUserId === value.userId &&
     (await deps.authz.hasPendingRelationship(
@@ -299,13 +301,37 @@ export function createSandboxScriptRoutes(deps: SandboxScriptRoutesDeps): Hono {
       db,
       rows.map((row) => row.id),
     );
-    const visible = rows.filter((row) =>
+    const candidates = rows.filter((row) =>
       canView(
         row,
         grants.filter((grant) => grant.assetId === row.id),
         value,
       ),
     );
+    let visible = candidates;
+    if (deps.authz?.mode === "enforce" && candidates.length) {
+      const subject = { type: "user", id: value.userId };
+      const [allowed, pendingOwners] = await Promise.all([
+        deps.authz.checkBulk(
+          candidates.map((asset) => ({
+            resource: { type: "software_asset", id: asset.id },
+            permission: "view",
+            subject,
+          })),
+        ),
+        deps.authz.lookupPendingRelationshipResources({
+          operation: "create",
+          resourceType: "software_asset",
+          relation: "owner",
+          subject,
+        }),
+      ]);
+      const pending = new Set(pendingOwners);
+      visible = candidates.filter(
+        (asset, index) =>
+          allowed[index] || (asset.ownerUserId === value.userId && pending.has(asset.id)),
+      );
+    }
     if (visible.length === 0) return c.json({ success: true, data: [] });
     const revisions = await db
       .select()

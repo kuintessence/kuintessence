@@ -498,7 +498,7 @@ function OperationHistoryRow({
   onRetry?: (operation: SoftwareOperation) => void;
   retryDisabled: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const deliveryUncertain = operation.status === "queued" && !controlChannelOnline;
   const failureSummary = operationFailureSummary(operation, t("cp.software.operations.failed"), t);
   const hasDetails =
@@ -565,7 +565,7 @@ function OperationHistoryRow({
           ) : null}
         </TableCell>
         <TableCell className="px-2 py-2 font-mono text-muted-foreground">
-          {new Date(operation.updatedAt).toLocaleString()}
+          {new Date(operation.updatedAt).toLocaleString(i18n?.language)}
         </TableCell>
       </TableRow>
       {hasDetails ? (

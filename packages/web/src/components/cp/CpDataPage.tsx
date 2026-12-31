@@ -1,4 +1,4 @@
-import { ApiError, apiErrorReason } from "@kuintessence/shared/browser";
+import { ApiError, apiErrorReason, DataAssetEntryPathSchema } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Database, HardDriveDownload, Network, ShieldCheck } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -9,6 +9,7 @@ import {
   type CpDataImportSource,
   type DataAccessRequest,
   type DataAccessRequestStatus,
+  type DataAssetImport,
   type DataAssetSummary,
   type DataAssetVersion,
   dataMarketClient,
@@ -29,6 +30,7 @@ import { PageHeader } from "../ui/page";
 import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
 import { ResourceSelectField } from "../ui/resource-select-field";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 import { DataDisclosurePolicyPanel } from "./DataDisclosurePolicyPanel";
 
 const pageSize = 10;
@@ -39,6 +41,21 @@ const requestStatuses: DataAccessRequestStatus[] = [
   "canceled",
   "expired",
 ];
+
+function importErrorKey(message: string | null) {
+  if (!message) return "cp.data.importUnknown";
+  if (message.includes("must be a managed directory")) return "cp.data.directoryRequired";
+  if (message.includes("ENOENT") || message.includes("ENOTDIR")) return "cp.data.directoryMissing";
+  if (message.includes("symbolic link") || message.includes("non-regular file"))
+    return "cp.data.unsupportedEntry";
+  if (message.includes("EACCES") || message.includes("EPERM")) return "cp.data.directoryDenied";
+  if (message.includes("managedRootId") || message.includes("authorization was withdrawn"))
+    return "cp.data.sourceUnavailable";
+  if (message.includes("scan timed out")) return "cp.data.scanTimeout";
+  if (message.includes("Managed replicas") || message.includes("Federation media"))
+    return "cp.data.reservedDirectory";
+  return "cp.data.importUnknown";
+}
 
 function pageBounds(page: number) {
   return { limit: pageSize, offset: page * pageSize };
@@ -53,7 +70,6 @@ export function CpDataPage() {
   const cache = useQueryClient();
   const activeOrganizationId = useActiveOrganizationId();
   const previousOrganizationId = useRef(activeOrganizationId);
-  const [name, setName] = useState("");
 
   useEffect(() => {
     const previous = previousOrganizationId.current;
@@ -61,25 +77,11 @@ export function CpDataPage() {
     if (previous !== activeOrganizationId) cache.removeQueries({ queryKey: ["cp-data", previous] });
   }, [activeOrganizationId, cache]);
 
-  return (
-    <DataWorkspace
-      key={activeOrganizationId}
-      activeOrganizationId={activeOrganizationId}
-      name={name}
-      setName={setName}
-    />
-  );
+  return <DataWorkspace key={activeOrganizationId} activeOrganizationId={activeOrganizationId} />;
 }
 
-function DataWorkspace({
-  activeOrganizationId,
-  name,
-  setName,
-}: {
-  activeOrganizationId: string | null;
-  name: string;
-  setName: (value: string) => void;
-}) {
+function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string | null }) {
+  const [name, setName] = useState("");
   const { t } = useTranslation();
   const cache = useQueryClient();
   const isCurrentView = useWorkspaceGuard();
@@ -100,7 +102,10 @@ function DataWorkspace({
   const focusReview = useRef(openedForReview);
   const singleColumn = useMediaQuery("(max-width: 1279px)");
   const uploadInput = useRef<HTMLInputElement>(null);
-  const [versionConflict, setVersionConflict] = useState(false);
+  const [serverConflict, setVersionConflict] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
+  const importEdited = useRef(false);
+  const policyEdited = useRef(false);
   const [enteredVersion, setVersion] = useState<string | null>(null);
   const [managedRootId, setManagedRootId] = useState("");
   const [sourceKind, setSourceKind] = useState<"cp-local" | "platform-object" | "netdrive">(
@@ -162,6 +167,13 @@ function DataWorkspace({
     !versions.data.total &&
     !versions.data.versions.length;
   const version = enteredVersion ?? (firstVersion ? "v1" : "");
+  // A committed upload already owns its version. Let the server replay an
+  // uncertain submission with the same key even if a refetch found its row.
+  const versionConflict =
+    serverConflict ||
+    (!importAttempt.current &&
+      !(sourceKind === "platform-object" && uploadSessionId.trim()) &&
+      versions.data?.versions.some((item) => item.version === version.trim()) === true);
   const selectedVersion = versions.isSuccess
     ? versions.data.versions.find((item) => item.id === versionId)
     : undefined;
@@ -170,7 +182,13 @@ function DataWorkspace({
     queryKey: ["cp-data", activeOrganizationId, "replicas", selectedVersion?.id, replicaPage],
     queryFn: () => dataMarketClient.cpReplicas(selectedVersion?.id ?? "", pageBounds(replicaPage)),
     refetchInterval: (q) =>
-      q.state.data?.replicas.some((r) => ["pending", "syncing"].includes(r.status)) ? 5000 : false,
+      q.state.data?.replicas.some(
+        (replica) => replica.cleanupPending || ["pending", "syncing"].includes(replica.status),
+      )
+        ? 5000
+        : q.state.data?.replicas.some((replica) => replica.status === "available")
+          ? 30000
+          : false,
   });
   const imports = useQuery({
     enabled: Boolean(activeOrganizationId),
@@ -213,13 +231,27 @@ function DataWorkspace({
   }, [asset]);
 
   useEffect(() => {
-    if (versionConflict && !isImporting) document.getElementById("cp-data-version")?.focus();
-  }, [versionConflict, isImporting]);
+    if (serverConflict && !isImporting) document.getElementById("cp-data-version")?.focus();
+  }, [serverConflict, isImporting]);
+
+  function confirmAssetChange() {
+    return (
+      (!importEdited.current && !policyEdited.current) || window.confirm(t("cp.data.replaceDraft"))
+    );
+  }
 
   function selectAsset(id: string | null) {
-    if (id === assetId) return;
+    if (id === assetId && !importEdited.current) return;
+    importEdited.current = false;
+    importAttempt.current = null;
     resetUpload();
+    setSourceFile(null);
+    setRelativePath("");
+    setAgentId("");
+    setManagedRootId("");
+    setSourceKind("cp-local");
     setVersion(null);
+    setCorrecting(false);
     setVersionConflict(false);
     setAssetId(id);
     setVersionPage(0);
@@ -239,15 +271,18 @@ function DataWorkspace({
 
   async function cancelImport(assetId: string, importId: string) {
     const organization = activeOrganizationId;
-    if (!organization || cancelingId) return;
+    if (!organization || cancelingId || mobileReadOnly) return;
     setCancelingId(importId);
     try {
       await dataMarketClient.cancelCpImport(assetId, importId);
     } catch (err) {
       if (isCurrentView()) toast.error(toUserFacingError(err, t("cp.data.cancelFailed")));
     } finally {
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["cp-data", organization, "imports"] }),
+        cache.invalidateQueries({ queryKey: ["cp-data", organization, "versions", assetId] }),
+      ]);
       setCancelingId(null);
-      await cache.invalidateQueries({ queryKey: ["cp-data", organization, "imports"] });
     }
   }
 
@@ -259,6 +294,7 @@ function DataWorkspace({
 
   async function createAsset(): Promise<void> {
     if (!name.trim() || !activeOrganizationId || assets.isError || isCreatingAsset) return;
+    if (!confirmAssetChange()) return;
     const operationOrganizationId = activeOrganizationId;
     setIsCreatingAsset(true);
     try {
@@ -283,18 +319,78 @@ function DataWorkspace({
     }
   }
 
+  const directory = relativePath.trim();
+  const invalidDirectory =
+    directory !== "" &&
+    directory !== "." &&
+    (!DataAssetEntryPathSchema.safeParse(directory).success ||
+      directory.split("/").some((part) => part === ".kq-replicas" || part === ".federation-media"));
+
+  function correctImport(item: DataAssetImport) {
+    if (
+      !activeOrganizationId ||
+      !isCurrentView() ||
+      mobileReadOnly ||
+      isImporting ||
+      isCreatingAsset
+    )
+      return;
+    const changesAsset = item.assetId !== assetId;
+    if (
+      (importEdited.current || (changesAsset && policyEdited.current)) &&
+      !window.confirm(t("cp.data.replaceDraft"))
+    )
+      return;
+    if (!assets.data?.assets.some((candidate) => candidate.id === item.assetId)) {
+      setAssetSearch(item.assetId);
+      setAssetQuery(item.assetId);
+      setAssetPage(0);
+    }
+    selectAsset(item.assetId);
+    setSourceKind(item.sourceKind);
+    setSourceFile(null);
+    resetUpload();
+    const agent = agents.data?.find((candidate) => candidate.id === item.agentId);
+    setAgentId(agent?.id ?? "");
+    setManagedRootId(
+      item.managedRootId && agent?.managedDatasetRootIds?.includes(item.managedRootId)
+        ? item.managedRootId
+        : "",
+    );
+    setRelativePath(item.relativePath ?? "");
+    setVersion("");
+    setVersionConflict(false);
+    importAttempt.current = null;
+    importEdited.current = false;
+    setCorrecting(true);
+    document.getElementById("cp-data-version")?.focus();
+  }
+
   const validRoot = roots.isSuccess && enabledRoots.some((root) => root.id === managedRootId);
 
   async function importVersion(): Promise<void> {
-    if (!asset || !activeOrganizationId || !version.trim() || versions.isError || isImporting)
+    if (
+      !asset ||
+      !activeOrganizationId ||
+      !version.trim() ||
+      versionConflict ||
+      versions.isError ||
+      isImporting ||
+      isCreatingAsset ||
+      mobileReadOnly
+    )
       return;
-    if (sourceKind === "cp-local" && (!agentId.trim() || !validRoot || !relativePath.trim())) {
+    if (
+      sourceKind === "cp-local" &&
+      (!agentId.trim() || !validRoot || !directory || invalidDirectory)
+    ) {
       toast.error(t("cp.data.managedRootRequired"));
       return;
     }
     if (sourceKind === "platform-object" && !uploadSessionId.trim() && uploadFile?.size === 0)
       return;
     const operationOrganizationId = activeOrganizationId;
+    if (policyEdited.current && !window.confirm(t("cp.data.discardPolicy"))) return;
     setIsImporting(true);
     try {
       let sessionId = uploadSessionId.trim();
@@ -340,24 +436,37 @@ function DataWorkspace({
       setImportPage(0);
       setVersionPage(0);
       setVersionId(result.version.id);
-      if (result.dataImport.status !== "failed" && result.dataImport.status !== "canceled") {
-        resetUpload();
-        setVersion("");
-        setVersionConflict(false);
-        void cache.invalidateQueries({ queryKey: ["cp-data", operationOrganizationId, "assets"] });
-        void cache.invalidateQueries({ queryKey: ["data-market", "catalog"] });
-      }
+      importEdited.current = false;
+      setCorrecting(false);
       setReplicaPage(0);
-      if (result.replayed && result.dataImport.status === "failed") {
-        toast.error(toUserFacingError(result.dataImport.errorMessage, t("cp.data.importFailed")));
+      // A short scan can finish before the first refresh returns. Prefer the
+      // matching terminal receipt over the initial dispatch acknowledgement.
+      const refreshed = cache
+        .getQueryData<{ imports: DataAssetImport[] }>([
+          "cp-data",
+          operationOrganizationId,
+          "imports",
+          importPage,
+        ])
+        ?.imports.find((item) => item.id === result.dataImport.id && item.assetId === asset.id);
+      const receipt =
+        refreshed && ["failed", "canceled", "completed"].includes(refreshed.status)
+          ? refreshed
+          : result.dataImport;
+      if (receipt.status === "failed" || receipt.status === "canceled") {
+        setVersionConflict(true);
+        toast.error(
+          t(receipt.status === "failed" ? "cp.data.importFailed" : "cp.data.importCanceled"),
+        );
         return;
       }
-      if (result.dataImport.status === "completed") {
+      resetUpload();
+      setVersion("");
+      setVersionConflict(false);
+      void cache.invalidateQueries({ queryKey: ["cp-data", operationOrganizationId, "assets"] });
+      void cache.invalidateQueries({ queryKey: ["data-market", "catalog"] });
+      if (receipt.status === "completed") {
         toast.success(t(result.replayed ? "cp.data.alreadyImported" : "cp.data.importAvailable"));
-        return;
-      }
-      if (result.replayed && result.dataImport.status === "canceled") {
-        toast.error(t("cp.data.importCanceled"));
         return;
       }
       toast.success(
@@ -368,15 +477,17 @@ function DataWorkspace({
         ),
       );
     } catch (error) {
-      if (!isCurrentView()) return;
+      if (!isCurrentView() || selectedAssetIdRef.current !== asset.id) return;
       if (error instanceof ApiError && apiErrorReason(error) === "DATA_VERSION_EXISTS") {
+        importAttempt.current = null;
         setVersionConflict(true);
         return;
       }
-      const message = toUserFacingError(error, t("cp.data.failed"));
-      toast.error(
-        message.includes("DATA_IMPORT_UNAVAILABLE") ? t("cp.data.importUnavailable") : message,
-      );
+      if (error instanceof ApiError && error.message.startsWith("DATA_IMPORT_UNAVAILABLE")) {
+        toast.error(t("cp.data.importUnavailable"));
+        return;
+      }
+      toast.error(toUserFacingError(error, t("cp.data.failed")));
     } finally {
       setIsImporting(false);
     }
@@ -458,6 +569,7 @@ function DataWorkspace({
               maxLength={200}
               disabled={isImporting || isCreatingAsset}
               onChange={(event) => {
+                if (!confirmAssetChange()) return;
                 selectAsset(null);
                 setAssetSearch(event.target.value);
               }}
@@ -469,6 +581,7 @@ function DataWorkspace({
             total={assets.data?.total}
             disabled={isImporting || isCreatingAsset}
             onChange={(page) => {
+              if (!confirmAssetChange()) return;
               selectAsset(null);
               setAssetPage(page);
             }}
@@ -484,7 +597,9 @@ function DataWorkspace({
               assets={assets.data?.assets ?? []}
               selected={asset?.id ?? null}
               disabled={isImporting || isCreatingAsset || assetSearch.trim() !== assetQuery}
-              onSelect={(next) => selectAsset(next.id)}
+              onSelect={(next) => {
+                if (next.id !== assetId && confirmAssetChange()) selectAsset(next.id);
+              }}
             />
           ) : null}
         </CardContent>
@@ -508,15 +623,29 @@ function DataWorkspace({
               )}
             </h2>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <fieldset
+            className="min-w-0 space-y-3"
+            disabled={isImporting || isCreatingAsset}
+            onChangeCapture={() => {
+              importEdited.current = true;
+            }}
+          >
             <div className="kq-field-grid sm:grid-cols-2">
               <label className="kq-form-field">
                 <span className="kq-field-label">{t("dataMarket.version")}</span>
                 <Input
                   id="cp-data-version"
+                  maxLength={100}
+                  className="scroll-mt-24"
                   value={version}
                   aria-invalid={versionConflict}
-                  aria-describedby={versionConflict ? "cp-version-error" : undefined}
+                  aria-describedby={
+                    versionConflict
+                      ? "cp-version-error"
+                      : correcting && !version.trim()
+                        ? "cp-version-help"
+                        : undefined
+                  }
                   onChange={(event) => {
                     setVersionConflict(false);
                     setUploadSessionId("");
@@ -525,6 +654,11 @@ function DataWorkspace({
                   disabled={isImporting}
                   placeholder={t("dataMarket.enterNewVersion")}
                 />
+                {correcting && !version.trim() && (
+                  <span id="cp-version-help" className="text-xs text-muted-foreground">
+                    {t("cp.data.retryNewVersion")}
+                  </span>
+                )}
                 {versionConflict && (
                   <span role="alert" id="cp-version-error" className="text-sm text-status-failed">
                     {t("cp.data.versionConflict")}
@@ -561,7 +695,10 @@ function DataWorkspace({
                 description={t("cp.data.netdriveHint")}
                 value={sourceFile?.path ?? ""}
                 testId="cp-data-netdrive-file"
-                onSelect={setSourceFile}
+                onSelect={(file) => {
+                  importEdited.current = true;
+                  setSourceFile(file);
+                }}
               />
             ) : sourceKind === "platform-object" ? (
               <>
@@ -623,7 +760,7 @@ function DataWorkspace({
                   <ResourceSelectField
                     resourceType="cluster-file-roots"
                     className="h-10 w-full"
-                    value={managedRootId}
+                    value={validRoot ? managedRootId : ""}
                     onChange={(event) => setManagedRootId(event.target.value)}
                     disabled={
                       !agentId || roots.isLoading || roots.isError || enabledRoots.length === 0
@@ -650,8 +787,25 @@ function DataWorkspace({
                     value={relativePath}
                     onChange={(event) => setRelativePath(event.target.value)}
                     placeholder={t("cp.data.relativePath")}
+                    aria-invalid={invalidDirectory}
+                    aria-describedby={
+                      invalidDirectory
+                        ? "cp-data-directory-error cp-data-directory-help"
+                        : "cp-data-directory-help"
+                    }
                   />
-                  <span className="text-xs text-muted-foreground">{t("cp.data.cpLocalHint")}</span>
+                  {invalidDirectory && (
+                    <span
+                      id="cp-data-directory-error"
+                      role="alert"
+                      className="text-sm text-status-failed"
+                    >
+                      {t("cp.data.invalidDirectory")}
+                    </span>
+                  )}
+                  <span id="cp-data-directory-help" className="text-xs text-muted-foreground">
+                    {t("cp.data.cpLocalHint")}
+                  </span>
                 </label>
               </>
             )}
@@ -669,7 +823,7 @@ function DataWorkspace({
                 !version.trim() ||
                 versionConflict ||
                 (sourceKind === "cp-local"
-                  ? !agentId || !validRoot || !relativePath.trim()
+                  ? !agentId || !validRoot || !directory || invalidDirectory
                   : sourceKind === "netdrive"
                     ? !sourceFile?.id
                     : !uploadSessionId.trim() && (!uploadFile || uploadFile.size === 0)) ||
@@ -680,7 +834,7 @@ function DataWorkspace({
             >
               {t("cp.data.import")}
             </Button>
-          </CardContent>
+          </fieldset>
         </section>
       )}
       <section>
@@ -703,6 +857,7 @@ function DataWorkspace({
             total={versions.data?.total}
             disabled={isImporting}
             onChange={(page) => {
+              if (policyEdited.current && !window.confirm(t("cp.data.discardPolicy"))) return;
               setVersionPage(page);
               setVersionId(null);
               setReplicaPage(0);
@@ -713,6 +868,8 @@ function DataWorkspace({
               versions={versions.data?.versions ?? []}
               selected={selectedVersion?.id ?? null}
               onSelect={(next) => {
+                if (versionId === next.id) return;
+                if (policyEdited.current && !window.confirm(t("cp.data.discardPolicy"))) return;
                 setVersionId(next.id);
                 setReplicaPage(0);
               }}
@@ -746,6 +903,7 @@ function DataWorkspace({
             <DataDisclosurePolicyPanel
               organizationId={activeOrganizationId}
               versionId={selectedVersion.id}
+              draftEdited={policyEdited}
             />
           ) : null}
         </CardContent>
@@ -810,8 +968,14 @@ function DataWorkspace({
     </section>
   );
 
+  const saving = isCreatingAsset || isImporting || !!reviewingRequestId;
   return (
     <div className="min-w-0 space-y-5" data-testid="cp-data-page">
+      <UnsavedChangesDialog
+        title={t("cp.data.title")}
+        changed={() => saving || !!name.trim() || importEdited.current || policyEdited.current}
+        saving={saving}
+      />
       <PageHeader mapAction={<FunctionMaps ids={["G09"]} />} title={t("cp.data.title")} />
       {!activeOrganizationId ? (
         <p className="text-sm text-muted-foreground">{t("cp.data.organizationRequired")}</p>
@@ -841,6 +1005,15 @@ function DataWorkspace({
             <ImportList
               imports={imports.data?.imports ?? []}
               assetNames={assetNames}
+              onCorrect={
+                mobileReadOnly ||
+                isImporting ||
+                isCreatingAsset ||
+                agents.isLoading ||
+                assetSearch.trim() !== assetQuery
+                  ? undefined
+                  : correctImport
+              }
               onCancel={mobileReadOnly ? undefined : cancelImport}
               canceling={Boolean(cancelingId)}
             />
@@ -1034,6 +1207,9 @@ function ReplicaList({
   refresh: () => Promise<unknown>;
 }) {
   const { t } = useTranslation();
+  const isCurrentView = useWorkspaceGuard();
+  const cache = useQueryClient();
+  const activeOrganizationId = useActiveOrganizationId();
   const [agentId, setAgent] = useState("");
   const [rootId, setRoot] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1045,6 +1221,7 @@ function ReplicaList({
     (r) => r.enabled && r.agentId === agentId && agent?.managedDatasetRootIds?.includes(r.id),
   );
   async function submit(cancelId?: string) {
+    if (busy || readOnly || !isCurrentView()) return;
     setBusy(true);
     try {
       if (cancelId) await dataMarketClient.cancelReplica(version.id, cancelId);
@@ -1060,7 +1237,16 @@ function ReplicaList({
       }
       await refresh();
     } catch (err) {
-      toast.error(toUserFacingError(err, t("cp.data.failed")));
+      if (!isCurrentView()) return;
+      if (err instanceof ApiError && apiErrorReason(err) === "DATA_REPLICA_DISCLOSURE_REQUIRED") {
+        void cache.invalidateQueries({
+          queryKey: ["cp-data", activeOrganizationId, "disclosure-policy", version.id],
+        });
+        toast.error(t("cp.data.replicaDisclosureRequired"));
+        document.getElementById("cp-disclosure-policy")?.focus();
+      } else {
+        toast.error(toUserFacingError(err, t("cp.data.failed")));
+      }
     } finally {
       setBusy(false);
     }
@@ -1069,6 +1255,16 @@ function ReplicaList({
     <div className="space-y-2">
       {!readOnly && version.status === "ready" && (
         <>
+          <p className="text-xs text-muted-foreground">
+            {t("cp.data.replicaPolicyHint")}{" "}
+            <button
+              type="button"
+              className="text-brand underline"
+              onClick={() => document.getElementById("cp-disclosure-policy")?.focus()}
+            >
+              {t("cp.data.disclosure.title")}
+            </button>
+          </p>
           <NativeSelect
             aria-label={t("cp.data.replicaAgent")}
             value={agentId}
@@ -1123,11 +1319,25 @@ function ReplicaList({
         <p className="text-xs text-muted-foreground">{t("cp.data.replicaEmpty")}</p>
       )}
       {replicas.map((replica) => (
-        <div className="flex items-center gap-2 text-xs" key={replica.id}>
+        <div
+          className="flex flex-wrap items-center gap-2 text-xs [overflow-wrap:anywhere]"
+          key={replica.id}
+        >
           {t("cp.data.runnableCenter", {
             center: `${replica.siteId}/${replica.clusterId}`,
             status: t(`cp.data.availability.${replica.status}`, { defaultValue: replica.status }),
           })}
+          {replica.disclosureRequired && <span>{t("cp.data.replicaDisclosureLost")}</span>}
+          {replica.cleanupPending !== undefined &&
+            ["failed", "mismatch", "deleted", "expired"].includes(replica.status) && (
+              <span>
+                {t(
+                  replica.cleanupPending
+                    ? "cp.data.replicaCleanupPending"
+                    : "cp.data.replicaCleanupDone",
+                )}
+              </span>
+            )}
           {!readOnly && ["pending", "syncing"].includes(replica.status) && (
             <Button
               size="sm"
@@ -1147,10 +1357,12 @@ function ReplicaList({
 function ImportList({
   imports,
   assetNames,
+  onCorrect,
   onCancel,
   canceling,
 }: {
   assetNames: Map<string, string>;
+  onCorrect?: (item: DataAssetImport) => void;
   onCancel?: (assetId: string, importId: string) => Promise<void>;
   canceling: boolean;
   imports: Awaited<ReturnType<typeof dataMarketClient.cpImports>>["imports"];
@@ -1212,11 +1424,16 @@ function ImportList({
                 </Button>
               ) : null}
             </div>
-            {item.errorMessage ? (
+            {item.status === "failed" && (
               <p className="mt-1 break-words text-status-failed">
-                {toUserFacingError(item.errorMessage, t("cp.data.importFailed"))}
+                {t(importErrorKey(item.errorMessage))}
               </p>
-            ) : null}
+            )}
+            {onCorrect && (item.status === "failed" || item.status === "canceled") && (
+              <Button className="mt-2" size="sm" variant="outline" onClick={() => onCorrect(item)}>
+                {t("cp.data.correctImport")}
+              </Button>
+            )}
           </div>
         );
       })}

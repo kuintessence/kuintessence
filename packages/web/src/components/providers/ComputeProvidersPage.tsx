@@ -51,7 +51,7 @@ export function ComputeProvidersPage({ mode }: { mode: Mode }) {
   );
 }
 function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const client = useQueryClient();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -320,7 +320,7 @@ function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
                       </div>
                     ))}
                     <dt className="text-muted-foreground">{t("providers.updatedAt")}</dt>
-                    <dd>{new Date(item.updatedAt).toLocaleString()}</dd>
+                    <dd>{new Date(item.updatedAt).toLocaleString(i18n?.language)}</dd>
                   </dl>
                 </DialogBody>
                 {canEdit && (
@@ -369,20 +369,23 @@ function ProviderEditor({
 }) {
   const { t } = useTranslation();
   const id = useId();
+  const submissionPending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   function requestClose() {
-    if (busy) return;
+    if (submissionPending.current) return;
     if (!dirty || window.confirm(t("common.discardConfirm"))) onClose();
   }
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const defaults = item?.profile ?? ProviderProfileSchema.parse({});
   async function remove() {
+    if (submissionPending.current) return;
     if (!confirmDelete) {
       setConfirmDelete(true);
       return;
     }
+    submissionPending.current = true;
     setBusy(true);
     setError("");
     try {
@@ -396,6 +399,7 @@ function ProviderEditor({
           : toUserFacingError(e, t("providers.deleteFailed")),
       );
     } finally {
+      submissionPending.current = false;
       setBusy(false);
     }
   }
@@ -421,7 +425,7 @@ function ProviderEditor({
           onChangeCapture={() => setDirty(true)}
           onSubmit={async (event) => {
             event.preventDefault();
-            if (busy) return;
+            if (submissionPending.current) return;
             const form = new FormData(event.currentTarget);
             const parsed = ComputeProviderInputSchema.safeParse({
               name: form.get("name"),
@@ -443,6 +447,7 @@ function ProviderEditor({
               );
               return;
             }
+            submissionPending.current = true;
             setBusy(true);
             setError("");
             try {
@@ -453,6 +458,7 @@ function ProviderEditor({
             } catch (e) {
               setError(toUserFacingError(e, t("providers.saveFailed")));
             } finally {
+              submissionPending.current = false;
               setBusy(false);
             }
           }}

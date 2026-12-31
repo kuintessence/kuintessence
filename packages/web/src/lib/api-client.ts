@@ -1,7 +1,9 @@
 import {
   ApiError,
   type ApiErrorEnvelope,
+  apiErrorReason,
   type MirrorCacheRecord,
+  NETDRIVE_MAX_PART_BYTES,
   NetDrivePathSchema,
   type SoftwareAccessRequest,
   type SoftwareAssetCapability,
@@ -14,7 +16,7 @@ import {
   type SoftwareGrantSubject,
   unwrapApiResponse,
 } from "@kuintessence/shared/browser";
-import { getStoredActiveOrganizationId } from "./active-organization";
+import { getActiveOrganizationContext, getStoredActiveOrganizationId } from "./active-organization";
 import { getAuthState } from "./auth";
 import { authenticatedHeaders, fetchAuthed } from "./authenticated-fetch";
 import { assertMobileMutationAllowed } from "./mobile-management-policy";
@@ -58,7 +60,7 @@ async function request<T>(path: string, createInit: () => RequestInit): Promise<
 function mutationRequest<T>(
   path: string,
   method: "POST" | "PATCH" | "PUT" | "DELETE",
-  scope?: ApiOrganizationScope,
+  scope?: ApiRequestScope,
   body?: unknown,
   idempotencyKey?: string,
   ifMatch?: string,
@@ -85,10 +87,15 @@ function mutationRequest<T>(
  * carry the Authorization header, so we fetch the blob then click a synthetic
  * anchor bound to an object URL.
  */
-export async function downloadAuthedFile(path: string, filename: string): Promise<void> {
+export async function downloadAuthedFile(
+  path: string,
+  filename: string,
+  signal?: AbortSignal,
+): Promise<void> {
   const res = await fetchAuthed(path, () => ({
     credentials: "same-origin",
     headers: authHeaders(),
+    signal,
   }));
   if (!res.ok) {
     const body = (await res.json().catch(() => ({
@@ -102,7 +109,9 @@ export async function downloadAuthedFile(path: string, filename: string): Promis
       typeof error === "object" ? error.details : undefined,
     );
   }
-  saveBlob(await res.blob(), filename);
+  const blob = await res.blob();
+  signal?.throwIfAborted();
+  saveBlob(blob, filename);
 }
 
 export function saveBlob(blob: Blob, filename: string): void {
@@ -120,12 +129,26 @@ export function saveBlob(blob: Blob, filename: string): void {
 }
 
 export const api = {
-  get: <T>(path: string, scope?: ApiOrganizationScope, signal?: AbortSignal) =>
-    request<T>(path, () => ({
-      credentials: "same-origin",
-      headers: authHeaders(scope),
-      signal,
-    })),
+  async get<T>(path: string, scope?: ApiOrganizationScope, signal?: AbortSignal): Promise<T> {
+    try {
+      return await request<T>(path, () => ({
+        credentials: "same-origin",
+        headers: authHeaders(scope),
+        signal,
+      }));
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.status === 403 &&
+        apiErrorReason(error) === "ACTIVE_ORGANIZATION_FORBIDDEN"
+      ) {
+        // Membership may have been removed in another session. Refresh the scope, never
+        // replay the original read under its old query key or retry a write.
+        await getActiveOrganizationContext();
+      }
+      throw error;
+    }
+  },
   post: <T>(path: string, body?: unknown, scope?: ApiOrganizationScope, idempotencyKey?: string) =>
     mutationRequest<T>(path, "POST", scope, body, idempotencyKey),
   patch: <T>(path: string, body?: unknown, scope?: ApiOrganizationScope) =>
@@ -332,19 +355,50 @@ export async function uploadFileToNetDrive(
   if (file.name.includes("/") || !NetDrivePathSchema.safeParse(path).success) {
     throw new ApiError(400, "NETDRIVE_INVALID_PATH", "Invalid NetDrive file path");
   }
-  const buf = await file.arrayBuffer();
-  const digest = await crypto.subtle.digest("SHA-256", buf);
+  // Check the exact destination before allocating a whole-file buffer. The signed URL
+  // still binds the digest and reserves space only once the local file can be read.
+  const scope = {
+    organizationId: getStoredActiveOrganizationId(),
+    authRevision: getAuthState().revision,
+  };
+  const size = file.size;
+  try {
+    await mutationRequest("/netdrive/upload-preflight", "POST", scope, { path, size });
+  } catch (error) {
+    if (error instanceof ApiError && error.status < 500) throw error;
+    throw new ApiError(
+      error instanceof ApiError ? error.status : 0,
+      "NETDRIVE_PREFLIGHT_UNAVAILABLE",
+      "Unable to check upload quota",
+    );
+  }
+  if (size > NETDRIVE_MAX_PART_BYTES) {
+    throw new ApiError(413, "NETDRIVE_FILE_TOO_LARGE", "File exceeds the single-part limit");
+  }
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await file.arrayBuffer();
+  } catch {
+    throw new ApiError(0, "NETDRIVE_FILE_READ_FAILED", "Unable to read the selected file");
+  }
+  let digest: ArrayBuffer;
+  try {
+    digest = await crypto.subtle.digest("SHA-256", bytes);
+  } catch {
+    throw new ApiError(0, "NETDRIVE_FILE_HASH_FAILED", "Unable to calculate the file checksum");
+  }
   const sha256 = Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
   const contentType = file.type || "application/octet-stream";
 
-  const minted = await api.post<{ success: true; data: NetDriveMinted }>("/netdrive/upload-url", {
-    path,
-    size: file.size,
-    contentType,
-    sha256,
-  });
+  const metadata = { path, size, contentType, sha256 };
+  const minted = await mutationRequest<{ success: true; data: NetDriveMinted }>(
+    "/netdrive/upload-url",
+    "POST",
+    scope,
+    metadata,
+  );
 
   const putRes = await fetch(minted.data.uploadUrl, {
     method: "PUT",
@@ -356,14 +410,16 @@ export async function uploadFileToNetDrive(
   }
   const etag = putRes.headers.get("etag") ?? undefined;
 
-  const committed = await api.post<{ success: true; data: NetDriveCommitted }>("/netdrive/files", {
-    path,
-    size: file.size,
-    contentType,
-    sha256,
-    storageKey: minted.data.storageKey,
-    commitToken: minted.data.commitToken,
-    etag,
-  });
+  const committed = await mutationRequest<{ success: true; data: NetDriveCommitted }>(
+    "/netdrive/files",
+    "POST",
+    scope,
+    {
+      ...metadata,
+      storageKey: minted.data.storageKey,
+      commitToken: minted.data.commitToken,
+      etag,
+    },
+  );
   return committed.data;
 }

@@ -26,6 +26,7 @@ import {
 import { Input, Textarea } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
 import { CommercialPaymentTerms } from "./CommercialPaymentTerms";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import { FederationFailure } from "./FederationFailure";
 import { FederationEmpty } from "./FederationLayout";
 import { hasCompactSignatureFormat } from "./signature-format";
@@ -288,6 +289,20 @@ function PaymentPanel({
     },
     onSuccess: finish,
   });
+  const { confirmDiscard } = useFederationNavigation();
+  const draftChanged =
+    creating &&
+    (!!draft ||
+      !!json.trim() ||
+      bill !== (correction?.billId ?? billId ?? "") ||
+      amount !== (correction?.payload.amount ?? "") ||
+      !!occurredAt ||
+      !!evidence ||
+      !!reason);
+  useFederationDraft(
+    writable && (draftChanged || !!signature.trim() || !!uncertain),
+    (mutation.isPending && !!intent) || (reconcile.isPending && !!uncertain),
+  );
   const blocked = busy || mutation.isPending || generate.isPending || !!uncertain || list.isError;
   const review = (action: Action) => {
     returnFocus.current =
@@ -297,6 +312,8 @@ function PaymentPanel({
     setIntent(action);
   };
   const start = (previous: typeof correction = null) => {
+    if (!confirmDiscard()) return;
+    setSignature("");
     setCorrection(previous);
     setBill(previous?.billId ?? billId ?? "");
     setAmount(previous?.payload.amount ?? "");
@@ -412,6 +429,7 @@ function PaymentPanel({
               variant="ghost"
               disabled={mutation.isPending || generate.isPending}
               onClick={() => {
+                if (!confirmDiscard()) return;
                 setCreating(false);
                 setDraft(null);
                 setJson("");
@@ -574,6 +592,7 @@ function PaymentPanel({
             <Button
               variant="ghost"
               onClick={() => {
+                if (!confirmDiscard()) return;
                 setSelected(null);
                 setRecordFilter(undefined);
                 setSignature("");
@@ -640,6 +659,7 @@ function PaymentPanel({
             <Button
               variant="outline"
               onClick={() => {
+                if (!confirmDiscard()) return;
                 setRecordFilter(undefined);
                 setPaymentFilter(current.payment.paymentId);
                 setPage(0);

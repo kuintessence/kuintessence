@@ -9,6 +9,7 @@ import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input, Textarea } from "../ui/input";
 import { ResourceSelect } from "../ui/resource-picker";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 
 /**
  * admin SSH credential vault form (PRD F17).
@@ -61,6 +62,10 @@ export function SshCredentialsForm() {
   const [list, setList] = useState<SshCredentialView[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [baseline, setBaseline] = useState<FormState>(EMPTY_FORM);
+  const dirty = (Object.keys(form) as Array<keyof FormState>).some(
+    (field) => form[field] !== baseline[field],
+  );
   const [saving, setSaving] = useState(false);
   const [agents, setAgents] = useState<{ agentId: string; siteName: string; status: string }[]>([]);
   const [agentError, setAgentError] = useState<string>();
@@ -95,17 +100,23 @@ export function SshCredentialsForm() {
     void refresh();
   }, [refresh]);
 
+  const resetForm = useCallback((initial: FormState) => {
+    setBaseline(initial);
+    setForm(initial);
+  }, []);
+
   useEffect(() => {
-    if (mobileReadOnly) setForm(EMPTY_FORM);
-  }, [mobileReadOnly]);
+    if (mobileReadOnly) resetForm(EMPTY_FORM);
+  }, [mobileReadOnly, resetForm]);
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
   function editAgent(row: SshCredentialView) {
-    if (mobileReadOnly || loadError) return;
-    setForm({
+    if (mobileReadOnly || loadError || saving) return;
+    if (dirty && !window.confirm(t("common.discardConfirm"))) return;
+    resetForm({
       agentId: row.agentId,
       host: row.host,
       port: String(row.port),
@@ -148,7 +159,7 @@ export function SshCredentialsForm() {
       body.hostKeySha256 = form.hostKeySha256; // sent verbatim ("" clears the pin)
       await api.put(`/admin/ssh-credentials/${encodeURIComponent(agentId)}`, body);
       toast.success(t("settings.ssh.saved", { defaultValue: "SSH credentials saved" }));
-      setForm(EMPTY_FORM);
+      resetForm(EMPTY_FORM);
       await refresh();
     } catch (err) {
       toast.error(
@@ -184,6 +195,11 @@ export function SshCredentialsForm() {
         <CardTitle>{t("settings.ssh.title", { defaultValue: "SSH credential vault" })}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
+        <UnsavedChangesDialog
+          title={t("settings.ssh.title")}
+          changed={() => saving || dirty}
+          saving={saving}
+        />
         {loadError ? (
           <div className="text-sm text-status-failed" data-testid="ssh-load-error">
             {loadError}
@@ -226,7 +242,7 @@ export function SshCredentialsForm() {
                     variant="outline"
                     size="sm"
                     data-testid={`ssh-cred-edit-${row.agentId}`}
-                    disabled={mobileReadOnly || Boolean(loadError)}
+                    disabled={mobileReadOnly || saving || Boolean(loadError)}
                     onClick={() => editAgent(row)}
                   >
                     {t("settings.ssh.rotate", { defaultValue: "Rotate" })}
@@ -237,7 +253,7 @@ export function SshCredentialsForm() {
                     size="icon"
                     data-testid={`ssh-cred-delete-${row.agentId}`}
                     aria-label={t("common.remove", { defaultValue: "Remove" })}
-                    disabled={mobileReadOnly || Boolean(loadError)}
+                    disabled={mobileReadOnly || saving || Boolean(loadError)}
                     onClick={() => onDelete(row.agentId)}
                   >
                     <Trash2 className="h-4 w-4" />

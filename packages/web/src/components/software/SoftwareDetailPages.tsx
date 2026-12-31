@@ -12,10 +12,10 @@ import {
   ReactFlow,
 } from "@xyflow/react";
 import { useActiveOrganizationId } from "../../lib/active-organization";
-import { formatVersion } from "../../lib/format";
+import { formatDateTime, formatVersion } from "../../lib/format";
 import { carryListReturn } from "../../lib/use-list-history";
 import { softwareSummary } from "../software/spack-spec";
-import { catalogPackageKey } from "./spack-catalog";
+import { catalogPackageId, catalogPackageKey } from "./spack-catalog";
 import { datasetSlots } from "./spack-spec";
 import "@xyflow/react/dist/style.css";
 import {
@@ -231,16 +231,12 @@ function LicensePolicyPanel({ policy }: { policy?: LicensePolicy }) {
 function DetailError({ error }: { error: Error }) {
   const { t } = useTranslation();
   return (
-    <div className=" p-3 text-sm" data-testid="software-detail-error">
-      {toUserFacingError(error, t("software.unreachable"))}
+    <div role="alert" className="p-3 text-sm" data-testid="software-detail-error">
+      {"status" in error && (error.status === 400 || error.status === 404)
+        ? t("software.detail.missingItem")
+        : toUserFacingError(error, t("software.unreachable"))}
     </div>
   );
-}
-
-function formatCreatedAt(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
 }
 
 interface TemplateGraphNodeData extends Record<string, unknown> {
@@ -402,7 +398,7 @@ function WorkflowTemplateFlow({ workflow }: { workflow: ParseSuccess["workflow"]
 }
 
 export function SoftwareWorkflowTemplateDetailPage({ templateId }: { templateId: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const templateQ = useQuery({
     queryKey: ["software-template", templateId],
     queryFn: () => getWorkflowTemplate(templateId),
@@ -457,7 +453,7 @@ export function SoftwareWorkflowTemplateDetailPage({ templateId }: { templateId:
                 </details>
                 <DetailInfoTile
                   label={t("software.detail.createdAt")}
-                  value={formatCreatedAt(template.createdAt)}
+                  value={formatDateTime(template.createdAt, i18n?.language)}
                 />
               </div>
             </div>
@@ -540,9 +536,10 @@ function UsecasePackageHero({
   spackTarget: {
     name: string;
     source: SpackCatalogSource;
+    packageId?: string;
   } | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <section className="grid items-start gap-5 border-b border-border pb-5 xl:grid-cols-[minmax(0,1fr)_420px]">
       <div className="min-w-0">
@@ -554,7 +551,7 @@ function UsecasePackageHero({
           <DetailInfoTile label="ID" value={pkg.id} />
           <DetailInfoTile
             label={t("software.detail.createdAt")}
-            value={formatCreatedAt(pkg.createdAt)}
+            value={formatDateTime(pkg.createdAt, i18n?.language)}
           />
           <DetailInfoTile
             label={t("software.manage.commandFile")}
@@ -569,7 +566,7 @@ function UsecasePackageHero({
                 state={carryListReturn}
                 to="/software/spack/$source/$name"
                 params={{ source: spackTarget.source, name: spackTarget.name }}
-                search={{ usecaseId: pkg.id }}
+                search={{ usecaseId: pkg.id, packageId: spackTarget.packageId }}
               >
                 <Boxes />
                 {t("software.detail.openBoundPackage")}
@@ -622,23 +619,39 @@ export function SoftwareUsecaseDetailPage({ usecaseId }: { usecaseId: string }) 
   const spack = pkg?.spec.software.kind === "Spack" ? pkg.spec.software : null;
   const catalogVariantTarget = parseCatalogVariantRef(spack);
   const spackSearchName = spack ? spackDependencyPackageName(spack.name) : null;
+  const packageId =
+    spack?.variantRef && !spack.variantRef.startsWith("catalog:") ? spack.variantRef : undefined;
   const spackTargetQ = useQuery({
-    queryKey: ["software-usecase-spack-target", spackSearchName],
+    queryKey: [
+      "software-spack-catalog",
+      "usecase-target",
+      spackSearchName,
+      packageId,
+      activeOrganizationId,
+    ],
     queryFn: () => {
+      if (packageId) return listSpackCatalog("", 1, "all", 1, [packageId]);
       const name = spackSearchName ?? "";
       const sources: SpackCatalogSource[] = ["upstream", "official", "vendor"];
       const keys = sources.map((source) => catalogPackageKey({ source, name }));
       return listSpackCatalog(name, 5, "all", 1, keys);
     },
     enabled: !!spackSearchName && !catalogVariantTarget,
-    staleTime: 5 * 60_000,
     retry: false,
   });
-  const inferredSpackTarget =
-    spackSearchName && spackTargetQ.data
-      ? spackTargetQ.data.packages.find((item) => item.name === spackSearchName)
-      : null;
-  const spackTarget = catalogVariantTarget ?? inferredSpackTarget ?? null;
+  const matches = spackTargetQ.data?.packages.filter((item) =>
+    packageId
+      ? item.id === packageId || item.asset?.id === packageId
+      : item.name === spackSearchName,
+  );
+  const target = matches?.length === 1 ? (matches[0] ?? null) : null;
+  const spackTarget =
+    catalogVariantTarget ??
+    (target && {
+      source: target.source,
+      name: target.name,
+      packageId: catalogPackageId(target),
+    });
   return (
     <DetailShell
       description={pkg?.description}
@@ -679,6 +692,13 @@ export function SoftwareUsecaseDetailPage({ usecaseId }: { usecaseId: string }) 
             </p>
           )}
           <UsecasePackageHero pkg={pkg} spackTarget={spackTarget} />
+          {spackSearchName && !spackTarget && !spackTargetQ.isPending && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {spackTargetQ.isError
+                ? t("software.unreachable")
+                : t("software.detail.boundUnavailable")}
+            </p>
+          )}
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
             <DetailSection title={t("software.detail.inputsOutputs")}>
               <div className="grid gap-3 lg:grid-cols-2">
@@ -797,10 +817,12 @@ export function SoftwareSpackDetailPage({
   name,
   source,
   usecaseId,
+  packageId,
 }: {
   name: string;
   source: string;
   usecaseId?: string;
+  packageId?: string;
 }) {
   const activeOrganizationId = useActiveOrganizationId();
   const usecase = useQuery({
@@ -811,26 +833,42 @@ export function SoftwareSpackDetailPage({
   });
   const software = usecase.data?.spec.software;
   const binding = software?.kind === "Spack" ? parseCatalogVariantRef(software) : null;
-  const boundSpec =
-    usecase.isSuccess &&
-    software?.kind === "Spack" &&
-    spackDependencyPackageName(software.name) === name &&
-    (!binding || (binding.source === source && binding.name === name))
-      ? softwareSummary(usecase.data)
-      : null;
+  const pinnedId = software?.kind === "Spack" && !binding ? software.variantRef : undefined;
+  const targetId = packageId ?? pinnedId;
   const { t } = useTranslation();
   const catalogSource = parseCatalogSource(source);
   const catalogQ = useQuery({
-    queryKey: ["software-spack-catalog-detail", catalogSource, name],
+    queryKey: [
+      "software-spack-catalog",
+      "detail",
+      catalogSource,
+      name,
+      targetId,
+      activeOrganizationId,
+    ],
     queryFn: () =>
-      listSpackCatalog(name, 1, catalogSource, 1, [
-        catalogPackageKey({ source: catalogSource, name }),
+      listSpackCatalog(name, 2, catalogSource, 1, [
+        targetId ?? catalogPackageKey({ source: catalogSource, name }),
       ]),
+    enabled: !usecaseId || usecase.isSuccess,
     retry: false,
   });
-  const pkg =
-    catalogQ.data?.packages.find((item) => item.source === catalogSource && item.name === name) ??
-    null;
+  const matches = catalogQ.data?.packages.filter(
+    (item) =>
+      item.source === source &&
+      item.name === name &&
+      (!targetId || item.id === targetId || item.asset?.id === targetId),
+  );
+  const pkg = matches?.length === 1 ? matches[0] : null;
+  const boundSpec =
+    usecase.isSuccess &&
+    software?.kind === "Spack" &&
+    (pinnedId
+      ? pinnedId === targetId
+      : spackDependencyPackageName(software.name) === name &&
+        (!binding || (binding.source === source && binding.name === name)))
+      ? softwareSummary(usecase.data)
+      : null;
   return (
     <DetailShell
       description={pkg?.description}
@@ -838,10 +876,16 @@ export function SoftwareSpackDetailPage({
       section="spack"
       title={pkg?.name ?? t("software.detail.spackPackage")}
     >
-      {catalogQ.error instanceof Error ? (
+      {usecaseId && usecase.isPending ? (
+        <DetailEmpty text={t("common.loading")} />
+      ) : usecaseId && usecase.error instanceof Error ? (
+        <DetailError error={usecase.error} />
+      ) : catalogQ.error instanceof Error ? (
         <DetailError error={catalogQ.error} />
       ) : !pkg && catalogQ.isLoading ? (
         <DetailEmpty text={t("common.loading")} />
+      ) : matches && matches.length > 1 ? (
+        <DetailEmpty text={t("software.detail.multipleMatches")} />
       ) : !pkg ? (
         <DetailEmpty text={t("software.detail.notFound")} />
       ) : usecaseId && !boundSpec ? (
@@ -849,7 +893,15 @@ export function SoftwareSpackDetailPage({
           text={usecase.isLoading ? t("common.loading") : t("software.detail.notFound")}
         />
       ) : (
-        <SpackDetailContent pkg={pkg} boundSpec={boundSpec} />
+        <SpackDetailContent
+          pkg={pkg}
+          boundSpec={boundSpec}
+          boundVersion={
+            software?.kind === "Spack"
+              ? (software.version ?? software.name.match(/^[^@%+~\s]+@([^%+~\s]+)/)?.[1])
+              : undefined
+          }
+        />
       )}
     </DetailShell>
   );
@@ -858,9 +910,11 @@ export function SoftwareSpackDetailPage({
 function SpackDetailContent({
   pkg,
   boundSpec,
+  boundVersion,
 }: {
   pkg: SpackCatalogPackage;
   boundSpec: string | null;
+  boundVersion?: string;
 }) {
   const { t } = useTranslation();
   const metadata = pkg.metadata;
@@ -868,6 +922,11 @@ function SpackDetailContent({
   return (
     <div className="grid gap-5">
       <SpackPackageHero installSpec={installSpec} metadata={metadata} pkg={pkg} />
+      {boundVersion && !metadata?.versions.includes(boundVersion) && (
+        <p role="status" className="text-sm text-status-pending [overflow-wrap:anywhere]">
+          {t("software.detail.boundVersionMissing", { version: boundVersion })}
+        </p>
+      )}
       <LicensePolicyPanel policy={pkg.licensePolicy} />
       <SpackAvailabilityPanel installSpec={installSpec} />
       {metadata ? (

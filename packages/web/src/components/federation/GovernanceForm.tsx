@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
+import { useFederationDraft } from "./FederationDraftGuard";
 import { disclosureChoices, type GovernanceKind, governanceSchemas } from "./governance-policy";
 
 type Selections = Record<string, string[]>;
@@ -26,6 +27,20 @@ export function GovernanceForm({
   const [subjects, setSubjects] = useState<string[]>(["bill"]);
   const [actions, setActions] = useState<string[]>(["resolve-without-financial-change"]);
   const [invalid, setInvalid] = useState(false);
+  const fieldsChanged = Object.entries(values).some(([key, value]) => {
+    if (key === "maxChargedAmount") return value !== "0";
+    if (key === "recordType") return value !== "bill";
+    return !!value;
+  });
+  useFederationDraft(
+    fieldsChanged ||
+      Object.values(selected).some((items) => items.length > 0) ||
+      Object.values(required).some((items) => items.length > 0) ||
+      subjects.length !== 1 ||
+      subjects[0] !== "bill" ||
+      actions.length !== 1 ||
+      actions[0] !== "resolve-without-financial-change",
+  );
   const toggle = (items: string[], value: string) =>
     items.includes(value) ? items.filter((item) => item !== value) : [...items, value];
   const field = (name: string, type = "text") => (

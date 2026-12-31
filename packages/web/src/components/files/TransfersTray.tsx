@@ -12,7 +12,15 @@ import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { basenameFromPath, fmtBytes } from "./path-picker-utils";
 import { formatTransferError } from "./transfer-errors";
 
-type Filter = "ACTIVE" | "FAILED" | "COMPLETED" | "ALL";
+const filters = ["ACTIVE", "FAILED", "COMPLETED", "CANCELLED", "ALL"] as const;
+type Filter = (typeof filters)[number];
+
+function transferFilter(state: Transfer["state"]): Filter {
+  if (state === "failed") return "FAILED";
+  if (state === "succeeded") return "COMPLETED";
+  if (state === "cancelled") return "CANCELLED";
+  return "ACTIVE";
+}
 
 export interface TransfersTrayProps {
   transfers: Transfer[];
@@ -74,20 +82,17 @@ export function TransfersTray({
 
   const countsAvailable = !loadError && !isLoading;
   const verifiedTransfers = countsAvailable ? transfers : [];
-  const counts = {
-    ACTIVE: verifiedTransfers.filter((t) => t.state === "running" || t.state === "queued").length,
-    FAILED: verifiedTransfers.filter((t) => t.state === "failed").length,
-    COMPLETED: verifiedTransfers.filter((t) => t.state === "succeeded" || t.state === "cancelled")
-      .length,
+  const counts: Record<Filter, number> = {
+    ACTIVE: 0,
+    FAILED: 0,
+    COMPLETED: 0,
+    CANCELLED: 0,
     ALL: verifiedTransfers.length,
   };
-
-  const visible = verifiedTransfers.filter((t) => {
-    if (filter === "ALL") return true;
-    if (filter === "ACTIVE") return t.state === "running" || t.state === "queued";
-    if (filter === "FAILED") return t.state === "failed";
-    return t.state === "succeeded" || t.state === "cancelled";
-  });
+  for (const transfer of verifiedTransfers) counts[transferFilter(transfer.state)]++;
+  const visible = verifiedTransfers.filter(
+    (transfer) => filter === "ALL" || transferFilter(transfer.state) === filter,
+  );
   const orderedVisible =
     filter === "FAILED"
       ? [...visible].sort((a, b) => transferTriageRank(a) - transferTriageRank(b))
@@ -112,15 +117,15 @@ export function TransfersTray({
             if (value) setFilter(value as Filter);
           }}
         >
-          {(["ACTIVE", "FAILED", "COMPLETED", "ALL"] as const).map((f) => (
+          {filters.map((item) => (
             <ToggleGroupItem
-              key={f}
-              value={f}
-              data-testid={`files-transfers-filter-${f.toLowerCase()}`}
+              key={item}
+              value={item}
+              data-testid={`files-transfers-filter-${item.toLowerCase()}`}
               className="min-h-11 px-2 text-xs sm:min-h-0"
             >
-              {filterLabel(f, t)}
-              {countsAvailable ? ` (${counts[f]})` : ""}
+              {filterLabel(item, t)}
+              {countsAvailable ? ` (${counts[item]})` : ""}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
@@ -311,7 +316,7 @@ export function TransfersTray({
                           : t("files.transfers.queued")}
                     </span>
                   </div>
-                  {transfer.error ? (
+                  {transfer.state === "failed" && transfer.error ? (
                     <div className="text-xs text-status-failed">
                       {formatTransferError(transfer.error, t)}
                     </div>
@@ -346,7 +351,7 @@ export function TransfersTray({
 }
 
 function isInterruptedTransfer(transfer: Transfer): boolean {
-  return transfer.error === "TRANSFER_INTERRUPTED_BY_SERVER_RESTART";
+  return transfer.state === "failed" && transfer.error === "TRANSFER_INTERRUPTED_BY_SERVER_RESTART";
 }
 
 function isRetryableTransfer(transfer: Transfer): boolean {
@@ -365,6 +370,7 @@ function transferTriageRank(transfer: Transfer): number {
 function filterLabel(filter: Filter, t: (key: string) => string): string {
   if (filter === "ACTIVE") return t("files.transfers.active");
   if (filter === "COMPLETED") return t("files.transfers.completed");
+  if (filter === "CANCELLED") return t("files.transfers.state.cancelled");
   if (filter === "ALL") return t("files.transfers.all");
   return t("files.transfers.failed");
 }

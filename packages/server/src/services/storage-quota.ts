@@ -24,7 +24,19 @@ import {
   type StorageQuotaSummary,
   type StorageScope,
 } from "@kuintessence/shared";
-import { and, desc, eq, getTableColumns, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  getTableColumns,
+  gt,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { enqueueNotification } from "./notifications";
 
@@ -102,6 +114,16 @@ export class StorageQuotaService {
     scope: StorageScope = "cloud",
     scopeId = "global",
   ): Promise<StorageQuotaSummary> {
+    const capacity = await this.getCapacity(userId, scope, scopeId);
+    const metering =
+      scope === "cloud"
+        ? await this.getCloudMetering(userId)
+        : { uploadedBytes30d: 0, downloadedBytes30d: 0, storedByteHours30d: 0 };
+    return { ...capacity, ...metering };
+  }
+
+  // An upload needs the current billable bytes, not a scan of 30 days of file history.
+  private async getCapacity(userId: string, scope: StorageScope, scopeId: string) {
     const policy = await this.getEffectivePolicy(scope, scopeId);
     const grants = await this.activeGrants(scope, scopeId, [userId]);
     const activeGrant = grants[0];
@@ -144,15 +166,7 @@ export class StorageQuotaService {
     const reservedBytes =
       Number(reservation?.bytes ?? 0) + Number(inputs?.bytes ?? 0) + Number(uploads?.bytes ?? 0);
     const usage =
-      scope === "cloud"
-        ? await this.getCloudUsage(userId)
-        : {
-            usedBytes: 0,
-            fileCount: 0,
-            uploadedBytes30d: 0,
-            downloadedBytes30d: 0,
-            storedByteHours30d: 0,
-          };
+      scope === "cloud" ? await this.getCloudUsage(userId) : { usedBytes: 0, fileCount: 0 };
     return {
       scope,
       scopeId,
@@ -200,7 +214,7 @@ export class StorageQuotaService {
         "Invalid cloud write sizes or duplicate paths",
         400,
       );
-    const summary = await this.getSummary(userId);
+    const summary = await this.getCapacity(userId, "cloud", "global");
     let delta = additionalReservationBytes;
     if (writes.length) {
       const paths = writes.map((file) => file.path);
@@ -236,6 +250,10 @@ export class StorageQuotaService {
         quotaBytes: summary.quotaBytes,
         requestedWriteBytes: requestedBytes,
         projectedBytes,
+        canRequestIncrease:
+          summary.policy.requestMode !== "disabled" &&
+          (summary.policy.maxQuotaBytes === null ||
+            summary.policy.maxQuotaBytes > summary.quotaBytes),
       },
     );
   }
@@ -353,9 +371,29 @@ export class StorageQuotaService {
     );
   }
 
+  // Decisions stay immutable. A reviewer can grant a different expiry than
+  // the applicant requested, so report expiry from the linked grant.
+  private expiredGrant() {
+    return exists(
+      this.db
+        .select({ id: storageQuotaGrants.id })
+        .from(storageQuotaGrants)
+        .where(
+          and(
+            eq(storageQuotaGrants.requestId, storageQuotaRequests.id),
+            eq(storageQuotaGrants.userId, storageQuotaRequests.userId),
+            eq(storageQuotaGrants.scope, storageQuotaRequests.scope),
+            eq(storageQuotaGrants.scopeId, storageQuotaRequests.scopeId),
+            isNull(storageQuotaGrants.revokedAt),
+            lte(storageQuotaGrants.expiresAt, this.now()),
+          ),
+        ),
+    ).mapWith(Boolean);
+  }
+
   async listUserRequests(userId: string) {
     return this.db
-      .select()
+      .select({ ...getTableColumns(storageQuotaRequests), grantExpired: this.expiredGrant() })
       .from(storageQuotaRequests)
       .where(eq(storageQuotaRequests.userId, userId))
       .orderBy(desc(storageQuotaRequests.createdAt));
@@ -365,6 +403,7 @@ export class StorageQuotaService {
     const requests = await this.db
       .select({
         ...getTableColumns(storageQuotaRequests),
+        grantExpired: this.expiredGrant(),
         userDisplayName: users.displayName,
         userEmail: users.email,
       })
@@ -707,6 +746,13 @@ export class StorageQuotaService {
       })
       .from(netdriveFiles)
       .where(and(eq(netdriveFiles.ownerId, userId), isNull(netdriveFiles.deletedAt)));
+    return {
+      usedBytes: Number(aggregate?.usedBytes ?? 0),
+      fileCount: Number(aggregate?.fileCount ?? 0),
+    };
+  }
+
+  private async getCloudMetering(userId: string) {
     const windowStart = new Date(this.now().getTime() - METERING_WINDOW_MS);
     const transfers = await this.db
       .select({
@@ -742,8 +788,6 @@ export class StorageQuotaService {
     }, 0);
     const byDirection = new Map(transfers.map((row) => [row.direction, Number(row.bytes)]));
     return {
-      usedBytes: Number(aggregate?.usedBytes ?? 0),
-      fileCount: Number(aggregate?.fileCount ?? 0),
       uploadedBytes30d: byDirection.get("upload") ?? 0,
       downloadedBytes30d: byDirection.get("download") ?? 0,
       storedByteHours30d,

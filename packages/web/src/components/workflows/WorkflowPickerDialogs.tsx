@@ -2,7 +2,7 @@ import { Check, Star } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
-import { formatVersion } from "../../lib/format";
+import { formatVersion, formatVersionedName } from "../../lib/format";
 import type { UsecasePackage, WorkflowTemplate } from "../../lib/software-client";
 import { favoriteKey, useSoftwareFavorites } from "../../lib/software-favorites";
 import { toUserFacingError } from "../../lib/user-facing-error";
@@ -147,6 +147,7 @@ export function WorkflowTemplatePickerDialog({
             ) : (
               templates.map((template) => {
                 const valid = templateValidity.get(template.id) === true;
+                const label = formatVersionedName(template);
                 const selected = valid && template.id === draftId;
                 return (
                   <article
@@ -158,7 +159,7 @@ export function WorkflowTemplatePickerDialog({
                     <button
                       type="button"
                       className="absolute inset-0 z-0 rounded-md"
-                      aria-label={template.name}
+                      aria-label={label}
                       aria-pressed={selected}
                       disabled={!valid}
                       title={valid ? undefined : t("software.card.invalidUseUnavailable")}
@@ -178,7 +179,7 @@ export function WorkflowTemplatePickerDialog({
                     <button
                       type="button"
                       className="absolute right-2 top-2 z-10 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-brand"
-                      aria-label={t("workflows.templates.toggleFavorite", { name: template.name })}
+                      aria-label={t("workflows.templates.toggleFavorite", { name: label })}
                       aria-pressed={favorites.has(favoriteKey("template", template.id))}
                       onClick={() => toggleFavorite(favoriteKey("template", template.id))}
                     >
@@ -229,9 +230,12 @@ export function WorkflowTemplatePickerDialog({
           ) : null}
         </DialogBody>
         <DialogFooter className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-          <span className="max-h-20 min-w-0 overflow-auto text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          <span
+            aria-live="polite"
+            className="max-h-20 min-w-0 overflow-auto text-xs text-muted-foreground [overflow-wrap:anywhere]"
+          >
             {draft
-              ? t("workflows.templates.pendingSelection", { name: draft.name })
+              ? t("workflows.templates.pendingSelection", { name: formatVersionedName(draft) })
               : t("workflows.templates.noSelection")}
           </span>
           <div className="kq-fill-row">
@@ -259,6 +263,7 @@ export function WorkflowTemplatePickerDialog({
 
 export interface WorkflowSource {
   id?: string;
+  version?: string;
   name: string;
   yamlContent: string;
 }
@@ -343,7 +348,7 @@ export function WorkflowTemplateDecision({
                 )}
               </p>
               <p className="my-1 text-base font-semibold [overflow-wrap:anywhere]">
-                {template.name}
+                {formatVersionedName(template)}
               </p>
               <p className="text-sm tabular-nums">
                 {t("workflows.creation.templateDecision.contents", {
@@ -591,9 +596,14 @@ export function WorkflowUsecasePickerDialog({
           </div>
         </DialogBody>
         <DialogFooter className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-          <span className="max-h-20 min-w-0 overflow-auto text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          <span
+            aria-live="polite"
+            className="max-h-20 min-w-0 overflow-auto text-xs text-muted-foreground [overflow-wrap:anywhere]"
+          >
             {draft
-              ? t("workflow.editor.usecasePicker.pendingSelection", { name: draft.name })
+              ? t("workflow.editor.usecasePicker.pendingSelection", {
+                  name: formatVersionedName(draft),
+                })
               : t("workflow.editor.usecasePicker.noSelection")}
           </span>
           <div className="kq-fill-row">

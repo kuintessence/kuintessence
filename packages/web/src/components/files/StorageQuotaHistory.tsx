@@ -13,6 +13,7 @@ export interface QuotaRequestRow {
   scopeId: string;
   requestedQuotaBytes: number;
   requestedExpiresAt: string | null;
+  grantExpired?: boolean;
   status: StorageQuotaRequestStatus;
   decisionNote?: string | null;
   decidedAt?: string | null;
@@ -91,6 +92,9 @@ export function StorageQuotaHistory({
                   >
                     {t(`files.quota.status.${request.status}`)}
                   </Badge>
+                  {request.status === "approved" && request.grantExpired && (
+                    <span className="text-muted-foreground">{t("files.quota.grantExpired")}</span>
+                  )}
                   <time
                     dateTime={request.createdAt}
                     className="ml-auto text-xs text-muted-foreground tabular-nums"

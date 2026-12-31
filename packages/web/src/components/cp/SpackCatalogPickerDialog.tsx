@@ -8,6 +8,7 @@ import type {
   SpackVariantMetadata,
 } from "../../lib/software-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
+import { catalogPackageKey } from "../software/spack-catalog";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -117,7 +118,7 @@ export function SpackCatalogPickerDialog({
   useEffect(() => {
     if (!selectedPackage) return;
     const stillVisible = packages.some(
-      (pkg) => pkg.source === selectedPackage.source && pkg.name === selectedPackage.name,
+      (pkg) => catalogPackageKey(pkg) === catalogPackageKey(selectedPackage),
     );
     if (!stillVisible) {
       resetCatalogSelection();
@@ -225,10 +226,11 @@ export function SpackCatalogPickerDialog({
               ) : (
                 packages.map((pkg) => {
                   const selected =
-                    selectedPackage?.source === pkg.source && selectedPackage.name === pkg.name;
+                    selectedPackage !== null &&
+                    catalogPackageKey(selectedPackage) === catalogPackageKey(pkg);
                   return (
                     <button
-                      key={`${pkg.source}:${pkg.name}`}
+                      key={catalogPackageKey(pkg)}
                       type="button"
                       aria-pressed={selected}
                       className="grid min-h-32 min-w-0 content-between gap-3 p-3 text-left transition-colors hover:bg-muted aria-pressed:bg-brand-soft"

@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { type ApiOrganizationScope, api } from "../../lib/api-client";
-import { federationReadFailed } from "../../lib/federation-query-state";
+import { federationReadFailed, isGovernanceRejection } from "../../lib/federation-query-state";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -21,6 +21,7 @@ import { Input } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
 import { ArbitrationDecisionPanel } from "./ArbitrationDecisionPanel";
 import { checkEvidenceScope, type EvidenceCase, EvidenceCaseSchema } from "./evidence-case-view";
+import { useFederationDraft } from "./FederationDraftGuard";
 import { FederationRefreshNotice } from "./FederationLayout";
 
 const MaterialsSchema = z.object({
@@ -152,11 +153,14 @@ export function EvidenceCaseDetail({
       if (result) onClosed(result);
       else void materials.refetch();
     },
-    onError: () => setUnknown(true),
+    onError: (error) => {
+      if (!isGovernanceRejection(error)) setUnknown(true);
+    },
   });
   const refreshing = busy || mutation.isPending || read.isPending || materials.isFetching;
   const blocked = refreshing || materials.isError;
   allowed.current = allowed.current && !materials.isError && !materials.isFetching;
+  useFederationDraft(!row.closedAt && Object.values(fields).some(Boolean), mutation.isPending);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -327,7 +331,7 @@ export function EvidenceCaseDetail({
           if (!open && !mutation.isPending && !unknown) setIntent(null);
         }}
       >
-        <DialogContent>
+        <DialogContent dismissible={!mutation.isPending && !unknown}>
           <DialogHeader>
             <DialogTitle>
               {t(intent === "close" ? "federation.evidence.close" : "federation.evidence.import")}
@@ -344,7 +348,15 @@ export function EvidenceCaseDetail({
           </DialogHeader>
           <DialogBody>
             <p className="break-all text-sm">{intent === "close" ? row.caseId : intent?.grantId}</p>
-            {mutation.isError ? <p role="alert">{t("federation.saveFailed")}</p> : null}
+            {mutation.isError && !unknown ? (
+              <p role="alert" className="text-sm text-status-failed">
+                {t(
+                  intent === "close"
+                    ? "federation.governance.rejected"
+                    : "federation.evidence.importRejected",
+                )}
+              </p>
+            ) : null}
           </DialogBody>
           <DialogFooter>
             <Button

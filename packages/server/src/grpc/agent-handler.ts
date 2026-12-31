@@ -443,6 +443,7 @@ export function registerAgentHandler(router: ConnectRouter, deps: AgentHandlerDe
       const channel = {
         controlSessionId: sessionId,
         jobSchedulerLimits: false,
+        jobTerminalCheck: false,
         dataReplicaCopy: false,
         replicaRangeTransfer: false,
         moduleScanV1: false,
@@ -672,6 +673,7 @@ export function registerAgentHandler(router: ConnectRouter, deps: AgentHandlerDe
                 channel.dataReplicaCopy = reg.dataReplicaCopy;
                 channel.replicaRangeTransfer = reg.replicaRangeTransfer;
                 channel.jobSchedulerLimits = reg.jobSchedulerLimits;
+                channel.jobTerminalCheck = reg.jobTerminalCheck;
                 channel.moduleScanV1 = reg.moduleScanV1;
                 channel.agentUpdateV1 = reg.agentUpdateV1;
                 await jobCancellations?.redeliver(registeredAgentId);
@@ -1349,6 +1351,7 @@ export function registerAgentHandler(router: ConnectRouter, deps: AgentHandlerDe
                 "sshClosed",
                 "shellExecResponse",
                 "jobLogsResponse",
+                "jobTerminalCheckResult",
                 "fileTransferProgress",
                 "federationAccountingResponse",
               ].includes(payload.case ?? "")

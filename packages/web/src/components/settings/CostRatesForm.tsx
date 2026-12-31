@@ -1,5 +1,5 @@
 import { Loader2, Plus, Save, Trash2 } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api } from "../../lib/api-client";
@@ -10,6 +10,7 @@ import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
 import { ResourceSelectField } from "../ui/resource-select-field";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 
 interface CostRateDirectory {
   clusters: Array<{ id: string; organizationName: string; zoneName: string; clusterName: string }>;
@@ -29,6 +30,16 @@ function rateRows(rates: Record<string, number>): RateRow[] {
     cluster,
     rate: String(rate),
   }));
+}
+
+function ratesChanged(rows: RateRow[], saved: Record<string, number>): boolean {
+  if (rows.length !== Object.keys(saved).length) return true;
+  const clusters = new Set<string>();
+  for (const { cluster, rate } of rows) {
+    if (clusters.has(cluster) || !rate.trim() || Number(rate) !== saved[cluster]) return true;
+    clusters.add(cluster);
+  }
+  return false;
 }
 
 export function CostRatesForm({
@@ -63,13 +74,14 @@ export function CostRatesForm({
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const loadFailedLabel = t("settings.costRates.loadFailed", {
-    defaultValue: "暂时无法加载费率，请稍后重试。",
+  const onLoadError = useEffectEvent((error: unknown) => {
+    setLoadError(toUserFacingError(error, t("settings.costRates.loadFailed")));
   });
   useEffect(() => {
     if (loadError) return;
     let cancelled = false;
     setRows(null);
+    setFieldError(null);
     api
       .get<CostRateDirectory>(path)
       .then((res) => {
@@ -79,12 +91,12 @@ export function CostRatesForm({
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setLoadError(toUserFacingError(err, loadFailedLabel));
+        onLoadError(err);
       });
     return () => {
       cancelled = true;
     };
-  }, [loadFailedLabel, loadError, path]);
+  }, [loadError, path]);
 
   if (loadError) {
     return (
@@ -102,7 +114,7 @@ export function CostRatesForm({
     );
   }
 
-  if (rows === null) {
+  if (!directory || rows === null) {
     return (
       <Card data-testid="cost-rates-form">
         {heading}
@@ -211,6 +223,11 @@ export function CostRatesForm({
     <Card data-testid="cost-rates-form">
       {heading}
       <CardContent className="space-y-4">
+        <UnsavedChangesDialog
+          title={t("settings.costRates.title")}
+          changed={() => saving || ratesChanged(rows, directory.rates)}
+          saving={saving}
+        />
         <p className="text-sm text-muted-foreground">
           {t(
             organizationId

@@ -1,4 +1,4 @@
-import { Box, Save, Undo2, Workflow } from "lucide-react";
+import { Box, Workflow } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkflowTemplate, WorkflowTemplateUpdate } from "../../lib/software-client";
@@ -6,18 +6,11 @@ import { parsePublishedWorkflowTemplate, summarize } from "../../lib/workflow-pa
 import { Button } from "../ui/button";
 import { FormField } from "../ui/form-field";
 import { Input, Textarea } from "../ui/input";
-import {
-  Sheet,
-  SheetBody,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "../ui/sheet";
 import { CatalogEmptyState } from "./CatalogEmptyState";
 import { SoftwareCard } from "./SoftwareCard";
 import { SoftwareCardGrid } from "./SoftwareCardGrid";
 import { favoriteKey, ServerPagination } from "./SoftwareCatalogControls";
+import { SoftwareEditSheet } from "./SoftwareEditSheet";
 import { optionalText, parseTagInput, suggestNextTemplateVersion } from "./software-fields";
 import { templateError } from "./WorkflowTemplateForm";
 
@@ -76,6 +69,7 @@ function collectWorkflowRefs(nodes: unknown[]): { usecaseRefs: string[]; softwar
 
 export function WorkflowTemplatesPanel({
   canManage,
+  readOnly,
   favorites,
   hasFilter,
   hasNext,
@@ -89,6 +83,7 @@ export function WorkflowTemplatesPanel({
   visibleTemplates,
 }: {
   canManage: boolean;
+  readOnly: boolean;
   favorites: Set<string>;
   hasFilter: boolean;
   hasNext: boolean;
@@ -122,7 +117,7 @@ export function WorkflowTemplatesPanel({
                 <SoftwareCard
                   key={view.template.id}
                   favorite={favorites.has(key)}
-                  onEdit={canManage ? () => setEditingId(view.template.id) : undefined}
+                  onEdit={canManage && !readOnly ? () => setEditingId(view.template.id) : undefined}
                   onToggleFavorite={() => toggleFavorite(key)}
                   view={view}
                 />
@@ -130,33 +125,16 @@ export function WorkflowTemplatesPanel({
             })}
           </SoftwareCardGrid>
           {canManage && editingView ? (
-            <Sheet
-              open={true}
-              onOpenChange={(open) => !open && !updateTemplatePending && setEditingId(null)}
-            >
-              <SheetContent
-                width="max-w-2xl"
-                data-testid="software-template-edit-sheet"
-                dismissible={!updateTemplatePending}
-              >
-                <SheetHeader>
-                  <SheetTitle>{t("software.manage.publishTemplateVersion")}</SheetTitle>
-                  <SheetDescription>
-                    {t("software.manage.editTemplateVersionHint")}
-                  </SheetDescription>
-                </SheetHeader>
-                <SheetBody>
-                  <WorkflowTemplateEditForm
-                    isPending={updateTemplatePending}
-                    template={editingView.template}
-                    onCancel={() => setEditingId(null)}
-                    onSubmit={(payload) => {
-                      updateTemplate(editingView.template.id, payload, () => setEditingId(null));
-                    }}
-                  />
-                </SheetBody>
-              </SheetContent>
-            </Sheet>
+            <WorkflowTemplateEditForm
+              key={editingView.template.id}
+              isPending={updateTemplatePending}
+              readOnly={readOnly}
+              template={editingView.template}
+              onCancel={() => setEditingId(null)}
+              onSubmit={(payload) => {
+                updateTemplate(editingView.template.id, payload, () => setEditingId(null));
+              }}
+            />
           ) : null}
           <ServerPagination
             footer
@@ -181,7 +159,7 @@ export function WorkflowTemplatesPanel({
           ) : null}
         </div>
       ) : (
-        <SoftwareEmptyState canCreate={canManage} />
+        <SoftwareEmptyState canCreate={canManage && !readOnly} />
       )}
     </div>
   );
@@ -189,11 +167,13 @@ export function WorkflowTemplatesPanel({
 
 function WorkflowTemplateEditForm({
   isPending,
+  readOnly,
   onCancel,
   onSubmit,
   template,
 }: {
   isPending: boolean;
+  readOnly: boolean;
   onCancel: () => void;
   onSubmit: (payload: WorkflowTemplateUpdate) => void;
   template: WorkflowTemplate;
@@ -201,21 +181,33 @@ function WorkflowTemplateEditForm({
   const { t } = useTranslation();
   const id = useId();
   const [name, setName] = useState(template.name);
-  const [version, setVersion] = useState(
+  const [initialVersion] = useState(
     () => template.suggestedVersion ?? suggestNextTemplateVersion(template.version),
   );
+  const [version, setVersion] = useState(initialVersion);
   const [description, setDescription] = useState(template.description ?? "");
   const [tags, setTags] = useState(template.tags.join(","));
   const [yamlContent, setYamlContent] = useState(template.yamlContent);
   const [attempted, setAttempted] = useState(false);
   const required = t("software.manage.requiredField");
+  const dirty =
+    name !== template.name ||
+    version !== initialVersion ||
+    description !== (template.description ?? "") ||
+    tags !== template.tags.join(",") ||
+    yamlContent !== template.yamlContent;
   return (
-    <form
-      className="grid grid-cols-1 gap-3"
-      data-testid={`software-template-edit-form-${template.id}`}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (isPending) return;
+    <SoftwareEditSheet
+      title={t("software.manage.publishTemplateVersion")}
+      description={t("software.manage.editTemplateVersionHint")}
+      sheetTestId="software-template-edit-sheet"
+      formTestId={`software-template-edit-form-${template.id}`}
+      dirty={dirty}
+      isPending={isPending}
+      readOnly={readOnly}
+      submitLabel={t("software.manage.publishTemplateVersion")}
+      onCancel={onCancel}
+      onSubmit={() => {
         setAttempted(true);
         const invalid = !name.trim()
           ? "name"
@@ -278,17 +270,7 @@ function WorkflowTemplateEditForm({
           />
         )}
       </FormField>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={onCancel} disabled={isPending}>
-          <Undo2 />
-          {t("software.manage.cancel")}
-        </Button>
-        <Button type="submit" size="sm" disabled={isPending}>
-          <Save />
-          {t("software.manage.publishTemplateVersion")}
-        </Button>
-      </div>
-    </form>
+    </SoftwareEditSheet>
   );
 }
 

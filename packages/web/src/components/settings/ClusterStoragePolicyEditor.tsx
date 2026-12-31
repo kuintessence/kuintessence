@@ -9,6 +9,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
+import { usePolicyDraft } from "./use-policy-draft";
 
 const GiB = 1024 ** 3;
 
@@ -35,13 +36,26 @@ interface RequestRow {
   reason: string;
 }
 
-export function ClusterStoragePolicyEditor({ rootId }: { rootId: string }) {
+function policyFields(response?: PolicyResponse) {
+  const policy = response?.policy ?? response?.effectivePolicy;
+  return {
+    defaultGb: policy ? bytesToGb(policy.defaultQuotaBytes) : "",
+    maxGb: policy?.maxQuotaBytes == null ? "" : bytesToGb(policy.maxQuotaBytes),
+    autoLimitGb:
+      policy?.autoApproveLimitBytes == null ? "" : bytesToGb(policy.autoApproveLimitBytes),
+    requestMode: policy?.requestMode ?? "manual",
+  };
+}
+
+export function ClusterStoragePolicyEditor({
+  rootId,
+  onEditStateChange,
+}: {
+  rootId: string;
+  onEditStateChange?: (state: { dirty: boolean; saving: boolean }) => void;
+}) {
   const queryClient = useQueryClient();
   const mobileReadOnly = useMobileMutationBlocked("/admin/storage/policy");
-  const [defaultGb, setDefaultGb] = useState("0");
-  const [maxGb, setMaxGb] = useState("");
-  const [autoLimitGb, setAutoLimitGb] = useState("");
-  const [requestMode, setRequestMode] = useState<"auto" | "manual" | "disabled">("manual");
   const [saving, setSaving] = useState(false);
   const query = `scope=cluster_root&scopeId=${encodeURIComponent(rootId)}`;
   const policyQ = useQuery({
@@ -53,16 +67,11 @@ export function ClusterStoragePolicyEditor({ rootId }: { rootId: string }) {
     queryFn: () => api.get<{ requests: RequestRow[] }>(`/admin/storage/quota-requests?${query}`),
   });
 
+  const { draft, dirty, update, reset } = usePolicyDraft(policyFields(policyQ.data));
+  const { defaultGb, maxGb, autoLimitGb, requestMode } = draft;
   useEffect(() => {
-    if (!policyQ.data) return;
-    const policy = policyQ.data.policy ?? policyQ.data.effectivePolicy;
-    setDefaultGb(bytesToGb(policy.defaultQuotaBytes));
-    setMaxGb(policy.maxQuotaBytes == null ? "" : bytesToGb(policy.maxQuotaBytes));
-    setAutoLimitGb(
-      policy.autoApproveLimitBytes == null ? "" : bytesToGb(policy.autoApproveLimitBytes),
-    );
-    setRequestMode(policy.requestMode);
-  }, [policyQ.data]);
+    onEditStateChange?.({ dirty, saving });
+  }, [dirty, saving, onEditStateChange]);
 
   const save = async () => {
     const defaultQuotaBytes = gbToBytes(defaultGb);
@@ -91,6 +100,7 @@ export function ClusterStoragePolicyEditor({ rootId }: { rootId: string }) {
       });
       toast.success("集群存储申请策略已保存");
       await queryClient.invalidateQueries({ queryKey: ["cluster-storage-policy", rootId] });
+      reset();
     } catch (error) {
       toast.error(toUserFacingError(error, "保存集群存储策略失败，请稍后重试。"));
     } finally {
@@ -150,16 +160,24 @@ export function ClusterStoragePolicyEditor({ rootId }: { rootId: string }) {
         <Badge variant={pending.length > 0 ? "brand" : "outline"}>待审批 {pending.length}</Badge>
       </div>
       {mobileReadOnly && <p className="text-sm text-muted-foreground">请在电脑端修改平台配置。</p>}
-      <fieldset disabled={mobileReadOnly} className="space-y-3">
+      <fieldset disabled={mobileReadOnly || saving} className="space-y-3">
         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-          <LabeledInput label="默认配额（GiB）" value={defaultGb} onChange={setDefaultGb} />
-          <LabeledInput label="单用户上限（GiB）" value={maxGb} onChange={setMaxGb} />
+          <LabeledInput
+            label="默认配额（GiB）"
+            value={defaultGb}
+            onChange={(value) => update("defaultGb", value)}
+          />
+          <LabeledInput
+            label="单用户上限（GiB）"
+            value={maxGb}
+            onChange={(value) => update("maxGb", value)}
+          />
           <label className="kq-form-field text-[11px]">
             <span>审批方式</span>
             <NativeSelect
               className="w-full"
               value={requestMode}
-              onChange={(event) => setRequestMode(event.target.value as typeof requestMode)}
+              onChange={(event) => update("requestMode", event.target.value as typeof requestMode)}
             >
               <option value="auto">自动审批</option>
               <option value="manual">人工审批</option>
@@ -169,7 +187,7 @@ export function ClusterStoragePolicyEditor({ rootId }: { rootId: string }) {
           <LabeledInput
             label="自动审批上限（GiB）"
             value={autoLimitGb}
-            onChange={setAutoLimitGb}
+            onChange={(value) => update("autoLimitGb", value)}
             disabled={requestMode !== "auto"}
           />
           <Button size="sm" className="self-end" onClick={() => void save()} disabled={saving}>

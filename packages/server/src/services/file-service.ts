@@ -160,7 +160,10 @@ export class InMemoryFileTransferStore implements FileTransferStore {
     return [...this.transfers.values()]
       .filter((t) => t.userId === userId)
       .filter((t) => (filter.state ? t.state === filter.state : true))
-      .filter((t) => (filter.error ? t.error === filter.error : true))
+      .filter(
+        (transfer) =>
+          !filter.error || (transfer.state === "failed" && transfer.error === filter.error),
+      )
       .sort((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
   }
 
@@ -457,6 +460,7 @@ export class FileService {
     }
     const updated = await this.transferStore.transition(userId, id, t.state, {
       state: "cancelled",
+      error: null,
       finishedAt: new Date().toISOString(),
     });
     if (!updated) {

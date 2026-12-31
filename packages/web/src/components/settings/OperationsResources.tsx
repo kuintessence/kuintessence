@@ -28,7 +28,13 @@ export function isOperationsResourceArea(area: string): area is ResourceArea {
   return resourceAreas.some((candidate) => candidate === area);
 }
 
-export function OperationsResources({ area }: { area: ResourceArea }) {
+export function OperationsResources({
+  area,
+  canManageAudit = false,
+}: {
+  area: ResourceArea;
+  canManageAudit?: boolean;
+}) {
   const organizationId = useActiveOrganizationId();
   return (
     <div className="space-y-5" data-testid="operations-resources">
@@ -44,7 +50,7 @@ export function OperationsResources({ area }: { area: ResourceArea }) {
           />
         )}
         {area === "software" && <SoftwarePolicyTable canManage />}
-        {area === "users" && <PlatformUsersTable />}
+        {area === "users" && <PlatformUsersTable canManageAudit={canManageAudit} />}
       </Fragment>
     </div>
   );

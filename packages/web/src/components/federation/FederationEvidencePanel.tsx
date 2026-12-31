@@ -7,8 +7,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
-import { ApiError, type ApiOrganizationScope, api } from "../../lib/api-client";
-import { federationReadFailed } from "../../lib/federation-query-state";
+import { type ApiOrganizationScope, api } from "../../lib/api-client";
+import { federationReadFailed, isGovernanceRejection } from "../../lib/federation-query-state";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -16,6 +16,7 @@ import { Input } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
 import { EvidenceCaseDetail } from "./EvidenceCaseDetail";
 import { type EvidenceCase, EvidenceCaseSchema } from "./evidence-case-view";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import {
   FederationAccessNotice,
   FederationEmpty,
@@ -49,7 +50,9 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
   const [creating, setCreating] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [invalid, setInvalid] = useState(false);
-  const pending = useRef<z.infer<typeof CommercialEvidenceCaseInputSchema> | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState<z.infer<
+    typeof CommercialEvidenceCaseInputSchema
+  > | null>(null);
   const active = useRef(true);
   useEffect(() => {
     active.current = true;
@@ -99,23 +102,27 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
         throw new Error("Registered case differs from request");
       return row;
     },
-    onError: (error) => {
-      if (
-        error instanceof ApiError &&
-        ["UNTRUSTED_IDENTITY", "POLICY_DENIED", "INVALID_MESSAGE"].includes(error.code)
-      ) {
-        pending.current = null;
-      }
+    onError: (error, context) => {
+      if (!isGovernanceRejection(error)) setUnconfirmed(context);
     },
     onSuccess: (row) => {
       if (!active.current) return;
-      pending.current = null;
+      setUnconfirmed(null);
       setSelected(row);
       setCreating(false);
       setValues({});
       void list.refetch();
     },
   });
+  const { confirmDiscard } = useFederationNavigation();
+  useFederationDraft(creating && Object.values(values).some(Boolean), register.isPending);
+  function closeRegistration() {
+    setUnconfirmed(null);
+    register.reset();
+    setInvalid(false);
+    setValues({});
+    setCreating(false);
+  }
   if (capabilities.isPending) return <p role="status">{t("federation.loading")}</p>;
   if (federationReadFailed(capabilities))
     return (
@@ -146,14 +153,22 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
       <FederationRefreshNotice query={list} onRetry={() => void list.refetch()} />
       <FederationPanelHeader title={t("federation.evidence.title")}>
         {selected ? (
-          <Button variant="outline" onClick={() => setSelected(null)}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (confirmDiscard()) setSelected(null);
+            }}
+          >
             {t("federation.evidence.back")}
           </Button>
         ) : allowed.current ? (
           <Button
             data-flow-target="g27.n1"
             disabled={register.isPending}
-            onClick={() => setCreating(!creating)}
+            onClick={() => {
+              if (!creating) setCreating(true);
+              else if (confirmDiscard()) closeRegistration();
+            }}
           >
             {t(creating ? "federation.cancel" : "federation.evidence.register")}
           </Button>
@@ -170,8 +185,7 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
           onSubmit={(event) => {
             event.preventDefault();
             try {
-              const context = pending.current ?? CommercialEvidenceCaseInputSchema.parse(values);
-              pending.current = context;
+              const context = unconfirmed ?? CommercialEvidenceCaseInputSchema.parse(values);
               setInvalid(false);
               register.mutate(context);
             } catch {
@@ -180,7 +194,7 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
           }}
         >
           <fieldset
-            disabled={register.isPending || !!pending.current}
+            disabled={register.isPending || !!unconfirmed}
             className="grid gap-4 sm:grid-cols-2"
           >
             {CommercialEvidenceCaseInputSchema.keyof().options.map((key) => (
@@ -196,14 +210,14 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
             ))}
           </fieldset>
           <Button type="submit" disabled={register.isPending}>
-            {t(pending.current ? "federation.governance.recover" : "federation.evidence.register")}
+            {t(unconfirmed ? "federation.governance.recover" : "federation.evidence.register")}
           </Button>
           {invalid || register.isError ? (
             <p role="alert">
               {t(
                 !register.isError
                   ? "federation.governance.invalid"
-                  : pending.current
+                  : unconfirmed
                     ? "federation.evidence.registerUnknown"
                     : "federation.evidence.registerRejected",
               )}
@@ -237,7 +251,11 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
                   data-flow-entry=""
                   className="federation-list-row flex w-full flex-wrap justify-between gap-3 p-4 text-left hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                   type="button"
-                  onClick={() => setSelected(row)}
+                  onClick={() => {
+                    if (!confirmDiscard()) return;
+                    if (creating) closeRegistration();
+                    setSelected(row);
+                  }}
                 >
                   <span className="min-w-0 break-words font-medium">
                     {t("federation.evidence.case")}, {row.caseId.slice(0, 8)}

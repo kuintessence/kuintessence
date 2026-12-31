@@ -20,6 +20,7 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { AgreementFact } from "./AgreementTerms";
+import { useFederationDraft } from "./FederationDraftGuard";
 
 export function CommercialHistoryRecoveryImport({
   approval,
@@ -88,6 +89,7 @@ export function CommercialHistoryRecoveryImport({
   useEffect(() => {
     if (!writable) setFile(null);
   }, [writable]);
+  useFederationDraft(!!file, !!file && mutation.isPending);
   if (!writable || approval.terms.agreement.mode !== "bilateral_attested") return null;
   return (
     <section className="space-y-3 border-t border-border pt-4">

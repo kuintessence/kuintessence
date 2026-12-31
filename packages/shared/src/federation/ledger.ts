@@ -2,7 +2,7 @@ import { z } from "zod";
 import { FederationDigestSchema } from "./references";
 
 const Id = z.uuid();
-const Sequence = z.string().regex(/^[1-9][0-9]{0,19}$/);
+const Sequence = z.string().regex(/^[1-9][0-9]{0,19}$/, { abort: true });
 const KeyId = z.string().regex(/^[a-zA-Z0-9_.:-]{1,128}$/);
 
 /** The complete manifest is private. Sequence numbers are scoped to domain + issuer. */

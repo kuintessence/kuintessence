@@ -1,9 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, RefreshCw, ShieldCheck, ShieldX } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api } from "../../lib/api-client";
+import { useFormMutation } from "../../lib/use-form-mutation";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
@@ -41,12 +42,15 @@ export function AuditCapabilityPanel() {
   const [page, setPage] = useState(0);
   const query = useQuery({
     queryKey: [...queryKey, search, page],
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: "always",
+    retry: false,
     queryFn: () =>
       api.get<AuditCapabilityResponse>(
         `/admin/authz/audit-capabilities?${new URLSearchParams({ search, limit: "50", offset: String(page * 50) })}`,
       ),
   });
-  const mutation = useMutation({
+  const mutation = useFormMutation({
     mutationFn: ({ userId, grant }: { userId: string; grant: boolean }) =>
       grant
         ? api.put(`/admin/authz/audit-capabilities/${userId}`)

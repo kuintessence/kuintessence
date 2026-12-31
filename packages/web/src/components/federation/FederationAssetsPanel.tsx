@@ -30,6 +30,7 @@ import {
   materialDigest,
 } from "./asset-material";
 import { FederationAssetImport } from "./FederationAssetImport";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import {
   FederationAccessNotice,
   FederationEmpty,
@@ -202,6 +203,8 @@ export function FederationAssetsPanel({
       ]);
     },
   });
+  const { confirmDiscard } = useFederationNavigation();
+  useFederationDraft(creating && !!draft, !!draft && mutation.isPending);
   const uncertain =
     mutation.isError &&
     !(mutation.error instanceof ApiError && [400, 403, 409].includes(mutation.error.status));
@@ -271,7 +274,9 @@ export function FederationAssetsPanel({
         <FederationAssetImport
           kind={tab}
           disabled={busy || !canWrite}
-          onCancel={() => setCreating(false)}
+          onCancel={() => {
+            if (confirmDiscard()) setCreating(false);
+          }}
           onReview={review}
         />
       ) : draft ? (
@@ -294,6 +299,7 @@ export function FederationAssetsPanel({
               variant="ghost"
               disabled={busy || uncertain}
               onClick={() => {
+                if (!confirmDiscard()) return;
                 setDraft(null);
                 mutation.reset();
               }}

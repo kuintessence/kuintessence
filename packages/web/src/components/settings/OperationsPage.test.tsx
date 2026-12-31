@@ -151,7 +151,7 @@ describe("OperationsPage", () => {
 
     expect(canAccessOperations("user", new Set(capabilityOverride.values))).toBe(true);
     expect(screen.getByTestId("platform-audit-log")).toBeTruthy();
-    expect(screen.getByTestId("file-transfer-audit-config").dataset.canManage).toBe("false");
+    expect(screen.queryByTestId("file-transfer-audit-config")).toBeNull();
     expect(screen.queryByTestId("operations-attention-cards")).toBeNull();
     expect(screen.queryByTestId("authz-admin-panel")).toBeNull();
   });

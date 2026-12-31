@@ -55,6 +55,8 @@
     "import": "Import bundles",
     "uploading": "Importing bundles",
     "importFailed": "Import failed. Check the Git bundle and destination permissions.",
+    "stopImport": "Stop import",
+    "importInterrupted": "Upload stopped. The server may have received the file. Refresh the repository list and check the commit before retrying.",
     "importSummary": "{{success}} imported, {{failed}} failed",
     "queued": "Queued",
     "uploadingItem": "Importing",

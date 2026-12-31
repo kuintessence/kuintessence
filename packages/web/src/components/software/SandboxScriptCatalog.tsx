@@ -56,7 +56,7 @@ export function SandboxScriptCatalog({ embedded = false }: { embedded?: boolean 
     retry: false,
   });
   useRestoreListPosition(position, scriptsQuery.isSuccess);
-  const scripts = scriptsQuery.data ?? [];
+  const scripts = scriptsQuery.isSuccess ? scriptsQuery.data : [];
   const visible = useMemo(() => {
     const query = search.trim().toLowerCase();
     return scripts.filter((script) => {

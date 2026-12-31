@@ -26,6 +26,7 @@ import {
 import { Input, Textarea } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
 import { AgreementFact } from "./AgreementTerms";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 
 const prefix = "federation.historyRecovery";
 type Props = {
@@ -155,6 +156,7 @@ function HistoryRecovery({
       }
     },
     onSuccess: async () => {
+      setReason("");
       setConfirming(false);
       setDraft(null);
       setPeerJws(null);
@@ -248,6 +250,11 @@ function HistoryRecovery({
     attach.isPending ||
     retry.isPending;
   pending.current = actionPending;
+  const { confirmDiscard } = useFederationNavigation();
+  useFederationDraft(
+    writable && !history.data && (!!reason || !!draft),
+    approve.isPending && !!draft,
+  );
   const blocked = busy || history.isFetching || history.isError || actionPending;
   return (
     <section className="space-y-4 border-t border-border pt-5">
@@ -260,7 +267,13 @@ function HistoryRecovery({
             onClick={() => void history.refetch()}
             label={t("federation.refresh")}
           ></RefreshButton>
-          <Button variant="ghost" disabled={actionPending} onClick={onClose}>
+          <Button
+            variant="ghost"
+            disabled={actionPending}
+            onClick={() => {
+              if (confirmDiscard()) onClose();
+            }}
+          >
             {t("federation.cancel")}
           </Button>
         </div>
@@ -439,6 +452,7 @@ function HistoryRecovery({
                 variant="outline"
                 disabled={approve.isPending}
                 onClick={() => {
+                  if (peerJws && !confirmDiscard()) return;
                   setDraft(null);
                   setPeerJws(null);
                 }}

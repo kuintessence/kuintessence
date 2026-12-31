@@ -29,7 +29,7 @@ function certStatus(cert: AgentCertView): "revoked" | "expired" | "active" {
 }
 
 export function AgentCertsPanel() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const mobileReadOnly = useMobileMutationBlocked("/admin/agents");
   const [agentId, setAgentId] = useState("");
   const [loadedAgentId, setLoadedAgentId] = useState("");
@@ -176,8 +176,8 @@ export function AgentCertsPanel() {
                       </Badge>
                     </div>
                     <div className="text-muted-foreground">
-                      {cert.subjectCn}, {new Date(cert.issuedAt).toLocaleString()} →{" "}
-                      {new Date(cert.expiresAt).toLocaleString()}
+                      {cert.subjectCn}, {new Date(cert.issuedAt).toLocaleString(i18n?.language)} →{" "}
+                      {new Date(cert.expiresAt).toLocaleString(i18n?.language)}
                     </div>
                   </div>
                   <Button

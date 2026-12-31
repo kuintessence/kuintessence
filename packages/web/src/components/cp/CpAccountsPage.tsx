@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -8,6 +8,7 @@ import {
   listSandboxExecutionAccounts,
   type SandboxExecutionAccount,
 } from "../../lib/sandbox-client";
+import { useFormMutation } from "../../lib/use-form-mutation";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
@@ -94,7 +95,7 @@ export function CpAccountsPage({
     !accountsQuery.error &&
     !mobileReadOnly &&
     accountsQuery.data?.manageableProviderOrgIds?.includes(orgId) === true;
-  const statusMutation = useMutation({
+  const statusMutation = useFormMutation({
     mutationFn: (account: (typeof accounts)[number]) =>
       api.patch(`/sandbox/accounts/${account.id}/status`, { enabled: !account.enabled }),
     onSuccess: async () => {

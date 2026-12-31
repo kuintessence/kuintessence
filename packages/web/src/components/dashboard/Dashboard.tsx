@@ -1,10 +1,8 @@
-import { hasRole, Role, type RoleName } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, GitBranch, ListTodo, Server } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../lib/api-client";
-import { getAuthState } from "../../lib/auth";
 import {
   type AgentRow,
   type AuditEntry,
@@ -59,17 +57,11 @@ export function Dashboard() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
-  // Audit log is operator+ on the platform branch. Skip the request when the
-  // local role can't see it, otherwise every dashboard load eats a 403 in
-  // the browser console (and a wasted round-trip). The queryFn still defends
-  // against role drift between localStorage and the server.
   const local = isLocalMode();
-  const role = getAuthState().role;
-  const auditAccess = usePlatformCapability("audit.view");
+  const auditAccess = usePlatformCapability("audit.view", true);
   const workflowAccess = usePlatformCapability("workflow.submit");
   const accountAccess = usePlatformCapability("workspace.personal.access");
-  const canViewAuditLog =
-    !local && (auditAccess.allowed || (role ? hasRole(role as RoleName, Role.OPERATOR) : false));
+  const canViewAuditLog = !local && auditAccess.allowed;
 
   // A bare-node local server may not back an agent registry (capability false →
   // /api/agents 501s). Skip the fetch in that case to avoid a console error,
@@ -96,10 +88,11 @@ export function Dashboard() {
     enabled: canViewAgents,
   });
   const auditQ = useQuery({
-    queryKey: ["dashboard", "audit"],
-    queryFn: async () => {
+    queryKey: ["dashboard", "audit", canViewAuditLog],
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
       try {
-        return await api.get<AuditResp>("/audit-log?limit=10");
+        return await api.get<AuditResp>("/audit-log?limit=10", undefined, signal);
       } catch (err) {
         if (err instanceof ApiError && err.status === 403) {
           return { entries: [], forbidden: true };
@@ -312,7 +305,7 @@ export function Dashboard() {
           <CardContent>
             {auditQ.isPending ? (
               loadingPanel
-            ) : auditQ.isError ? (
+            ) : auditQ.isError || auditQ.isPaused ? (
               unavailablePanel
             ) : (
               <EventsList entries={auditQ.data.entries} forbidden={auditQ.data.forbidden} />

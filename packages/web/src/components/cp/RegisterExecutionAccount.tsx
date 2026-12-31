@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   createSandboxExecutionAccount,
@@ -26,6 +26,7 @@ export function RegisterExecutionAccount({
   const { t } = useTranslation();
   const id = useId();
   const [agentId, setAgentId] = useState("");
+  const submissionPending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const query = useQuery({
@@ -42,7 +43,7 @@ export function RegisterExecutionAccount({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open && !submissionPending.current) onClose();
       }}
     >
       <DialogContent aria-describedby={`${id}-note`} dirty outsideDismissPolicy="never">
@@ -53,7 +54,7 @@ export function RegisterExecutionAccount({
           className="space-y-4 overflow-y-auto p-5"
           onSubmit={async (event) => {
             event.preventDefault();
-            if (!agent || query.error || busy) return;
+            if (!agent || query.error || submissionPending.current) return;
             const form = new FormData(event.currentTarget);
             const value = (name: string) => String(form.get(name) ?? "").trim();
             const displayName = value("displayName");
@@ -75,6 +76,7 @@ export function RegisterExecutionAccount({
               setError(t("cp.accounts.registration.invalidIdentity"));
               return;
             }
+            submissionPending.current = true;
             setBusy(true);
             setError("");
             try {
@@ -104,6 +106,7 @@ export function RegisterExecutionAccount({
             } catch (error) {
               setError(toUserFacingError(error, t("cp.accounts.registration.failed")));
             } finally {
+              submissionPending.current = false;
               setBusy(false);
             }
           }}

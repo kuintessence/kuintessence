@@ -84,7 +84,10 @@ export function SpackCatalogPackageForm({
         ...parsed.provides.map((item) => `provides:${item}`),
         ...parsed.licenses.map((item) => `license:${item}`),
       ];
-      if (metadataTags.length > 0 && !request.tagsEdited) setTags(metadataTags.join(","));
+      if (metadataTags.length > 0 && !request.tagsEdited) {
+        const merged = new Set([...parseTagInput(tags), ...metadataTags]);
+        setTags([...merged].join(","));
+      }
     } catch (err) {
       if (currentParse.current === request) {
         setParseError(toUserFacingError(err, t("software.unreachable")));

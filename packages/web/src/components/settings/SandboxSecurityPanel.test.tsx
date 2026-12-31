@@ -11,6 +11,10 @@ const sandboxClient = vi.hoisted(() => ({
   updatePlatformSandboxPolicy: vi.fn(),
 }));
 
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useBlocker: () => ({ status: "idle" }),
+}));
 vi.mock("../../lib/sandbox-client", () => sandboxClient);
 
 vi.mock("react-i18next", () => ({

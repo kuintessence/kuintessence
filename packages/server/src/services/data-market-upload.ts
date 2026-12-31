@@ -14,6 +14,12 @@ import type { DataAssetVersion, DataUploadPort, DataUploadSession } from "./data
 
 const DEFAULT_UPLOAD_TTL_SEC = 15 * 60;
 
+export function duplicateVersionError() {
+  return new AppError(ErrorCode.VALIDATION_ERROR, "Data asset version already exists", 409, {
+    reason: "DATA_VERSION_EXISTS",
+  });
+}
+
 export interface StoredDataUploadSession {
   id: string;
   assetId: string;
@@ -402,20 +408,6 @@ export class PgDataMarketObjectUploadRepository implements DataMarketObjectUploa
           400,
         );
       }
-      const [existing] = await tx
-        .select({ id: dataAssetVersions.id })
-        .from(dataAssetVersions)
-        .where(
-          and(
-            eq(dataAssetVersions.dataAssetId, session.dataAssetId),
-            eq(dataAssetVersions.version, session.targetVersion),
-          ),
-        )
-        .limit(1);
-      if (existing)
-        throw new AppError(ErrorCode.VALIDATION_ERROR, "Data asset version already exists", 409, {
-          reason: "DATA_VERSION_EXISTS",
-        });
       const digest = input.sha256.toLowerCase();
       const manifest = {
         checksum: digest,
@@ -438,8 +430,9 @@ export class PgDataMarketObjectUploadRepository implements DataMarketObjectUploa
           createdBy: session.ownerUserId,
           updatedAt: input.committedAt,
         })
+        .onConflictDoNothing({ target: [dataAssetVersions.dataAssetId, dataAssetVersions.version] })
         .returning();
-      if (!version) throw new AppError(ErrorCode.INTERNAL_ERROR, "Data version insert failed", 500);
+      if (!version) throw duplicateVersionError();
       const [location] = await tx
         .insert(dataLocations)
         .values({

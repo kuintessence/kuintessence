@@ -37,7 +37,11 @@ import { and, asc, desc, eq, gt, inArray, isNull, like, lte, sql } from "drizzle
 import * as jose from "jose";
 import type { Logger } from "pino";
 import type { MinioBackend } from "../storage/minio-client";
-import { lockCloudWrites, StorageQuotaService } from "./storage-quota";
+import {
+  lockCloudWrites,
+  StorageQuotaService,
+  type StorageQuotaTransaction,
+} from "./storage-quota";
 
 /**
  * NetDrive metadata service.
@@ -176,6 +180,23 @@ export class NetDriveService {
     this.quotaGuard = opts.quotaGuard;
   }
 
+  private async checkUploadQuota(
+    tx: StorageQuotaTransaction,
+    ownerId: string,
+    path: string,
+    size: number,
+  ) {
+    await lockCloudWrites(tx, ownerId);
+    const checkedAt = new Date(this.now());
+    await new StorageQuotaService(tx, () => checkedAt).assertCloudWriteAllowed(ownerId, path, size);
+  }
+
+  // Advisory only. File hashing may take time, so reserving and committing each recheck quota.
+  async preflightUpload(ownerId: string, path: string, size: number): Promise<void> {
+    await this.quotaGuard?.(ownerId, path, size);
+    await this.db.transaction((tx) => this.checkUploadQuota(tx, ownerId, path, size));
+  }
+
   private async reserveUpload(
     ownerId: string,
     path: string,
@@ -185,12 +206,7 @@ export class NetDriveService {
     generated = false,
   ) {
     await this.db.transaction(async (tx) => {
-      await lockCloudWrites(tx, ownerId);
-      await new StorageQuotaService(tx, () => new Date(this.now())).assertCloudWriteAllowed(
-        ownerId,
-        path,
-        size,
-      );
+      await this.checkUploadQuota(tx, ownerId, path, size);
       const rows = await tx
         .insert(netdriveUploadReservations)
         .values({ ownerId, path, size, storageKey, generated, expiresAt: new Date(expiresAt) })

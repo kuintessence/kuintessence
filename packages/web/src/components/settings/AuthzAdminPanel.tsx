@@ -25,6 +25,7 @@ import { PageHeader } from "../ui/page";
 import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 import { OrganizationMembershipPanel } from "./OrganizationMembershipPanel";
 
 interface AuthzHealth {
@@ -83,6 +84,17 @@ interface AuthzRebuildResult {
 }
 
 const RAW_CONFIRM = "I understand this bypasses Server business constraints";
+const INITIAL_RAW_TUPLE = JSON.stringify(
+  {
+    operation: "create",
+    resource: { type: "organization", id: "" },
+    relation: "viewer",
+    subject: { type: "user", id: "" },
+    confirm: RAW_CONFIRM,
+  },
+  null,
+  2,
+);
 const SHADOW_DIFF_CLEAR_CONFIRM = "I reviewed and accept clearing authorization shadow diffs";
 
 export function canProcessAuthzOutbox(
@@ -151,19 +163,9 @@ function ScopedAuthzAdminPanel({
   const [rebuilding, setRebuilding] = useState(false);
   const [clearingDiffs, setClearingDiffs] = useState(false);
   const [processingOutbox, setProcessingOutbox] = useState(false);
-  const [rawTuple, setRawTuple] = useState(
-    JSON.stringify(
-      {
-        operation: "create",
-        resource: { type: "organization", id: "" },
-        relation: "viewer",
-        subject: { type: "user", id: "" },
-        confirm: RAW_CONFIRM,
-      },
-      null,
-      2,
-    ),
-  );
+  const [rawTuple, setRawTuple] = useState(INITIAL_RAW_TUPLE);
+  const [savedTuple, setSavedTuple] = useState(INITIAL_RAW_TUPLE);
+  const [writingTuple, setWritingTuple] = useState(false);
 
   const request = useRef<AbortController | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
@@ -504,6 +506,11 @@ function ScopedAuthzAdminPanel({
   return (
     <div className="space-y-6">
       <OrganizationMembershipPanel />
+      <UnsavedChangesDialog
+        title={t("adminAccess.rawTitle")}
+        changed={() => writingTuple || (showBreakGlass && rawTuple !== savedTuple)}
+        saving={writingTuple}
+      />
       <section
         aria-labelledby="authz-service-title"
         className="space-y-4 border-t border-border pt-5"
@@ -699,24 +706,31 @@ function ScopedAuthzAdminPanel({
                         aria-label={t("adminAccess.rawLabel")}
                         className="min-h-40 w-full font-mono text-xs"
                         value={rawTuple}
-                        disabled={mobileReadOnly}
+                        disabled={mobileReadOnly || writingTuple}
                         onChange={(event) => setRawTuple(event.target.value)}
                       />
                       <Button
                         variant="destructive"
                         disabled={
-                          mobileReadOnly || !health?.rawTupleAdminEnabled || rawTupleParsed == null
+                          mobileReadOnly ||
+                          writingTuple ||
+                          !health?.rawTupleAdminEnabled ||
+                          rawTupleParsed == null
                         }
                         onClick={async () => {
+                          setWritingTuple(true);
                           try {
                             await api.post<{ success: true }>(
                               "/admin/authz/raw-tuples",
                               rawTupleParsed,
                             );
+                            setSavedTuple(rawTuple);
                             toast.success(t("adminAccess.queued"));
                             await refresh();
                           } catch (err) {
                             toast.error(toUserFacingError(err, t("adminAccess.writeFailed")));
+                          } finally {
+                            setWritingTuple(false);
                           }
                         }}
                       >

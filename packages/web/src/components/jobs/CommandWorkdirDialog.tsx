@@ -22,6 +22,7 @@ import { uploadFileToNetDrive } from "../../lib/api-client";
 import { listAllNetDriveFiles, netDriveFilesKey } from "../../lib/netdrive-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { fmtBytes } from "../files/path-picker-utils";
+import { uploadFailure } from "../files/transfer-errors";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -194,7 +195,13 @@ export function CommandWorkdirDialog({
     setError(null);
     try {
       for (const file of Array.from(filesList)) {
-        const committed = await uploadFileToNetDrive(file, uploadPrefix);
+        const committed = await uploadFileToNetDrive(file, uploadPrefix).catch((error: unknown) => {
+          const { message } = uploadFailure(error, file, t);
+          setError(`${file.name} · ${message}`);
+          toast.error(message, { description: file.name });
+          return null;
+        });
+        if (!committed) break;
         setDraft((current) => [
           ...current,
           {
@@ -208,8 +215,6 @@ export function CommandWorkdirDialog({
           },
         ]);
       }
-    } catch (err) {
-      toast.error(toUserFacingError(err, t("jobs.commandWorkdir.uploadFailed")));
     } finally {
       await cloudQ.refetch();
       setUploading(false);

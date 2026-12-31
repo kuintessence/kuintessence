@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 
 interface FormProps<T> {
   busy: boolean;
@@ -50,6 +51,16 @@ export function FederationSiteForm({
       <h3 className="text-base font-semibold">
         {t(site ? "federation.editSite" : "federation.addSite")}
       </h3>
+      <UnsavedChangesDialog
+        title={t(site ? "federation.editSite" : "federation.addSite")}
+        changed={() =>
+          busy ||
+          id !== (site?.id ?? "") ||
+          name !== (site?.name ?? "") ||
+          endpoint !== (site?.endpoint ?? "")
+        }
+        saving={busy}
+      />
       <fieldset disabled={busy || blocked} className="grid gap-4 sm:grid-cols-2">
         <label className="kq-form-field" htmlFor={`${fieldId}-siteName`}>
           {t("federation.siteName")}
@@ -152,6 +163,11 @@ export function FederationKeyForm({
       }}
     >
       <h3 className="text-base font-semibold">{t("federation.addKey")}</h3>
+      <UnsavedChangesDialog
+        title={t("federation.addKey")}
+        changed={() => busy || !!keyId || !!pem || !!from || !!until || kinds.length > 0}
+        saving={busy}
+      />
       <fieldset disabled={busy || blocked} className="space-y-4">
         <label className="kq-form-field" htmlFor={`${fieldId}-keyId`}>
           {t("federation.keyId")}
@@ -251,6 +267,11 @@ export function FederationCertificateForm({
       }}
     >
       <h3 className="text-base font-semibold">{t("federation.addCertificate")}</h3>
+      <UnsavedChangesDialog
+        title={t("federation.addCertificate")}
+        changed={() => busy || !!pem}
+        saving={busy}
+      />
       <label className="kq-form-field" htmlFor={`${fieldId}-certificatePem`}>
         {t("federation.certificatePem")}
         <Textarea

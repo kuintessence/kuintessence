@@ -78,7 +78,7 @@ function countByBucket(runs: WorkflowRunRow[], bucket: WorkflowBucket): number {
 }
 
 export function WorkflowsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const fluent = useFluentAppearance();
   const {
     filters: list,
@@ -315,7 +315,7 @@ export function WorkflowsPage() {
                       {draft.name}
                     </span>
                     <span className="block text-xs text-muted-foreground">
-                      {new Date(draft.updatedAt).toLocaleString()}
+                      {new Date(draft.updatedAt).toLocaleString(i18n?.language)}
                     </span>
                   </Link>
                   <Button

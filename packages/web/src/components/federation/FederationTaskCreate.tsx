@@ -16,6 +16,7 @@ import { PathPickerField } from "../files/PathPickerSheet";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
+import { useFederationDraft } from "./FederationDraftGuard";
 
 export function FederationTaskCreate({
   scope,
@@ -106,6 +107,7 @@ export function FederationTaskCreate({
   const busy = disabled || agreements.isFetching || materials.isFetching;
   const selectClass =
     "h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm";
+  useFederationDraft(!!selected);
   return (
     <form
       className="max-w-3xl space-y-5"

@@ -180,6 +180,13 @@ const schedulerFailures = new Map<string, Record<Language, string>>([
     },
   ],
   [
+    "Restricted no-egress jobs require an Agent advertising trusted restricted-data isolation",
+    {
+      zh: "所选输入要求受限数据隔离，当前没有符合条件的集群。请选择支持隔离的队列，或联系算力中心确认集群配置。",
+      en: "These inputs require restricted data isolation. No eligible cluster supports it. Choose a queue with isolation support or contact the compute center.",
+    },
+  ],
+  [
     "sbatch failed",
     {
       zh: "调度器拒绝了提交，程序尚未运行。请核对队列、资源申请和执行账号，或提供作业编号让计算中心排查。",
@@ -297,6 +304,11 @@ export function toUserFacingError(error: unknown, fallback?: string): string {
       ? stringValue((details as { reason?: unknown }).reason)?.toUpperCase()
       : null;
   const effectiveCode = code ?? reason;
+  if (code === "STORAGE_QUOTA_EXCEEDED" || reason === "STORAGE_QUOTA_EXCEEDED") {
+    return lang === "zh"
+      ? "云盘可用空间不足。请检查未完成的传输占用的预留空间、清理文件或申请更高配额。"
+      : "Insufficient cloud space. Check space reserved for pending transfers, remove files or request a higher quota.";
+  }
 
   const storageFailure = storageFailureMessage(reason ?? effectiveCode ?? "");
   if (storageFailure) return storageFailure;
@@ -331,6 +343,19 @@ export function toUserFacingError(error: unknown, fallback?: string): string {
       ? "脚本修订与内容摘要不符，无法发布。请让作者重新保存脚本并提交审核。"
       : "The script revision failed its content check. Ask the author to save the script again and resubmit it for review.";
   }
+  if (
+    status === 409 &&
+    (code === "SCHEDULING_ORGANIZATION_REQUIRED" || reason === "SCHEDULING_ORGANIZATION_REQUIRED")
+  ) {
+    return lang === "zh"
+      ? "请先在页面上方选择当前机构，再查看可用队列或提交。"
+      : "Select an organization at the top of the page before viewing queues or submitting.";
+  }
+  if (status === 409 && code === "ORGANIZATION_CONTEXT_CHANGED") {
+    return lang === "zh"
+      ? "当前机构或登录账号已变更。请刷新页面，核对机构后重试。"
+      : "Your organization or account changed. Refresh the page and verify the organization before trying again.";
+  }
   if (status === 409 && reason === "ACCOUNT_MAPPING_CHANGED") {
     return lang === "zh"
       ? "申请已更新，请刷新后核对最新状态。"
@@ -345,6 +370,11 @@ export function toUserFacingError(error: unknown, fallback?: string): string {
     return lang === "zh"
       ? "账号已停用，请刷新并选择其他执行账号。"
       : "Account disabled. Refresh and choose another execution account.";
+  }
+  if (status === 409 && reason === "SPACK_CATALOG_NAME_CONFLICT") {
+    return lang === "zh"
+      ? "此目录已有同名软件包。请编辑已有条目，或更改软件包名称。"
+      : "This catalog already has a package with this name. Edit the existing entry or choose another name.";
   }
   if (status === 409 && reason === "PUBLISHED_VERSION_CONFLICT") {
     return lang === "zh"

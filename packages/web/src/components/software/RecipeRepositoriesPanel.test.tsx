@@ -177,9 +177,24 @@ test("uses per-file organization namespaces and uploads sequentially after a par
   expect(screen.getByLabelText("Repository for second.bundle")).toHaveProperty("disabled", true);
   await act(async () => finishFirst?.({ ...repository(), repository: "org/org-a/first" }));
   await screen.findByText("2 imported, 1 failed");
-  expect(client.importRecipeRepository).toHaveBeenNthCalledWith(1, "org/org-a/first", files[0]);
-  expect(client.importRecipeRepository).toHaveBeenNthCalledWith(2, "org/org-a/second", files[1]);
-  expect(client.importRecipeRepository).toHaveBeenNthCalledWith(3, "public/third", files[2]);
+  expect(client.importRecipeRepository).toHaveBeenNthCalledWith(
+    1,
+    "org/org-a/first",
+    files[0],
+    expect.any(AbortSignal),
+  );
+  expect(client.importRecipeRepository).toHaveBeenNthCalledWith(
+    2,
+    "org/org-a/second",
+    files[1],
+    expect.any(AbortSignal),
+  );
+  expect(client.importRecipeRepository).toHaveBeenNthCalledWith(
+    3,
+    "public/third",
+    files[2],
+    expect.any(AbortSignal),
+  );
   expect(screen.getByRole("button", { name: "Inspect org/org-a/first" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Inspect public/third" })).toBeTruthy();
   vi.mocked(client.importRecipeRepository).mockResolvedValueOnce({
@@ -189,7 +204,11 @@ test("uses per-file organization namespaces and uploads sequentially after a par
   });
   fireEvent.click(screen.getByRole("button", { name: "Import bundles" }));
   await waitFor(() => expect(client.importRecipeRepository).toHaveBeenCalledTimes(4));
-  expect(client.importRecipeRepository).toHaveBeenLastCalledWith("org/org-a/second", files[1]);
+  expect(client.importRecipeRepository).toHaveBeenLastCalledWith(
+    "org/org-a/second",
+    files[1],
+    expect.any(AbortSignal),
+  );
   await screen.findByText("3 imported, 0 failed");
 });
 

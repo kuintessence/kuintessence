@@ -28,6 +28,7 @@ interface RequestedResources {
 
 export interface JobDetail extends JobRow, RequestedResources {
   canCancel?: boolean;
+  restrictedNoEgress?: boolean;
   cancellationSource?: "owner" | "delegate";
   submittedBy?: string | null;
   queueId?: string | null;
@@ -61,6 +62,15 @@ export interface JobDetail extends JobRow, RequestedResources {
   fileOutputDescriptors?: string[] | null;
   collectedOutputs?: Record<string, string> | null;
   stdinText?: string | null;
+}
+
+export function isActiveJobStatus(status: string): boolean {
+  return ["pending", "queued", "running"].includes(status.toLowerCase());
+}
+
+export function canCancelJob(job: JobDetail): boolean {
+  // Local jobs can omit the permission flag. An explicit server denial always wins.
+  return job.canCancel !== false && isActiveJobStatus(job.status);
 }
 
 export function canReuseJob(job: JobDetail): boolean {

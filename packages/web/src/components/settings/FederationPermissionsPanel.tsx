@@ -33,6 +33,7 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 
 const root = "/admin/federation/capabilities";
 const key = ["federation", "grants"] as const;
@@ -449,6 +450,11 @@ function GrantForm({
       }}
     >
       <h4 className="text-sm font-semibold">{t("federation.permissions.grant")}</h4>
+      <UnsavedChangesDialog
+        title={t("federation.permissions.grant")}
+        changed={() => busy || !!member || !!capability}
+        saving={busy}
+      />
       <fieldset disabled={blocked} className="space-y-4">
         {member ? (
           <div className="flex flex-wrap items-center justify-between gap-3">

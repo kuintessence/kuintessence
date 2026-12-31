@@ -198,12 +198,12 @@ function QueuePolicyTags({ queue }: { queue: QueueRegistryView }) {
 }
 
 function TimeValue({ value, label }: { value: string | null; label: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (!value) return <span className="text-muted-foreground">{t("cp.queues.timeUnknown")}</span>;
-  const date = new Date(value);
+  const formattedTime = new Date(value).toLocaleString(i18n?.language);
   return (
-    <time dateTime={value} title={date.toLocaleString()}>
-      {label}: {date.toLocaleString()}
+    <time dateTime={value} title={formattedTime}>
+      {label}: {formattedTime}
     </time>
   );
 }
@@ -389,7 +389,7 @@ function ManagedQueueTable({
         header: t("cp.queues.col.actions"),
         size: fluent ? 196 : 208,
         enableResizing: false,
-        cell: ManagedQueueActions,
+        cell: (context) => <ManagedQueueActions {...context} />,
       },
     ],
     [fluent, organizationName, t],

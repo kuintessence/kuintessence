@@ -34,7 +34,10 @@ export function useMeteringQuery(params: MeteringParams, enabled = true) {
   return useQuery<MeteringQueryResult>({
     queryKey: ["metering", "query", params.orgIds?.join(",") ?? "all", params],
     enabled,
-    queryFn: () => {
+    gcTime: 0,
+    refetchOnMount: "always",
+    retry: false,
+    queryFn: ({ signal }) => {
       const qs = new URLSearchParams({
         from: params.from,
         to: params.to,
@@ -44,7 +47,7 @@ export function useMeteringQuery(params: MeteringParams, enabled = true) {
       });
       if (params.platformReport) qs.set("scope", "platform");
       if (params.orgIds?.length) qs.set("orgIds", params.orgIds.join(","));
-      return api.get<MeteringQueryResult>(`/metering/query?${qs.toString()}`);
+      return api.get<MeteringQueryResult>(`/metering/query?${qs.toString()}`, undefined, signal);
     },
   });
 }

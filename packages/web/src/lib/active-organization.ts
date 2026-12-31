@@ -92,7 +92,7 @@ export async function getActiveOrganizationContext(): Promise<ActiveOrganization
 
 export async function setActiveOrganization(organizationId: string | null): Promise<void> {
   const assertCurrent = captureContextGuard();
-  await fetchAuthed("/me/active-organization", () => {
+  const selected = await fetchAuthed("/me/active-organization", () => {
     assertCurrent();
     return {
       credentials: "same-origin",
@@ -104,5 +104,8 @@ export async function setActiveOrganization(organizationId: string | null): Prom
     parse<{ activeOrganizationId: string | null }>(response, "无法更新当前组织"),
   );
   assertCurrent();
+  if (selected.activeOrganizationId !== organizationId) {
+    throw new ApiError(409, "ORGANIZATION_CONTEXT_CHANGED", "Organization selection changed");
+  }
   storeActiveOrganizationId(organizationId);
 }

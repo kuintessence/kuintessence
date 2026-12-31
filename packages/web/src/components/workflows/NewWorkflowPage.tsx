@@ -15,7 +15,7 @@ import {
   Save,
   Send,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -50,6 +50,7 @@ import { parseWorkflowYaml } from "../../lib/workflow-parser";
 import { graphToYaml, workflowConnectionCount, yamlToGraph } from "../../lib/yaml-graph-sync";
 import type { AgentRow } from "../agents/AgentCard";
 import { DatasetLabels } from "../data-market/dataset-reference";
+import { SchedulingOrganizationRequired } from "../SchedulingOrganization";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -70,6 +71,7 @@ import { WorkflowCreationLayout } from "./WorkflowCreationLayout";
 import { type WorkflowCreationStep, WorkflowCreationStepper } from "./WorkflowCreationStepper";
 import {
   displayCloudPath,
+  useWorkflowDatasetValidation,
   WorkflowInputsStep,
   type WorkflowInputsStepHandle,
 } from "./WorkflowInputsStep";
@@ -193,6 +195,7 @@ function WorkflowForm() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const activeOrganizationId = useActiveOrganizationId();
+  const organizationRequired = useContext(SchedulingOrganizationRequired);
   const [resourceNodeId, setResourceNodeId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const [initialDraft] = useState(() => {
@@ -269,7 +272,6 @@ function WorkflowForm() {
   const [datasetBindings, setDatasetBindings] = useState<
     Record<string, WorkflowDatasetCandidate | null>
   >({});
-  const [datasetValidity, setDatasetValidity] = useState<Record<string, boolean>>({});
   const [inputsConfirmed, setInputsConfirmed] = useState(false);
   const [associationPromptOpen, setAssociationPromptOpen] = useState(false);
   const [pendingStep, setPendingStep] = useState<WorkflowCreationStep | null>(null);
@@ -290,10 +292,6 @@ function WorkflowForm() {
     },
     [markModified],
   );
-  const patchDatasetValidity = useCallback((key: string, valid: boolean) => {
-    setDatasetValidity((current) => ({ ...current, [key]: valid }));
-  }, []);
-
   const parsed = useMemo(() => parseWorkflowYaml(yaml), [yaml]);
   const baseInputModel = useMemo(() => extractWorkflowInputModel(yaml), [yaml]);
   const byVersionInputsQ = useQuery({
@@ -303,6 +301,10 @@ function WorkflowForm() {
     retry: false,
   });
   const inputModel = byVersionInputsQ.data ?? baseInputModel;
+  const { validation: datasetValidation, validity: datasetValidity } = useWorkflowDatasetValidation(
+    inputModel.datasets,
+    datasetBindings,
+  );
   const restoredFiles = useQuery({
     queryKey: netDriveFilesKey(activeOrganizationId),
     staleTime: 0,
@@ -351,16 +353,6 @@ function WorkflowForm() {
         inputModel.datasets.map((requirement) => [
           requirement.key,
           resolveWorkflowDatasetBinding(current, requirement.key, requirement.bound),
-        ]),
-      ),
-    );
-    setDatasetValidity((current) =>
-      Object.fromEntries(
-        inputModel.datasets.map((requirement) => [
-          requirement.key,
-          Object.hasOwn(current, requirement.key)
-            ? (current[requirement.key] ?? false)
-            : requirement.bound === null,
         ]),
       ),
     );
@@ -557,7 +549,9 @@ function WorkflowForm() {
     !queuesQ.isLoading &&
     workflowBudgetWarning(workflowEstimate, placementDraft.budgetCap) !== null;
   const checkingInputs =
-    byVersionInputsQ.isLoading || ((needsQueuePricing || hasQueueReferences) && queuesQ.isLoading);
+    byVersionInputsQ.isLoading ||
+    Object.values(datasetValidation).some((query) => query.isFetching) ||
+    ((needsQueuePricing || hasQueueReferences) && queuesQ.isLoading);
   function inputBlocker() {
     if (malformedValues.length) {
       return t("workflows.creation.readiness.invalidParameters", { count: invalidValues.length });
@@ -591,6 +585,7 @@ function WorkflowForm() {
   }
   const inputIssue = inputBlocker();
   function submissionBlocker() {
+    if (organizationRequired) return t("workspace.chooseSchedulingOrganization");
     if (draftLoading || draftLoadError || checkingInputs)
       return t("workflows.creation.readinessChecking");
     if (!workflowName.trim()) return t("workflows.creation.nameRequired");
@@ -812,7 +807,6 @@ function WorkflowForm() {
     setValues(Object.fromEntries(model.values.map((field) => [field.key, field.initialValue])));
     setBindings(Object.fromEntries(model.files.map((field) => [field.key, field.bound])));
     setDatasetBindings(Object.fromEntries(model.datasets.map((field) => [field.key, field.bound])));
-    setDatasetValidity({});
     setShowMissingValues(false);
     setInputsConfirmed(false);
     setSubmissionBlocks([]);
@@ -1185,7 +1179,6 @@ function WorkflowForm() {
                   setBindings({});
                   setCandidates([]);
                   setDatasetBindings({});
-                  setDatasetValidity({});
                   setInputsConfirmed(false);
                   setDraftRequest({ id: savedDraftId });
                 }}
@@ -1402,7 +1395,7 @@ function WorkflowForm() {
           }}
           onConfirmedChange={setInputsConfirmed}
           onDatasetBindingChange={patchDatasetBinding}
-          onDatasetValidityChange={patchDatasetValidity}
+          datasetValidation={datasetValidation}
           onValuesChange={(nextValues) => {
             setValues(nextValues);
             markModified();

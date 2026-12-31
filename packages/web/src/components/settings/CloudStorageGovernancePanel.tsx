@@ -7,7 +7,7 @@ import {
 } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clock3, Database, HardDrive, Loader2, Save } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api } from "../../lib/api-client";
@@ -20,7 +20,9 @@ import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { ResourceSelectField } from "../ui/resource-select-field";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 import { RequestReviewQueue } from "./RequestReviewQueue";
+import { usePolicyDraft } from "./use-policy-draft";
 
 const GiB = 1024 ** 3;
 
@@ -46,6 +48,7 @@ interface QuotaRequestRow {
   impact?: { currentBytes: number; effectiveAfter: string | null; redundant: boolean };
   requestedQuotaBytes: number;
   requestedExpiresAt: string | null;
+  grantExpired?: boolean;
   reason: string;
   status: StorageQuotaRequestStatus;
   createdAt: string;
@@ -70,11 +73,22 @@ const EMPTY_DRAFT: PolicyDraft = {
   enabled: true,
 };
 
+function policyDraft(response: PolicyResponse): PolicyDraft {
+  const source = response.policy ?? { ...response.effectivePolicy, enabled: true };
+  return {
+    defaultQuotaGb: bytesToGbInput(source.defaultQuotaBytes),
+    maxQuotaGb: source.maxQuotaBytes == null ? "" : bytesToGbInput(source.maxQuotaBytes),
+    requestMode: source.requestMode,
+    autoApproveLimitGb:
+      source.autoApproveLimitBytes == null ? "" : bytesToGbInput(source.autoApproveLimitBytes),
+    enabled: source.enabled,
+  };
+}
+
 export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly?: boolean }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const mobileReadOnly = useMobileMutationBlocked("/admin/storage/policy");
-  const [draft, setDraft] = useState<PolicyDraft>(EMPTY_DRAFT);
   const [saving, setSaving] = useState(false);
   const [policyError, setPolicyError] = useState<{
     field: keyof PolicyDraft;
@@ -169,21 +183,10 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
     refetchInterval: 30_000,
   });
 
-  useEffect(() => {
-    if (!policyQ.data) return;
-    const source = policyQ.data.policy ?? {
-      ...policyQ.data.effectivePolicy,
-      enabled: true,
-    };
-    setDraft({
-      defaultQuotaGb: bytesToGbInput(source.defaultQuotaBytes),
-      maxQuotaGb: source.maxQuotaBytes == null ? "" : bytesToGbInput(source.maxQuotaBytes),
-      requestMode: source.requestMode,
-      autoApproveLimitGb:
-        source.autoApproveLimitBytes == null ? "" : bytesToGbInput(source.autoApproveLimitBytes),
-      enabled: source.enabled,
-    });
-  }, [policyQ.data]);
+  const savedPolicy = policyQ.data ? policyDraft(policyQ.data) : EMPTY_DRAFT;
+  const { draft, dirty: policyChanged, update, reset } = usePolicyDraft(savedPolicy);
+  const grantChanged = !!grantQuotaGb || !!grantExpiresAt || incompleteExpiry;
+  const writing = saving || granting;
 
   const savePolicy = async () => {
     const defaultQuotaBytes = gbInputToBytes(draft.defaultQuotaGb);
@@ -240,6 +243,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
           "storage-summary",
         ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
       );
+      reset();
     } catch (error) {
       toast.error(toUserFacingError(error, "保存云存储策略失败，请稍后重试。"));
     } finally {
@@ -302,6 +306,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
         const name = request.userDisplayName || request.userEmail || request.userId;
         const expires = request.requestedExpiresAt ? new Date(request.requestedExpiresAt) : null;
         const pending = request.status === "pending";
+        const grantExpired = request.status === "approved" && request.grantExpired;
         const impact = pending ? request.impact : undefined;
         const currentQuota = impact?.currentBytes ?? request.currentQuotaBytes;
         const periodLabel = t("files.quota.requestedPeriod");
@@ -317,6 +322,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
         return {
           id: request.id,
           status: request.status,
+          additionalStatus: grantExpired ? "expired" : undefined,
           decidedAt: request.decidedAt,
           decidedAtLabel: request.status === "cancelled" ? t("files.quota.withdrawnAt") : undefined,
           decisionNote: request.decisionNote,
@@ -347,6 +353,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
                   <dd>{period}</dd>
                 </div>
               </dl>
+              {grantExpired && <p className="text-sm">{t("files.quota.grantExpired")}</p>}
               {timing && <p className="text-sm">{timing}</p>}
             </div>
           ),
@@ -358,6 +365,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
                 })
               : `${t("files.quota.requestedTotal")} ${amount}`,
             `${periodLabel} ${period}`,
+            grantExpired && t("files.quota.grantExpired"),
             timing,
           ]
             .filter(Boolean)
@@ -399,12 +407,20 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
     />
   );
   if (reviewOnly) return quotaReview;
+  const guard = (
+    <UnsavedChangesDialog
+      title={t("settings.operations.meteringSettings")}
+      changed={() => writing || policyChanged || grantChanged}
+      saving={writing}
+    />
+  );
 
   const queries = [policyQ, overviewQ, requestsQ];
   const failed = queries.filter((query) => query.error);
   if (failed.length || queries.some((query) => query.isPending)) {
     return (
       <Card data-testid="cloud-storage-governance-panel">
+        {guard}
         <CardHeader>
           <CardTitle>云存储与配额治理</CardTitle>
         </CardHeader>
@@ -431,6 +447,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
 
   return (
     <Card data-testid="cloud-storage-governance-panel">
+      {guard}
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Database className="h-4 w-4" />
@@ -490,9 +507,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
                   presets={false}
                   min="0"
                   value={draft.defaultQuotaGb}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, defaultQuotaGb: event.target.value }))
-                  }
+                  onChange={(event) => update("defaultQuotaGb", event.target.value)}
                 />
               )}
             </FormField>
@@ -509,9 +524,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
                   min="1"
                   placeholder="不限制"
                   value={draft.maxQuotaGb}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, maxQuotaGb: event.target.value }))
-                  }
+                  onChange={(event) => update("maxQuotaGb", event.target.value)}
                 />
               )}
             </FormField>
@@ -526,10 +539,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
                   className="w-full"
                   value={draft.requestMode}
                   onChange={(event) =>
-                    setDraft((current) => ({
-                      ...current,
-                      requestMode: event.target.value as PolicyDraft["requestMode"],
-                    }))
+                    update("requestMode", event.target.value as PolicyDraft["requestMode"])
                   }
                 >
                   <option value="auto">自动审批</option>
@@ -551,9 +561,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
                   min="1"
                   disabled={draft.requestMode !== "auto"}
                   value={draft.autoApproveLimitGb}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, autoApproveLimitGb: event.target.value }))
-                  }
+                  onChange={(event) => update("autoApproveLimitGb", event.target.value)}
                 />
               )}
             </FormField>

@@ -28,6 +28,7 @@ import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
 import { ResourceSelectField } from "../ui/resource-select-field";
 import { statusFilterClasses, ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 
 const PAGE_SIZE = 25;
 
@@ -63,9 +64,11 @@ async function privateNameMatches(
 export function DataMarketPage({
   initialSearch = "",
   location,
+  onLookupCloud,
 }: {
   initialSearch?: string;
   location?: DatasetLookup;
+  onLookupCloud?: (query: string) => void;
 } = {}) {
   const { t, i18n } = useTranslation();
   const cache = useQueryClient();
@@ -395,6 +398,17 @@ export function DataMarketPage({
 
   return (
     <PageShell className="kq-list-page" data-testid="data-market-page">
+      <UnsavedChangesDialog
+        title={t("dataMarket.privateUpload")}
+        changed={() =>
+          uploading ||
+          !!privateFile ||
+          !!privateName.trim() ||
+          !!privateElements.trim() ||
+          privateVersion !== (versionTarget ? "" : "v1")
+        }
+        saving={uploading}
+      />
       <ListPageHeader
         mapId="G04"
         title={t("dataMarket.title")}
@@ -569,6 +583,11 @@ export function DataMarketPage({
                         ? t("dataMarket.emptyPrivate")
                         : t("dataMarket.empty")}
                 </p>
+                {page === 0 && search && scope === "private" && onLookupCloud && (
+                  <Button variant="link" size="sm" onClick={() => onLookupCloud(search)}>
+                    {t("dataMarket.findCloudFile")}
+                  </Button>
+                )}
                 {page === 0 && search && scope === "catalog" && (
                   <Button
                     variant="link"

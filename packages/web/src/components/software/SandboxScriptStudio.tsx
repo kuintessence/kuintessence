@@ -5,7 +5,7 @@ import type {
   ScriptOutputSpec,
 } from "@kuintessence/shared/browser";
 import { workflowDsl } from "@kuintessence/shared/browser";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -72,6 +72,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 import { loadSandboxCodeEditor } from "./loadSandboxCodeEditor";
 import type { SandboxCodeEditor } from "./SandboxCodeEditor";
+import { useSoftwareMutation } from "./use-software-mutation";
 
 const CODE_TEMPLATES: Record<SandboxLanguage, string> = {
   python: `import json
@@ -249,12 +250,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
     queryKey: ["sandbox-script", scriptId],
     queryFn: () => getSandboxScript(scriptId ?? ""),
     enabled: scriptId !== undefined,
-    retry: (failureCount, error) =>
-      error instanceof ApiError &&
-      error.status === 403 &&
-      error.code === "FORBIDDEN" &&
-      failureCount < 3,
-    retryDelay: (attempt) => Math.min(250 * 2 ** attempt, 1_000),
+    retry: false,
   });
   const runtimesQuery = useQuery({
     queryKey: ["sandbox-runtime-profiles"],
@@ -334,8 +330,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
     outputs: parseRecord<ScriptOutputSpec>(draft.outputsText, "outputs"),
   });
 
-  const saveInFlight = useRef(false);
-  const saveMutation = useMutation({
+  const saveMutation = useSoftwareMutation({
     mutationFn: async () => {
       if (validation.length > 0) throw new Error(validation[0]);
       const payload = writePayload();
@@ -353,6 +348,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
       });
     },
     onSuccess: async (result) => {
+      if (!isCurrentView()) return;
       dirty.current = false;
       toast.success(t("sandbox.studio.saved"));
       void queryClient.invalidateQueries({ queryKey: ["sandbox-scripts"] });
@@ -371,14 +367,11 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
         await queryClient.invalidateQueries({ queryKey: ["sandbox-script", scriptId] });
       }
     },
-    onSettled: () => {
-      saveInFlight.current = false;
-    },
     onError: (error) =>
       toast.error(toUserFacingError(error, t("software.governance.actionFailed"))),
   });
 
-  const deleteMutation = useMutation({
+  const deleteMutation = useSoftwareMutation({
     mutationFn: () => {
       if (!scriptId) throw new Error(t("sandbox.studio.deleteUnavailable"));
       return deleteSandboxScript(scriptId);
@@ -429,7 +422,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
       }
     }
   }
-  const reviewMutation = useMutation({
+  const reviewMutation = useSoftwareMutation({
     mutationFn: async () => {
       if (!detailQuery.data || !savedLatest) throw new Error("No saved draft");
       const asset = detailQuery.data.asset;
@@ -450,7 +443,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
           : toUserFacingError(error, t("software.governance.actionFailed")),
       ),
   });
-  const testMutation = useMutation({
+  const testMutation = useSoftwareMutation({
     mutationFn: async () => {
       if (!scriptId || !savedLatest || !fixtures || fixtureErrors.length)
         throw new Error("Invalid fixtures");
@@ -497,7 +490,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
     setFileSlot(null);
   }
 
-  const promptMutation = useMutation({
+  const promptMutation = useSoftwareMutation({
     mutationFn: () => {
       if (!scriptId) throw new Error(t("sandbox.studio.saveBeforePrompt"));
       return renderSandboxPrompt(scriptId, {
@@ -549,7 +542,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
       <div className="py-12 text-center text-sm text-muted-foreground">{t("common.loading")}</div>
     );
   }
-  if (detailQuery.error instanceof Error && !detailQuery.data) {
+  if (detailQuery.error instanceof Error) {
     return (
       <div className="text-sm text-[var(--status-failed)]">
         {toUserFacingError(detailQuery.error, t("software.manage.scriptLoadFailed"))}
@@ -615,9 +608,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
               <Button
                 size="sm"
                 onClick={() => {
-                  if (saveInFlight.current || savedLatest) return;
-                  saveInFlight.current = true;
-                  saveMutation.mutate();
+                  if (!savedLatest) saveMutation.mutate();
                 }}
                 disabled={
                   savedLatest ||
@@ -634,6 +625,11 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
         }
       />
 
+      {canPublish && dirty.current && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t("software.manage.sessionDraft")}
+        </p>
+      )}
       {canPublish && runtimeStatus && !runtimesQuery.isPending && (
         <div
           role="status"

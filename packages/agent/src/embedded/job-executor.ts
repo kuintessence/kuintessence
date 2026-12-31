@@ -124,6 +124,9 @@ export class JobRunner {
   private federationDispatchEpoch: number | undefined;
   private jobId: string | null = null;
   private jobFinished = false;
+  private schedulerTerminal = false;
+  private wakePoll?: () => void;
+  private terminalCheck?: PromiseWithResolvers<boolean>;
   private schedulerSubmissionStarted = false;
   private schedulerSubmissionSettled = false;
   private resolveSchedulerSubmission: (() => void) | undefined;
@@ -357,6 +360,15 @@ export class JobRunner {
     return schedulerJobId;
   }
 
+  /** Wake the normal poll so completion still goes through output collection and durable reporting. */
+  async checkSchedulerTerminal(schedulerJobId: string): Promise<boolean> {
+    if (this.schedulerJobId !== schedulerJobId || this.shouldStopPolling()) return false;
+    if (this.schedulerTerminal) return true;
+    this.terminalCheck ??= Promise.withResolvers<boolean>();
+    this.wakePoll?.();
+    return this.terminalCheck.promise;
+  }
+
   private async pollUntilTerminal(
     spec: JobSpec,
     schedulerJobId: string,
@@ -378,16 +390,33 @@ export class JobRunner {
     // Check once early, then keep the normal cadence for long-running jobs.
     let nextPollMs = completedResult ? 0 : Math.min(1000, pollIntervalMs);
     while (!this.shouldStopPolling()) {
-      await sleep(nextPollMs);
+      if (!this.terminalCheck) {
+        const wake = Promise.withResolvers<void>();
+        this.wakePoll = wake.resolve;
+        await Promise.race([sleep(nextPollMs), wake.promise]);
+        this.wakePoll = undefined;
+      }
       nextPollMs = pollIntervalMs;
-      if (this.shouldStopPolling()) break;
+      if (this.shouldStopPolling()) {
+        this.terminalCheck?.resolve(false);
+        break;
+      }
 
-      let result: Awaited<ReturnType<typeof adapter.status>>;
+      const requestedBeforePoll = this.terminalCheck;
+      let result: JobStatusResult;
       try {
         result = completedResult ?? (await adapter.status(schedulerJobId));
+        this.schedulerTerminal = isTerminalSchedulerStatus(result.status);
       } catch (err) {
         this.logger.warn({ jobId: spec.jobId, err }, "Status poll failed; will retry");
         continue;
+      } finally {
+        // A nonterminal sample taken before a cancellation request may already
+        // be stale. Leave that request pending for an immediate fresh poll.
+        if (this.schedulerTerminal || requestedBeforePoll === this.terminalCheck) {
+          this.terminalCheck?.resolve(this.schedulerTerminal);
+          this.terminalCheck = undefined;
+        }
       }
 
       if (!completedResult && result.status === "completed") {
@@ -469,7 +498,7 @@ export class JobRunner {
         });
       }
 
-      if (isTerminalSchedulerStatus(result.status)) {
+      if (this.schedulerTerminal) {
         terminal = true;
         break;
       }
@@ -532,6 +561,7 @@ export class JobRunner {
     this.userCancelRequested = true;
     this.killRequested = true;
     await this.killScheduler();
+    this.wakePoll?.();
   }
 
   private shouldStopPolling(): boolean {

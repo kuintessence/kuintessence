@@ -5,6 +5,10 @@ import { nativeControl } from "../../lib/test-resource-field";
 import { CloudStorageGovernancePanel } from "./CloudStorageGovernancePanel";
 
 const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useBlocker: () => ({ status: "idle" }),
+}));
 vi.mock("../../lib/api-client", () => ({ api }));
 const policy = {
   policy: null,

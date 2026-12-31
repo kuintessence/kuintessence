@@ -46,6 +46,8 @@ shadcn/ui 通过源码分发，公共组件由项目维护，沿用已有接口�
 
 Biome 的 `noLabelWithoutControl` 将 `Input`、`Textarea`、`NativeSelect`、`ResourceSelect`、`ResourceSelectField` 识别为真实表单控件，规则仍为 error。浏览器 `color-scheme` 随主题变化，使原生选项和滚动条匹配明暗主题。
 
+`DataTable` 的 `cell` 回调返回单元格内容。需要使用 Hook 时，在回调内返回独立组件，例如 `cell: (context) => <ManagedQueueActions {...context} />`。有行内操作的列表应通过 `getRowId` 提供稳定的业务标识。关闭弹窗时，焦点回到原行的触发按钮。
+
 ## 资源选择与查询模式
 
 方案 A 使用 Popover + Command，搜索、最近、次要信息、清空、展开由业务按需启用。最近最多五条，按用户/组织/资源类型隔离且重新校验候选。方案 B 使用 Dialog 和统一表格，选择暂存在弹层中，确认后回填；取消保持原值。自定义内容用 `renderOption` / `renderSelected` 或 `columns`，不覆盖公共键盘及焦点逻辑。
@@ -107,8 +109,10 @@ bunx --no-install patchright test --config=e2e/ui-components.config.ts
 ## 字段与弹窗
 
 - 单个输入优先使用 `FormField`，通过渲染参数把标签、说明和错误关联到控件。组合字段用 `kq-form-field`，直接子标签为 `label` 或 `.kq-field-label`。标签行高 20 px，标签、控件和反馈间隔 6 px。相邻字段用 `kq-field-grid` 拉开到 16 px。多列时按实际可用宽度换行，跨行反馈不能推偏另一列。
-- 日期和时间使用 `Input` 的原生控件，保留窄面板中的日历入口。需要核准目标全名的选择框使用 `ResourceSelectField wrapLabel`。工具栏可保持紧凑。
+- 日期和时间输入使用 `Input` 的原生控件，保留窄面板中的日历入口。需要核准目标全名的选择框使用 `ResourceSelectField wrapLabel`。工具栏可保持紧凑。
+- 展示日期和时间时，向格式化函数传入 `useTranslation()` 提供的 `i18n.language`。切换界面语言时保留业务时区、时间精度和原始时间戳。模板卡片显示月日和时分，详情显示完整日期和时间。
 - 申请、审批和结果回查共用相同的容量单位。同一组比较数据用 `dl.kq-summary-grid` 标出名称与数值，申请说明和审批意见分开显示。涉及申请人的信息，审批前标出谁能看到。
+- 用户、成员等管理表单同一时间只处理一次提交。使用 React Query 的表单可复用 `useFormMutation`，由 `mutate` 同步拦截重复点击和回车，等待请求及回调中的列表刷新结束后再允许提交。用 `isPending` 禁用操作按钮，失败时保留输入和具体错误。
 - `DialogFooter` 和 `SheetFooter` 在 Fluent 2 下按按钮内容宽度靠右排列，经典外观沿用整行布局。具有多个决策的审批弹窗将取消与决策按钮分组。窄屏可换行或纵向排列，保留明确的关闭入口。
 
 ## 换行后的比例布局

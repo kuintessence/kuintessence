@@ -13,6 +13,7 @@ import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader } from "../ui/card";
 import { Input } from "../ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 
 const MIN_SECRET_LENGTH = 8;
 
@@ -32,7 +33,7 @@ export function MeteringWebhooks({ organizationId = null }: { organizationId?: s
   const [daily, setDaily] = useState(false);
   const [monthly, setMonthly] = useState(false);
   const [enabled, setEnabled] = useState(true);
-  const hasListError = Boolean(list.error);
+  const createDisabled = Boolean(list.error) || create.isPending;
 
   function resetForm() {
     setUrl("");
@@ -44,7 +45,7 @@ export function MeteringWebhooks({ organizationId = null }: { organizationId?: s
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (hasListError) return;
+    if (createDisabled) return;
     const trimmedUrl = url.trim();
     if (trimmedUrl.length === 0) {
       toast.error(t("cp.metering.webhooks.invalidUrl"));
@@ -99,11 +100,20 @@ export function MeteringWebhooks({ organizationId = null }: { organizationId?: s
         <p className="text-sm text-muted-foreground">{t("cp.metering.webhooks.subtitle")}</p>
       </CardHeader>
       <CardContent className="space-y-4">
+        <UnsavedChangesDialog
+          title={t("cp.metering.webhooks.title")}
+          changed={() =>
+            create.isPending || !!url.trim() || !!secret || daily || monthly || !enabled
+          }
+          saving={create.isPending}
+        />
         {list.error ? (
           <div className="text-sm text-status-failed" data-testid="webhooks-error">
             {toUserFacingError(list.error, t("cp.metering.webhooks.loadFailed"))}
           </div>
-        ) : list.isLoading ? (
+        ) : list.isPaused ? (
+          <p role="status">{t("cp.metering.paused")}</p>
+        ) : list.isLoading || !list.isFetchedAfterMount ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             {t("cp.metering.loading")}
@@ -183,7 +193,7 @@ export function MeteringWebhooks({ organizationId = null }: { organizationId?: s
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 placeholder="https://billing.example/hook"
-                disabled={hasListError}
+                disabled={createDisabled}
               />
             </div>
             <div className="kq-form-field">
@@ -195,7 +205,7 @@ export function MeteringWebhooks({ organizationId = null }: { organizationId?: s
                 type="password"
                 value={secret}
                 onChange={(e) => setSecret(e.target.value)}
-                disabled={hasListError}
+                disabled={createDisabled}
               />
               <p id="webhook-secret-hint" className="text-xs text-muted-foreground">
                 {t("cp.metering.webhooks.secretHint")}
@@ -212,7 +222,7 @@ export function MeteringWebhooks({ organizationId = null }: { organizationId?: s
                 data-testid="webhook-event-daily"
                 checked={daily}
                 onChange={(e) => setDaily(e.target.checked)}
-                disabled={hasListError}
+                disabled={createDisabled}
               />
               usage.daily
             </label>
@@ -222,7 +232,7 @@ export function MeteringWebhooks({ organizationId = null }: { organizationId?: s
                 data-testid="webhook-event-monthly"
                 checked={monthly}
                 onChange={(e) => setMonthly(e.target.checked)}
-                disabled={hasListError}
+                disabled={createDisabled}
               />
               usage.monthly
             </label>
@@ -234,15 +244,11 @@ export function MeteringWebhooks({ organizationId = null }: { organizationId?: s
                 data-testid="webhook-enabled"
                 checked={enabled}
                 onChange={(e) => setEnabled(e.target.checked)}
-                disabled={hasListError}
+                disabled={createDisabled}
               />
               {t("cp.metering.webhooks.enabledLabel")}
             </label>
-            <Button
-              type="submit"
-              data-testid="webhook-add"
-              disabled={hasListError || create.isPending}
-            >
+            <Button type="submit" data-testid="webhook-add" disabled={createDisabled}>
               {create.isPending ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (

@@ -125,6 +125,7 @@ import {
   buildCloudToClusterArgv,
   buildHostCloudToClusterArgv,
   containerTransferSourceArgv,
+  FileTransferCancelled,
   hasPathTraversal,
   normalizeClusterToCloudSourceError,
 } from "./file-transfer";
@@ -260,6 +261,11 @@ type OutboundItem =
       stderr: string;
       exitCode: number;
       error: string;
+    }
+  | {
+      kind: "jobTerminalCheckResult";
+      requestId: string;
+      terminal: boolean;
     }
   | {
       kind: "jobLogsResponse";
@@ -2441,6 +2447,7 @@ export class AgentStream {
           dataReplicaCopy: !!this.deps.replicaStore,
           replicaRangeTransfer: !!this.deps.replicaStore,
           jobSchedulerLimits: true,
+          jobTerminalCheck: true,
           moduleScanV1: isHpcScheduler(this.deps.adapter.type),
           agentUpdateV1: !!this.deps.receiveAgentUpdate,
           siteName: this.deps.siteName,
@@ -2671,6 +2678,13 @@ export class AgentStream {
                 value: create(FederationAccountingResponseSchema, {
                   responseJson: item.responseJson,
                 }),
+              },
+            });
+          } else if (item.kind === "jobTerminalCheckResult") {
+            yield create(AgentMessageSchema, {
+              payload: {
+                case: "jobTerminalCheckResult",
+                value: { requestId: item.requestId, terminal: item.terminal },
               },
             });
           } else if (item.kind === "jobLogsResponse") {
@@ -4270,6 +4284,18 @@ export class AgentStream {
       return;
     }
 
+    if (payload.case === "jobTerminalCheck") {
+      const { jobId, schedulerJobId, requestId } = payload.value;
+      const runner = this.pool.get(jobId);
+      const check = runner?.checkSchedulerTerminal(schedulerJobId) ?? Promise.resolve(false);
+      void check.then((terminal) => {
+        if (!this.connected) return;
+        this.outboundQueue.push({ kind: "jobTerminalCheckResult", requestId, terminal });
+        this.wakeOutbound();
+      });
+      return;
+    }
+
     if (payload.case === "jobLogsRequest") {
       const request = payload.value;
       if (request.restrictedNoEgress) {
@@ -4318,7 +4344,7 @@ export class AgentStream {
         );
       // The previous attempt may still be writing a checkpoint or cleaning up its spool.
       const done = (previous ? previous.done.then(run) : run()).finally(() => {
-        if (controller.signal.reason === "transfer cancelled by Server")
+        if (controller.signal.reason instanceof FileTransferCancelled)
           this.emitProgress(r.requestId, 0, "cancelled");
         if (this.activeFileTransfers.get(r.requestId) === controller) {
           this.activeFileTransfers.delete(r.requestId);
@@ -4332,8 +4358,10 @@ export class AgentStream {
     }
 
     if (payload.case === "fileTransferCancel") {
-      const requestId = payload.value.requestId;
-      this.activeFileTransfers.get(requestId)?.abort("transfer cancelled by Server");
+      const { requestId, discardDownloadPartial } = payload.value;
+      this.activeFileTransfers
+        .get(requestId)
+        ?.abort(new FileTransferCancelled(discardDownloadPartial));
       for (const pending of this.pendingPartUrlRequests.values()) {
         if (pending.requestId === requestId) pending.reject(new Error("TRANSFER_CANCELLED"));
       }
