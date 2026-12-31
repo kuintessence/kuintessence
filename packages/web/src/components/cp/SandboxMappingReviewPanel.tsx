@@ -63,11 +63,22 @@ export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingRe
             : t("cp.accounts.queuesNotApplicable");
         const requester =
           applicant?.displayName && applicant.email ? `${name} · ${applicant.email}` : name;
+        let decidedAtLabel: string | undefined;
+        if (mapping.status === "withdrawn") {
+          decidedAtLabel = t("settings.review.withdrawnAt");
+        } else if (mapping.status === "revoked") {
+          decidedAtLabel = t("settings.review.revokedAt");
+        }
+        const reviewerLabel =
+          mapping.status === "revoked"
+            ? t("settings.review.revokerId")
+            : t("settings.review.reviewerId");
         return {
           id: mapping.id,
           title: account.displayName,
           status: mapping.status,
-          decidedAt: mapping.reviewedAt ?? mapping.revokedAt,
+          decidedAt: mapping.revokedAt ?? mapping.reviewedAt,
+          decidedAtLabel,
           target: [provider, siteName, account.agentId].filter(Boolean).join(" · "),
           requester,
           revocation:
@@ -94,9 +105,7 @@ export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingRe
               : []),
             `${t("cp.accounts.identity")} · ${identity}`,
             `${t("cp.accounts.queues")} · ${queues}`,
-            ...(mapping.reviewedBy
-              ? [`${t("settings.review.reviewerId")} · ${mapping.reviewedBy}`]
-              : []),
+            ...(mapping.reviewedBy ? [`${reviewerLabel} · ${mapping.reviewedBy}`] : []),
             ...(mapping.status === "approved" || mapping.status === "expired"
               ? [
                   mapping.expiresAt
