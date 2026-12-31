@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { type FileHandle, lstat, mkdir, open, rename } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { readSiteTransport, siteFetch } from "@kuintessence/shared/site-transport";
+import { FileTransferCancelled } from "../file-transfer";
 import { assertStorageCapacity, normalizeStorageCapacityError } from "../storage-capacity";
 import type { DownloadPartials } from "./download-partials";
 import { rewriteUrlWithConnectTo } from "./multipart-upload-from-file";
@@ -299,6 +300,7 @@ async function download(
       directoryInfo.mode !== parent.mode
     )
       throw new Error("Download staging path changed during verification");
+    options.signal.throwIfAborted();
     await rename(partial, options.targetPath);
     if (tracked) options.partials?.forget(tracked);
     tracked = undefined;
@@ -311,7 +313,16 @@ async function download(
   } finally {
     try {
       await file.sync();
-      if (tracked) await options.partials?.retain(tracked, file);
+      if (tracked && options.partials) {
+        // An existing partial may belong to another transfer with the same target and digest.
+        const reason = options.signal.reason;
+        const discard =
+          created &&
+          options.userTransfer &&
+          reason instanceof FileTransferCancelled &&
+          reason.discardDownloadPartial;
+        await options.partials.finish(tracked, file, discard ? "discard" : "retain");
+      }
     } finally {
       await file.close();
     }

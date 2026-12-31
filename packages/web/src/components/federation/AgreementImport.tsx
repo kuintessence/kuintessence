@@ -11,7 +11,7 @@ import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
 import {
   AgreementFields,
-  agreementIssueLabel,
+  agreementValidationMessage,
   type Draft,
   newAgreementDraft,
 } from "./AgreementFields";
@@ -64,41 +64,40 @@ export function AgreementImport({
         ),
       ),
   });
-  const validate = () => {
+  const parseTerms = () => {
+    if (new TextEncoder().encode(json).length > 550000) {
+      setInvalid(t("federation.agreements.tooLarge"));
+      return null;
+    }
+    let parsed: ReturnType<typeof FederationAgreementSchema.safeParse>;
     try {
-      if (new TextEncoder().encode(json).length > 550000) {
-        setInvalid(t("federation.agreements.tooLarge"));
-        return;
-      }
-      const parsed = FederationAgreementSchema.safeParse(JSON.parse(json));
-      if (!parsed.success) {
-        const path = parsed.error.issues[0]?.path.join(".");
-        if (draft && path) {
-          const input = Array.from(
-            form.current?.querySelectorAll<HTMLInputElement>("[name]") ?? [],
-          ).find((field) => field.name === path);
-          input?.focus();
-        }
-        setInvalid(
-          t("federation.agreements.invalidTerms", {
-            fields: parsed.error.issues
-              .slice(0, 3)
-              .map((issue) => agreementIssueLabel(issue, t))
-              .join(", "),
-          }),
-        );
-        return;
-      }
-      if (parsed.data.sourceSiteId !== localSiteId && parsed.data.targetSiteId !== localSiteId) {
-        setInvalid(t("federation.agreements.wrongSite"));
-        return;
-      }
-      setTerms(parsed.data);
-      setInvalid(null);
-      setExecutionUserId("");
+      parsed = FederationAgreementSchema.safeParse(JSON.parse(json));
     } catch {
       setInvalid(t("federation.agreements.invalidJson"));
+      return null;
     }
+    if (parsed.success) return parsed.data;
+
+    const path = parsed.error.issues[0]?.path.join(".");
+    if (draft && path) {
+      const input = Array.from(
+        form.current?.querySelectorAll<HTMLInputElement>("[name]") ?? [],
+      ).find((field) => field.name === path);
+      input?.focus();
+    }
+    setInvalid(agreementValidationMessage(parsed.error.issues, t, draft ? "fields" : "json"));
+    return null;
+  };
+  const validate = () => {
+    const parsed = parseTerms();
+    if (!parsed) return;
+    if (parsed.sourceSiteId !== localSiteId && parsed.targetSiteId !== localSiteId) {
+      setInvalid(t("federation.agreements.wrongSite"));
+      return;
+    }
+    setTerms(parsed);
+    setInvalid(null);
+    setExecutionUserId("");
   };
   const supported = terms && supportedModes.includes(terms.mode);
   const expired = terms && Date.parse(terms.validUntil) <= Date.now();
@@ -119,17 +118,13 @@ export function AgreementImport({
                 setDraft(null);
                 return;
               }
-              try {
-                let next = savedDraft.current;
-                if (!next || json !== JSON.stringify(next, null, 2))
-                  next = json.trim()
-                    ? FederationAgreementSchema.parse(JSON.parse(json))
-                    : newAgreementDraft(localSiteId);
-                setDraft(next);
-                setJson(JSON.stringify(next, null, 2));
-              } catch {
-                setInvalid(t("federation.agreements.correctJson"));
+              let next = savedDraft.current;
+              if (!next || json !== JSON.stringify(next, null, 2)) {
+                next = json.trim() ? parseTerms() : newAgreementDraft(localSiteId);
               }
+              if (!next) return;
+              setDraft(next);
+              setJson(JSON.stringify(next, null, 2));
             }}
           >
             {t(draft ? "federation.agreements.termsJson" : "federation.agreements.editFields")}
@@ -193,7 +188,7 @@ export function AgreementImport({
             </>
           )}
           {invalid ? (
-            <p role="alert" className="text-sm text-status-failed">
+            <p role="alert" className="text-sm text-status-failed [overflow-wrap:anywhere]">
               {invalid}
             </p>
           ) : null}

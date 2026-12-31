@@ -78,13 +78,15 @@ export class DownloadPartials {
     return entry;
   }
 
-  async retain(entry: Entry, file: FileHandle) {
+  async finish(entry: Entry, file: FileHandle, action: "retain" | "discard") {
     const current = await file.stat({ bigint: true });
-    this.db
+    const saved = this.db
       .update(partials)
       .set({ touchedAt: this.now(), version: String(current.ctimeNs) })
       .where(and(eq(partials.path, entry.path), eq(partials.identity, entry.identity)))
-      .run();
+      .returning()
+      .get();
+    if (saved && action === "discard") await this.reclaim(saved, file);
   }
 
   forget(entry: Entry) {
@@ -105,32 +107,40 @@ export class DownloadPartials {
       .all();
     let failure: unknown;
     for (const entry of entries) {
-      const match = and(
-        eq(partials.path, entry.path),
-        eq(partials.identity, entry.identity),
-        eq(partials.touchedAt, entry.touchedAt),
-        entry.version === null ? isNull(partials.version) : eq(partials.version, entry.version),
-      );
       try {
-        const busy = await this.removeIfExpired(entry);
-        if (busy) {
-          this.db.update(partials).set({ touchedAt: this.now() }).where(match).run();
-          continue;
-        }
+        await this.reclaim(entry);
       } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        if (code !== "ENOENT" && code !== "ENOTDIR" && code !== "ELOOP") {
-          this.db.update(partials).set({ touchedAt: this.now() }).where(match).run();
-          failure = error;
-          continue;
-        }
+        failure = error;
       }
-      this.db.delete(partials).where(match).run();
     }
     if (failure) throw failure;
   }
+
+  private async reclaim(entry: Entry, lockedFile?: FileHandle) {
+    const match = and(
+      eq(partials.path, entry.path),
+      eq(partials.identity, entry.identity),
+      eq(partials.touchedAt, entry.touchedAt),
+      entry.version === null ? isNull(partials.version) : eq(partials.version, entry.version),
+    );
+    try {
+      const busy = await this.removeIfUnchanged(entry, lockedFile);
+      if (busy) {
+        this.db.update(partials).set({ touchedAt: this.now() }).where(match).run();
+        return;
+      }
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR" && code !== "ELOOP") {
+        this.db.update(partials).set({ touchedAt: this.now() }).where(match).run();
+        throw error;
+      }
+    }
+    this.db.delete(partials).where(match).run();
+  }
+
   /** A busy partial stays registered for a later sweep. */
-  private async removeIfExpired(entry: Entry): Promise<boolean> {
+  private async removeIfUnchanged(entry: Entry, lockedFile?: FileHandle): Promise<boolean> {
     const name = basename(entry.path);
     if (!/\.kq-sha256-[a-f0-9]{64}\.part$/.test(name)) return false;
     const dir = await open(
@@ -150,12 +160,12 @@ export class DownloadPartials {
         identity(parent, file) === entry.identity &&
         (entry.version === null || entry.version === String(file.ctimeNs));
       if (!matches(await lstat(path, { bigint: true }))) return false;
-      const file = await open(
-        path,
-        constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-      );
+      // A cancelling writer keeps its original exclusive lock until cleanup finishes.
+      const file =
+        lockedFile ??
+        (await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK));
       try {
-        if (!lock(file.fd)) return true;
+        if (!lockedFile && !lock(file.fd)) return true;
         // Serialize the final name removal with a writer withdrawing its GC registration.
         this.db.transaction(
           (tx) => {
@@ -173,7 +183,7 @@ export class DownloadPartials {
           { behavior: "immediate" },
         );
       } finally {
-        await file.close();
+        if (!lockedFile) await file.close();
       }
     } finally {
       await dir.close();

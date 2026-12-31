@@ -125,6 +125,7 @@ import {
   buildCloudToClusterArgv,
   buildHostCloudToClusterArgv,
   containerTransferSourceArgv,
+  FileTransferCancelled,
   hasPathTraversal,
   normalizeClusterToCloudSourceError,
 } from "./file-transfer";
@@ -4343,7 +4344,7 @@ export class AgentStream {
         );
       // The previous attempt may still be writing a checkpoint or cleaning up its spool.
       const done = (previous ? previous.done.then(run) : run()).finally(() => {
-        if (controller.signal.reason === "transfer cancelled by Server")
+        if (controller.signal.reason instanceof FileTransferCancelled)
           this.emitProgress(r.requestId, 0, "cancelled");
         if (this.activeFileTransfers.get(r.requestId) === controller) {
           this.activeFileTransfers.delete(r.requestId);
@@ -4357,8 +4358,10 @@ export class AgentStream {
     }
 
     if (payload.case === "fileTransferCancel") {
-      const requestId = payload.value.requestId;
-      this.activeFileTransfers.get(requestId)?.abort("transfer cancelled by Server");
+      const { requestId, discardDownloadPartial } = payload.value;
+      this.activeFileTransfers
+        .get(requestId)
+        ?.abort(new FileTransferCancelled(discardDownloadPartial));
       for (const pending of this.pendingPartUrlRequests.values()) {
         if (pending.requestId === requestId) pending.reject(new Error("TRANSFER_CANCELLED"));
       }

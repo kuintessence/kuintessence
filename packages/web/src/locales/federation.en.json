@@ -388,7 +388,6 @@
       "addRow": "Add to {{name}}",
       "removeRow": "Remove item {{number}}",
       "enableField": "Include {{name}}",
-      "correctJson": "Correct the terms JSON before opening it in the field editor.",
       "fields": {
         "agreementRevisionId": "Agreement revision ID",
         "sourceSiteId": "Delegating site ID",
@@ -437,6 +436,8 @@
       "tooLarge": "Terms must not exceed 550 KB.",
       "invalidJson": "Enter valid JSON.",
       "invalidTerms": "Terms do not match the protocol: {{fields}}",
+      "removeUnsupportedFields": "Remove unsupported fields {{fields}}",
+      "objectRequired": "Enter a JSON object for the terms.",
       "wrongSite": "This site is not a party to this agreement.",
       "readFailed": "Could not read the file. Select it again.",
       "unsupportedMode": "Ledger coordination is not available. Signing is blocked; the mode will not be changed automatically.",

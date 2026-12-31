@@ -1160,6 +1160,9 @@ message FileTransferRequest {
 // Unknown or already-terminal request IDs are idempotent no-ops.
 message FileTransferCancel {
   string request_id = 1;
+  // Only an explicit cancellation may discard this request's new download partial.
+  // Relay disconnects and legacy senders leave it available for resume.
+  bool discard_download_partial = 2;
 }
 
 // Multi-shot progress event. Server treats `state="running"` updates as

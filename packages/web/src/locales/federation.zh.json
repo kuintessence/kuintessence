@@ -388,7 +388,6 @@
       "addRow": "添加到{{name}}",
       "removeRow": "移除第 {{number}} 项",
       "enableField": "设置{{name}}",
-      "correctJson": "请先修正协议 JSON，再按字段编辑。",
       "fields": {
         "agreementRevisionId": "协议修订 ID",
         "sourceSiteId": "委托站点 ID",
@@ -437,6 +436,8 @@
       "tooLarge": "条款文件不能超过 550 KB。",
       "invalidJson": "请输入有效的 JSON。",
       "invalidTerms": "条款不符合协议格式：{{fields}}",
+      "removeUnsupportedFields": "请移除不支持的字段 {{fields}}",
+      "objectRequired": "请用 JSON 对象填写条款。",
       "wrongSite": "本站不是这份协议的任一方。",
       "readFailed": "文件读取失败，请重新选择。",
       "unsupportedMode": "链上协调模式尚未开放，无法签署；不会自动改为直接合作。",

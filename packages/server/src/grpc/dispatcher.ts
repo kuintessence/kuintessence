@@ -780,7 +780,7 @@ export class AgentDispatcher {
     const msg = create(ServerMessageSchema, {
       payload: {
         case: "fileTransferCancel",
-        value: create(FileTransferCancelSchema, { requestId }),
+        value: create(FileTransferCancelSchema, { requestId, discardDownloadPartial: true }),
       },
     });
     return this.pushInteraction(agentId, msg);

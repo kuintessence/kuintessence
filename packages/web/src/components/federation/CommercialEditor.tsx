@@ -15,7 +15,7 @@ import { type ApiOrganizationScope, api } from "../../lib/api-client";
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
-import { agreementIssueLabel } from "./AgreementFields";
+import { agreementValidationMessage } from "./AgreementFields";
 import { commercialMetric, commercialUnit } from "./commercial-format";
 
 export function CommercialEditor({
@@ -85,14 +85,7 @@ export function CommercialEditor({
   const validate = (value: unknown) => {
     const parsed = CommercialAgreementSchema.safeParse(value);
     if (!parsed.success) {
-      setError(
-        t("federation.agreements.invalidTerms", {
-          fields: parsed.error.issues
-            .slice(0, 3)
-            .map((issue) => agreementIssueLabel(issue, t))
-            .join(", "),
-        }),
-      );
+      setError(agreementValidationMessage(parsed.error.issues, t, draft ? "fields" : "json"));
       return null;
     }
     if (
@@ -496,7 +489,7 @@ export function CommercialEditor({
         </form>
       )}
       {error ? (
-        <p role="alert" className="text-sm text-status-failed">
+        <p role="alert" className="text-sm text-status-failed [overflow-wrap:anywhere]">
           {error}
         </p>
       ) : null}

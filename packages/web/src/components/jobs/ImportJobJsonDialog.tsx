@@ -1,7 +1,7 @@
 import { type JobSubmit, JobSubmitSchema, LocalJobFileSchema } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileJson, Loader2, Upload } from "lucide-react";
-import { type ChangeEvent, useContext, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -101,6 +101,7 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
   const [fileName, setFileName] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const submissionPending = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const queuesQuery = useQuery({
     queryKey: ["queues-visible", activeOrganizationId, "import-json"],
@@ -109,7 +110,8 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
     retry: false,
   });
 
-  const reset = () => {
+  const reset = useCallback(() => {
+    submissionPending.current = false;
     selectionRevisionRef.current += 1;
     setImportedJob(null);
     setFileName("");
@@ -117,21 +119,14 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
     setError(null);
     setSubmitting(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
-  };
+  }, []);
 
   useEffect(() => {
-    if (!open) {
-      selectionRevisionRef.current += 1;
-      setImportedJob(null);
-      setFileName("");
-      setSubmitError(null);
-      setError(null);
-      setSubmitting(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  }, [open]);
+    if (!open) reset();
+  }, [open, reset]);
 
-  const close = () => {
+  const cancel = () => {
+    if (submissionPending.current) return;
     reset();
     onOpenChange(false);
   };
@@ -139,7 +134,7 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
   const onFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
-    if (!file) return;
+    if (!file || submissionPending.current) return;
     const selectionRevision = selectionRevisionRef.current + 1;
     selectionRevisionRef.current = selectionRevision;
 
@@ -194,7 +189,8 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
   };
 
   const submit = async () => {
-    if (!importedJob || submitDisabled) return;
+    if (submissionPending.current || !importedJob || submitDisabled) return;
+    submissionPending.current = true;
     setSubmitError(null);
     setSubmitting(true);
     const revision = selectionRevisionRef.current;
@@ -209,14 +205,18 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
       if (!currentImport()) return;
       if (onImported) onImported(response);
       else toast.success(t("jobs.submitted", { name: response.name, id: response.id.slice(0, 8) }));
-      close();
+      reset();
+      onOpenChange(false);
     } catch (cause) {
       if (!currentImport()) return;
       setSubmitError(
         jobSubmissionError(cause, t("jobs.submitFailed", { defaultValue: "Failed to submit job" })),
       );
     } finally {
-      if (currentImport()) setSubmitting(false);
+      if (currentImport()) {
+        submissionPending.current = false;
+        setSubmitting(false);
+      }
     }
   };
 
@@ -241,9 +241,8 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next && submitting) return;
         if (next) onOpenChange(true);
-        else close();
+        else cancel();
       }}
     >
       <DialogContent data-testid="import-job-json-dialog" dismissible={!submitting}>
@@ -263,6 +262,7 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
             className="hidden"
             type="file"
             accept="application/json,.json"
+            disabled={submitting}
             onChange={onFileChange}
             data-testid="import-job-json-file"
             aria-label={t("jobs.importJson.fileLabel", { defaultValue: "Choose JSON file" })}
@@ -423,7 +423,7 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
           </p>
         ) : null}
         <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end fluent:sm:[&>button]:flex-initial">
-          <Button type="button" variant="outline" onClick={close} disabled={submitting}>
+          <Button type="button" variant="outline" onClick={cancel} disabled={submitting}>
             {t("common.cancel", { defaultValue: "Cancel" })}
           </Button>
           <Button

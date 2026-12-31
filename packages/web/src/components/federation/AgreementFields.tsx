@@ -24,17 +24,44 @@ export interface Draft {
   [key: string]: Value;
 }
 
-export function agreementIssueLabel(issue: z.core.$ZodIssue, t: TFunction): string {
+export function agreementValidationMessage(
+  issues: z.core.$ZodIssue[],
+  t: TFunction,
+  source: "json" | "fields",
+): string {
+  const fields = issues
+    .slice(0, 3)
+    .map((issue) => agreementIssueLabel(issue, t, source))
+    .join(", ");
+  return t("federation.agreements.invalidTerms", { fields });
+}
+
+function agreementIssueLabel(
+  issue: z.core.$ZodIssue,
+  t: TFunction,
+  source: "json" | "fields",
+): string {
+  if (issue.code === "unrecognized_keys") {
+    const fields = issue.keys
+      .slice(0, 3)
+      .map((key) => JSON.stringify([...issue.path, key].join(".")))
+      .join(", ");
+    return t("federation.agreements.removeUnsupportedFields", { fields });
+  }
   if (issue.code === "custom" && issue.message === "Task limit exceeds budget") {
     return t("federation.limitExceedsBudget");
   }
-  if (!issue.path.length && issue.code === "custom") return issue.message;
+  if (!issue.path.length) {
+    return issue.code === "custom" ? issue.message : t("federation.agreements.objectRequired");
+  }
   const names = issue.path.map((part) =>
     typeof part === "number"
       ? String(part + 1)
       : t(`federation.agreements.fields.${String(part)}`, { defaultValue: String(part) }),
   );
-  const label = names.join(" › ") || t("federation.agreements.title");
+  const field = names.join(" › ");
+  const path = issue.path.join(".");
+  const label = source === "json" && path !== field ? `${field} (${path})` : field;
   if (issue.code === "invalid_format" && issue.format === "uuid") {
     return t("federation.uuidRequired", { label });
   }
