@@ -1398,7 +1398,7 @@ describe("SoftwarePage", () => {
     clickParsePackage();
     expect(await screen.findByDisplayValue("parsed-openfoam")).toBe(name);
     expect(screen.getByDisplayValue("Lab solver")).toBe(description);
-    expect(screen.getByDisplayValue("provides:solver,license:GPL-3.0-only")).toBe(tags);
+    expect(screen.getByDisplayValue("lab,provides:solver,license:GPL-3.0-only")).toBe(tags);
   });
 
   test("edits and confirms deletion of catalog packages from the catalog list", async () => {

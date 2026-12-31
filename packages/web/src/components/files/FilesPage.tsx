@@ -136,9 +136,18 @@ export function FilesPage({
   const deletePendingRef = useRef<string | null>(null);
   const uploadPendingRef = useRef(false);
   const [failedUploads, setFailedUploads] = useState<
-    Array<{ file: File; prefix: string; path: string; message: string; current: () => boolean }>
+    Array<{
+      file: File;
+      prefix: string;
+      path: string;
+      message: string;
+      toastId: string | number;
+      current: () => boolean;
+    }>
   >([]);
   function dismissUpload(path: string) {
+    const previousError = failedUploads.find((entry) => entry.path === path);
+    if (previousError?.toastId !== undefined) toast.dismiss(previousError.toastId);
     setFailedUploads((previous) => previous.filter((entry) => entry.path !== path));
   }
   const [uploadProgress, setUploadProgress] = useState<{
@@ -303,14 +312,18 @@ export function FilesPage({
         } catch (err) {
           if (!isCurrentView()) return;
           const message = toUserFacingError(err, t("files.uploadFailed", { name: file.name }));
+          dismissUpload(path);
+          const toastId = toast.error(message);
           setFailedUploads((previous) => [
-            ...previous.filter((entry) => entry.path !== path && entry.current()),
-            { file, prefix, path, message, current: isCurrentView },
+            ...previous.filter((entry) => entry.current()),
+            { file, prefix, path, message, toastId, current: isCurrentView },
           ]);
-          toast.error(message);
         }
       }
-      if (!lastUploadedPath) return;
+      if (!lastUploadedPath) {
+        await queryClient.invalidateQueries({ queryKey: ["storage-summary"] });
+        return;
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["files-cloud"] }),
         queryClient.invalidateQueries({ queryKey: ["storage-summary"] }),
@@ -551,6 +564,14 @@ export function FilesPage({
   };
 
   const storage = storageSummaryQ.isSuccess ? storageSummaryQ.data : null;
+  const reservedBytes = storage?.reservedBytes ?? 0;
+  const transferSpace =
+    storage && reservedBytes > 0
+      ? t("files.quota.transferSpace", {
+          reserved: fmtBytes(reservedBytes),
+          available: fmtBytes(storage.availableBytes),
+        })
+      : "";
   const storageLabel = storage
     ? t("files.storage", {
         used: fmtBytes(storage.usedBytes),
@@ -576,13 +597,14 @@ export function FilesPage({
               title={t("files.netdriveUsageTitle")}
             >
               <span className="text-xs text-muted-foreground tabular-nums">{storageLabel}</span>
+              {transferSpace && <span className="text-xs tabular-nums">{transferSpace}</span>}
               {storage && storage.quotaBytes > 0 ? (
                 <meter
                   min={0}
                   max={storage.quotaBytes}
-                  value={Math.min(storage.usedBytes, storage.quotaBytes)}
+                  value={Math.min(storage.usedBytes + reservedBytes, storage.quotaBytes)}
                   aria-label={t("files.netdriveUsageTitle")}
-                  aria-valuetext={storageLabel}
+                  aria-valuetext={[storageLabel, transferSpace].filter(Boolean).join(" · ")}
                   className="kq-storage-meter h-1.5 w-32"
                 />
               ) : null}

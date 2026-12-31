@@ -28,6 +28,7 @@ interface RequestedResources {
 
 export interface JobDetail extends JobRow, RequestedResources {
   canCancel?: boolean;
+  restrictedNoEgress?: boolean;
   cancellationSource?: "owner" | "delegate";
   submittedBy?: string | null;
   queueId?: string | null;

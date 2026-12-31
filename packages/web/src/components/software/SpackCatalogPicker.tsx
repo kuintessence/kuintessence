@@ -158,6 +158,7 @@ export function SpackCatalogPickerDialog({
                           {pkg.name}
                         </span>
                         {sourceLabel(t, pkg.source)}
+                        {pkg.ownerOrgId && <span>{pkg.ownerOrgId}</span>}
                       </span>
                       {pkg.description && (
                         <span className="line-clamp-2 text-xs text-muted-foreground">

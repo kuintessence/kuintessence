@@ -15,6 +15,29 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 
+const exampleSource = { digest: `sha256:${"a".repeat(64)}`, size: 8192 };
+const exampleLock = { digest: `sha256:${"b".repeat(64)}`, size: 4096 };
+const exampleManifest: SpackMaterialImport = {
+  version: 1,
+  files: [
+    { path: "source.tar.gz", blob: exampleSource },
+    { path: "spack.lock", blob: exampleLock },
+  ],
+  releases: [
+    {
+      version: 1,
+      repository: "public/materials",
+      spec: "demo@1.0",
+      spackVersion: "1.0.0",
+      target: "linux-ubuntu24.04-x86_64",
+      redistribution: "unrestricted",
+      lockfile: exampleLock,
+      sources: [{ path: "demo/source.tar.gz", blob: exampleSource }],
+      recipes: [{ repositoryId: "c".repeat(64), commit: "d".repeat(40), roots: ["."] }],
+    },
+  ],
+};
+
 interface ImportRow {
   status: "queued" | MaterialImportProgress["status"];
   verifiedFiles: number;
@@ -199,6 +222,15 @@ export function MaterialPackImport({
   return (
     <div className="min-w-0 space-y-3 border-border py-3">
       <h3 className="text-sm font-semibold">{t("materials.import")}</h3>
+      <details className="min-w-0 space-y-2 text-xs">
+        <summary className="cursor-pointer text-sm text-brand">
+          {t("materials.exampleTitle")}
+        </summary>
+        <p>{t("materials.exampleGuide")}</p>
+        <pre className="max-w-full whitespace-pre-wrap rounded bg-muted p-3 [overflow-wrap:anywhere]">
+          {JSON.stringify(exampleManifest, null, 2)}
+        </pre>
+      </details>
       <div className="kq-field-grid lg:grid-cols-3">
         <label htmlFor={`${id}-manifest`} className="kq-form-field">
           <span className="kq-field-label">{t("materials.manifestFile")}</span>

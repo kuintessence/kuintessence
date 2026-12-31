@@ -60,7 +60,7 @@ import {
 } from "./SoftwareCatalogControls";
 import { SpackSourceEditor } from "./SpackSourceEditor";
 import { optionalText, parseTagInput, sourceLabel } from "./software-fields";
-import { catalogPackageKey } from "./spack-catalog";
+import { catalogPackageId, catalogPackageKey } from "./spack-catalog";
 
 export function SpackSoftwarePanel({
   activeOrganizationId,
@@ -223,7 +223,10 @@ function SpackCatalogPackageList({
           <span className="text-muted-foreground">{t("software.manage.catalogNoMatches")}</span>
         ) : (
           packages.map((pkg) => {
+            const packageId = catalogPackageId(pkg);
             const key = favoriteKey("spack", catalogPackageKey(pkg));
+            const legacyKey = favoriteKey("spack", `catalog:${pkg.source}:${pkg.name}`);
+            const favorite = !pkg.id && favorites.has(legacyKey) ? legacyKey : key;
             const asset = pkg.asset ?? null;
             const canManagePackage =
               pkg.source === "official"
@@ -232,7 +235,7 @@ function SpackCatalogPackageList({
                   (canManagePlatform || (canManage && pkg.ownerOrgId === activeOrganizationId));
             return (
               <div
-                key={`${pkg.source}:${pkg.id ?? pkg.name}`}
+                key={catalogPackageKey(pkg)}
                 className={`grid min-w-0 grid-rows-[1fr_auto] gap-2 p-3 ${clickableCardClass}`}
                 data-testid={`software-spack-catalog-package-${pkg.source}-${pkg.name}`}
               >
@@ -240,6 +243,7 @@ function SpackCatalogPackageList({
                   state={carryListReturn}
                   to="/software/spack/$source/$name"
                   params={{ name: pkg.name, source: pkg.source }}
+                  search={{ packageId }}
                   className={cardSurfaceLinkClass}
                   aria-label={`${t("software.manage.view")}: ${pkg.name}`}
                   data-testid={`software-spack-card-surface-${pkg.source}-${pkg.name}`}
@@ -251,6 +255,7 @@ function SpackCatalogPackageList({
                         state={carryListReturn}
                         to="/software/spack/$source/$name"
                         params={{ name: pkg.name, source: pkg.source }}
+                        search={{ packageId }}
                         className={`block font-mono text-sm font-semibold text-foreground hover:text-brand [overflow-wrap:anywhere] ${cardActionLayerClass}`}
                       >
                         {pkg.name}
@@ -264,8 +269,8 @@ function SpackCatalogPackageList({
                     <div className={`flex shrink-0 items-center gap-1.5 ${cardActionLayerClass}`}>
                       <FavoriteButton
                         name={pkg.name}
-                        active={favorites.has(key)}
-                        onClick={() => toggleFavorite(key)}
+                        active={favorites.has(favorite)}
+                        onClick={() => toggleFavorite(favorite)}
                       />
                       {(pkg.source !== "upstream" || pkg.asset?.source !== "official-upstream") && (
                         <Badge variant={pkg.source === "upstream" ? "outline" : "brand"}>
@@ -324,12 +329,13 @@ function SpackCatalogPackageList({
                       state={carryListReturn}
                       to="/software/spack/$source/$name"
                       params={{ name: pkg.name, source: pkg.source }}
+                      search={{ packageId }}
                     >
                       <Eye />
                       {t("software.manage.view")}
                     </Link>
                   </Button>
-                  {asset ? (
+                  {asset?.lifecycle === "published" && asset.visibility !== "hidden" ? (
                     <Button
                       type="button"
                       variant="outline"
@@ -462,7 +468,7 @@ function SpackCatalogOptions({ catalog }: { catalog: SpackCatalog | null }) {
   return (
     <datalist id="software-spack-package-catalog">
       {catalog.packages.map((pkg) => (
-        <option key={`${pkg.source}:${pkg.id ?? pkg.name}`} value={pkg.name} />
+        <option key={catalogPackageKey(pkg)} value={pkg.name} />
       ))}
     </datalist>
   );

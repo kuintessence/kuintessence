@@ -103,7 +103,9 @@ export function MeteringWebhooks({ organizationId = null }: { organizationId?: s
           <div className="text-sm text-status-failed" data-testid="webhooks-error">
             {toUserFacingError(list.error, t("cp.metering.webhooks.loadFailed"))}
           </div>
-        ) : list.isLoading ? (
+        ) : list.isPaused ? (
+          <p role="status">{t("cp.metering.paused")}</p>
+        ) : list.isLoading || !list.isFetchedAfterMount ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             {t("cp.metering.loading")}

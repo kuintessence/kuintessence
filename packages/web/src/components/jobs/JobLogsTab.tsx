@@ -20,9 +20,10 @@ interface JobLogsTabProps {
   jobId: string;
   status?: string;
   exitCode?: number | null;
+  restrictedNoEgress?: boolean;
 }
 
-export function JobLogsTab({ jobId, status, exitCode }: JobLogsTabProps) {
+export function JobLogsTab({ jobId, status, exitCode, restrictedNoEgress }: JobLogsTabProps) {
   const { t } = useTranslation();
   const { resolved } = useTheme();
   const terminal = ["cancelled", "failed", "completed"].includes(status?.toLowerCase() ?? "");
@@ -33,6 +34,7 @@ export function JobLogsTab({ jobId, status, exitCode }: JobLogsTabProps) {
   const logsQ = useQuery({
     queryKey: ["job-logs", jobId],
     queryFn: () => api.get<LogsResp>(`/jobs/${jobId}/logs?text=1`),
+    enabled: !restrictedNoEgress,
     retry: false,
     refetchInterval: (query) =>
       terminal &&
@@ -41,6 +43,13 @@ export function JobLogsTab({ jobId, status, exitCode }: JobLogsTabProps) {
         ? false
         : POLL_MS,
   });
+  if (restrictedNoEgress) {
+    return (
+      <p role="status" className="py-3 text-sm text-muted-foreground">
+        {t("jobs.logs.restricted")}
+      </p>
+    );
+  }
   if (
     logsQ.error instanceof ApiError &&
     logsQ.error.code === "JOB_DISPATCH_FAILED" &&

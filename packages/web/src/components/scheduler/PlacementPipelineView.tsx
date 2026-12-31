@@ -2,6 +2,7 @@ import type { PlacementStageResult, PlacementTrace } from "@kuintessence/shared/
 import { ChevronDown, ChevronRight, CircleCheck, Trophy, XCircle } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { executionGuidance } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
 
@@ -49,6 +50,8 @@ const selectedQueueLimit =
 
 function placementReason(reason: string, t: ReturnType<typeof useTranslation>["t"]): string {
   const normalized = reason.trim();
+  const guidance = executionGuidance(normalized);
+  if (guidance) return guidance;
   if (normalized.startsWith("agent is not bound to queue ")) {
     return t("scheduler.placement.rejected.queueNotBound");
   }
@@ -123,7 +126,10 @@ export function PlacementPipelineView({
   const queueLimit = ordered
     .find((stage) => stage.name === "compute-health")
     ?.rejected.find(({ reason }) => selectedQueueLimit.test(reason.trim()));
-  const nodeReason =
+  const rejectionReason =
+    (eliminated?.name === "restricted-data-isolation"
+      ? eliminated.rejected[0]?.reason
+      : undefined) ??
     queueLimit?.reason ??
     (eliminated?.rejected.every(({ reason }) => reason.trim() === nodesExceededReason)
       ? nodesExceededReason
@@ -155,7 +161,7 @@ export function PlacementPipelineView({
         <FinalDecisionBanner
           trace={trace}
           eliminatedAt={eliminated?.name}
-          nodeReason={nodeReason}
+          rejectionReason={rejectionReason}
           onAgentPick={onAgentPick}
         />
       )}
@@ -184,12 +190,12 @@ export function PlacementPipelineView({
 function FinalDecisionBanner({
   trace,
   eliminatedAt,
-  nodeReason,
+  rejectionReason,
   onAgentPick,
 }: {
   trace: PlacementTrace;
   eliminatedAt?: string;
-  nodeReason?: string;
+  rejectionReason?: string;
   onAgentPick?: (agentId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -199,8 +205,8 @@ function FinalDecisionBanner({
         <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-status-failed" />
         <div>
           <div className="font-medium">
-            {nodeReason
-              ? placementReason(nodeReason, t)
+            {rejectionReason
+              ? placementReason(rejectionReason, t)
               : t("scheduler.placement.noDecision.title", {
                   defaultValue: "No agent passed the placement pipeline",
                 })}

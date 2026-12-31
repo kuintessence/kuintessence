@@ -389,7 +389,7 @@ function ManagedQueueTable({
         header: t("cp.queues.col.actions"),
         size: fluent ? 196 : 208,
         enableResizing: false,
-        cell: ManagedQueueActions,
+        cell: (context) => <ManagedQueueActions {...context} />,
       },
     ],
     [fluent, organizationName, t],

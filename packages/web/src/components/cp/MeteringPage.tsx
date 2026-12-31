@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { downloadAuthedFile } from "../../lib/api-client";
@@ -80,13 +80,15 @@ export function MeteringPage({
     },
     filtersValid,
   );
-  const rows = q.data?.rows ?? [];
+  const rows = q.isFetchedAfterMount ? (q.data?.rows ?? []) : [];
   const organizationName = useOrganizationName(grouping === "org");
   const userLabels = new Map(rows.map((row) => [row.groupKey, row.groupLabel]));
   const groupLabel = (id: string) =>
     grouping === "org" ? organizationName(id) : (userLabels.get(id) ?? id);
 
   const [exporting, setExporting] = useState(false);
+  const exportRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => exportRequest.current?.abort(), []);
   const [exportError, setExportError] = useState<{ path: string; message: string } | null>(null);
   const exportParams = new URLSearchParams({ ...filters, format });
   if (!scopeToActiveOrganization) exportParams.set("scope", "platform");
@@ -95,20 +97,25 @@ export function MeteringPage({
   const canExport = filtersValid && !exporting && !q.error && !q.isPaused && rows.length > 0;
 
   async function onExport(): Promise<void> {
-    if (!canExport) return;
+    if (!canExport || exportRequest.current) return;
+    const controller = new AbortController();
+    exportRequest.current = controller;
     setExporting(true);
     setExportError(null);
     try {
       await downloadAuthedFile(
         exportPath,
         `metering-${period}-${grouping}-${range.from}_${range.to}.${format}`,
+        controller.signal,
       );
     } catch (err) {
+      if (controller.signal.aborted) return;
       setExportError({
         path: exportPath,
         message: toUserFacingError(err, t("cp.metering.loadFailed")),
       });
     } finally {
+      exportRequest.current = null;
       setExporting(false);
     }
   }
@@ -121,7 +128,7 @@ export function MeteringPage({
   const hideOverview = q.error || !filtersValid;
   const overview = hideOverview ? null : q.isPaused ? (
     <p role="status">{t("cp.metering.paused")}</p>
-  ) : q.isLoading ? (
+  ) : q.isLoading || !q.isFetchedAfterMount ? (
     <div className="text-sm text-muted-foreground">{t("cp.metering.loading")}</div>
   ) : rows.length === 0 ? (
     <div
@@ -250,7 +257,9 @@ export function MeteringPage({
       <PageHeader
         mapAction={showWebhooks ? <FunctionMaps ids={["G10"]} /> : null}
         title={t("cp.metering.title")}
-        subtitle={t("cp.metering.subtitle")}
+        subtitle={t(
+          scopeToActiveOrganization ? "cp.metering.subtitle" : "settings.operations.meteringScope",
+        )}
         actions={
           <>
             <NativeSelect

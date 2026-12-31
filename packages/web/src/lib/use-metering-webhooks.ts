@@ -21,7 +21,11 @@ export interface CreateWebhookInput {
 export function useMeteringWebhooks(organizationId: string | null = null) {
   return useQuery<MeteringWebhook[]>({
     queryKey: ["metering", "webhooks", organizationId],
-    queryFn: async () => (await api.get<{ items: MeteringWebhook[] }>("/metering/webhook")).items,
+    gcTime: 0,
+    refetchOnMount: "always",
+    retry: false,
+    queryFn: async ({ signal }) =>
+      (await api.get<{ items: MeteringWebhook[] }>("/metering/webhook", undefined, signal)).items,
   });
 }
 

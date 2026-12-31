@@ -285,6 +285,7 @@ export interface SandboxMappingReview extends SandboxAccountMappingView {
   siteName?: string | null;
   applicant: { id: string; displayName: string | null; email: string } | null;
   canReview: boolean;
+  canRevoke?: boolean;
 }
 
 export async function listSandboxMappingReviewQueue(

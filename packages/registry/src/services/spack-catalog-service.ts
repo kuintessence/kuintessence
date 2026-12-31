@@ -10,7 +10,8 @@ import {
   LicensePolicySchema,
   SpackRecipePayloadSchema,
 } from "@kuintessence/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { z } from "zod";
 import catalog from "../data/spack-package-catalog.json";
 import type { RbacPrincipal } from "./namespace";
 import {
@@ -127,6 +128,7 @@ export class SpackCatalogService {
         (pkg) =>
           !selected ||
           (pkg.id && selected.has(pkg.id)) ||
+          (pkg.asset && selected.has(pkg.asset.id)) ||
           selected.has(`catalog:${pkg.source}:${pkg.name}`),
       )
       .filter((pkg) => source === "all" || pkg.source === source)
@@ -164,6 +166,7 @@ export class SpackCatalogService {
     assertCatalogWriteAllowed(data.source, principal, ownerOrgId);
     const metadata = parseOptionalPackageFile(data.packageFile);
     return this.db.transaction(async (tx) => {
+      await reserveCatalogName(tx, data, ownerOrgId);
       const [row] = await tx
         .insert(appTemplates)
         .values({
@@ -209,6 +212,9 @@ export class SpackCatalogService {
       );
     }
     return this.db.transaction(async (tx) => {
+      if (data.name !== existing.name) {
+        await reserveCatalogName(tx, data, existing.ownerOrgId, id);
+      }
       if (data.packageFile !== undefined) {
         // Serialize source comparison and replacement, including the first write to a catalog-only row.
         await tx
@@ -299,12 +305,23 @@ export class SpackCatalogService {
 
   private async listCustomPackages() {
     const rows = await this.db
-      .select()
+      .select({ template: appTemplates, asset: softwareAssets })
       .from(appTemplates)
+      .leftJoin(
+        softwareAssets,
+        and(
+          eq(softwareAssets.kind, "spack-package"),
+          isNull(softwareAssets.officialForkOfAssetId),
+          sql`${softwareAssets.payload}->>'legacyAppTemplateId' = ${appTemplates.id}::text`,
+        ),
+      )
       .where(eq(appTemplates.specKind, "spack"))
-      .orderBy(desc(appTemplates.createdAt))
-      .limit(5000);
-    return rows.filter(isCatalogRow).map(rowToPackage);
+      .orderBy(desc(appTemplates.createdAt), appTemplates.id);
+    return rows.flatMap(({ template, asset }) => {
+      if (!isCatalogRow(template)) return [];
+      const pkg = rowToPackage(template);
+      return [asset ? { ...pkg, asset: rowToSummary(asset) } : pkg];
+    });
   }
 
   private listUpstreamPackageNames(query: string): string[] {
@@ -323,12 +340,30 @@ export class SpackCatalogService {
           eq(softwareAssets.source, "platform-fork"),
           eq(softwareAssets.lifecycle, "published"),
           eq(softwareAssets.visibility, "platform-public"),
-          sql`${softwareAssets.provenance}->>'ecosystemKey' IS NOT NULL`,
+          or(
+            sql`${softwareAssets.provenance}->>'ecosystemKey' IS NOT NULL`,
+            isNotNull(softwareAssets.officialForkOfAssetId),
+          ),
         ),
       )
       .orderBy(desc(softwareAssets.createdAt), softwareAssets.id);
     return rows.map((row) => {
       const recipe = SpackRecipePayloadSchema.parse(row.payload.spack);
+      if (row.officialForkOfAssetId && !row.provenance.ecosystemKey) {
+        // The snapshot has its own identity and no editable app-template ID.
+        const metadata = catalogMetadataSchema.safeParse(recipe.metadata);
+        const license = LicensePolicySchema.safeParse(row.provenance.licensePolicy);
+        return {
+          name: row.name,
+          source: "official" as const,
+          tags: [],
+          metadata: recipe.packageFile ? parseSpackPackageFile(recipe.packageFile) : metadata.data,
+          defaultSpec: recipe.defaultSpec ?? row.name,
+          asset: rowToSummary(row),
+          licensePolicy: license.data,
+          createdAt: row.createdAt.toISOString(),
+        };
+      }
       const licensePolicy = LicensePolicySchema.parse(row.provenance.licensePolicy);
       const metadata = recipe.packageFile
         ? parseSpackPackageFile(recipe.packageFile)
@@ -388,7 +423,7 @@ export class SpackCatalogService {
   private async enrichAssets(packages: SpackCatalogPackage[]): Promise<SpackCatalogPackage[]> {
     const enriched: SpackCatalogPackage[] = [];
     for (const pkg of packages) {
-      if (pkg.asset) {
+      if (pkg.asset || pkg.id) {
         enriched.push(pkg);
         continue;
       }
@@ -399,20 +434,6 @@ export class SpackCatalogService {
   }
 
   private async findCatalogAsset(pkg: SpackCatalogPackage) {
-    if (pkg.id && this.assets) {
-      const legacy = await this.assets.findByLegacyRef(
-        "spack-package",
-        "legacyAppTemplateId",
-        pkg.id,
-      );
-      if (legacy) return legacy;
-    }
-    const source =
-      pkg.source === "upstream"
-        ? "official-upstream"
-        : pkg.source === "official"
-          ? "platform-fork"
-          : "cp-private";
     const [row] = await this.db
       .select()
       .from(softwareAssets)
@@ -420,8 +441,8 @@ export class SpackCatalogService {
         and(
           eq(softwareAssets.kind, "spack-package"),
           eq(softwareAssets.name, pkg.name),
-          eq(softwareAssets.version, pkg.source === "upstream" ? "upstream" : "catalog"),
-          eq(softwareAssets.source, source),
+          eq(softwareAssets.version, "upstream"),
+          eq(softwareAssets.source, "official-upstream"),
         ),
       )
       .limit(1);
@@ -479,6 +500,51 @@ export class SpackCatalogService {
   }
 }
 
+const catalogMetadataSchema = z.object({
+  name: z.string().optional(),
+  homepage: z.string().optional(),
+  licenses: z.array(z.string()),
+  maintainers: z.array(z.string()),
+  versions: z.array(z.string()),
+  variants: z.array(
+    z.object({
+      name: z.string(),
+      default: z.string().optional(),
+      description: z.string().optional(),
+      values: z.array(z.string()),
+    }),
+  ),
+  dependencies: z.array(z.string()),
+  provides: z.array(z.string()),
+  conflicts: z.array(z.string()),
+});
+
+async function reserveCatalogName(
+  tx: PgTransaction,
+  data: SpackCatalogPackageInput,
+  ownerOrgId?: string | null,
+  editingId?: string,
+) {
+  const identity = JSON.stringify(["spack-catalog", data.source, ownerOrgId ?? null, data.name]);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${identity}, 0))`);
+  const matches = await tx
+    .select({ id: appTemplates.id, tags: appTemplates.tags })
+    .from(appTemplates)
+    .where(and(eq(appTemplates.name, data.name), eq(appTemplates.specKind, "spack")));
+  const conflict = matches.some(
+    (row) =>
+      row.id !== editingId &&
+      row.tags.includes(CATALOG_TAG) &&
+      readSource(row.tags) === data.source &&
+      (!ownerOrgId || row.tags.includes(`${VENDOR_ORG_PREFIX}${ownerOrgId}`)),
+  );
+  if (conflict) {
+    throw new AppError(ErrorCode.VALIDATION_ERROR, "Spack catalog package already exists", 409, {
+      reason: "SPACK_CATALOG_NAME_CONFLICT",
+    });
+  }
+}
+
 async function savePackageSource(tx: PgTransaction, packageId: string, content: string) {
   const digest = createHash("sha256").update(content).digest("hex");
   await tx
@@ -491,11 +557,14 @@ export function isCatalogPackageVisible(
   pkg: SpackCatalogPackage,
   principal: RbacPrincipal | null,
 ): boolean {
-  if (pkg.source === "official") return true;
-  if (pkg.source !== "vendor") return true;
-  if (!principal) return false;
-  if (principal.role === "super_admin" || principal.role === "platform_admin") return true;
-  return Boolean(pkg.ownerOrgId && principal.orgIds.includes(pkg.ownerOrgId));
+  const platform = principal?.role === "super_admin" || principal?.role === "platform_admin";
+  if (platform || pkg.source === "upstream") return true;
+  const published = pkg.asset?.lifecycle === "published" && pkg.asset.visibility !== "hidden";
+  if (pkg.source === "official")
+    return !pkg.asset || (published && pkg.asset.visibility === "platform-public");
+  if (published && pkg.asset?.visibility === "platform-public") return true;
+  if (!principal || !pkg.ownerOrgId || !principal.orgIds.includes(pkg.ownerOrgId)) return false;
+  return published || principal.role === "org_admin" || pkg.asset?.ownerUserId === principal.sub;
 }
 
 function uuidOrNull(value: string): string | null {

@@ -1818,7 +1818,8 @@ protectedApi.route(
       const [u] = await db.select().from(users).where(eq(users.email, email)).limit(1);
       return u?.id ?? null;
     },
-    makeRunner: makeRunner,
+    makeRunner: (submittedBy, role, orgId) =>
+      makeRunner(submittedBy, role, true, undefined, undefined, orgId),
     registry: workflowRegistry,
     asyncRunner: workflowAsyncRunner,
     drafts: workflowDraftService,
@@ -2322,6 +2323,7 @@ protectedApi.route(
     outputPublication: { get: (jobId) => workflowOutputPublisher.inspect(jobId) },
     authz: authzService,
     defaultRunBase: config.WORKFLOW_RUN_BASE,
+    checkJobTerminal: dispatcher.checkJobTerminal.bind(dispatcher),
     jobLogs: jobLogsService,
     jobLogAccessAudit: jobLogAccessAuditor,
     governance: licenseRuntimeGovernance,

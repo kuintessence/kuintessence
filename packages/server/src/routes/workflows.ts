@@ -38,6 +38,7 @@ export interface WorkflowRouteDeps {
   makeRunner: (
     submittedBy: string,
     role: RoleName,
+    orgId: string | null,
   ) => (yaml: string) => Promise<RunResult & { runId?: string }>;
   /** Run persistence for list/detail reads. */
   registry: WorkflowRunRegistry;
@@ -149,10 +150,10 @@ export function createWorkflowRoutes(deps: WorkflowRouteDeps) {
   }
 
   async function runYaml(c: Context): Promise<RunResult & { runId?: string }> {
-    const { submittedBy, role } = await resolveSubmitter(c);
+    const { submittedBy, role, principal } = await resolveSubmitter(c);
     const yaml = await readYaml(c);
     try {
-      return await deps.makeRunner(submittedBy, role)(yaml);
+      return await deps.makeRunner(submittedBy, role, schedulingOrganizationId(principal))(yaml);
     } catch (err) {
       throw new RunFailure(400, err instanceof Error ? err.message : "invalid workflow");
     }

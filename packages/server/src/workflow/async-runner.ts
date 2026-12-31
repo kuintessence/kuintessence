@@ -12,7 +12,7 @@ import {
   WorkflowPlacementConfigSchema,
 } from "@kuintessence/shared";
 import { stringify } from "yaml";
-import type { BoundPrincipal } from "../middleware/principal-binder";
+import { type BoundPrincipal, schedulingOrganizationId } from "../middleware/principal-binder";
 import type { LeasedWorkflowJournal, WorkflowExecutionJournalStore } from "./execution-journal";
 import { requiresDurableWorkflow } from "./execution-model";
 import { parseWorkflowYaml } from "./parser";
@@ -106,14 +106,19 @@ export class WorkflowAsyncRunner {
       throw new Error("Requested durable workflow execution is unavailable");
     const placementConfig = WorkflowPlacementConfigSchema.parse(input.placementConfig ?? {});
     const parsedWorkflow = parseWorkflowYaml(input.yaml);
+    // Match direct jobs for local scheduling. Federation still requires an explicitly active org.
+    const principal = input.principal;
+    const orgId = schedulingOrganizationId(principal);
+    const schedulingPrincipal =
+      principal && principal.orgId !== orgId ? { ...principal, orgId } : principal;
     await this.deps.assertExecutionPrincipal?.({
       userId: input.submittedBy,
-      orgId: input.principal?.orgId ?? null,
+      orgId,
     });
     const resolved = this.deps.resolveNamedReferences
-      ? await this.deps.resolveNamedReferences(parsedWorkflow, input.principal)
+      ? await this.deps.resolveNamedReferences(parsedWorkflow, schedulingPrincipal)
       : parsedWorkflow;
-    await this.deps.validateWorkflow?.(resolved, input.principal);
+    await this.deps.validateWorkflow?.(resolved, schedulingPrincipal);
     const wf = this.deps.prepareFederationPlacement
       ? parseWorkflowYaml(
           stringify(
@@ -141,9 +146,7 @@ export class WorkflowAsyncRunner {
         yaml: resolvedYaml,
         role: input.role,
         placementConfig,
-        ...(input.principal || input.executionModel
-          ? { orgId: input.principal?.orgId ?? null }
-          : {}),
+        ...(principal || input.executionModel ? { orgId } : {}),
       },
     );
 
@@ -189,9 +192,7 @@ export class WorkflowAsyncRunner {
         ...executionInput,
         yaml: resolvedYaml,
         placementConfig,
-        ...(input.principal || input.executionModel
-          ? { orgId: input.principal?.orgId ?? null }
-          : {}),
+        ...(principal || input.executionModel ? { orgId } : {}),
       }),
     );
     return { runId, name: wf.name, status: "submitted" };

@@ -78,6 +78,7 @@ export class PgFileTransferStore implements FileTransferStore {
           ...(accepted
             ? {
                 state: "cancelled",
+                error: null,
                 finishedAt: new Date(),
                 dispatchOwner: null,
                 dispatchExpiresAt: null,
@@ -152,7 +153,9 @@ export class PgFileTransferStore implements FileTransferStore {
   async listByUser(userId: string, filter: FileTransferListFilter = {}): Promise<Transfer[]> {
     const filters = [eq(fileTransfers.userId, userId)];
     if (filter.state) filters.push(eq(fileTransfers.state, filter.state));
-    if (filter.error) filters.push(eq(fileTransfers.error, filter.error));
+    if (filter.error) {
+      filters.push(eq(fileTransfers.state, "failed"), eq(fileTransfers.error, filter.error));
+    }
     const rows = await this.db
       .select()
       .from(fileTransfers)
@@ -306,7 +309,7 @@ function mapTransferRow(row: FileTransferRow): Transfer {
     state: row.state as Transfer["state"],
     startedAt: formatTransferDate(row.startedAt),
     finishedAt: formatTransferDate(row.finishedAt),
-    error: row.error,
+    error: row.state === "cancelled" ? null : row.error,
     clusterRootId: row.clusterRootId,
     clusterRootRevision: formatTransferDate(row.clusterRootRevision),
     rootPolicyChangedAt: formatTransferDate(row.rootPolicyChangedAt),

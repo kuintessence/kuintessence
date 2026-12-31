@@ -330,7 +330,7 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
                     {t("jobs.queueLabel", { defaultValue: "Queue" })}
                   </dt>
                   <dd className="[overflow-wrap:anywhere]" data-testid="import-job-json-queue">
-                    {queue ?? t("jobs.queueAuto", { defaultValue: "Auto placement" })}
+                    {queue ?? t(isLocalMode() ? "jobs.queueSchedulerDefault" : "jobs.queueAuto")}
                   </dd>
                   {importedQueueId ? (
                     <dd className="mt-1 text-sm" data-testid="import-job-json-queue-validation">

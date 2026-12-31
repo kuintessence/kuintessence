@@ -156,6 +156,7 @@ export function JobDetailPage({
               jobId={jobId}
               status={detailQ.data?.status}
               exitCode={detailQ.data?.exitCode}
+              restrictedNoEgress={detailQ.data?.restrictedNoEgress}
             />
           </TabsContent>
         ) : null}

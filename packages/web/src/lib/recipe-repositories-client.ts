@@ -28,11 +28,12 @@ export function getRecipeRepository(id: string) {
   return requestRepository(`${BASE}/${encodeURIComponent(id)}`);
 }
 
-export function importRecipeRepository(repository: string, file: File) {
+export function importRecipeRepository(repository: string, file: File, signal?: AbortSignal) {
   return requestRepository(`${BASE}/import?repository=${encodeURIComponent(repository)}`, {
     method: "POST",
     headers: { ...softwareWriteHeaders(), "Content-Type": "application/octet-stream" },
     body: file,
+    signal,
   });
 }
 

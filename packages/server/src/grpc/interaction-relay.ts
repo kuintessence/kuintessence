@@ -24,6 +24,7 @@ const maxFlows = 1024;
 const replyTimeoutMs = {
   shell: 30_000,
   logs: 10_000,
+  "job-terminal": 15_000,
   transfer: 600_000,
   accounting: 60_000,
   "replica-read": 15_000,
@@ -38,6 +39,7 @@ const bindingSchema = z.strictObject({
     "ssh",
     "shell",
     "logs",
+    "job-terminal",
     "transfer",
     "accounting",
     "replica-read",
@@ -353,6 +355,7 @@ export class InteractionRelay {
           if (
             !matches(desc, binding) ||
             Boolean(desc?.open) === opened ||
+            (desc?.kind === "job-terminal" && !channel.jobTerminalCheck) ||
             (desc?.kind === "accounting" && !channel.federationAccountingV1)
           )
             throw new Error();

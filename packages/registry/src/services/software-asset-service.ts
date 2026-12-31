@@ -21,7 +21,7 @@ import {
   softwareAssetOwnerTuple,
   softwareAssetProviderTuple,
 } from "@kuintessence/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { SpackPackageMetadata } from "./spack-package-parser";
 
 type AssetRow = typeof softwareAssets.$inferSelect;
@@ -184,7 +184,11 @@ export class SoftwareAssetService {
       .select()
       .from(softwareAssets)
       .where(
-        and(eq(softwareAssets.kind, kind), sql`${softwareAssets.payload}->>${field} = ${value}`),
+        and(
+          eq(softwareAssets.kind, kind),
+          isNull(softwareAssets.officialForkOfAssetId),
+          sql`${softwareAssets.payload}->>${field} = ${value}`,
+        ),
       )
       .limit(1);
     return row ?? null;
@@ -263,7 +267,9 @@ export class SoftwareAssetService {
         input.legacyRef.field,
         input.legacyRef.value,
       );
-      if (byLegacy) return byLegacy;
+      // A catalog template owns one mutable asset. Forks and other templates may
+      // have the same name and version, but must never be adopted on edit.
+      if (byLegacy || input.kind === "spack-package") return byLegacy;
     }
     return this.findByIdentity(input);
   }

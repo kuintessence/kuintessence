@@ -1,4 +1,9 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type UseQueryResult,
+  useInfiniteQuery,
+  useQueries,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   CheckCircle2,
   ChevronRight,
@@ -16,10 +21,8 @@ import {
 import {
   forwardRef,
   type DragEvent as ReactDragEvent,
-  useEffect,
   useImperativeHandle,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -96,8 +99,39 @@ interface DatasetOptionsResp {
   total: number;
 }
 
-interface DatasetValidationResp {
-  valid: true;
+type DatasetValidation = UseQueryResult<{ valid: boolean }>;
+
+// A saved binding must be checked even when the user jumps straight to review.
+export function useWorkflowDatasetValidation(
+  requirements: WorkflowDatasetRequirement[],
+  bindings: Record<string, WorkflowDatasetCandidate | null>,
+) {
+  const scope = useDatasetScope();
+  const results = useQueries({
+    queries: requirements.map((requirement) => {
+      const { key, usecaseVersionId, descriptor } = requirement;
+      const input = resolveWorkflowDatasetBinding(bindings, key, requirement.bound);
+      return {
+        queryKey: ["workflow-dataset-validation", ...scope, key, usecaseVersionId, input],
+        enabled: !!usecaseVersionId && !!input,
+        queryFn: () =>
+          api.post<{ valid: boolean }>(
+            `/jobs/usecase/${usecaseVersionId}/dataset-options/validate`,
+            { descriptor, input },
+          ),
+        retry: false,
+      };
+    }),
+  });
+  const validation: Record<string, DatasetValidation> = {};
+  const validity: Record<string, boolean> = {};
+  requirements.forEach(({ key }, index) => {
+    const result = results[index];
+    if (!result) return;
+    validation[key] = result;
+    if (!result.isFetching) validity[key] = result.isSuccess && result.data.valid === true;
+  });
+  return { validation, validity };
 }
 
 function errorMessage(error: unknown): string | null {
@@ -283,7 +317,7 @@ interface WorkflowInputsStepProps {
   onCandidatesChange: (candidates: WorkflowFileCandidate[]) => void;
   onConfirmedChange: (confirmed: boolean) => void;
   onDatasetBindingChange: (key: string, binding: WorkflowDatasetCandidate | null) => void;
-  onDatasetValidityChange: (key: string, valid: boolean) => void;
+  datasetValidation: Record<string, DatasetValidation>;
   onValuesChange: (values: Record<string, string>) => void;
   values: Record<string, string>;
   valueIssues: Record<string, WorkflowValueIssue>;
@@ -303,7 +337,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
       onCandidatesChange,
       onConfirmedChange,
       onDatasetBindingChange,
-      onDatasetValidityChange,
+      datasetValidation,
       onValuesChange,
       values,
       valueIssues,
@@ -675,9 +709,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                         <DatasetInputPicker
                           key={requirement.key}
                           onChange={(value) => onDatasetBindingChange(requirement.key, value)}
-                          onValidityChange={(valid) =>
-                            onDatasetValidityChange(requirement.key, valid)
-                          }
+                          validationQ={datasetValidation[requirement.key]}
                           requirement={requirement}
                           value={resolveWorkflowDatasetBinding(
                             datasetBindings,
@@ -1090,12 +1122,12 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
 
 function DatasetInputPicker({
   onChange,
-  onValidityChange,
+  validationQ,
   requirement,
   value,
 }: {
   onChange: (value: WorkflowDatasetCandidate | null) => void;
-  onValidityChange: (valid: boolean) => void;
+  validationQ: DatasetValidation | undefined;
   requirement: WorkflowDatasetRequirement;
   value: WorkflowDatasetCandidate | null;
 }) {
@@ -1110,7 +1142,6 @@ function DatasetInputPicker({
     picked.manifestDigest === value.manifestDigest
       ? picked
       : undefined;
-  const reportedValidityRef = useRef<boolean | null>(null);
   const scope = useDatasetScope();
   const optionsQ = useInfiniteQuery({
     queryKey: [
@@ -1140,62 +1171,14 @@ function DatasetInputPicker({
     },
     retry: false,
   });
-  const bindingKey = value
-    ? JSON.stringify({
-        ...value,
-        selectedEntries: [...value.selectedEntries].toSorted(),
-        targetPath: value.targetPath ?? null,
-      })
-    : null;
-  const validationQ = useQuery({
-    queryKey: [
-      "workflow-dataset-validation",
-      ...scope,
-      requirement.key,
-      requirement.usecaseVersionId,
-      bindingKey,
-    ],
-    enabled: requirement.usecaseVersionId !== null && value !== null,
-    queryFn: async () => {
-      if (!requirement.usecaseVersionId || value === null) {
-        throw new Error("Dataset binding is not available for validation");
-      }
-      return api.post<DatasetValidationResp>(
-        `/jobs/usecase/${requirement.usecaseVersionId}/dataset-options/validate`,
-        { descriptor: requirement.descriptor, input: value },
-      );
-    },
-    retry: false,
-  });
   const requirements = optionsQ.data?.pages[0];
   const options = optionsQ.data?.pages.flatMap((page) => page.options) ?? [];
   const selected = value
     ? options.find((option) => sameWorkflowDatasetInput(option.input, value))
     : undefined;
   const selectionValid =
-    value === null || (!validationQ.isError && validationQ.data?.valid === true);
-
-  useEffect(() => {
-    let nextValidity: boolean | null = null;
-    if (!requirement.usecaseVersionId) {
-      nextValidity = false;
-    } else if (value === null) {
-      nextValidity = true;
-    } else {
-      nextValidity = !validationQ.isError && validationQ.data?.valid === true;
-    }
-    if (nextValidity !== null && reportedValidityRef.current !== nextValidity) {
-      reportedValidityRef.current = nextValidity;
-      onValidityChange(nextValidity);
-    }
-  }, [
-    onValidityChange,
-    requirement.usecaseVersionId,
-    validationQ.data?.valid,
-    validationQ.isError,
-    value,
-  ]);
-
+    value === null ||
+    (validationQ?.isSuccess && !validationQ.isFetching && validationQ.data.valid === true);
   useSelectedDatasetLabel(selectionValid ? selected : undefined);
   const outsideSearch = Boolean(value && !selected && query.trim() && optionsQ.isSuccess);
   const displayedOptions =
@@ -1207,7 +1190,7 @@ function DatasetInputPicker({
             assetName:
               selectionValid && remembered
                 ? remembered.assetName
-                : selectionValid
+                : selectionValid || validationQ?.isFetching
                   ? t("workflows.creation.inputs.datasetSelectedCurrent")
                   : t("workflows.creation.inputs.datasetSelectedUnavailable"),
             format: null,
@@ -1269,7 +1252,6 @@ function DatasetInputPicker({
           onChange={(event) => {
             const option = options.find((candidate) => candidate.versionId === event.target.value);
             setPicked(option);
-            onValidityChange(false);
             onChange(option?.input ?? null);
           }}
           value={value?.versionId ?? ""}
@@ -1300,14 +1282,10 @@ function DatasetInputPicker({
         <Button
           aria-label={t("workflows.creation.inputs.refreshDatasets")}
           data-testid={`workflow-dataset-refresh-${requirement.key}`}
-          disabled={optionsQ.isFetching}
+          disabled={value ? validationQ?.isFetching : optionsQ.isFetching}
           onClick={() => {
-            void optionsQ.refetch();
-            if (value !== null) {
-              reportedValidityRef.current = false;
-              onValidityChange(false);
-              void validationQ.refetch();
-            }
+            if (!optionsQ.isFetching) void optionsQ.refetch();
+            if (value !== null) void validationQ?.refetch();
           }}
           size="icon"
           type="button"
@@ -1320,7 +1298,6 @@ function DatasetInputPicker({
             aria-label={t("workflows.creation.inputs.clearDataset")}
             data-testid={`workflow-dataset-clear-${requirement.key}`}
             onClick={() => {
-              onValidityChange(true);
               onChange(null);
             }}
             size="icon"
@@ -1331,15 +1308,15 @@ function DatasetInputPicker({
           </Button>
         ) : null}
       </div>
-      {optionsQ.isError || validationQ.isError ? (
+      {optionsQ.isError || validationQ?.isError ? (
         <p className="text-xs text-status-failed" role="alert">
-          {errorMessage(optionsQ.error ?? validationQ.error) ??
+          {errorMessage(optionsQ.error ?? validationQ?.error) ??
             t("workflows.creation.inputs.datasetLoadFailed")}
         </p>
       ) : null}
-      {value && !selectionValid ? (
+      {value && !selectionValid && !validationQ?.isFetching ? (
         <p className="text-xs text-status-failed" role="alert">
-          {validationQ.isError
+          {validationQ?.isError
             ? t("workflows.creation.inputs.datasetSelectionUnverified")
             : t("workflows.creation.inputs.datasetSelectionUnavailable")}
         </p>

@@ -86,6 +86,7 @@ export class SoftwareAvailabilityService {
     options: { requireInstallation?: boolean } = {},
   ) {
     const asset = await this.resolveAsset(input);
+    if (asset) assertDiscoverable(asset, principal);
     if (
       input.assetRef?.kind === "site-runtime" ||
       input.siteRuntimeRevisionId ||
@@ -293,6 +294,7 @@ export class SoftwareAvailabilityService {
     if (!asset) {
       throw new AppError(ErrorCode.NOT_FOUND, `Software asset ${assetId} not found`, 404);
     }
+    assertDiscoverable(asset, principal);
     const local = await this.evaluateAccess(asset, principal, capability);
     const access = await authorizeSoftwareAssetAccessThroughSpice({
       authz: this.authz,
@@ -316,8 +318,7 @@ export class SoftwareAvailabilityService {
     const spec = this.resolveSpec(input, asset);
     const agentId = input.targetAgentIds?.[0];
     if (
-      !asset ||
-      asset.kind !== "spack-package" ||
+      asset?.kind !== "spack-package" ||
       asset.id !== input.assetRef?.id ||
       !spec ||
       !agentId ||
@@ -739,6 +740,19 @@ export async function authorizeSoftwareAssetAccessThroughSpice(input: {
   }
   await input.authz.requirePermission(check, isPlatformAdmin(input.principal));
   return input.local;
+}
+
+function assertDiscoverable(asset: AssetRow, principal: BoundPrincipal) {
+  if (asset.kind !== "sandbox-script" && asset.kind !== "spack-package") return;
+  if (asset.lifecycle === "published" && asset.visibility !== "hidden") return;
+  if (isPlatformAdmin(principal) || softwareAvailabilityOwnsUserAsset(asset, principal)) return;
+  if (
+    principal.role === "org_admin" &&
+    asset.ownerOrgId &&
+    principal.orgIds.includes(asset.ownerOrgId)
+  )
+    return;
+  throw new AppError(ErrorCode.NOT_FOUND, "Software asset not found", 404);
 }
 
 function isPlatformAdmin(principal: BoundPrincipal): boolean {

@@ -46,6 +46,7 @@ interface QuotaRequestRow {
   impact?: { currentBytes: number; effectiveAfter: string | null; redundant: boolean };
   requestedQuotaBytes: number;
   requestedExpiresAt: string | null;
+  grantExpired?: boolean;
   reason: string;
   status: StorageQuotaRequestStatus;
   createdAt: string;
@@ -302,6 +303,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
         const name = request.userDisplayName || request.userEmail || request.userId;
         const expires = request.requestedExpiresAt ? new Date(request.requestedExpiresAt) : null;
         const pending = request.status === "pending";
+        const grantExpired = request.status === "approved" && request.grantExpired;
         const impact = pending ? request.impact : undefined;
         const currentQuota = impact?.currentBytes ?? request.currentQuotaBytes;
         const periodLabel = t("files.quota.requestedPeriod");
@@ -317,6 +319,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
         return {
           id: request.id,
           status: request.status,
+          additionalStatus: grantExpired ? "expired" : undefined,
           decidedAt: request.decidedAt,
           decidedAtLabel: request.status === "cancelled" ? t("files.quota.withdrawnAt") : undefined,
           decisionNote: request.decisionNote,
@@ -347,6 +350,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
                   <dd>{period}</dd>
                 </div>
               </dl>
+              {grantExpired && <p className="text-sm">{t("files.quota.grantExpired")}</p>}
               {timing && <p className="text-sm">{timing}</p>}
             </div>
           ),
@@ -358,6 +362,7 @@ export function CloudStorageGovernancePanel({ reviewOnly = false }: { reviewOnly
                 })
               : `${t("files.quota.requestedTotal")} ${amount}`,
             `${periodLabel} ${period}`,
+            grantExpired && t("files.quota.grantExpired"),
             timing,
           ]
             .filter(Boolean)

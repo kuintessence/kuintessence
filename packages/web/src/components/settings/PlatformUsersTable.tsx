@@ -40,7 +40,7 @@ interface PlatformUser {
 
 type UserAction = { type: "create" } | { type: "edit" | "status" | "delete"; user: PlatformUser };
 
-export function PlatformUsersTable() {
+export function PlatformUsersTable({ canManageAudit = false }: { canManageAudit?: boolean }) {
   const { t } = useTranslation();
   const organizationId = useActiveOrganizationId();
   const searchField = useRef<HTMLInputElement>(null);
@@ -228,14 +228,19 @@ export function PlatformUsersTable() {
             : t("operations.users.platformScope"),
         })}
         actions={
-          query.data?.canCreate &&
-          !query.error &&
-          !mobileReadOnly && (
-            <Button className="sm:flex-none" onClick={() => open({ type: "create" })}>
-              <Plus aria-hidden="true" />
-              {t("operations.users.create")}
-            </Button>
-          )
+          <>
+            {canManageAudit && (
+              <Button asChild variant="outline">
+                <a href="/operations#governance">{t("settings.operations.auditAccess.title")}</a>
+              </Button>
+            )}
+            {query.data?.canCreate && !query.error && !mobileReadOnly && (
+              <Button className="sm:flex-none" onClick={() => open({ type: "create" })}>
+                <Plus aria-hidden="true" />
+                {t("operations.users.create")}
+              </Button>
+            )}
+          </>
         }
       />
       {mobileReadOnly && (

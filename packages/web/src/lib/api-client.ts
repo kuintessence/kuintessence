@@ -1,6 +1,7 @@
 import {
   ApiError,
   type ApiErrorEnvelope,
+  apiErrorReason,
   type MirrorCacheRecord,
   NetDrivePathSchema,
   type SoftwareAccessRequest,
@@ -14,7 +15,7 @@ import {
   type SoftwareGrantSubject,
   unwrapApiResponse,
 } from "@kuintessence/shared/browser";
-import { getStoredActiveOrganizationId } from "./active-organization";
+import { getActiveOrganizationContext, getStoredActiveOrganizationId } from "./active-organization";
 import { getAuthState } from "./auth";
 import { authenticatedHeaders, fetchAuthed } from "./authenticated-fetch";
 import { assertMobileMutationAllowed } from "./mobile-management-policy";
@@ -85,10 +86,15 @@ function mutationRequest<T>(
  * carry the Authorization header, so we fetch the blob then click a synthetic
  * anchor bound to an object URL.
  */
-export async function downloadAuthedFile(path: string, filename: string): Promise<void> {
+export async function downloadAuthedFile(
+  path: string,
+  filename: string,
+  signal?: AbortSignal,
+): Promise<void> {
   const res = await fetchAuthed(path, () => ({
     credentials: "same-origin",
     headers: authHeaders(),
+    signal,
   }));
   if (!res.ok) {
     const body = (await res.json().catch(() => ({
@@ -102,7 +108,9 @@ export async function downloadAuthedFile(path: string, filename: string): Promis
       typeof error === "object" ? error.details : undefined,
     );
   }
-  saveBlob(await res.blob(), filename);
+  const blob = await res.blob();
+  signal?.throwIfAborted();
+  saveBlob(blob, filename);
 }
 
 export function saveBlob(blob: Blob, filename: string): void {
@@ -120,12 +128,26 @@ export function saveBlob(blob: Blob, filename: string): void {
 }
 
 export const api = {
-  get: <T>(path: string, scope?: ApiOrganizationScope, signal?: AbortSignal) =>
-    request<T>(path, () => ({
-      credentials: "same-origin",
-      headers: authHeaders(scope),
-      signal,
-    })),
+  async get<T>(path: string, scope?: ApiOrganizationScope, signal?: AbortSignal): Promise<T> {
+    try {
+      return await request<T>(path, () => ({
+        credentials: "same-origin",
+        headers: authHeaders(scope),
+        signal,
+      }));
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.status === 403 &&
+        apiErrorReason(error) === "ACTIVE_ORGANIZATION_FORBIDDEN"
+      ) {
+        // Membership may have been removed in another session. Refresh the scope, never
+        // replay the original read under its old query key or retry a write.
+        await getActiveOrganizationContext();
+      }
+      throw error;
+    }
+  },
   post: <T>(path: string, body?: unknown, scope?: ApiOrganizationScope, idempotencyKey?: string) =>
     mutationRequest<T>(path, "POST", scope, body, idempotencyKey),
   patch: <T>(path: string, body?: unknown, scope?: ApiOrganizationScope) =>

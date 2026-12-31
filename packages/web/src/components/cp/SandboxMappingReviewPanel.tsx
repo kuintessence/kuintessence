@@ -28,9 +28,10 @@ export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingRe
   const reviewerEmail = getAuthState().email?.toLowerCase();
 
   function refresh() {
-    void queueQuery.refetch();
+    const refreshed = queueQuery.refetch();
     void queryClient.invalidateQueries({ queryKey: ["cp-operations-attention"] });
     void queryClient.invalidateQueries({ queryKey: ["sandbox-account-mappings"] });
+    return refreshed;
   }
 
   return (
@@ -49,7 +50,7 @@ export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingRe
       loading={queueQuery.isPending}
       failed={queueQuery.isError}
       noteMode="hidden"
-      requests={rows.map(({ account, mapping, applicant, canReview, siteName }) => {
+      requests={rows.map(({ account, mapping, applicant, canReview, canRevoke, siteName }) => {
         const name = applicant?.displayName || applicant?.email || mapping.userId;
         const provider = organizationName?.(account.providerOrgId) ?? account.providerOrgId;
         const identity =
@@ -60,14 +61,31 @@ export function SandboxMappingReviewPanel({ organizationName }: SandboxMappingRe
           account.backendType === "unix"
             ? account.allowedQueues?.join(", ") || t("cp.accounts.noQueues")
             : t("cp.accounts.queuesNotApplicable");
+        const requester =
+          applicant?.displayName && applicant.email ? `${name} · ${applicant.email}` : name;
         return {
           id: mapping.id,
           title: account.displayName,
           status: mapping.status,
           decidedAt: mapping.reviewedAt ?? mapping.revokedAt,
           target: [provider, siteName, account.agentId].filter(Boolean).join(" · "),
-          requester:
-            applicant?.displayName && applicant.email ? `${name} · ${applicant.email}` : name,
+          requester,
+          revocation:
+            canRevoke && mapping.status === "approved"
+              ? {
+                  label: t("sandbox.accounts.revoke"),
+                  confirmation: t("sandbox.accounts.revokeConfirm", {
+                    requester,
+                    account: account.displayName,
+                    cluster: siteName ?? account.agentId,
+                  }),
+                  success: t("sandbox.accounts.revoked", {
+                    requester,
+                    account: account.displayName,
+                  }),
+                  execute: () => reviewSandboxAccountMapping(mapping, "revoked"),
+                }
+              : undefined,
           identifiers: [
             ...(mapping.status === "pending" &&
             reviewerEmail &&

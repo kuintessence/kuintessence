@@ -48,9 +48,7 @@ const mockedIsLocalMode = vi.mocked(isLocalMode);
 // Regression coverage for ISSUE-009 — Dashboard used to fire /api/audit-log
 // for every user and swallow the resulting 403 in the queryFn. The browser
 // still logged the network failure and we ate a wasted round-trip every 10s.
-// The fix gates the query on the platform operator branch; EventsList renders
-// the same `forbidden` fallback whether the role check fails locally or the
-// server returns 403.
+// The server includes audit.view for operators, platform admins and auditors.
 
 function makeWrapper() {
   const qc = new QueryClient({
@@ -62,6 +60,7 @@ function makeWrapper() {
 }
 
 function setRole(role: string) {
+  auditAccess.allowed = ["operator", "platform_admin", "super_admin"].includes(role);
   localStorage.setItem("kq_token", "test-token");
   localStorage.setItem("kq_email", "qa@example.com");
   localStorage.setItem("kq_role", role);

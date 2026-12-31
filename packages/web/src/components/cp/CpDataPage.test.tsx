@@ -48,6 +48,10 @@ vi.mock("../../lib/data-market-client", () => ({
   },
 }));
 
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  useBlocker: () => ({ status: "idle" }),
+}));
 vi.mock("../../lib/active-organization", () => ({
   useActiveOrganizationId: () => activeOrganization.current,
   getStoredActiveOrganizationId: () => activeOrganization.current,
@@ -331,15 +335,12 @@ describe("CpDataPage", () => {
     result.rerender(<CpDataPage />);
     deferred.resolve(asset("asset-a", "Dataset A", "org-a"));
 
-    await waitFor(() =>
-      expect(
-        (screen.getByRole("button", { name: "cp.data.create" }) as HTMLButtonElement).disabled,
-      ).toBe(false),
-    );
+    await act(async () => {
+      await deferred.promise;
+    });
     expect(notifications.success).not.toHaveBeenCalled();
-    expect((screen.getByPlaceholderText("dataMarket.name") as HTMLInputElement).value).toBe(
-      "Dataset A",
-    );
+    expect(screen.getByPlaceholderText("dataMarket.name")).toHaveProperty("value", "");
+    expect(screen.getByRole("button", { name: "cp.data.create" })).toHaveProperty("disabled", true);
   });
 
   test("does not show import success after switching organization while it is pending", async () => {

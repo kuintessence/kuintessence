@@ -45,6 +45,7 @@ function resolveQueueContext(c: Context): QueueAccessContext {
       ErrorCode.FORBIDDEN,
       "Selected organization is not available to this user",
       403,
+      { reason: "ACTIVE_ORGANIZATION_FORBIDDEN" },
     );
   }
   const activeOrgId = requestedOrgId ?? (isPlatformWide ? null : principal.orgId);

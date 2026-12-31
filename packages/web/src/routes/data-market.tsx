@@ -8,12 +8,20 @@ export const Route = createFileRoute("/data-market")({
 });
 
 function DataMarketRoute() {
+  const navigate = Route.useNavigate();
   const lookup = useRouterState({ select: (state) => state.location.state.datasetLookup });
   const scope = cloudHistoryScope();
   const saved = lookup?.scope === scope ? lookup : undefined;
   return (
     <ProtectedRoute>
-      <DataMarketPage key={scope} initialSearch={saved?.query} location={saved} />
+      <DataMarketPage
+        key={scope}
+        initialSearch={saved?.query}
+        location={saved}
+        onLookupCloud={(query) => {
+          void navigate({ to: "/files", state: { cloudLocation: { scope, prefix: "", query } } });
+        }}
+      />
     </ProtectedRoute>
   );
 }

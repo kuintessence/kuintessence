@@ -46,6 +46,8 @@ shadcn/ui 通过源码分发，公共组件由项目维护，沿用已有接口�
 
 Biome 的 `noLabelWithoutControl` 将 `Input`、`Textarea`、`NativeSelect`、`ResourceSelect`、`ResourceSelectField` 识别为真实表单控件，规则仍为 error。浏览器 `color-scheme` 随主题变化，使原生选项和滚动条匹配明暗主题。
 
+`DataTable` 的 `cell` 回调返回单元格内容。需要使用 Hook 时，在回调内返回独立组件，例如 `cell: (context) => <ManagedQueueActions {...context} />`。有行内操作的列表应通过 `getRowId` 提供稳定的业务标识。关闭弹窗时，焦点回到原行的触发按钮。
+
 ## 资源选择与查询模式
 
 方案 A 使用 Popover + Command，搜索、最近、次要信息、清空、展开由业务按需启用。最近最多五条，按用户/组织/资源类型隔离且重新校验候选。方案 B 使用 Dialog 和统一表格，选择暂存在弹层中，确认后回填；取消保持原值。自定义内容用 `renderOption` / `renderSelected` 或 `columns`，不覆盖公共键盘及焦点逻辑。

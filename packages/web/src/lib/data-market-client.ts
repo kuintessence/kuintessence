@@ -86,6 +86,8 @@ export interface DataAssetReplica {
   siteId: string;
   clusterId: string;
   status: DataReplicaStatus;
+  cleanupPending?: boolean;
+  disclosureRequired?: boolean;
   locationKind: DataLocationKind;
   verifiedAt: string | null;
 }

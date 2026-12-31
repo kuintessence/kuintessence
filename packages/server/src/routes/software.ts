@@ -367,7 +367,7 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
     const principal = requireBoundPrincipal(c);
     const actorUserId = requireCanonicalPrincipalUserId(principal);
     const body = AccessRequestCreateBodySchema.parse(await parseJson(c));
-    const asset = await resolveAssetRef(db, body.assetRef);
+    const requestedAsset = await resolveAssetRef(db, body.assetRef, true);
     const subject = body.subject ?? { kind: "user" as const, userId: actorUserId };
     if (
       subject.kind === "org" &&
@@ -380,25 +380,47 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
       subject.kind === "user"
         ? { subjectKind: "user" as const, subjectId: subject.userId }
         : { subjectKind: "org" as const, subjectId: subject.orgId };
-    const [created] = await db
-      .insert(softwareAccessRequests)
-      .values({
-        assetId: asset.id,
-        capability: body.capability,
-        requesterUserId: actorUserId,
-        requesterOrgId: principal.orgId ?? null,
-        ...subjectColumnsValue,
-        reason: body.reason ?? null,
-      })
-      .returning();
-    if (!created) throw new AppError(ErrorCode.INTERNAL_ERROR, "Access request insert failed", 500);
-    await writeAudit(db, {
-      actor: actorUserId,
-      action: "software.access_request.create",
-      target: asset.id,
-      diff: { after: { requestId: created.id, capability: body.capability, subject } },
+    return db.transaction(async (transaction) => {
+      // Serialize competing requests for this asset with publication and retirement.
+      const asset = await loadAsset(transaction, requestedAsset.id, { forUpdate: true });
+      assertRequestable(asset);
+      const [pending] = await transaction
+        .select()
+        .from(softwareAccessRequests)
+        .where(
+          and(
+            eq(softwareAccessRequests.assetId, asset.id),
+            eq(softwareAccessRequests.requesterUserId, actorUserId),
+            sql`${softwareAccessRequests.requesterOrgId} IS NOT DISTINCT FROM ${principal.orgId ?? null}`,
+            eq(softwareAccessRequests.subjectKind, subjectColumnsValue.subjectKind),
+            eq(softwareAccessRequests.subjectId, subjectColumnsValue.subjectId),
+            eq(softwareAccessRequests.capability, body.capability),
+            eq(softwareAccessRequests.status, "pending"),
+          ),
+        )
+        .limit(1);
+      if (pending) return c.json({ success: true, data: accessRequestView(pending, asset) });
+      const [created] = await transaction
+        .insert(softwareAccessRequests)
+        .values({
+          assetId: asset.id,
+          capability: body.capability,
+          requesterUserId: actorUserId,
+          requesterOrgId: principal.orgId ?? null,
+          ...subjectColumnsValue,
+          reason: body.reason ?? null,
+        })
+        .returning();
+      if (!created)
+        throw new AppError(ErrorCode.INTERNAL_ERROR, "Access request insert failed", 500);
+      await writeAudit(transaction, {
+        actor: actorUserId,
+        action: "software.access_request.create",
+        target: asset.id,
+        diff: { after: { requestId: created.id, capability: body.capability, subject } },
+      });
+      return c.json({ success: true, data: accessRequestView(created, asset) }, 201);
     });
-    return c.json({ success: true, data: accessRequestView(created, asset) }, 201);
   });
 
   r.post("/software/access-requests/:requestId/review", async (c) => {
@@ -421,6 +443,9 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
       canManageGrants(loaded.asset, principal),
     );
     const updated = await db.transaction(async (transaction) => {
+      if (body.decision === "approved") {
+        assertRequestable(await loadAsset(transaction, loaded.asset.id, { forUpdate: true }));
+      }
       // Claim the pending request before writing its grant, outbox entries or audit event.
       const [reviewed] = await transaction
         .update(softwareAccessRequests)
@@ -1055,20 +1080,45 @@ async function loadAsset(
   return asset;
 }
 
+function assertRequestable(asset: SoftwareAssetRow) {
+  if (
+    (asset.kind === "spack-package" || asset.kind === "sandbox-script") &&
+    (asset.lifecycle !== "published" || asset.visibility === "hidden")
+  ) {
+    throw new AppError(ErrorCode.NOT_FOUND, "Published software asset not found", 404);
+  }
+}
+
 async function resolveAssetRef(
   db: PgDb,
   ref: z.infer<typeof SoftwareAssetRefSchema>,
+  forRequest = false,
 ): Promise<SoftwareAssetRow> {
-  if (ref.id) return loadAsset(db, ref.id);
+  if (ref.id) {
+    const asset = await loadAsset(db, ref.id);
+    if (asset.kind !== ref.kind)
+      throw new AppError(ErrorCode.NOT_FOUND, "Software asset not found", 404);
+    return asset;
+  }
   const conditions = [eq(softwareAssets.kind, ref.kind)];
   if (ref.name) conditions.push(eq(softwareAssets.name, ref.name));
   if (ref.version) conditions.push(eq(softwareAssets.version, ref.version));
   if (ref.source) conditions.push(eq(softwareAssets.source, ref.source));
-  const [asset] = await db
+  if (ref.providerOrgId) conditions.push(eq(softwareAssets.providerOrgId, ref.providerOrgId));
+  if (forRequest && (ref.kind === "spack-package" || ref.kind === "sandbox-script")) {
+    conditions.push(eq(softwareAssets.lifecycle, "published"));
+  }
+  const [asset, duplicate] = await db
     .select()
     .from(softwareAssets)
     .where(and(...conditions))
-    .limit(1);
+    .limit(2);
+  if (duplicate)
+    throw new AppError(
+      ErrorCode.VALIDATION_ERROR,
+      "Multiple software assets match. Specify an asset ID.",
+      409,
+    );
   if (!asset) throw new AppError(ErrorCode.NOT_FOUND, "Software asset ref not found", 404);
   return asset;
 }
@@ -1083,8 +1133,9 @@ async function assertCanSubmitAsset(
   const owns =
     asset.ownerUserId === actorUserId ||
     asset.supplierUserId === actorUserId ||
-    (asset.ownerOrgId ? principal.orgIds.includes(asset.ownerOrgId) : false) ||
-    (asset.supplierOrgId ? principal.orgIds.includes(asset.supplierOrgId) : false);
+    (principal.role === "org_admin" &&
+      ((asset.ownerOrgId && principal.orgIds.includes(asset.ownerOrgId)) ||
+        (asset.supplierOrgId && principal.orgIds.includes(asset.supplierOrgId))));
   if (!owns) {
     throw new AppError(ErrorCode.FORBIDDEN, "Cannot submit an asset owned by another subject", 403);
   }
@@ -1110,6 +1161,7 @@ function canManageGrants(asset: SoftwareAssetRow, principal: BoundPrincipal): bo
   if (actorUserId && (asset.ownerUserId === actorUserId || asset.supplierUserId === actorUserId)) {
     return true;
   }
+  if (principal.role !== "org_admin") return false;
   if (asset.ownerOrgId && principal.orgIds.includes(asset.ownerOrgId)) return true;
   if (asset.providerOrgId && principal.orgIds.includes(asset.providerOrgId)) return true;
   return false;

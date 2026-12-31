@@ -262,6 +262,11 @@ type OutboundItem =
       error: string;
     }
   | {
+      kind: "jobTerminalCheckResult";
+      requestId: string;
+      terminal: boolean;
+    }
+  | {
       kind: "jobLogsResponse";
       requestId: string;
       text: string;
@@ -2441,6 +2446,7 @@ export class AgentStream {
           dataReplicaCopy: !!this.deps.replicaStore,
           replicaRangeTransfer: !!this.deps.replicaStore,
           jobSchedulerLimits: true,
+          jobTerminalCheck: true,
           moduleScanV1: isHpcScheduler(this.deps.adapter.type),
           agentUpdateV1: !!this.deps.receiveAgentUpdate,
           siteName: this.deps.siteName,
@@ -2671,6 +2677,13 @@ export class AgentStream {
                 value: create(FederationAccountingResponseSchema, {
                   responseJson: item.responseJson,
                 }),
+              },
+            });
+          } else if (item.kind === "jobTerminalCheckResult") {
+            yield create(AgentMessageSchema, {
+              payload: {
+                case: "jobTerminalCheckResult",
+                value: { requestId: item.requestId, terminal: item.terminal },
               },
             });
           } else if (item.kind === "jobLogsResponse") {
@@ -4267,6 +4280,18 @@ export class AgentStream {
           this.logger.warn({ jobId: request.jobId }, "Accounting query failed; Server will retry"),
         )
         .finally(() => this.accountingQueries.delete(request.requestId));
+      return;
+    }
+
+    if (payload.case === "jobTerminalCheck") {
+      const { jobId, schedulerJobId, requestId } = payload.value;
+      const runner = this.pool.get(jobId);
+      const check = runner?.checkSchedulerTerminal(schedulerJobId) ?? Promise.resolve(false);
+      void check.then((terminal) => {
+        if (!this.connected) return;
+        this.outboundQueue.push({ kind: "jobTerminalCheckResult", requestId, terminal });
+        this.wakeOutbound();
+      });
       return;
     }
 

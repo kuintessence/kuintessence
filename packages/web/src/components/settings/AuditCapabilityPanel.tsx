@@ -41,6 +41,9 @@ export function AuditCapabilityPanel() {
   const [page, setPage] = useState(0);
   const query = useQuery({
     queryKey: [...queryKey, search, page],
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: "always",
+    retry: false,
     queryFn: () =>
       api.get<AuditCapabilityResponse>(
         `/admin/authz/audit-capabilities?${new URLSearchParams({ search, limit: "50", offset: String(page * 50) })}`,

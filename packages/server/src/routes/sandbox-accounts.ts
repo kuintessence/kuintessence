@@ -536,13 +536,16 @@ export function createSandboxAccountRoutes({
       )
       .orderBy(desc(userClusterAccountMappings.requestedAt), userClusterAccountMappings.id);
     const now = new Date();
-    const data = rows.map((row) => ({
-      ...row,
-      mapping: currentMapping(row.mapping, now),
-      canReview:
-        row.mapping.status === "pending" &&
-        (isProviderAdmin(value, row.account.providerOrgId) || isPlatform(value)),
-    }));
+    const data = rows.map((row) => {
+      const mapping = currentMapping(row.mapping, now);
+      const canManage = isProviderAdmin(value, row.account.providerOrgId) || isPlatform(value);
+      return {
+        ...row,
+        mapping,
+        canReview: canManage && mapping.status === "pending",
+        canRevoke: canManage && mapping.status === "approved" && !mapping.revokedAt,
+      };
+    });
     return c.json({ success: true, data });
   });
 

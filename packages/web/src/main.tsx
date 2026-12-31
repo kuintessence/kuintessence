@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode, useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
+import { removePreviousQuotaDrafts } from "./components/files/storage-quota-draft";
 import { GlobalErrorPage } from "./components/GlobalErrorPage";
 import { ThemeProvider } from "./components/ThemeProvider";
 import "./lib/i18n";
@@ -30,6 +31,7 @@ declare module "@tanstack/react-router" {
 
 function SessionRouter() {
   const [queryClient] = useState(createQueryClient);
+  useEffect(removePreviousQuotaDrafts, []);
   useEffect(() => () => queryClient.clear(), [queryClient]);
   return (
     <QueryClientProvider client={queryClient}>

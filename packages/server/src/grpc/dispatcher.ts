@@ -55,7 +55,12 @@ import type {
   SpackAuditContext,
   SpackExecution,
 } from "@kuintessence/shared";
-import { createLogger, SPACK_PINNED_EXECUTION_PLACEHOLDER } from "@kuintessence/shared";
+import {
+  AppError,
+  createLogger,
+  ErrorCode,
+  SPACK_PINNED_EXECUTION_PLACEHOLDER,
+} from "@kuintessence/shared";
 import type { FederationAccountingRequest } from "@kuintessence/shared/federation";
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { ResolvedDataDelivery } from "../services/data-delivery";
@@ -164,6 +169,7 @@ export interface AgentChannel {
   dataReplicaCopy?: boolean;
   replicaRangeTransfer?: boolean;
   jobSchedulerLimits?: boolean;
+  jobTerminalCheck?: boolean;
   moduleScanV1?: boolean;
   agentUpdateV1?: boolean;
   push(msg: ServerMessage): void;
@@ -226,6 +232,44 @@ export class AgentDispatcher {
     }
   }
   private channels = new Map<string, AgentChannel>();
+  private readonly terminalChecks = new Map<
+    string,
+    { agentId: string; resolve: (terminal: boolean) => void }
+  >();
+
+  async checkJobTerminal(agentId: string, jobId: string, schedulerJobId: string): Promise<boolean> {
+    const local = this.getChannel(agentId);
+    if (local && !local.jobTerminalCheck) return false;
+    const requestId = crypto.randomUUID();
+    const check = Promise.withResolvers<boolean>();
+    this.terminalChecks.set(requestId, { agentId, resolve: check.resolve });
+    const timeout = setTimeout(() => {
+      // An offline Agent still needs a durable cancellation fence. A slow
+      // online Agent may already be collecting outputs for a finished job.
+      if (!this.interactionChannel(agentId)) check.resolve(false);
+      else
+        check.reject(
+          new AppError(ErrorCode.AGENT_OFFLINE, "Scheduler status check timed out", 504),
+        );
+    }, 10_000);
+    try {
+      const sent = this.pushInteraction(
+        agentId,
+        create(ServerMessageSchema, {
+          payload: { case: "jobTerminalCheck", value: { requestId, jobId, schedulerJobId } },
+        }),
+      );
+      return sent && (await check.promise);
+    } finally {
+      clearTimeout(timeout);
+      this.terminalChecks.delete(requestId);
+    }
+  }
+
+  resolveJobTerminalCheck(agentId: string, requestId: string, terminal: boolean) {
+    const check = this.terminalChecks.get(requestId);
+    if (check?.agentId === agentId) check.resolve(terminal);
+  }
 
   pushAgentUpdate(agentId: string, requestId: string, release: string): boolean {
     if (!this.getChannel(agentId)?.agentUpdateV1) return false;

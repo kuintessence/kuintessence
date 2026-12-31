@@ -395,7 +395,8 @@ export class SandboxExecutionResolver {
   ): Promise<boolean> {
     if (["revoked", "archived"].includes(asset.lifecycle)) return false;
     if (asset.ownerUserId === userId) return true;
-    if (asset.visibility === "platform-public" && asset.lifecycle === "published") return true;
+    if (asset.lifecycle !== "published" || asset.visibility === "hidden") return false;
+    if (asset.visibility === "platform-public") return true;
     const orgQuery = this.db
       .select({ orgId: userOrgMemberships.orgId })
       .from(userOrgMemberships)

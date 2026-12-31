@@ -76,7 +76,10 @@ import {
 import { readTrialReceipt } from "./native-trial";
 import { enqueueNotification } from "./notifications";
 import { verifyReleaseSignature } from "./release-signature";
-import { assertRestrictedNoEgressSubmission } from "./restricted-no-egress";
+import {
+  assertRestrictedNoEgressSubmission,
+  factsRequireRestrictedNoEgress,
+} from "./restricted-no-egress";
 import { enqueueTerminalSandboxPvc } from "./sandbox-pvc-release";
 
 const logger = createLogger("job-service");
@@ -855,6 +858,17 @@ export class JobService {
         .values(bindingValues.map((binding) => ({ ...binding, jobId: created.id })));
     }
     return created;
+  }
+
+  /** Preview uses the same immutable, authorized inputs as submission, without writing a job. */
+  async requiresRestrictedIsolation(data: JobSubmit, userId: string, orgId: string | null) {
+    const bindings = await dataBindingValues(
+      this.db,
+      data,
+      frozenAuthorizationSubjects(userId, orgId),
+      { userId, orgId },
+    );
+    return Boolean(data.licensedMaterials?.length) || bindings.some(factsRequireRestrictedNoEgress);
   }
 
   async listDataPrerequisites(jobId: string): Promise<DataRequirement[]> {

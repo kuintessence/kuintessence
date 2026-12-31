@@ -4,6 +4,7 @@ import { getStoredActiveOrganizationId } from "../../lib/active-organization";
 import { getAuthState } from "../../lib/auth";
 import { sensitiveJobInput } from "../../lib/job-submit-draft";
 
+const quotaDraftPrefix = "kq.quota-draft:";
 const draftSchema = z.object({
   quotaGb: z.string(),
   expiresAt: z.string(),
@@ -16,13 +17,29 @@ export type QuotaDraft = z.infer<typeof draftSchema>;
 export const EMPTY_QUOTA_DRAFT: QuotaDraft = { quotaGb: "", expiresAt: "", reason: "" };
 
 export function quotaDraftKey() {
-  const { revision } = getAuthState();
-  if (!revision) return null;
-  return `kq.quota-draft:${revision}:${getStoredActiveOrganizationId() ?? "personal"}`;
+  const { revision, isAuthenticated } = getAuthState();
+  if (!revision || !isAuthenticated) return null;
+  return `${quotaDraftPrefix}${revision}:${getStoredActiveOrganizationId() ?? "personal"}`;
+}
+
+// Every tab owns separate session storage, including when another tab signs out.
+export function removePreviousQuotaDrafts() {
+  const { revision, isAuthenticated } = getAuthState();
+  const currentPrefix = isAuthenticated && revision ? `${quotaDraftPrefix}${revision}:` : null;
+  try {
+    for (let index = sessionStorage.length - 1; index >= 0; index--) {
+      const key = sessionStorage.key(index);
+      if (key?.startsWith(quotaDraftPrefix) && (!currentPrefix || !key.startsWith(currentPrefix))) {
+        sessionStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Blocked storage is also inaccessible to loadQuotaDraft and saveQuotaDraft.
+  }
 }
 
 export function loadQuotaDraft(key: string | null): QuotaDraft {
-  if (!key) return EMPTY_QUOTA_DRAFT;
+  if (!key || key !== quotaDraftKey()) return EMPTY_QUOTA_DRAFT;
   try {
     const stored = sessionStorage.getItem(key);
     if (stored) return draftSchema.parse(JSON.parse(stored));
@@ -33,7 +50,7 @@ export function loadQuotaDraft(key: string | null): QuotaDraft {
 }
 
 export function saveQuotaDraft(key: string | null, draft: QuotaDraft): boolean {
-  if (!key) return false;
+  if (!key || key !== quotaDraftKey()) return false;
   try {
     if (
       (!draft.quotaGb && !draft.expiresAt && !draft.reason && !draft.incompleteExpiry) ||

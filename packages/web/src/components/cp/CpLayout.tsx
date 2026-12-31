@@ -7,12 +7,13 @@ import { CpCapabilityError } from "./CpCapabilityError";
 
 export interface CpLayoutProps {
   children: ReactNode;
+  report?: boolean;
 }
 
-export function CpLayout({ children }: CpLayoutProps) {
+export function CpLayout({ children, report = false }: CpLayoutProps) {
   const { t } = useTranslation();
   const organizationId = useActiveOrganizationId();
-  const access = usePlatformCapability("workspace.provider.view");
+  const access = usePlatformCapability("workspace.provider.view", report);
 
   if (!access.ready) return null;
 
@@ -32,9 +33,18 @@ export function CpLayout({ children }: CpLayoutProps) {
     );
   }
 
+  // Center access can survive a change in audit or organization scope. Reset
+  // only report results in that case, keeping unrelated form drafts intact.
+  const reportScope = report
+    ? access.contexts
+        .map((context) =>
+          context.type === "organization" ? `${context.id}:${context.membershipRole}` : context.id,
+        )
+        .sort()
+    : null;
   return (
     <div className="kq-ops space-y-4" data-testid="cp-layout">
-      <Fragment key={organizationId ?? "all"}>{children}</Fragment>
+      <Fragment key={JSON.stringify([organizationId, reportScope])}>{children}</Fragment>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { CpLayout } from "../components/cp/CpLayout";
 import { ProtectedRoute } from "../components/ProtectedRoute";
@@ -28,12 +28,21 @@ function CenterContent() {
   return <Outlet />;
 }
 
-export const Route = createFileRoute("/cp")({
-  component: () => (
+function CenterRoute() {
+  const report = useRouterState({
+    select: ({ location }) =>
+      location.pathname === "/cp/audit" ||
+      (location.pathname === "/cp/metering" && location.hash !== "cost-rates"),
+  });
+  return (
     <ProtectedRoute>
-      <CpLayout>
+      <CpLayout report={report}>
         <CenterContent />
       </CpLayout>
     </ProtectedRoute>
-  ),
+  );
+}
+
+export const Route = createFileRoute("/cp")({
+  component: CenterRoute,
 });

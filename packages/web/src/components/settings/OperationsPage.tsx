@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { getAuthState } from "../../lib/auth";
 import { isLocalMode } from "../../lib/local-mode";
 import { toCapabilitySet, useMeCapabilities } from "../../lib/platform-capabilities";
+import { CpCapabilityError } from "../cp/CpCapabilityError";
 import { MeteringPage } from "../cp/MeteringPage";
 import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { OrganizationQueryScope } from "../OrganizationQueryScope";
@@ -57,16 +58,30 @@ export function OperationsPage() {
   const query = useRouterState({ select: (state) => state.location.searchStr });
   const review = new URLSearchParams(query).get("review");
   const local = isLocalMode();
-  const capabilityState = useMeCapabilities(auth.isAuthenticated && !local);
+  const area = resolveOperationsArea(hash);
+  const report = area === "audit" || (area === "metering" && review !== "storage") || !hash;
+  const capabilityState = useMeCapabilities(auth.isAuthenticated && !local, report);
   const capabilities = toCapabilitySet(capabilityState.data);
+  const role = capabilityState.data?.principal?.role ?? auth.role;
+  const canManageAudit =
+    capabilities.has("workspace.platform.manage") &&
+    (role === "platform_admin" || role === "super_admin");
   const auditOnly =
     capabilities.has("workspace.audit.view") && !capabilities.has("workspace.platform.view");
-  const activeArea = resolveOperationsArea(hash) ?? (auditOnly ? "audit" : null);
+  const activeArea = area ?? (auditOnly && !hash ? "audit" : null);
 
   if (!local && (capabilityState.status === "idle" || capabilityState.status === "loading")) {
     return null;
   }
-  if (!canAccessOperations(auth.role, capabilities)) {
+  if (capabilityState.status === "error") {
+    return <CpCapabilityError retry={capabilityState.retry} />;
+  }
+  if (
+    capabilityState.status !== "ready" ||
+    !canAccessOperations(role, capabilities) ||
+    (auditOnly && activeArea !== "audit" && activeArea !== "metering") ||
+    (activeArea === "governance" && !canManageAudit)
+  ) {
     return (
       <PageShell data-testid="operations-access-denied">
         <PageHeader
@@ -99,7 +114,7 @@ export function OperationsPage() {
             {t("settings.review.back")}
           </a>
         </Button>
-        {auth.role === "platform_admin" || auth.role === "super_admin" ? (
+        {role === "platform_admin" || role === "super_admin" ? (
           <>
             {quota && <CloudStorageGovernancePanel reviewOnly />}
             {sandbox && <SandboxSecurityPanel readiness={review} />}
@@ -128,6 +143,7 @@ export function OperationsPage() {
         <OrganizationQueryScope>
           <OperationsResources
             area={isOperationsResourceArea(resourceArea) ? resourceArea : "overview"}
+            canManageAudit={canManageAudit}
           />
         </OrganizationQueryScope>
       </PageShell>
@@ -155,9 +171,9 @@ export function OperationsPage() {
         />
       )}
       {activeArea ? null : <OperationsAttentionCards />}
-      <OperationsConfiguration area={activeArea} role={auth.role} capabilities={capabilities} />
+      <OperationsConfiguration area={activeArea} role={role} capabilities={capabilities} />
       {activeArea && activeArea !== "metering" && activeArea !== "audit" ? (
-        <OperationsMap role={auth.role} areas={[activeArea]} capabilities={capabilities} />
+        <OperationsMap role={role} areas={[activeArea]} capabilities={capabilities} />
       ) : null}
     </PageShell>
   );
@@ -213,14 +229,16 @@ function OperationsConfiguration({
   if (area === "audit" && capabilities.has("audit.view")) {
     return (
       <div className="space-y-4" data-testid="operations-audit-configuration">
-        <details className="border-b border-border py-4" data-testid="audit-policy-settings">
-          <summary className="cursor-pointer font-medium" data-flow-target="g15.n3 g16.n4">
-            {t("settings.operations.auditSettings")}
-          </summary>
-          <div className="mt-4">
-            <FileTransferAuditConfigPanel canManage={platformAdmin} />
-          </div>
-        </details>
+        {capabilities.has("workspace.platform.view") && (
+          <details className="border-b border-border py-4" data-testid="audit-policy-settings">
+            <summary className="cursor-pointer font-medium" data-flow-target="g15.n3 g16.n4">
+              {t("settings.operations.auditSettings")}
+            </summary>
+            <div className="mt-4">
+              <FileTransferAuditConfigPanel canManage={platformAdmin} />
+            </div>
+          </details>
+        )}
         {capabilities.has("audit.recording.view") ? (
           <Button asChild variant="outline">
             <a href="/settings#security/ssh-recordings">{t("settings.sections.ssh-recordings")}</a>

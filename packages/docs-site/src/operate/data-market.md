@@ -27,6 +27,10 @@ POST /api/cp/data/imports
 
 `/api/data-market/cp/assets/:assetId/versions` 不接受直接创建 manifest，请使用 `/api/cp/data/imports`。
 
+使用托管目录时，填写根目录下的相对目录，例如 `datasets/run-01`。Agent 会递归扫描该目录。只有确认整个根目录都属于本次数据集时才填写 `.`。目录中不能包含符号链接、特殊文件或系统保留目录。单个文件可通过平台上传或云盘导入。
+
+扫描失败或取消后，原版本号仍会保留。在导入任务中选择“修正来源并重试”，核对资产、接入代理、托管根目录和相对路径，填写新版本号后再提交。跨机构数据授权有有效期，创建副本前请检查版本对应的授权和其他适用策略。授权到期后，确认仍需复制再填写新的到期时间和理由。
+
 ## CP-local scan 与 mTLS attestation
 
 CP-local 输入通过受管 root 和相对路径定位。`AGENT_DATASET_ROOT` 是所有数据根的受控父目录，`AGENT_DATASET_ROOTS_JSON` 将 Server 登记的 `managedRootId` 映射为该父目录下的 canonical relative path，例如 `{"<managed-root-uuid>":"provider-a"}`。未配置的 ID、绝对路径、父目录穿越和符号链接都会被拒绝。

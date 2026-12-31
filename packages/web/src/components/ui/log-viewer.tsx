@@ -115,7 +115,9 @@ export function LogViewer({
       i18n.language,
       timezone,
     ],
-    queryFn: () => {
+    gcTime: 0,
+    retry: false,
+    queryFn: ({ signal }) => {
       const params = new URLSearchParams({
         limit: String(PAGE_SIZE),
         offset: String(page * PAGE_SIZE),
@@ -136,7 +138,7 @@ export function LogViewer({
       if (filter.from) params.set("from", new Date(filter.from).toISOString());
       if (filter.to)
         params.set("toExclusive", new Date(Date.parse(filter.to) + 60_000).toISOString());
-      return api.get<LogPage>(`${endpoint}?${params}`);
+      return api.get<LogPage>(`${endpoint}?${params}`, undefined, signal);
     },
   });
   const fields = query.data?.searchable;
@@ -292,7 +294,7 @@ export function LogViewer({
           </Button>
         </div>
       )}
-      {rangeError ? null : query.error ? (
+      {rangeError || query.isPaused ? null : query.error ? (
         <div role="alert" className="text-sm text-status-failed" data-testid="platform-audit-error">
           {toUserFacingError(query.error, t("settings.operations.auditLog.loadFailed"))}
         </div>

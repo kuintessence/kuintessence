@@ -568,12 +568,8 @@ export function SettingsPage() {
                   />
                 </section>
               ) : null}
-              {canManagePlatform ? (
-                <section
-                  id="sso"
-                  hidden={selectedSection !== "sso"}
-                  className="min-w-0 scroll-mt-4"
-                >
+              {canManagePlatform && selectedSection === "sso" ? (
+                <section id="sso" className="min-w-0 scroll-mt-4">
                   <SSOConfigForm />
                 </section>
               ) : null}
@@ -625,7 +621,7 @@ export function SettingsPage() {
                   hidden={selectedSection !== "ssh-recordings"}
                   className="min-w-0 scroll-mt-4"
                 >
-                  <SshRecordingPlayer />
+                  {selectedSection === "ssh-recordings" && <RecordingAccess readOnly={false} />}
                 </section>
               ) : null}
             </div>
@@ -659,19 +655,21 @@ export function SettingsPage() {
 
 function AuditRecordings() {
   const { t } = useTranslation();
-  const access = usePlatformCapability("audit.recording.view");
+  return (
+    <PageShell id="settings-page">
+      <PageHeader title={t("settings.sections.ssh-recordings")} />
+      <RecordingAccess readOnly />
+    </PageShell>
+  );
+}
+
+function RecordingAccess({ readOnly }: { readOnly: boolean }) {
+  const { t } = useTranslation();
+  const access = usePlatformCapability("audit.recording.view", true);
   if (access.error) {
     return <Button onClick={access.retry}>{t("common.retry")}</Button>;
   }
   if (!access.ready) return <p role="status">{t("common.loading")}</p>;
-  return (
-    <PageShell id="settings-page">
-      <PageHeader title={t("settings.sections.ssh-recordings")} />
-      {access.allowed ? (
-        <SshRecordingPlayer readOnly />
-      ) : (
-        <p role="alert">{t("settings.restrictedDeepLink.title")}</p>
-      )}
-    </PageShell>
-  );
+  if (!access.allowed) return <p role="alert">{t("settings.restrictedDeepLink.title")}</p>;
+  return <SshRecordingPlayer readOnly={readOnly} />;
 }

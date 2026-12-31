@@ -91,7 +91,7 @@ export function WorkflowReviewStep({
     );
     if (!requirement.usecaseVersionId) return true;
     if (selected === null) return !requirement.optional;
-    return datasetValidity[requirement.key] !== true;
+    return datasetValidity[requirement.key] === false;
   });
   function prerequisiteMessage(block: { code: string; message: string; remediation?: string }) {
     const fallback = t("workflows.creation.review.governanceBlockedHint", {

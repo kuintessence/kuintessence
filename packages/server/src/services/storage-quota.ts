@@ -24,7 +24,19 @@ import {
   type StorageQuotaSummary,
   type StorageScope,
 } from "@kuintessence/shared";
-import { and, desc, eq, getTableColumns, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  getTableColumns,
+  gt,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 
 import { enqueueNotification } from "./notifications";
 
@@ -353,9 +365,29 @@ export class StorageQuotaService {
     );
   }
 
+  // Decisions stay immutable. A reviewer can grant a different expiry than
+  // the applicant requested, so report expiry from the linked grant.
+  private expiredGrant() {
+    return exists(
+      this.db
+        .select({ id: storageQuotaGrants.id })
+        .from(storageQuotaGrants)
+        .where(
+          and(
+            eq(storageQuotaGrants.requestId, storageQuotaRequests.id),
+            eq(storageQuotaGrants.userId, storageQuotaRequests.userId),
+            eq(storageQuotaGrants.scope, storageQuotaRequests.scope),
+            eq(storageQuotaGrants.scopeId, storageQuotaRequests.scopeId),
+            isNull(storageQuotaGrants.revokedAt),
+            lte(storageQuotaGrants.expiresAt, this.now()),
+          ),
+        ),
+    ).mapWith(Boolean);
+  }
+
   async listUserRequests(userId: string) {
     return this.db
-      .select()
+      .select({ ...getTableColumns(storageQuotaRequests), grantExpired: this.expiredGrant() })
       .from(storageQuotaRequests)
       .where(eq(storageQuotaRequests.userId, userId))
       .orderBy(desc(storageQuotaRequests.createdAt));
@@ -365,6 +397,7 @@ export class StorageQuotaService {
     const requests = await this.db
       .select({
         ...getTableColumns(storageQuotaRequests),
+        grantExpired: this.expiredGrant(),
         userDisplayName: users.displayName,
         userEmail: users.email,
       })

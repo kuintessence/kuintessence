@@ -90,6 +90,15 @@ export interface DataTableProps<TData extends RowData> {
   rowGridTestId?: string;
 }
 
+// Inline column callbacks are recreated on parent renders. Using them as React
+// component types unmounts the focused button as soon as its dialog opens.
+function renderCell<TData extends RowData, TValue>(
+  context: DataTableCellContext<TData, TValue>,
+): ReactNode {
+  const render = context.column.columnDef.cell;
+  return typeof render === "function" ? render(context) : render;
+}
+
 function renderColumnHeader<TData extends RowData, TValue>(
   header: Header<typeof features, TData, TValue>,
   hasRows: boolean,
@@ -352,7 +361,7 @@ export function DataTable<TData extends RowData>({
                         cell.column.id === pinnedEndColumn && "kq-pinned-end",
                       )}
                     >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      {renderCell(cell.getContext())}
                     </TableCell>
                   ))}
                 </TableRow>

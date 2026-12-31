@@ -7,7 +7,8 @@
 - 设置：`/settings`
 - 软件治理：`/software` 的 Governance 区域
 - 平台业务运营：`/operations`；算力中心工作区：`/cp`（需组织管理权限）
-- 平台审计：`/audit`；组织审计：`/cp/audit`
+- 平台审计在 `/operations#audit`，平台计量在 `/operations#metering`，组织审计在 `/cp/audit`。
+- 平台管理员可从“用户管理 → 治理与审计”或“平台用户 → 审计只读权限”进入 `/operations#governance`，按姓名或邮箱查找账号后授予或撤销权限。审计只读允许查看平台审计、SSH 录像和计量报告，不授予管理权限。
 - 作业与 workflow：`/jobs`、`/workflows`
 
 业务运营使用 `operator` 角色及 `workspace.platform.operate` 能力；平台技术配置使用独立权限，平台角色不自动授予联邦签署、财务或仲裁权限。

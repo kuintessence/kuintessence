@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, KeyRound, Loader2, ServerCog, Star } from "lucide-react";
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -68,14 +68,21 @@ export function SandboxAccountMappingsPanel() {
       queryClient.invalidateQueries({ queryKey: ["sandbox-account-mapping-review-queue"] }),
     ]);
   };
+  const requestInFlight = useRef(false);
   const requestMutation = useMutation({
     mutationFn: requestSandboxAccountMapping,
-    onSuccess: () => {
-      setCandidateId("");
-      toast.success(t("sandbox.accounts.requested"));
+    onSuccess: () => toast.success(t("sandbox.accounts.requested")),
+    onError: (error, accountId) => {
+      setCandidateId(accountId);
+      toast.error(toUserFacingError(error, t("sandbox.accounts.requestFailed")));
     },
-    onError: (error) => toast.error(toUserFacingError(error, t("sandbox.accounts.requestFailed"))),
-    onSettled: refresh,
+    onSettled: async () => {
+      try {
+        await refresh();
+      } finally {
+        requestInFlight.current = false;
+      }
+    },
   });
   const withdrawMutation = useMutation({
     mutationFn: withdrawSandboxAccountMapping,
@@ -169,7 +176,12 @@ export function SandboxAccountMappingsPanel() {
               </ResourceSelectField>
               <Button
                 size="sm"
-                onClick={() => selectedCandidate && requestMutation.mutate(selectedCandidate.id)}
+                onClick={() => {
+                  if (!selectedCandidate || requestInFlight.current) return;
+                  requestInFlight.current = true;
+                  setCandidateId("");
+                  requestMutation.mutate(selectedCandidate.id);
+                }}
                 disabled={!selectedCandidate || requestMutation.isPending}
               >
                 {t("sandbox.accounts.request")}

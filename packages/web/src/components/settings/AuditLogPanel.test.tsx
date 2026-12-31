@@ -41,7 +41,11 @@ describe("AuditLogPanel", () => {
       await waitFor(() => expect(input).toHaveProperty("value", ""));
     };
     await selectTarget();
-    expect(apiGet).toHaveBeenLastCalledWith("/audit-log?limit=25&offset=0&sameTarget=job-1");
+    expect(apiGet).toHaveBeenLastCalledWith(
+      "/audit-log?limit=25&offset=0&sameTarget=job-1",
+      undefined,
+      expect.any(AbortSignal),
+    );
     fireEvent.click(await screen.findByRole("button", { name: /sameTarget.*clear/ }));
     expect(input).toHaveProperty("value", "Ada");
     await selectTarget();
@@ -109,7 +113,11 @@ describe("AuditLogPanel", () => {
     render(<AuditLogPanel />, { wrapper });
 
     expect(await screen.findByTestId("log-viewer-records")).toBeTruthy();
-    expect(apiGet).toHaveBeenCalledWith("/audit-log?limit=25&offset=0");
+    expect(apiGet).toHaveBeenCalledWith(
+      "/audit-log?limit=25&offset=0",
+      undefined,
+      expect.any(AbortSignal),
+    );
 
     fireEvent.click(screen.getByTestId("platform-audit-refresh"));
     await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
@@ -175,14 +183,30 @@ test("search and date range are sent to the server and reset pagination", async 
   render(<AuditLogPanel />, { wrapper });
   await screen.findByTestId("log-viewer-records");
   fireEvent.click(screen.getByRole("button", { name: "common.pagination.next" }));
-  await waitFor(() => expect(apiGet).toHaveBeenLastCalledWith("/audit-log?limit=25&offset=25"));
+  await waitFor(() =>
+    expect(apiGet).toHaveBeenLastCalledWith(
+      "/audit-log?limit=25&offset=25",
+      undefined,
+      expect.any(AbortSignal),
+    ),
+  );
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "job.submit" } });
   fireEvent.click(screen.getByRole("button", { name: "logViewer.searchButton" }));
   await waitFor(() =>
-    expect(apiGet).toHaveBeenLastCalledWith("/audit-log?limit=25&offset=0&search=job.submit"),
+    expect(apiGet).toHaveBeenLastCalledWith(
+      "/audit-log?limit=25&offset=0&search=job.submit",
+      undefined,
+      expect.any(AbortSignal),
+    ),
   );
   fireEvent.click(screen.getByRole("button", { name: "logViewer.clear" }));
-  await waitFor(() => expect(apiGet).toHaveBeenLastCalledWith("/audit-log?limit=25&offset=0"));
+  await waitFor(() =>
+    expect(apiGet).toHaveBeenLastCalledWith(
+      "/audit-log?limit=25&offset=0",
+      undefined,
+      expect.any(AbortSignal),
+    ),
+  );
 });
 
 test("renders records with hidden fields and invalid dates without crashing", async () => {

@@ -140,6 +140,9 @@ export interface LicensedMaterialDispatchMount extends LicensedMaterialRequest {
   assetId?: string;
 }
 
+const restrictedIsolationReason =
+  "Restricted no-egress jobs require an Agent advertising trusted restricted-data isolation";
+
 export function restrictToIsolatedAgents<T extends { restrictedDataIsolation: boolean }>(
   candidates: T[],
   restrictedNoEgress: boolean,
@@ -466,8 +469,7 @@ export class PlacementOrchestrator {
     if (restrictedNoEgress) {
       candidates = restrictToIsolatedAgents(candidates, true);
       if (candidates.length === 0) {
-        const reason =
-          "Restricted no-egress jobs require an Agent advertising trusted restricted-data isolation";
+        const reason = restrictedIsolationReason;
         const trace = preflightRejectionTrace("restricted-data-isolation", liveCandidates, reason);
         try {
           await this.deps.jobService.setPlacementTrace(jobId, trace, input.executionLease);
@@ -1070,7 +1072,28 @@ export class PlacementOrchestrator {
     let candidates = (await this.deps.agentManager.listOnline()).filter((agent) =>
       sessions ? sessions.has(agent.agentId) : this.deps.dispatcher.isOnline(agent.agentId),
     );
+    const schedulingIntent = await this.validateSchedulingIntent({ job, userId, userRole, orgId });
     const dataRequirements = dataRequirementsFromJob(job);
+    if (
+      (dataRequirements.length || job.licensedMaterials?.length) &&
+      (await this.deps.jobService.requiresRestrictedIsolation(job, userId, orgId))
+    ) {
+      const targetAgent = schedulingIntent.queueSelection?.agentId;
+      const targets = targetAgent
+        ? candidates.filter((candidate) => candidate.agentId === targetAgent)
+        : candidates;
+      candidates = restrictToIsolatedAgents(targets, true);
+      if (!candidates.length) {
+        return {
+          ...preflightRejectionTrace(
+            "restricted-data-isolation",
+            targets,
+            restrictedIsolationReason,
+          ),
+          preview,
+        };
+      }
+    }
     if (this.deps.dataPrerequisites && dataRequirements.length > 0) {
       const plan = await this.deps.dataPrerequisites.prepare({
         actorUserId: userId,
@@ -1086,8 +1109,6 @@ export class PlacementOrchestrator {
       candidates.map((candidate) => candidate.agentId),
       preferences.costRates,
     );
-    const schedulingIntent = await this.validateSchedulingIntent({ job, userId, userRole, orgId });
-
     const agentIds = candidates.map((a) => a.agentId);
     const agentSoftwareMap = await this.loadAgentSoftware(agentIds);
     const softwareAvailability = await this.loadSoftwareAvailability(job, agentIds, {

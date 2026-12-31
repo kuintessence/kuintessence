@@ -10,6 +10,7 @@ export type InteractionKind =
   | "ssh"
   | "shell"
   | "logs"
+  | "job-terminal"
   | "transfer"
   | "accounting"
   | "replica-read"
@@ -51,6 +52,8 @@ export function commandFlow({ payload: p }: ServerMessage): Interaction | undefi
       return { kind: "ssh", id: p.value.sessionId };
     case "shellExecRequest":
       return { kind: "shell", id: p.value.requestId, open: true };
+    case "jobTerminalCheck":
+      return { kind: "job-terminal", id: p.value.requestId, open: true };
     case "jobLogsRequest":
       return { kind: "logs", id: p.value.requestId, open: true };
     case "fileTransferRequest":
@@ -69,6 +72,8 @@ export function replyFlow({ payload: p }: AgentMessage): Interaction | undefined
       return { kind: "ssh", id: p.value.sessionId, terminal: p.case === "sshClosed" };
     case "shellExecResponse":
       return { kind: "shell", id: p.value.requestId, terminal: true };
+    case "jobTerminalCheckResult":
+      return { kind: "job-terminal", id: p.value.requestId, terminal: true };
     case "jobLogsResponse":
       return { kind: "logs", id: p.value.requestId, terminal: true };
     case "fileTransferProgress":
@@ -94,6 +99,10 @@ export function lostInteraction({ kind, id }: Interaction): AgentMessage | undef
     case "ssh":
       return create(AgentMessageSchema, {
         payload: { case: "sshClosed", value: { sessionId: id, reason } },
+      });
+    case "job-terminal":
+      return create(AgentMessageSchema, {
+        payload: { case: "jobTerminalCheckResult", value: { requestId: id, terminal: false } },
       });
     case "logs":
       return create(AgentMessageSchema, {

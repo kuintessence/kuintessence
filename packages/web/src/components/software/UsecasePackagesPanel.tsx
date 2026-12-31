@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { Edit3, Eye, FlaskConical, Save, Undo2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { formatVersion } from "../../lib/format";
+import { formatVersion, formatVersionedName } from "../../lib/format";
 import type {
   SpackCatalog,
   SpackCatalogPackage,
@@ -187,6 +187,7 @@ function UsecaseCard({
 }) {
   const { t } = useTranslation();
   const softwareLabel = softwareSummary(pkg);
+  const label = formatVersionedName(pkg);
   const moduleName = pkg.spec.software.kind === "Spack" ? pkg.spec.software.moduleName : null;
   const compiler = pkg.spec.software.kind === "Spack" ? pkg.spec.software.compiler : null;
   const variantRef = pkg.spec.software.kind === "Spack" ? pkg.spec.software.variantRef : null;
@@ -200,7 +201,7 @@ function UsecaseCard({
         to="/software/usecases/$usecaseId"
         params={{ usecaseId: pkg.id }}
         className={cardSurfaceLinkClass}
-        aria-label={`${t("software.manage.view")}: ${pkg.name}`}
+        aria-label={`${t("software.manage.view")}: ${label}`}
         data-testid={`software-usecase-card-surface-${pkg.id}`}
       />
       <div className={`flex items-start justify-between gap-3 ${cardContentLayerClass}`}>
@@ -208,11 +209,7 @@ function UsecaseCard({
           <div className="truncate text-sm font-semibold">{pkg.name}</div>
         </div>
         <div className={`flex shrink-0 items-center gap-1 ${cardActionLayerClass}`}>
-          <FavoriteButton
-            name={`${pkg.name} ${formatVersion(pkg.version)}`}
-            active={favorite}
-            onClick={onToggleFavorite}
-          />
+          <FavoriteButton name={label} active={favorite} onClick={onToggleFavorite} />
           <Badge variant="outline">{formatVersion(pkg.version)}</Badge>
         </div>
       </div>
@@ -231,6 +228,7 @@ function UsecaseCard({
       <div className={`mt-auto flex flex-wrap gap-1.5 pt-1 ${cardActionLayerClass}`}>
         <Button asChild variant="outline" size="sm" data-testid={`software-view-usecase-${pkg.id}`}>
           <Link
+            aria-label={`${t("software.manage.view")}: ${label}`}
             state={carryListReturn}
             to="/software/usecases/$usecaseId"
             params={{ usecaseId: pkg.id }}
@@ -240,7 +238,12 @@ function UsecaseCard({
           </Link>
         </Button>
         {onEdit ? (
-          <Button variant="outline" size="sm" onClick={onEdit}>
+          <Button
+            aria-label={`${t("software.manage.edit")}: ${label}`}
+            variant="outline"
+            size="sm"
+            onClick={onEdit}
+          >
             <Edit3 />
             {t("software.manage.edit")}
           </Button>
@@ -532,8 +535,10 @@ function findCatalogPackage(
     : undefined;
   if (byRef) return byRef;
   const packageName = spackPackageNameFromSpecName(software.name);
-  const byName = packages.find((item) => item.name === packageName);
-  if (byName) return byName;
+  if (!software.variantRef) {
+    const matches = packages.filter((item) => item.name === packageName);
+    if (matches.length === 1) return matches[0] ?? null;
+  }
   if (!packageName) return null;
   const refParts = software.variantRef?.split(":") ?? [];
   const source =

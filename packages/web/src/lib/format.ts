@@ -96,3 +96,7 @@ export function compactUuid(value: string): string {
 export function formatVersion(version: string): string {
   return /^[0-9]/.test(version) ? `v${version}` : version;
 }
+
+export function formatVersionedName({ name, version }: { name: string; version?: string }): string {
+  return version ? `${name} · ${formatVersion(version)}` : name;
+}

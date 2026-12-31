@@ -156,6 +156,7 @@ export interface JobRouteOptions {
   federationJobs?: FederationJobService;
   authz?: AuthzService;
   defaultRunBase?: string;
+  checkJobTerminal?: (agentId: string, jobId: string, schedulerJobId: string) => Promise<boolean>;
   jobLogs?: Pick<JobLogsService, "get">;
   jobLogAccessAudit?: Pick<JobLogAccessAuditor, "record">;
   jobLogsPollIntervalMs?: number;
@@ -727,6 +728,16 @@ export function createJobRoutes(
           503,
         );
       return c.json(await opts.federationJobs.cancel(existing));
+    }
+    // Check outside the transaction. The Agent must be able to publish its normal
+    // terminal update while the request waits. cancel() rechecks under the row lock.
+    if (
+      !TERMINAL_JOB_STATUSES.has(existing.status) &&
+      existing.agentId &&
+      existing.schedulerJobId &&
+      (await opts.checkJobTerminal?.(existing.agentId, id, existing.schedulerJobId))
+    ) {
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "Job is already in a terminal state", 409);
     }
     const job = await jobService.cancel(id, caller);
     // Propagate to the agent so it actually kills the scheduler job (scancel/

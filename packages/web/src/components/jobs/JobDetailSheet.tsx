@@ -253,6 +253,7 @@ export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetail
                   jobId={jobId}
                   status={detailQ.data?.status}
                   exitCode={detailQ.data?.exitCode}
+                  restrictedNoEgress={detailQ.data?.restrictedNoEgress}
                 />
               </TabsContent>
               <TabsContent value="resources">
