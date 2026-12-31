@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type SandboxExecutionAccount, updateSandboxAccountQueues } from "../../lib/sandbox-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
@@ -16,13 +16,14 @@ export function EditAccountQueues({
   onSaved: () => Promise<void>;
 }) {
   const { t } = useTranslation();
+  const submissionPending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !busy) onClose();
+        if (!open && !submissionPending.current) onClose();
       }}
     >
       <DialogContent dirty outsideDismissPolicy="never">
@@ -35,7 +36,8 @@ export function EditAccountQueues({
           className="space-y-4 overflow-y-auto p-5"
           onSubmit={async (event) => {
             event.preventDefault();
-            if (busy) return;
+            if (submissionPending.current) return;
+            submissionPending.current = true;
             setBusy(true);
             setError("");
             try {
@@ -48,6 +50,7 @@ export function EditAccountQueues({
             } catch (error) {
               setError(toUserFacingError(error, t("cp.accounts.queuesSaveFailed")));
             } finally {
+              submissionPending.current = false;
               setBusy(false);
             }
           }}

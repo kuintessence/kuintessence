@@ -54,6 +54,7 @@
     "discardConfirm": "放弃未保存的修改并关闭？",
     "discardOnOrganizationChange": "切换组织会丢失尚未保存的修改。确定要切换吗？",
     "discardHint": "离开后会丢失此次修改。",
+    "unsavedSessionExpiry": "若会话未能在 {{time}} 前自动续期，未保存的修改将丢失。请尽快核对并保存，或先记下非敏感内容。",
     "retry": "重试",
     "loading": "加载中…",
     "error": "错误",

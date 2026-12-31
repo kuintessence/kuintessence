@@ -1,7 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { useFormMutation } from "../../lib/use-form-mutation";
 import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
@@ -169,7 +170,7 @@ export function RequestReviewQueue({
   const detail = active ?? selected;
   const completed = !!detail && isHistory(detail);
   const viewOnly = readOnly || completed;
-  const review = useMutation({
+  const review = useFormMutation({
     mutationFn: async (decision: "approved" | "rejected" | "revoked") => {
       if (decision === "revoked") {
         if (readOnly || failed || active?.status !== "approved" || !active.revocation)

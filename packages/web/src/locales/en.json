@@ -54,6 +54,7 @@
     "discardConfirm": "Discard unsaved changes and close?",
     "discardOnOrganizationChange": "Switch organizations and discard your unsaved changes?",
     "discardHint": "Leaving will discard your edits.",
+    "unsavedSessionExpiry": "If your session doesn't renew by {{time}}, you'll lose unsaved changes. Review and save now, or make a note of non-sensitive details.",
     "retry": "Retry",
     "loading": "Loading…",
     "error": "Error",

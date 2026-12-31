@@ -115,6 +115,8 @@ vi.mock("../../lib/sandbox-client", () => sandboxClient);
 vi.mock("../../lib/software-publishing-access", () => ({
   useSoftwarePublishingAccess: () => ({
     canPublish: window.localStorage.getItem("kq_role") !== "user",
+    authorized: window.localStorage.getItem("kq_role") !== "user",
+    desktopRequired: false,
     ready: true,
   }),
 }));

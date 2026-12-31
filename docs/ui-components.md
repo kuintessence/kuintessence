@@ -111,6 +111,7 @@ bunx --no-install patchright test --config=e2e/ui-components.config.ts
 - 单个输入优先使用 `FormField`，通过渲染参数把标签、说明和错误关联到控件。组合字段用 `kq-form-field`，直接子标签为 `label` 或 `.kq-field-label`。标签行高 20 px，标签、控件和反馈间隔 6 px。相邻字段用 `kq-field-grid` 拉开到 16 px。多列时按实际可用宽度换行，跨行反馈不能推偏另一列。
 - 日期和时间使用 `Input` 的原生控件，保留窄面板中的日历入口。需要核准目标全名的选择框使用 `ResourceSelectField wrapLabel`。工具栏可保持紧凑。
 - 申请、审批和结果回查共用相同的容量单位。同一组比较数据用 `dl.kq-summary-grid` 标出名称与数值，申请说明和审批意见分开显示。涉及申请人的信息，审批前标出谁能看到。
+- 用户、成员等管理表单同一时间只处理一次提交。使用 React Query 的表单可复用 `useFormMutation`，由 `mutate` 同步拦截重复点击和回车，等待请求及回调中的列表刷新结束后再允许提交。用 `isPending` 禁用操作按钮，失败时保留输入和具体错误。
 - `DialogFooter` 和 `SheetFooter` 在 Fluent 2 下按按钮内容宽度靠右排列，经典外观沿用整行布局。具有多个决策的审批弹窗将取消与决策按钮分组。窄屏可换行或纵向排列，保留明确的关闭入口。
 
 ## 换行后的比例布局

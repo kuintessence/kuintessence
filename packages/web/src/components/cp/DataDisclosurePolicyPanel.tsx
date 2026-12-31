@@ -1,8 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useEffect, useId, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { type ApiOrganizationScope, api } from "../../lib/api-client";
 import { getAuthState, subscribeAuthState } from "../../lib/auth";
+import { useFormMutation } from "../../lib/use-form-mutation";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -114,7 +115,7 @@ function PolicyEditor({
       : policy?.status === "expired" || policy?.status === "active"
         ? "expired"
         : "notAllowed";
-  const mutation = useMutation({
+  const mutation = useFormMutation({
     mutationFn: async (allow: boolean) => {
       if (readOnly || needsRefresh || query.isError || !query.data?.editable)
         throw new Error("Policy unavailable");

@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useActiveOrganizationId } from "./active-organization";
 import {
   type ActiveAgentRegistrationToken,
@@ -10,6 +10,7 @@ import {
   listActiveAgentRegistrationTokens,
   revokeAgentRegistrationToken,
 } from "./cp-client";
+import { useFormMutation } from "./use-form-mutation";
 
 export function useAgentRegistrationContext() {
   const activeOrganizationId = useActiveOrganizationId();
@@ -28,13 +29,13 @@ export function useActiveAgentRegistrationTokens() {
 }
 
 export function useCreateAgentRegistrationToken() {
-  return useMutation<AgentRegistrationToken, Error, AgentRegistrationTokenCreate>({
+  return useFormMutation<AgentRegistrationToken, AgentRegistrationTokenCreate>({
     mutationFn: (payload) => createAgentRegistrationToken(payload),
   });
 }
 
 export function useRevokeAgentRegistrationToken() {
-  return useMutation<void, Error, string>({
+  return useFormMutation<void, string>({
     mutationFn: (id) => revokeAgentRegistrationToken(id),
   });
 }

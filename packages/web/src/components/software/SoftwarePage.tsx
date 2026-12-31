@@ -93,6 +93,7 @@ import { PageHeader, PageShell } from "../ui/page";
 import { PaginationControls } from "../ui/pagination-controls";
 import { RefreshButton } from "../ui/refresh-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 import { LicenseEntitlementPanel } from "./EcosystemGovernancePanels";
 import { RecipeRepositoriesPanel } from "./RecipeRepositoriesPanel";
 import { SandboxScriptCatalog } from "./SandboxScriptCatalog";
@@ -183,10 +184,9 @@ export function SoftwarePage() {
     if (isCurrentView()) toast.error(toUserFacingError(error, fallback));
   }
   const role = getAuthState().role;
-  const { canPublish, desktopRequired } = useSoftwarePublishingAccess();
+  const { canPublish, authorized, desktopRequired } = useSoftwarePublishingAccess();
   const canManagePlatform = role === "platform_admin" || role === "super_admin";
   const canManageOrganization = canPublish;
-  const canEditPlatform = canManagePlatform && !desktopRequired;
   const [managementOpen, setManagementOpen] = useState(false);
   const management = useRef<HTMLDetailsElement>(null);
   const reviewRequested = softwareHash.replace(/^#/, "") === "access-requests";
@@ -751,6 +751,11 @@ export function SoftwarePage() {
             dirty={!!requestReason}
             outsideDismissPolicy="when-pristine"
           >
+            <UnsavedChangesDialog
+              title={t("workflows.creation.leaveDetail")}
+              changed={() => !!requestReason.trim() || requestAccess.isPending}
+              saving={requestAccess.isPending}
+            />
             <DialogHeader>
               <DialogTitle>{t("software.access.requestInstall")}</DialogTitle>
               <DialogDescription className="[overflow-wrap:anywhere]">
@@ -852,7 +857,8 @@ export function SoftwarePage() {
             directoryLoading
           ) : (
             <WorkflowTemplatesPanel
-              canManage={canEditPlatform}
+              canManage={canManagePlatform}
+              readOnly={desktopRequired}
               favorites={favorites}
               hasFilter={hasTemplateFilter}
               hasNext={templatePageResult?.hasNext ?? false}
@@ -882,7 +888,8 @@ export function SoftwarePage() {
             directoryLoading
           ) : (
             <UsecasePackagesPanel
-              canManage={canManageOrganization}
+              canManage={authorized}
+              readOnly={desktopRequired}
               catalog={spackCatalog}
               catalogSearch={spackCatalogSearch}
               catalogSource={spackCatalogSource}
@@ -924,8 +931,9 @@ export function SoftwarePage() {
             directoryLoading
           ) : (
             <SpackSoftwarePanel
-              canManage={canManageOrganization}
-              canManagePlatform={canEditPlatform}
+              canManage={authorized}
+              canManagePlatform={canManagePlatform}
+              readOnly={desktopRequired}
               favorites={favorites}
               activeOrganizationId={activeOrganizationId}
               removeCatalogPackage={(id, onSuccess) =>
@@ -1449,6 +1457,11 @@ function SoftwareGovernancePanel({
             dirty={Boolean(opinion.trim())}
             outsideDismissPolicy="when-pristine"
           >
+            <UnsavedChangesDialog
+              title={t("workflows.creation.leaveDetail")}
+              changed={() => !!opinion.trim() || busy}
+              saving={busy}
+            />
             <DialogHeader>
               <DialogTitle>
                 {t("software.governance.confirmDecision", {

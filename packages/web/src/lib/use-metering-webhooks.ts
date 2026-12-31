@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api-client";
+import { useFormMutation } from "./use-form-mutation";
 
 export interface MeteringWebhook {
   id: string;
@@ -31,7 +32,7 @@ export function useMeteringWebhooks(organizationId: string | null = null) {
 
 export function useCreateWebhook() {
   const qc = useQueryClient();
-  return useMutation({
+  return useFormMutation({
     mutationFn: (input: CreateWebhookInput) => api.post<{ id: string }>("/metering/webhook", input),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["metering", "webhooks"] }),
   });
@@ -39,7 +40,7 @@ export function useCreateWebhook() {
 
 export function useDeleteWebhook() {
   const qc = useQueryClient();
-  return useMutation({
+  return useFormMutation({
     mutationFn: (id: string) =>
       api.delete<{ ok: boolean }>(`/metering/webhook/${encodeURIComponent(id)}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["metering", "webhooks"] }),

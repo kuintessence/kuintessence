@@ -1,17 +1,7 @@
 import type { SoftwareAssetSummary } from "@kuintessence/shared/browser";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  Boxes,
-  Edit3,
-  Eye,
-  GitBranch,
-  Loader2,
-  Save,
-  ShieldAlert,
-  Trash2,
-  Undo2,
-} from "lucide-react";
+import { Boxes, Edit3, Eye, GitBranch, Loader2, ShieldAlert, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -36,14 +26,6 @@ import {
 } from "../ui/dialog";
 import { FormField } from "../ui/form-field";
 import { Input } from "../ui/input";
-import {
-  Sheet,
-  SheetBody,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "../ui/sheet";
 import { CatalogEmptyState } from "./CatalogEmptyState";
 import {
   cardActionLayerClass,
@@ -58,6 +40,7 @@ import {
   favoriteKey,
   ServerPagination,
 } from "./SoftwareCatalogControls";
+import { SoftwareEditSheet } from "./SoftwareEditSheet";
 import { SpackSourceEditor } from "./SpackSourceEditor";
 import { optionalText, parseTagInput, sourceLabel } from "./software-fields";
 import { catalogPackageId, catalogPackageKey } from "./spack-catalog";
@@ -65,6 +48,7 @@ import { catalogPackageId, catalogPackageKey } from "./spack-catalog";
 export function SpackSoftwarePanel({
   activeOrganizationId,
   canManage,
+  readOnly,
   canManagePlatform,
   canRequestAccess,
   canSubmitAssets,
@@ -82,6 +66,7 @@ export function SpackSoftwarePanel({
 }: {
   activeOrganizationId: string | null;
   canManage: boolean;
+  readOnly: boolean;
   canManagePlatform: boolean;
   canRequestAccess: boolean;
   canSubmitAssets: boolean;
@@ -109,7 +94,7 @@ export function SpackSoftwarePanel({
         actionTo="/software/spack/new"
         description={t("software.spackEmptyDescription")}
         icon={<Boxes />}
-        showAction={canManage}
+        showAction={canManage && !readOnly}
         testId="software-spack-empty"
         title={t("software.spackEmptyTitle")}
       />
@@ -121,6 +106,7 @@ export function SpackSoftwarePanel({
       <SpackCatalogSummary catalog={spackCatalog} />
       <SpackCatalogPackageList
         canManage={canManage}
+        readOnly={readOnly}
         canManagePlatform={canManagePlatform}
         activeOrganizationId={activeOrganizationId}
         canRequestAccess={canRequestAccess}
@@ -168,6 +154,7 @@ function SpackCatalogSummary({ catalog }: { catalog: SpackCatalog | null }) {
 function SpackCatalogPackageList({
   activeOrganizationId,
   canManage,
+  readOnly,
   canManagePlatform,
   canRequestAccess,
   canSubmitAssets,
@@ -185,6 +172,7 @@ function SpackCatalogPackageList({
 }: {
   activeOrganizationId: string | null;
   canManage: boolean;
+  readOnly: boolean;
   canManagePlatform: boolean;
   canRequestAccess: boolean;
   canSubmitAssets: boolean;
@@ -205,6 +193,13 @@ function SpackCatalogPackageList({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const editingPackage = catalog?.packages.find((pkg) => pkg.id === editingId) ?? null;
   const deletingPackage = catalog?.packages.find((pkg) => pkg.id === deletingId) ?? null;
+  function canManagePackage(pkg: SpackCatalogPackage) {
+    if (pkg.source === "official") return canManagePlatform;
+    return (
+      pkg.source === "vendor" &&
+      (canManagePlatform || (canManage && pkg.ownerOrgId === activeOrganizationId))
+    );
+  }
   if (!catalog) return null;
   return (
     <div className="grid min-w-0 content-start gap-3" data-testid="software-spack-list">
@@ -228,11 +223,6 @@ function SpackCatalogPackageList({
             const legacyKey = favoriteKey("spack", `catalog:${pkg.source}:${pkg.name}`);
             const favorite = !pkg.id && favorites.has(legacyKey) ? legacyKey : key;
             const asset = pkg.asset ?? null;
-            const canManagePackage =
-              pkg.source === "official"
-                ? canManagePlatform
-                : pkg.source === "vendor" &&
-                  (canManagePlatform || (canManage && pkg.ownerOrgId === activeOrganizationId));
             return (
               <div
                 key={catalogPackageKey(pkg)}
@@ -348,7 +338,7 @@ function SpackCatalogPackageList({
                       {t("software.access.requestInstall")}
                     </Button>
                   ) : null}
-                  {canManagePackage && pkg.id ? (
+                  {!readOnly && canManagePackage(pkg) && pkg.id ? (
                     <>
                       {pkg.asset?.lifecycle === "draft" ? (
                         <Button
@@ -393,35 +383,19 @@ function SpackCatalogPackageList({
           })
         )}
       </SoftwareCardGrid>
-      {editingPackage?.id ? (
-        <Sheet
-          open={true}
-          onOpenChange={(open) => !open && !updatePackagePending && setEditingId(null)}
-        >
-          <SheetContent
-            width="max-w-2xl"
-            data-testid="software-spack-edit-sheet"
-            dismissible={!updatePackagePending}
-          >
-            <SheetHeader>
-              <SheetTitle>{t("software.manage.editSpack")}</SheetTitle>
-              <SheetDescription>{editingPackage.name}</SheetDescription>
-            </SheetHeader>
-            <SheetBody>
-              <SpackCatalogPackageEditForm
-                key={`${editingPackage.id}-${activeOrganizationId}`}
-                pkg={editingPackage}
-                isPending={updatePackagePending}
-                onCancel={() => setEditingId(null)}
-                onSubmit={(payload) => {
-                  updatePackage(editingPackage.id ?? "", payload, () => setEditingId(null));
-                }}
-              />
-            </SheetBody>
-          </SheetContent>
-        </Sheet>
+      {editingPackage?.id && canManagePackage(editingPackage) ? (
+        <SpackCatalogPackageEditForm
+          key={`${editingPackage.id}-${activeOrganizationId}`}
+          pkg={editingPackage}
+          isPending={updatePackagePending}
+          readOnly={readOnly}
+          onCancel={() => setEditingId(null)}
+          onSubmit={(payload) => {
+            updatePackage(editingPackage.id ?? "", payload, () => setEditingId(null));
+          }}
+        />
       ) : null}
-      {deletingPackage?.id ? (
+      {deletingPackage?.id && !readOnly && canManagePackage(deletingPackage) ? (
         <Dialog
           open={true}
           onOpenChange={(open) => !open && !removePackagePending && setDeletingId(null)}
@@ -476,11 +450,13 @@ function SpackCatalogOptions({ catalog }: { catalog: SpackCatalog | null }) {
 
 function SpackCatalogPackageEditForm({
   isPending,
+  readOnly,
   onCancel,
   onSubmit,
   pkg,
 }: {
   isPending: boolean;
+  readOnly: boolean;
   onCancel: () => void;
   onSubmit: (payload: SpackCatalogPackageUpdate) => void;
   pkg: SpackCatalogPackage;
@@ -502,12 +478,23 @@ function SpackCatalogPackageEditForm({
   }>();
   const [description, setDescription] = useState(pkg.description ?? "");
   const [tags, setTags] = useState(pkg.tags.join(","));
+  const dirty =
+    name !== pkg.name ||
+    description !== (pkg.description ?? "") ||
+    tags !== pkg.tags.join(",") ||
+    (!!draft && draft.packageFile !== (recipe.data?.content ?? ""));
   return (
-    <form
-      className="grid gap-3"
-      data-testid={`software-spack-catalog-package-edit-form-${pkg.id}`}
-      onSubmit={(e) => {
-        e.preventDefault();
+    <SoftwareEditSheet
+      title={t("software.manage.editSpack")}
+      description={pkg.name}
+      sheetTestId="software-spack-edit-sheet"
+      formTestId={`software-spack-catalog-package-edit-form-${pkg.id}`}
+      dirty={dirty}
+      isPending={isPending}
+      readOnly={readOnly}
+      submitLabel={t("software.manage.save")}
+      onCancel={onCancel}
+      onSubmit={() => {
         if (!name.trim()) return;
         onSubmit({
           name: name.trim(),
@@ -552,16 +539,6 @@ function SpackCatalogPackageEditForm({
           </Button>
         </div>
       )}
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={onCancel} disabled={isPending}>
-          <Undo2 />
-          {t("software.manage.cancel")}
-        </Button>
-        <Button type="submit" size="sm" disabled={isPending}>
-          <Save />
-          {t("software.manage.save")}
-        </Button>
-      </div>
-    </form>
+    </SoftwareEditSheet>
   );
 }

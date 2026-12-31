@@ -1,5 +1,5 @@
 import type { EffectiveSandboxPolicy, SandboxPolicyOverlay } from "@kuintessence/shared/browser";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import {
   listSandboxPolicyOverlays,
   updatePlatformSandboxPolicy,
 } from "../../lib/sandbox-client";
+import { useFormMutation } from "../../lib/use-form-mutation";
 import { useMobileMutationBlocked } from "../../lib/use-mobile-mutation-blocked";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
@@ -73,7 +74,7 @@ export function SandboxSecurityPanel({ readiness }: { readiness?: "critical" | "
   };
   const { draft: policy, dirty, update: updatePolicy, reset } = usePolicyDraft(savedPolicy);
 
-  const saveMutation = useMutation({
+  const saveMutation = useFormMutation({
     mutationFn: () =>
       updatePlatformSandboxPolicy({
         ...(platformOverlay ?? {}),
