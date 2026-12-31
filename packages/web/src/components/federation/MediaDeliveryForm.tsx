@@ -18,6 +18,7 @@ import { api } from "../../lib/api-client";
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import type { MediaScope } from "./MediaLogisticsShared";
 import { type MediaOption, MediaOptionPicker, type MediaTaskOption } from "./MediaOptionPicker";
 
@@ -57,9 +58,10 @@ export function MediaDeliveryForm({
   const { t } = useTranslation();
   const id = useId();
   const client = useQueryClient();
-  const [subject, setSubject] = useState<"task-input" | "task-result" | "dataset">(
-    action.kind === "export" ? (action.taskKind ?? "task-input") : "task-input",
-  );
+  const initialSubject =
+    action.kind === "export" ? (action.taskKind ?? "task-input") : "task-input";
+  const initialBytes = action.kind === "approve" ? String(action.sizeBytes) : "";
+  const [subject, setSubject] = useState<"task-input" | "task-result" | "dataset">(initialSubject);
   const [task, setTask] = useState<MediaTaskOption | null>(null);
   const [tasksReady, setTasksReady] = useState(false);
   const [agreement, setAgreement] = useState<
@@ -75,7 +77,7 @@ export function MediaDeliveryForm({
   >(null);
   const [datasetsReady, setDatasetsReady] = useState(false);
   const [expiry, setExpiry] = useState("");
-  const [bytes, setBytes] = useState(action.kind === "approve" ? String(action.sizeBytes) : "");
+  const [bytes, setBytes] = useState(initialBytes);
   const [reason, setReason] = useState("");
   const [registration, setRegistration] = useState<z.infer<
     typeof FederationMediaRegistrationSchema
@@ -226,6 +228,20 @@ export function MediaDeliveryForm({
         onChange={(event) => change(event.target.value)}
       />
     </div>
+  );
+  const { confirmDiscard } = useFederationNavigation();
+  useFederationDraft(
+    subject !== initialSubject ||
+      bytes !== initialBytes ||
+      !!task ||
+      !!agreement ||
+      !!dataset ||
+      !!agent ||
+      !!root ||
+      !!expiry ||
+      !!reason ||
+      !!registration,
+    send.isPending,
   );
   return (
     <form
@@ -448,7 +464,14 @@ export function MediaDeliveryForm({
             label={t("federation.refresh")}
           ></RefreshButton>
         ) : null}
-        <Button type="button" variant="outline" disabled={send.isPending} onClick={onCancel}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={send.isPending}
+          onClick={() => {
+            if (confirmDiscard()) onCancel();
+          }}
+        >
           {t("federation.cancel")}
         </Button>
       </div>

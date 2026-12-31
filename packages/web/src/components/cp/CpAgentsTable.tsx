@@ -57,7 +57,7 @@ export function CpAgentsTable({
   showQueueLinks?: boolean;
   registrationHref?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const q = useCpAgents();
   const registrationReadOnly = useMobileMutationBlocked("/cp/agent-registration-tokens");
   const organizationName = useOrganizationName();
@@ -171,7 +171,9 @@ export function CpAgentsTable({
               </p>
               {q.dataUpdatedAt > 0 && (
                 <span>
-                  {t("cp.agents.checked", { time: new Date(q.dataUpdatedAt).toLocaleTimeString() })}
+                  {t("cp.agents.checked", {
+                    time: new Date(q.dataUpdatedAt).toLocaleTimeString(i18n?.language),
+                  })}
                 </span>
               )}
               <Button type="button" variant="outline" onClick={clearFilter}>
@@ -481,7 +483,7 @@ function certStatus(cert: CpAgentCert): "active" | "expired" | "revoked" {
 }
 
 function CpAgentCerts({ agentId }: { agentId: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const certs = useCpAgentCerts(agentId);
   const revoke = useRevokeCpAgentCert();
   const [revokeTarget, setRevokeTarget] = useState<CpAgentCert | null>(null);
@@ -551,8 +553,8 @@ function CpAgentCerts({ agentId }: { agentId: string }) {
                 </Badge>
               </div>
               <div className="text-muted-foreground">
-                {new Date(cert.issuedAt).toLocaleString()} →{" "}
-                {new Date(cert.expiresAt).toLocaleString()}
+                {new Date(cert.issuedAt).toLocaleString(i18n?.language)} →{" "}
+                {new Date(cert.expiresAt).toLocaleString(i18n?.language)}
               </div>
             </div>
             <Button

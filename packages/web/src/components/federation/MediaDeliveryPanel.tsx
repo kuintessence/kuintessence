@@ -14,6 +14,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { RefreshButton } from "../ui/refresh-button";
 import { Tabs, TabsList, TabsTrigger } from "../ui/tabs";
+import { useFederationNavigation } from "./FederationDraftGuard";
 import {
   FederationAccessNotice,
   FederationEmpty,
@@ -162,6 +163,7 @@ function MediaInventory({
   const reload = async () => {
     await client.invalidateQueries({ queryKey: key });
   };
+  const { confirmDiscard, activationMode } = useFederationNavigation();
   const next: MediaDeliveryAction =
     direction === "exports"
       ? { kind: "export", ...exportFrom }
@@ -187,9 +189,11 @@ function MediaInventory({
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs
+          activationMode={activationMode}
           value={direction}
           onValueChange={(value) => {
             if (value !== "exports" && value !== "packages") return;
+            if (!confirmDiscard()) return;
             setDirection(value);
             setPage(0);
             setSelected(null);
@@ -248,7 +252,12 @@ function MediaInventory({
         />
       ) : selected ? (
         <>
-          <Button variant="ghost" onClick={() => setSelected(null)}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              if (confirmDiscard()) setSelected(null);
+            }}
+          >
             {t("federation.logistics.back")}
           </Button>
           <MediaDeliveryDetail

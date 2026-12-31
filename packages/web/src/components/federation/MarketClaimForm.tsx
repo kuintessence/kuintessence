@@ -14,6 +14,7 @@ import { type ApiOrganizationScope, api } from "../../lib/api-client";
 import { Button } from "../ui/button";
 import { RefreshButton } from "../ui/refresh-button";
 import { materialDigest } from "./asset-material";
+import { useFederationDraft } from "./FederationDraftGuard";
 
 export async function loadMarketClaimRequests(
   scope: ApiOrganizationScope,
@@ -151,6 +152,7 @@ export function MarketClaimForm({
         row.mode === "ledger_coordinated" &&
         row.hasCounterpartyApproval,
     ) ?? [];
+  useFederationDraft(!!selected);
   return (
     <div className="max-w-3xl space-y-4">
       <h3 className="font-semibold">{t("federation.market.claim")}</h3>

@@ -21,6 +21,7 @@ import {
 } from "../ui/dialog";
 import { Textarea } from "../ui/input";
 import { AgreementFact } from "./AgreementTerms";
+import { useFederationDraft } from "./FederationDraftGuard";
 
 export function CommercialDisputeCreate({
   subject,
@@ -127,6 +128,7 @@ export function CommercialDisputeCreate({
     open.isError &&
     !(open.error instanceof ApiError && [400, 403, 409].includes(open.error.status));
   const pending = busy || generate.isPending || open.isPending;
+  useFederationDraft(!!reason || !!request || !!draft, open.isPending);
   const error = open.error ?? generate.error;
   return (
     <section className="max-w-2xl space-y-4">

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-/** Fixed-point amounts in the agreement unit. */
-export const FederationAmountSchema = z.string().regex(/^(0|[1-9][0-9]{0,37})$/);
+/** Stop before parent refinements convert malformed amounts to BigInt. */
+export const FederationAmountSchema = z.string().regex(/^(0|[1-9][0-9]{0,37})$/, { abort: true });
 
 /** Receiver-owned resource identities, explicitly included in the signed agreement. */
 export const FederationExecutionTargetSchema = z.strictObject({

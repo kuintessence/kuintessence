@@ -8,6 +8,7 @@ import { Button } from "../ui/button";
 import { Textarea } from "../ui/input";
 import { AgreementFact } from "./AgreementTerms";
 import { CommercialTerms, exportCommercialTerms } from "./CommercialTerms";
+import { useFederationDraft } from "./FederationDraftGuard";
 import { hasCompactSignatureFormat } from "./signature-format";
 
 export function CommercialDetail({
@@ -35,6 +36,7 @@ export function CommercialDetail({
   const id = useId();
   const [signature, setSignature] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  useFederationDraft(writable && !approval.counterpartyJws && !!signature.trim());
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">

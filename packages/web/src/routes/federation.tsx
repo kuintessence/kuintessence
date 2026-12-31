@@ -15,10 +15,11 @@ const searchSchema = z
   );
 function FederationRoute() {
   const search = Route.useSearch();
-  const hash = useRouterState({ select: (state) => state.location.hash });
+  const { hash, href } = useRouterState({ select: (state) => state.location });
   return (
     <ProtectedRoute>
       <FederationPage
+        key={href}
         section={resolveFederationSection(hash, !!search.mediaWorkflow)}
         mediaExport={
           search.mediaWorkflow && search.mediaKind

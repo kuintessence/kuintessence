@@ -19,6 +19,7 @@ import {
 import { Textarea } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
 import { Tabs, TabsList, TabsTrigger } from "../ui/tabs";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import { FederationEmpty, FederationRefreshNotice } from "./FederationLayout";
 import { GovernanceForm } from "./GovernanceForm";
 import { GovernanceProgress } from "./GovernanceProgress";
@@ -57,6 +58,7 @@ export function CommercialGovernancePanel(props: Props) {
 }
 function GovernancePanel(props: Props) {
   const { t } = useTranslation();
+  const { confirmDiscard, activationMode } = useFederationNavigation();
   const [locked, setLocked] = useState(false);
   const [kind, setKind] = useState<GovernanceKind>("arbitration");
   const visibleKind =
@@ -65,7 +67,13 @@ function GovernancePanel(props: Props) {
       ? "arbitration"
       : kind;
   return (
-    <Tabs value={visibleKind} onValueChange={(value) => setKind(value as GovernanceKind)}>
+    <Tabs
+      activationMode={activationMode}
+      value={visibleKind}
+      onValueChange={(value) => {
+        if (confirmDiscard()) setKind(value as GovernanceKind);
+      }}
+    >
       <TabsList className="federation-subnav" aria-label={t("federation.governance.title")}>
         {governanceKinds
           .filter(
@@ -115,8 +123,8 @@ function PolicyPanel({
   }, [intent, unknown, onLock]);
   const allowed = useRef(false);
   const active = useRef(true);
-  allowed.current =
-    !readOnly && !busy && !!approval.counterpartyJws && grants.includes(config.capability);
+  const canEdit = !readOnly && !!approval.counterpartyJws && grants.includes(config.capability);
+  allowed.current = canEdit && !busy;
   useEffect(() => {
     active.current = true;
     return () => {
@@ -229,6 +237,11 @@ function PolicyPanel({
     },
     onError: () => setUnknown(true),
   });
+  const { confirmDiscard } = useFederationNavigation();
+  useFederationDraft(
+    !!importText.trim() || !!signature.trim() || intent?.action === "approve",
+    mutation.isPending,
+  );
   const blocked = busy || mutation.isPending || generate.isPending || list.isError;
   const previewImport = () => {
     try {
@@ -264,6 +277,10 @@ function PolicyPanel({
           <Button
             disabled={blocked || !!intent}
             onClick={() => {
+              if (!confirmDiscard()) return;
+              setImportText("");
+              setSignature("");
+              setInvalid(false);
               setEditing(!editing);
               setSelected(null);
             }}
@@ -286,6 +303,10 @@ function PolicyPanel({
                 type="button"
                 className="flex w-full flex-wrap justify-between gap-3 p-4 text-left hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                 onClick={() => {
+                  if (selected === row) return;
+                  if (!confirmDiscard()) return;
+                  setImportText("");
+                  setInvalid(false);
                   setSelected(row);
                   setEditing(false);
                   setSignature("");
@@ -313,6 +334,8 @@ function PolicyPanel({
           variant="outline"
           disabled={page === 0 || blocked}
           onClick={() => {
+            if (signature && !confirmDiscard()) return;
+            setSignature("");
             setPage(page - 1);
             setSelected(null);
           }}
@@ -323,6 +346,8 @@ function PolicyPanel({
           variant="outline"
           disabled={!list.data?.hasMore || blocked}
           onClick={() => {
+            if (signature && !confirmDiscard()) return;
+            setSignature("");
             setPage(page + 1);
             setSelected(null);
           }}
@@ -330,7 +355,7 @@ function PolicyPanel({
           {t("federation.next")}
         </Button>
       </div>
-      {editing && allowed.current ? (
+      {editing && canEdit ? (
         <>
           <GovernanceForm
             kind={kind}

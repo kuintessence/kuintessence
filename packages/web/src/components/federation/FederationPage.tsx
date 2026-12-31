@@ -20,6 +20,7 @@ import { RefreshButton } from "../ui/refresh-button";
 import { AgreementPanel } from "./AgreementPanel";
 import { CommercialPanel } from "./CommercialPanel";
 import { FederationAssetsPanel } from "./FederationAssetsPanel";
+import { FederationDraftGuard } from "./FederationDraftGuard";
 import { FederationEvidencePanel } from "./FederationEvidencePanel";
 import {
   FederationContext,
@@ -192,7 +193,7 @@ function OrganizationAgreements({
       <FederationRefreshNotice query={context} onRetry={() => void context.refetch()} />
       {organizationId && activeOrganization ? (
         <FederationPageTitle value={pageTitle}>
-          <div key={`${organizationId}:${revision}:${section}`} className="federation-content">
+          <FederationDraftGuard key={`${organizationId}:${revision}:${section}`} title={pageTitle}>
             {section === "tasks" ? (
               <FederationTasksPanel
                 scope={{ organizationId, authRevision: revision }}
@@ -242,7 +243,7 @@ function OrganizationAgreements({
                 switching={change.isPending || context.isFetching}
               />
             ) : null}
-          </div>
+          </FederationDraftGuard>
         </FederationPageTitle>
       ) : (
         <FederationEmpty>

@@ -146,7 +146,7 @@ export function AgentDetailSheet({
   onOpenChange: (open: boolean) => void;
   onEdit: (agent: CpSoftwareAgentView) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const activeOrganizationId = useActiveOrganizationId();
   const queryClient = useQueryClient();
   const requestOperation = useCpRequestSoftwareOperation();
@@ -841,7 +841,7 @@ export function AgentDetailSheet({
                           {mapping.auditedAt ? (
                             <span className="text-muted-foreground">
                               {t("cp.software.agent.mappingAudited", {
-                                at: new Date(mapping.auditedAt).toLocaleString(),
+                                at: new Date(mapping.auditedAt).toLocaleString(i18n?.language),
                               })}
                               {mapping.auditedBy ? `, ${mapping.auditedBy}` : ""}
                             </span>

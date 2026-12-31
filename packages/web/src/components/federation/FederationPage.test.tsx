@@ -11,6 +11,10 @@ import i18n from "../../lib/i18n";
 import { FederationContext } from "./FederationLayout";
 import { FederationPage } from "./FederationPage";
 
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  useBlocker: () => ({ status: "idle" }),
+}));
 vi.mock("../../lib/active-organization", async (original) => ({
   ...(await original<typeof import("../../lib/active-organization")>()),
   getActiveOrganizationContext: vi.fn(),

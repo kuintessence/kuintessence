@@ -23,6 +23,7 @@ import {
 } from "../ui/dialog";
 import { Input, Textarea } from "../ui/input";
 import { CommercialBillTerms } from "./CommercialBillTerms";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import { FederationFailure } from "./FederationFailure";
 import { FederationEmpty } from "./FederationLayout";
 import { hasCompactSignatureFormat } from "./signature-format";
@@ -196,6 +197,12 @@ function BillingPanel({
       await client.invalidateQueries({ queryKey: key });
     },
   });
+  const { confirmDiscard } = useFederationNavigation();
+  const draftChanged = creating && (!!draft || !!json.trim() || report !== (reportId ?? ""));
+  useFederationDraft(
+    writable && (draftChanged || !!signature.trim()),
+    mutation.isPending && !!intent,
+  );
   const blocked = busy || mutation.isPending || generate.isPending || list.isError;
   const review = (action: Action) => {
     mutation.reset();
@@ -241,6 +248,9 @@ function BillingPanel({
           <Button
             disabled={blocked}
             onClick={() => {
+              if (!confirmDiscard()) return;
+              setSignature("");
+              setReport(reportId ?? "");
               setCreating(true);
               setSelected(null);
               setFilter(undefined);
@@ -275,6 +285,7 @@ function BillingPanel({
               variant="ghost"
               disabled={blocked}
               onClick={() => {
+                if (!confirmDiscard()) return;
                 setCreating(false);
                 setDraft(null);
                 setJson("");
@@ -367,6 +378,7 @@ function BillingPanel({
               variant="ghost"
               disabled={mutation.isPending}
               onClick={() => {
+                if (!confirmDiscard()) return;
                 setSelected(null);
                 setFilter(undefined);
                 setSignature("");

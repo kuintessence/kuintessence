@@ -29,7 +29,7 @@ export function ModuleScanPanel({
   scope: readonly unknown[];
   inventory: ModuleInventory;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
   const key = [...scope, "scan"];
   const qc = useQueryClient();
@@ -90,7 +90,7 @@ export function ModuleScanPanel({
                 : result.pending
                   ? t("cp.modules.pending")
                   : result.lastAttempt
-                    ? new Date(result.lastAttempt).toLocaleString()
+                    ? new Date(result.lastAttempt).toLocaleString(i18n?.language)
                     : t("cp.modules.uncollected")}
           </p>
           {result.capability === "offline" && <p>{t("cp.modules.scanOffline")}</p>}
@@ -99,7 +99,8 @@ export function ModuleScanPanel({
               {o.scope.join(" + ") || t("cp.modules.baseScope")} · {o.names.length} ·{" "}
               {o.unavailable
                 ? t("cp.modules.notConfigured")
-                : o.error || (o.observedAt && new Date(o.observedAt).toLocaleString())}
+                : o.error ||
+                  (o.observedAt && new Date(o.observedAt).toLocaleString(i18n?.language))}
             </p>
           ))}
           {!!missing.length && (

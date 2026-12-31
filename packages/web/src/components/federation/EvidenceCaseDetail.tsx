@@ -21,6 +21,7 @@ import { Input } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
 import { ArbitrationDecisionPanel } from "./ArbitrationDecisionPanel";
 import { checkEvidenceScope, type EvidenceCase, EvidenceCaseSchema } from "./evidence-case-view";
+import { useFederationDraft } from "./FederationDraftGuard";
 import { FederationRefreshNotice } from "./FederationLayout";
 
 const MaterialsSchema = z.object({
@@ -157,6 +158,7 @@ export function EvidenceCaseDetail({
   const refreshing = busy || mutation.isPending || read.isPending || materials.isFetching;
   const blocked = refreshing || materials.isError;
   allowed.current = allowed.current && !materials.isError && !materials.isFetching;
+  useFederationDraft(!row.closedAt && Object.values(fields).some(Boolean), mutation.isPending);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">

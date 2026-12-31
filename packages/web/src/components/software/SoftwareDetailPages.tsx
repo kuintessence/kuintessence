@@ -12,7 +12,7 @@ import {
   ReactFlow,
 } from "@xyflow/react";
 import { useActiveOrganizationId } from "../../lib/active-organization";
-import { formatVersion } from "../../lib/format";
+import { formatDateTime, formatVersion } from "../../lib/format";
 import { carryListReturn } from "../../lib/use-list-history";
 import { softwareSummary } from "../software/spack-spec";
 import { catalogPackageId, catalogPackageKey } from "./spack-catalog";
@@ -239,12 +239,6 @@ function DetailError({ error }: { error: Error }) {
   );
 }
 
-function formatCreatedAt(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
-}
-
 interface TemplateGraphNodeData extends Record<string, unknown> {
   kind: string;
   label: string;
@@ -404,7 +398,7 @@ function WorkflowTemplateFlow({ workflow }: { workflow: ParseSuccess["workflow"]
 }
 
 export function SoftwareWorkflowTemplateDetailPage({ templateId }: { templateId: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const templateQ = useQuery({
     queryKey: ["software-template", templateId],
     queryFn: () => getWorkflowTemplate(templateId),
@@ -459,7 +453,7 @@ export function SoftwareWorkflowTemplateDetailPage({ templateId }: { templateId:
                 </details>
                 <DetailInfoTile
                   label={t("software.detail.createdAt")}
-                  value={formatCreatedAt(template.createdAt)}
+                  value={formatDateTime(template.createdAt, i18n?.language)}
                 />
               </div>
             </div>
@@ -545,7 +539,7 @@ function UsecasePackageHero({
     packageId?: string;
   } | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <section className="grid items-start gap-5 border-b border-border pb-5 xl:grid-cols-[minmax(0,1fr)_420px]">
       <div className="min-w-0">
@@ -557,7 +551,7 @@ function UsecasePackageHero({
           <DetailInfoTile label="ID" value={pkg.id} />
           <DetailInfoTile
             label={t("software.detail.createdAt")}
-            value={formatCreatedAt(pkg.createdAt)}
+            value={formatDateTime(pkg.createdAt, i18n?.language)}
           />
           <DetailInfoTile
             label={t("software.manage.commandFile")}

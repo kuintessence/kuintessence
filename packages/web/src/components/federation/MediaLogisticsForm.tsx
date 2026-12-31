@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../lib/api-client";
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import { FederationEmpty } from "./FederationLayout";
 import { checkMediaScope, MediaPagination, type MediaScope } from "./MediaLogisticsShared";
 
@@ -44,7 +45,8 @@ export function MediaLogisticsForm({
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const [name, setName] = useState(action.kind === "update" ? action.device.name : "");
+  const initialName = action.kind === "update" ? action.device.name : "";
+  const [name, setName] = useState(initialName);
   const [assetTag, setAssetTag] = useState("");
   const [capacity, setCapacity] = useState("");
   const [note, setNote] = useState("");
@@ -61,9 +63,8 @@ export function MediaLogisticsForm({
             ),
         )
       : ["active", "retired", "destroyed"];
-  const [state, setState] = useState(
-    action.kind === "update" ? action.device.state : (states[0] ?? ""),
-  );
+  const initialState = action.kind === "update" ? action.device.state : (states[0] ?? "");
+  const [state, setState] = useState(initialState);
   const [devicePage, setDevicePage] = useState(0);
   const [packagePage, setPackagePage] = useState(0);
   const [devices, setDevices] = useState<MediaDevice[]>([]);
@@ -233,6 +234,19 @@ export function MediaLogisticsForm({
           : action.device.deviceId
     : null;
   const first = packages[0];
+  const { confirmDiscard } = useFederationNavigation();
+  useFederationDraft(
+    name !== initialName ||
+      state !== initialState ||
+      !!assetTag ||
+      !!capacity ||
+      !!note ||
+      !!evidence ||
+      !!occurredAt ||
+      devices.length > 0 ||
+      packages.length > 0,
+    send.isPending,
+  );
   return (
     <form
       className="space-y-5"
@@ -255,7 +269,14 @@ export function MediaLogisticsForm({
             `federation.logistics.${action.kind === "register" ? "newDevice" : action.kind === "shipment" ? "newShipment" : action.kind === "update" ? "edit" : "recordHandoff"}`,
           )}
         </h3>
-        <Button type="button" variant="ghost" disabled={send.isPending} onClick={onCancel}>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={send.isPending}
+          onClick={() => {
+            if (confirmDiscard()) onCancel();
+          }}
+        >
           {t("federation.logistics.back")}
         </Button>
       </div>

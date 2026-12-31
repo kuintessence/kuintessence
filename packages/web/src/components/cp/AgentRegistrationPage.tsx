@@ -85,7 +85,7 @@ export function AgentRegistrationPage({
   const params = new URLSearchParams(window.location.search);
   const [chosenCluster, setChosenCluster] = useState(params.get("resourceClusterId") ?? "");
 
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const mobileReadOnly = useMobileMutationBlocked("/cp/agent-registration-tokens");
   const context = useAgentRegistrationContext();
@@ -597,7 +597,7 @@ export function AgentRegistrationPage({
                         className="max-w-full whitespace-normal text-start tabular-nums"
                       >
                         {t("cp.agentRegistration.activeTokens.expiresAt", {
-                          time: new Date(token.expiresAt).toLocaleString(),
+                          time: new Date(token.expiresAt).toLocaleString(i18n?.language),
                         })}
                       </Badge>
                     </div>
@@ -684,7 +684,7 @@ function ActiveTokenCard({
   onRevoke?: () => void;
   revokeDisabled: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [binding, setBinding] = useState(false);
   const [error, setError] = useState("");
   return (
@@ -699,13 +699,13 @@ function ActiveTokenCard({
         </div>
         <Badge variant="default" className="max-w-full whitespace-normal text-start tabular-nums">
           {t("cp.agentRegistration.activeTokens.expiresAt", {
-            time: new Date(token.expiresAt).toLocaleString(),
+            time: new Date(token.expiresAt).toLocaleString(i18n?.language),
           })}
         </Badge>
       </div>
       <div className="mt-2 text-xs text-muted-foreground">
         {t("cp.agentRegistration.activeTokens.createdAt")}:{" "}
-        {new Date(token.createdAt).toLocaleString()}
+        {new Date(token.createdAt).toLocaleString(i18n?.language)}
       </div>
       <div>
         {clusterName ?? token.resourceClusterId ?? t("cp.agentRegistration.activeTokens.unbound")}

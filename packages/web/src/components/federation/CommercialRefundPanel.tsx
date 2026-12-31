@@ -24,6 +24,7 @@ import {
 } from "../ui/dialog";
 import { Input, Textarea } from "../ui/input";
 import { CommercialRefundTerms } from "./CommercialRefundTerms";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import { FederationFailure } from "./FederationFailure";
 import { FederationEmpty } from "./FederationLayout";
 import { hasCompactSignatureFormat } from "./signature-format";
@@ -215,6 +216,12 @@ function RefundPanel({ approval, scope, writable, busy, recordId }: RefundProps)
       await client.invalidateQueries({ queryKey: key });
     },
   });
+  const { confirmDiscard } = useFederationNavigation();
+  const draftChanged = creating && (!!draft || !!json.trim() || !!operation || !!reason);
+  useFederationDraft(
+    writable && (draftChanged || !!signature.trim()),
+    mutation.isPending && !!intent,
+  );
   const blocked = busy || mutation.isPending || generate.isPending || list.isError;
   const review = (action: Action) => {
     returnFocus.current =
@@ -277,6 +284,10 @@ function RefundPanel({ approval, scope, writable, busy, recordId }: RefundProps)
           <Button
             disabled={blocked}
             onClick={() => {
+              if (!confirmDiscard()) return;
+              setSignature("");
+              setOperation("");
+              setReason("");
               setCreating(true);
               setSelected(null);
               setFilter(undefined);
@@ -311,6 +322,7 @@ function RefundPanel({ approval, scope, writable, busy, recordId }: RefundProps)
               variant="ghost"
               disabled={blocked}
               onClick={() => {
+                if (!confirmDiscard()) return;
                 setCreating(false);
                 setDraft(null);
                 setJson("");
@@ -417,6 +429,7 @@ function RefundPanel({ approval, scope, writable, busy, recordId }: RefundProps)
               variant="ghost"
               disabled={mutation.isPending}
               onClick={() => {
+                if (!confirmDiscard()) return;
                 setSelected(null);
                 setFilter(undefined);
                 setSignature("");

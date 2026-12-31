@@ -24,6 +24,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { AgreementFact } from "./AgreementTerms";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import {
   FederationAccessNotice,
   FederationEmpty,
@@ -143,6 +144,8 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
       await client.invalidateQueries({ queryKey: key });
     },
   });
+  const { confirmDiscard } = useFederationNavigation();
+  useFederationDraft(!!draft, !!draft && submit.isPending);
   const denied = submissionDenied(submit.error);
   const uncertain =
     submit.isError &&
@@ -221,7 +224,9 @@ function TasksPanel({ scope, switching }: { scope: ApiOrganizationScope; switchi
               localSiteId={context.data.localSiteId}
               supportedModes={context.data.supportedModes}
               disabled={busy || !!draft || !canPrepare}
-              onCancel={() => setCreating(false)}
+              onCancel={() => {
+                if (confirmDiscard()) setCreating(false);
+              }}
               onReview={(value) => {
                 focus.current =
                   document.activeElement instanceof HTMLElement ? document.activeElement : null;

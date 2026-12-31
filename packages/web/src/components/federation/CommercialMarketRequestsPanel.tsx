@@ -21,6 +21,7 @@ import {
 } from "../ui/dialog";
 import { RefreshButton } from "../ui/refresh-button";
 import { AgreementFact } from "./AgreementTerms";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import { FederationFailure } from "./FederationFailure";
 import { FederationEmpty } from "./FederationLayout";
 import { MarketRequestForm } from "./MarketRequestForm";
@@ -235,6 +236,8 @@ function RequestsPanel({ approval, scope, grants, readOnly, busy }: Props) {
   };
   const time = (value: string | null) =>
     value ? new Date(value).toLocaleString(i18n.language) : t("federation.marketRequest.missing");
+  const { confirmDiscard } = useFederationNavigation();
+  useFederationDraft(creating && !!intent, !!intent && mutation.isPending);
   if (!canRead || !coordinated) return null;
   const row = !detail.isError ? detail.data : undefined;
   return (
@@ -290,6 +293,7 @@ function RequestsPanel({ approval, scope, grants, readOnly, busy }: Props) {
               variant="ghost"
               disabled={blocked}
               onClick={() => {
+                if (!confirmDiscard()) return;
                 setIntent(null);
                 mutation.reset();
               }}
@@ -305,7 +309,9 @@ function RequestsPanel({ approval, scope, grants, readOnly, busy }: Props) {
           scope={scope}
           disabled={blocked || !canCreate}
           onReview={(request, policyId) => review({ kind: "submit", request, policyId })}
-          onCancel={() => setCreating(false)}
+          onCancel={() => {
+            if (confirmDiscard()) setCreating(false);
+          }}
         />
       ) : null}
       {!creating ? (

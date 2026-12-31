@@ -28,6 +28,7 @@ import { Input, Textarea } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
 import { AgreementFact } from "./AgreementTerms";
 import { commercialMetric, commercialUnit } from "./commercial-format";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import { FederationFailure } from "./FederationFailure";
 import { FederationEmpty } from "./FederationLayout";
 
@@ -168,9 +169,9 @@ export function CommercialUsagePanel({
         await api.post(`${base}/submissions/${action.submissionId}/retry`, {}, scope);
       else await api.post(`${path}/${action.id}/${action.kind}`, {}, scope);
     },
-    onSuccess: async () => {
+    onSuccess: async (_, action) => {
       setIntent(null);
-      setDraft(null);
+      if (action.kind === "correct") setDraft(null);
       setHistoryPage(0);
       await client.invalidateQueries({ queryKey: key });
     },
@@ -182,6 +183,16 @@ export function CommercialUsagePanel({
     setIntent(action);
   };
   const latest = !detail.isError && historyPage === 0 ? detail.data?.reports[0] : undefined;
+  const { confirmDiscard } = useFederationNavigation();
+  const changed =
+    !!draft &&
+    (!!draft.reason ||
+      draft.measurements.some(
+        (measurement, index) =>
+          !!measurement.supportingEvidenceDigest ||
+          measurement.quantity !== latest?.report.measurements[index]?.quantity,
+      ));
+  useFederationDraft(changed, mutation.isPending && !!intent);
   const date = (value: string | null) =>
     value ? new Date(value).toLocaleString(i18n.language) : "—";
   const exportRecord = (record: CommercialUsageRecordView) => {
@@ -307,6 +318,7 @@ export function CommercialUsagePanel({
             variant="ghost"
             disabled={mutation.isPending}
             onClick={() => {
+              if (!confirmDiscard()) return;
               setSelected(null);
               setDraft(null);
               setMessage(null);
@@ -501,6 +513,7 @@ export function CommercialUsagePanel({
                       variant="outline"
                       disabled={blocked}
                       onClick={() => {
+                        if (!confirmDiscard()) return;
                         setDraft(null);
                         setMessage(null);
                       }}

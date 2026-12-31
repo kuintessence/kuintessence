@@ -23,6 +23,7 @@ import {
 } from "../ui/dialog";
 import { Input, Textarea } from "../ui/input";
 import { CommercialSettlementTerms } from "./CommercialSettlementTerms";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import { FederationFailure } from "./FederationFailure";
 import { FederationEmpty } from "./FederationLayout";
 import { hasCompactSignatureFormat } from "./signature-format";
@@ -198,6 +199,12 @@ function SettlementPanel({
       await client.invalidateQueries({ queryKey: key });
     },
   });
+  const { confirmDiscard } = useFederationNavigation();
+  const draftChanged = creating && (!!draft || !!json.trim() || bill !== (billId ?? ""));
+  useFederationDraft(
+    writable && (draftChanged || !!signature.trim()),
+    mutation.isPending && !!intent,
+  );
   const blocked = busy || mutation.isPending || generate.isPending || list.isError;
   const review = (action: Action) => {
     mutation.reset();
@@ -251,6 +258,9 @@ function SettlementPanel({
           <Button
             disabled={blocked}
             onClick={() => {
+              if (!confirmDiscard()) return;
+              setSignature("");
+              setBill(billId ?? "");
               setCreating(true);
               setSelected(null);
               setFilter(undefined);
@@ -285,6 +295,7 @@ function SettlementPanel({
               variant="ghost"
               disabled={blocked}
               onClick={() => {
+                if (!confirmDiscard()) return;
                 setCreating(false);
                 setDraft(null);
                 setJson("");
@@ -378,6 +389,7 @@ function SettlementPanel({
               variant="ghost"
               disabled={mutation.isPending}
               onClick={() => {
+                if (!confirmDiscard()) return;
                 setSelected(null);
                 setFilter(undefined);
                 setSignature("");

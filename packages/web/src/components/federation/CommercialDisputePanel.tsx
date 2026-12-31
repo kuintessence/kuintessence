@@ -41,6 +41,7 @@ import { CommercialArbitrationPanel } from "./CommercialArbitrationPanel";
 import { CommercialDisputeCreate } from "./CommercialDisputeCreate";
 import { CommercialDisputeProgress } from "./CommercialDisputeProgress";
 import { CommercialSettlementTerms } from "./CommercialSettlementTerms";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import { FederationFailure } from "./FederationFailure";
 
 type Props = {
@@ -68,6 +69,7 @@ export function CommercialDisputePanel(props: Props) {
 }
 function Disputes(props: Props) {
   const { t } = useTranslation();
+  const { confirmDiscard } = useFederationNavigation();
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [filter, setFilter] = useState<string | null>(null);
@@ -117,7 +119,9 @@ function Disputes(props: Props) {
         scope={props.scope}
         writable={props.grants.includes("dispute.open") && !props.readOnly}
         busy={props.busy}
-        onCancel={() => props.onClearSubject?.()}
+        onCancel={() => {
+          if (confirmDiscard()) props.onClearSubject?.();
+        }}
         onOpened={(caseId) => {
           setPage(0);
           setFilter(caseId);
@@ -137,6 +141,7 @@ function Disputes(props: Props) {
         resolved={current.state === "RESOLVED"}
         queryKey={key}
         onBack={() => {
+          if (!confirmDiscard()) return;
           setSelected(null);
           setFilter(null);
         }}
@@ -467,6 +472,9 @@ function DisputeDetail({
     )
       setIntent(null);
   }, [canResolve, readOnly, grants, intent]);
+  const { confirmDiscard } = useFederationNavigation();
+  const changed = creating && (mode !== "keep" || !!recordId || !!amount || !!reason);
+  useFederationDraft(changed || !!draft, mutation.isPending && !!intent);
   const blocked =
     busy ||
     mutation.isPending ||
@@ -643,6 +651,10 @@ function DisputeDetail({
               <Button
                 disabled={blocked}
                 onClick={() => {
+                  setMode("keep");
+                  setRecordId("");
+                  setAmount("");
+                  setReason("");
                   setCreating(true);
                   generate.reset();
                 }}
@@ -778,7 +790,9 @@ function DisputeDetail({
                   type="button"
                   variant="outline"
                   disabled={generate.isPending}
-                  onClick={() => setCreating(false)}
+                  onClick={() => {
+                    if (confirmDiscard()) setCreating(false);
+                  }}
                 >
                   {t("federation.cancel")}
                 </Button>
@@ -832,7 +846,13 @@ function DisputeDetail({
                   <Button disabled={blocked} onClick={() => review({ kind: "approve", value })}>
                     {t(`${prefix}.approve`)}
                   </Button>
-                  <Button variant="outline" disabled={blocked} onClick={() => setDraft(null)}>
+                  <Button
+                    variant="outline"
+                    disabled={blocked}
+                    onClick={() => {
+                      if (confirmDiscard()) setDraft(null);
+                    }}
+                  >
                     {t("federation.cancel")}
                   </Button>
                 </div>

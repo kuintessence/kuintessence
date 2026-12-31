@@ -310,7 +310,7 @@ function RecipeInstallHistory({
   repositoryId: string;
   commit: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const history = useQuery({
     queryKey: [...scope, "installations", commit],
     queryFn: () =>
@@ -329,7 +329,9 @@ function RecipeInstallHistory({
           {history.data.map((op) => (
             <li key={op.id}>
               {op.agentId}, {op.spec}, {t(`cp.software.operations.status.${op.status}`)},{" "}
-              <time dateTime={op.updatedAt}>{new Date(op.updatedAt).toLocaleString()}</time>
+              <time dateTime={op.updatedAt}>
+                {new Date(op.updatedAt).toLocaleString(i18n?.language)}
+              </time>
             </li>
           ))}
         </ul>

@@ -436,6 +436,25 @@
       "tooLarge": "Terms must not exceed 550 KB.",
       "invalidJson": "Enter valid JSON.",
       "invalidTerms": "Terms do not match the protocol: {{fields}}",
+      "amountRequired": "For {{label}}, enter 0 or a positive integer of up to 38 digits without leading zeros.",
+      "amountStringRequired": "{{label}} must be a string. Enclose the integer in double quotes, for example \"50000\".",
+      "minimum": "{{label}} must be at least {{value}}.",
+      "maximum": "{{label}} must be at most {{value}}.",
+      "expected": {
+        "string": "{{label}} must be a string.",
+        "number": "{{label}} must be an integer.",
+        "int": "{{label}} must be an integer.",
+        "object": "{{label}} must be an object.",
+        "array": "{{label}} must be an array."
+      },
+      "constraints": {
+        "attestationLimits": "{{label}} requires attested cooperation.",
+        "targetSiteId": "{{label}} must differ from the source site ID.",
+        "validUntil": "{{label}} must follow the agreement start time.",
+        "availableUntil": "{{label}} must follow the agreement start time.",
+        "queueId": "{{label}} duplicates an earlier queue. Choose a different queue.",
+        "kind": "{{label}} must be workflow or script."
+      },
       "removeUnsupportedFields": "Remove unsupported fields {{fields}}",
       "objectRequired": "Enter a JSON object for the terms.",
       "wrongSite": "This site is not a party to this agreement.",

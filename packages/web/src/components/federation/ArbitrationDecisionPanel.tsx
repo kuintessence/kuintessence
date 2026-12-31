@@ -27,6 +27,7 @@ import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { RefreshButton } from "../ui/refresh-button";
 import { checkCaseBinding, DecisionViewSchema, type EvidenceCase } from "./evidence-case-view";
+import { useFederationDraft } from "./FederationDraftGuard";
 import { FederationFailure } from "./FederationFailure";
 
 const LedgerViewSchema = z.object({
@@ -322,14 +323,25 @@ export function ArbitrationDecisionPanel({
           scope,
         );
     },
-    onSuccess: () => {
+    onSuccess: (_, action) => {
       if (!active.current) return;
+      if (action.kind === "decision") {
+        setReview(null);
+        setTarget("");
+        setAmount("0");
+        setReason("");
+      }
+      if (action.kind === "ledger") setDomainId("");
       setIntent(null);
       setUnknown(false);
       refresh();
     },
     onError: () => setUnknown(true),
   });
+  const decisionChanged =
+    !!review &&
+    (outcome !== review.context.policy.actions[0] || !!target || amount !== "0" || !!reason);
+  useFederationDraft(!row.closedAt && (decisionChanged || !!domainId), mutation.isPending);
   const blocked = busy || mutation.isPending || generate.isPending || inspection.isPending;
   return (
     <section className="space-y-4">

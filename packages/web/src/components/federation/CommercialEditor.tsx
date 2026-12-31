@@ -15,8 +15,9 @@ import { type ApiOrganizationScope, api } from "../../lib/api-client";
 import { Button } from "../ui/button";
 import { Input, Textarea } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
-import { agreementValidationMessage } from "./AgreementFields";
+import { agreementValidationMessage, parseTermsJson } from "./AgreementFields";
 import { commercialMetric, commercialUnit } from "./commercial-format";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 
 export function CommercialEditor({
   scope,
@@ -34,12 +35,16 @@ export function CommercialEditor({
   const { t } = useTranslation();
   const id = useId();
   const fileSequence = useRef(0);
+  const jsonInput = useRef<HTMLTextAreaElement>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [source, setSource] = useState<"existing" | "import">("existing");
   const [page, setPage] = useState(0);
   const [json, setJson] = useState("");
   const [priceIds, setPriceIds] = useState<string[]>([]);
   const [draft, setDraft] = useState<CommercialAgreement | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { confirmDiscard } = useFederationNavigation();
+  useFederationDraft(!!draft || !!json.trim());
   const agreements = useQuery({
     queryKey: [
       "federation",
@@ -108,19 +113,20 @@ export function CommercialEditor({
     return parsed.data;
   };
   const importTerms = () => {
-    try {
-      if (new TextEncoder().encode(json).length > 550000) {
-        setError(t("federation.agreements.tooLarge"));
-        return;
-      }
-      const value = validate(JSON.parse(json));
-      if (value) {
-        setPriceIds(value.prices.map(() => crypto.randomUUID()));
-        setDraft(value);
-      }
-    } catch {
-      setError(t("federation.agreements.invalidJson"));
+    setFileError(null);
+    const input = parseTermsJson(json, t);
+    if (input.error) {
+      setError(input.error);
+      jsonInput.current?.focus();
+      return;
     }
+    const value = validate(input.value);
+    if (!value) {
+      jsonInput.current?.focus();
+      return;
+    }
+    setPriceIds(value.prices.map(() => crypto.randomUUID()));
+    setDraft(value);
   };
   const changePrice = (
     index: number,
@@ -151,6 +157,7 @@ export function CommercialEditor({
                   onChange={() => {
                     fileSequence.current++;
                     setSource(value);
+                    setFileError(null);
                     setError(null);
                   }}
                 />
@@ -228,14 +235,18 @@ export function CommercialEditor({
               <Input
                 type="file"
                 id={`${id}-file`}
+                aria-invalid={fileError ? true : undefined}
+                aria-describedby={fileError ? `${id}-file-error` : undefined}
                 accept=".json,application/json"
                 disabled={disabled}
                 onChange={async (event) => {
                   const sequence = ++fileSequence.current;
                   const file = event.target.files?.[0];
                   if (!file) return;
+                  setError(null);
+                  setFileError(null);
                   if (file.size > 550000) {
-                    setError(t("federation.agreements.tooLarge"));
+                    setFileError(t("federation.agreements.tooLarge"));
                     return;
                   }
                   try {
@@ -246,15 +257,23 @@ export function CommercialEditor({
                     }
                   } catch {
                     if (sequence === fileSequence.current)
-                      setError(t("federation.agreements.readFailed"));
+                      setFileError(t("federation.agreements.readFailed"));
                   }
                 }}
               />
+              {fileError ? (
+                <p id={`${id}-file-error`} role="alert" className="text-sm text-status-failed">
+                  {fileError}
+                </p>
+              ) : null}
               <label className="block text-sm" htmlFor={`${id}-json`}>
                 {t("federation.agreements.termsJson")}
               </label>
               <Textarea
                 id={`${id}-json`}
+                ref={jsonInput}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? `${id}-error` : undefined}
                 rows={10}
                 className="font-mono text-xs"
                 value={json}
@@ -263,6 +282,8 @@ export function CommercialEditor({
                 onChange={(event) => {
                   fileSequence.current++;
                   setJson(event.target.value);
+                  setFileError(null);
+                  setError(null);
                 }}
               />
               <Button disabled={disabled || !json.trim()} onClick={importTerms}>
@@ -476,6 +497,9 @@ export function CommercialEditor({
               variant="outline"
               disabled={disabled}
               onClick={() => {
+                if (!confirmDiscard()) return;
+                if (source === "import") setJson("");
+                setPriceIds([]);
                 setDraft(null);
                 setError(null);
               }}
@@ -489,7 +513,11 @@ export function CommercialEditor({
         </form>
       )}
       {error ? (
-        <p role="alert" className="text-sm text-status-failed [overflow-wrap:anywhere]">
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className="text-sm text-status-failed [overflow-wrap:anywhere]"
+        >
           {error}
         </p>
       ) : null}

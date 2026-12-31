@@ -29,6 +29,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { AgreementFact } from "./AgreementTerms";
 import { materialDigest } from "./asset-material";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import { FederationFailure } from "./FederationFailure";
 import {
   FederationAccessNotice,
@@ -362,6 +363,11 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
       await complete(id);
     },
   });
+  const { confirmDiscard, activationMode } = useFederationNavigation();
+  const pendingDraft =
+    intent?.kind === "submit" &&
+    (intent.input.operation === "publish-demand" || intent.input.operation === "claim-demand");
+  useFederationDraft(pendingDraft, !!intent && (mutation.isPending || recover.isPending));
   const uncertain =
     mutation.isError &&
     !!intent &&
@@ -443,6 +449,8 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
           <Button
             disabled={busy}
             onClick={() => {
+              if (!confirmDiscard()) return;
+              setClaiming(false);
               setReopening(undefined);
               setCreating(true);
               setSelected(null);
@@ -488,6 +496,9 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
               variant="ghost"
               disabled={busy}
               onClick={() => {
+                if (!confirmDiscard()) return;
+                setCreating(false);
+                setClaiming(false);
                 setIntent(null);
                 mutation.reset();
               }}
@@ -504,14 +515,18 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
             localSiteId={localSiteId}
             disabled={readOnly || busy || !enabled}
             onReview={(input) => review({ kind: "submit", input })}
-            onCancel={() => setCreating(false)}
+            onCancel={() => {
+              if (confirmDiscard()) setCreating(false);
+            }}
           />
         </div>
       ) : null}
       {!creating || intent ? (
         <Tabs
+          activationMode={activationMode}
           value={tab}
           onValueChange={(value) => {
+            if (claiming && !intent && !confirmDiscard()) return;
             setTab(value);
             setSelected(null);
             setOperation(null);
@@ -534,6 +549,7 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
                   variant="ghost"
                   disabled={busy}
                   onClick={() => {
+                    if (claiming && !intent && !confirmDiscard()) return;
                     setSelected(null);
                     setClaiming(false);
                   }}
@@ -567,7 +583,9 @@ function MarketPanel({ scope, switching }: { scope: ApiOrganizationScope; switch
                           onReview={(input, contractRevisionId, requestPage) =>
                             review({ kind: "submit", input, contractRevisionId, requestPage })
                           }
-                          onCancel={() => setClaiming(false)}
+                          onCancel={() => {
+                            if (confirmDiscard()) setClaiming(false);
+                          }}
                         />
                       </div>
                     ) : null}

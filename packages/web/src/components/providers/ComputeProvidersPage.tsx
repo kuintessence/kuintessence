@@ -51,7 +51,7 @@ export function ComputeProvidersPage({ mode }: { mode: Mode }) {
   );
 }
 function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const client = useQueryClient();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -320,7 +320,7 @@ function Directory({ mode, orgId }: { mode: Mode; orgId: string | null }) {
                       </div>
                     ))}
                     <dt className="text-muted-foreground">{t("providers.updatedAt")}</dt>
-                    <dd>{new Date(item.updatedAt).toLocaleString()}</dd>
+                    <dd>{new Date(item.updatedAt).toLocaleString(i18n?.language)}</dd>
                   </dl>
                 </DialogBody>
                 {canEdit && (

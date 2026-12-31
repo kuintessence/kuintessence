@@ -7,6 +7,8 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { useFederationDraft } from "./FederationDraftGuard";
+import { marketFieldsChanged } from "./market-fields";
 
 export function MarketDemandForm({
   localSiteId,
@@ -24,8 +26,11 @@ export function MarketDemandForm({
   const { t } = useTranslation();
   const id = useId();
   const [invalid, setInvalid] = useState(false);
+  const [fieldsChanged, setFieldsChanged] = useState(false);
+  useFederationDraft(fieldsChanged);
   return (
     <form
+      onChange={(event) => setFieldsChanged(marketFieldsChanged(event.currentTarget))}
       className="max-w-3xl space-y-5"
       onSubmit={(event) => {
         event.preventDefault();

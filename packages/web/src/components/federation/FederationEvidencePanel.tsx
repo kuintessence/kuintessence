@@ -16,6 +16,7 @@ import { Input } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
 import { EvidenceCaseDetail } from "./EvidenceCaseDetail";
 import { type EvidenceCase, EvidenceCaseSchema } from "./evidence-case-view";
+import { useFederationDraft, useFederationNavigation } from "./FederationDraftGuard";
 import {
   FederationAccessNotice,
   FederationEmpty,
@@ -116,6 +117,15 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
       void list.refetch();
     },
   });
+  const { confirmDiscard } = useFederationNavigation();
+  useFederationDraft(creating && Object.values(values).some(Boolean), register.isPending);
+  function closeRegistration() {
+    pending.current = null;
+    register.reset();
+    setInvalid(false);
+    setValues({});
+    setCreating(false);
+  }
   if (capabilities.isPending) return <p role="status">{t("federation.loading")}</p>;
   if (federationReadFailed(capabilities))
     return (
@@ -146,14 +156,22 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
       <FederationRefreshNotice query={list} onRetry={() => void list.refetch()} />
       <FederationPanelHeader title={t("federation.evidence.title")}>
         {selected ? (
-          <Button variant="outline" onClick={() => setSelected(null)}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (confirmDiscard()) setSelected(null);
+            }}
+          >
             {t("federation.evidence.back")}
           </Button>
         ) : allowed.current ? (
           <Button
             data-flow-target="g27.n1"
             disabled={register.isPending}
-            onClick={() => setCreating(!creating)}
+            onClick={() => {
+              if (!creating) setCreating(true);
+              else if (confirmDiscard()) closeRegistration();
+            }}
           >
             {t(creating ? "federation.cancel" : "federation.evidence.register")}
           </Button>
@@ -237,7 +255,11 @@ function EvidencePanel({ scope, switching }: { scope: ApiOrganizationScope; swit
                   data-flow-entry=""
                   className="federation-list-row flex w-full flex-wrap justify-between gap-3 p-4 text-left hover:bg-muted/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                   type="button"
-                  onClick={() => setSelected(row)}
+                  onClick={() => {
+                    if (!confirmDiscard()) return;
+                    if (creating) closeRegistration();
+                    setSelected(row);
+                  }}
                 >
                   <span className="min-w-0 break-words font-medium">
                     {t("federation.evidence.case")}, {row.caseId.slice(0, 8)}
