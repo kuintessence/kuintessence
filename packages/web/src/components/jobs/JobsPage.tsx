@@ -28,7 +28,14 @@ import { ImportJobJsonDialog } from "./ImportJobJsonDialog";
 import { JobDetailSheet } from "./JobDetailSheet";
 import { JobsTable } from "./JobsTable";
 import { JobActions, JobsToolbar } from "./JobsToolbar";
-import type { AccessScopeFilter, JobReceipt, JobRow, JobView, StatusFilter } from "./types";
+import {
+  type AccessScopeFilter,
+  isActiveJobStatus,
+  type JobReceipt,
+  type JobRow,
+  type JobView,
+  type StatusFilter,
+} from "./types";
 
 interface JobsResp {
   jobs: JobRow[];
@@ -40,11 +47,6 @@ interface JobsResp {
 const ACTIVE_REFETCH_MS = 5_000;
 const IDLE_REFETCH_MS = 30_000;
 const PAGE_SIZE = 25;
-
-function isActiveStatus(status: string): boolean {
-  const s = status.toUpperCase();
-  return s === "PENDING" || s === "QUEUED" || s === "RUNNING";
-}
 
 interface JobListFilters {
   pageIndex: number;
@@ -265,7 +267,7 @@ export function JobsPage({
     },
     refetchInterval: (q) => {
       const data = q.state.data;
-      const hasActive = data?.jobs?.some((j) => isActiveStatus(j.status));
+      const hasActive = data?.jobs?.some((job) => isActiveJobStatus(job.status));
       return hasActive ? ACTIVE_REFETCH_MS : IDLE_REFETCH_MS;
     },
   });

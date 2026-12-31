@@ -122,6 +122,8 @@ export const NetDriveDownloadUrlResponseSchema = z.object({
   expiresAt: z.string(),
 });
 
+/** S3 UploadPart limit, including a single PUT to the NetDrive upload URL. */
+export const NETDRIVE_MAX_PART_BYTES = 5 * 1024 ** 3;
 const NETDRIVE_PART_NUMBER = z.number().int().positive().max(10000);
 
 const NetDriveUploadPartRefSchema = z.object({

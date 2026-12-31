@@ -547,21 +547,13 @@ export function SettingsPage() {
                   </FederationPageTitle>
                 </section>
               ) : null}
-              {canManagePlatform ? (
-                <section
-                  id="sandbox-security"
-                  hidden={selectedSection !== "sandbox-security"}
-                  className="min-w-0 scroll-mt-4"
-                >
+              {canManagePlatform && selectedSection === "sandbox-security" ? (
+                <section id="sandbox-security" className="min-w-0 scroll-mt-4">
                   <SandboxSecurityPanel />
                 </section>
               ) : null}
-              {canManagePlatform ? (
-                <section
-                  id="authz"
-                  hidden={selectedSection !== "authz"}
-                  className="min-w-0 scroll-mt-4"
-                >
+              {canManagePlatform && selectedSection === "authz" ? (
+                <section id="authz" key={locationHash} className="min-w-0 scroll-mt-4">
                   <AuthzAdminPanel
                     showBreakGlass={auth.role === "super_admin"}
                     focusSync={focusSync}
@@ -573,21 +565,16 @@ export function SettingsPage() {
                   <SSOConfigForm />
                 </section>
               ) : null}
-              {canManagePlatform ? (
-                <section
-                  id="desensitize"
-                  hidden={selectedSection !== "desensitize"}
-                  className="min-w-0 scroll-mt-4"
-                >
+              {canManagePlatform && selectedSection === "desensitize" ? (
+                <section id="desensitize" className="min-w-0 scroll-mt-4">
                   <DesensitizeAdminPanel />
                 </section>
               ) : null}
-              {canManagePlatform ? (
+              {canManagePlatform && selectedSection === "ssh-vault" ? (
                 <section
                   id="ssh-vault"
                   data-flow-target="g14.n1"
                   tabIndex={-1}
-                  hidden={selectedSection !== "ssh-vault"}
                   className="min-w-0 scroll-mt-4"
                 >
                   <SshCredentialsForm />

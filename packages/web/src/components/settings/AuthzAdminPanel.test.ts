@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { setLang } from "../../lib/i18n";
 import { AuthzAdminPanel, canProcessAuthzOutbox } from "./AuthzAdminPanel";
 
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useBlocker: () => ({ status: "idle" }),
+}));
 vi.mock("./OrganizationMembershipPanel", () => ({ OrganizationMembershipPanel: () => null }));
 
 vi.mock("sonner", () => ({

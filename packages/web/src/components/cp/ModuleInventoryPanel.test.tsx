@@ -7,6 +7,7 @@ import { ModuleInventoryPanel } from "./ModuleInventoryPanel";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@tanstack/react-router", () => ({
+  useBlocker: () => ({ status: "idle" }),
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
 vi.mock("../../lib/cp-client", async (load) => ({

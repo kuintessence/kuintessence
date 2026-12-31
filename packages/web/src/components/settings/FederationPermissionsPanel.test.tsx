@@ -7,6 +7,10 @@ import { clearAuth, setAuth } from "../../lib/auth";
 import i18n from "../../lib/i18n";
 import { FederationPermissionsPanel } from "./FederationPermissionsPanel";
 
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useBlocker: () => ({ status: "idle" }),
+}));
 vi.mock("../../lib/api-client", () => ({ api: { get: vi.fn(), put: vi.fn() } }));
 const device = vi.hoisted(() => ({ readOnly: false }));
 vi.mock("../../lib/use-mobile-mutation-blocked", () => ({

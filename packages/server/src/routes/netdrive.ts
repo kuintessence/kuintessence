@@ -44,6 +44,7 @@ function requireNetDriveActor(c: Context): NetDriveActor {
  * NetDrive REST surface (PRD F18).
  *
  * Endpoints (all require auth via the parent `authMiddleware`):
+ *  - POST   /api/netdrive/upload-preflight check quota without reserving space
  *  - POST   /api/netdrive/upload-url       presigned PUT URL + commit token
  *  - POST   /api/netdrive/files            commit metadata after client uploads
  *  - POST   /api/netdrive/files/move       change a personal upload path without replacing files
@@ -69,6 +70,21 @@ export interface NetDriveRoutesDeps {
 export function createNetDriveRoutes(deps: NetDriveRoutesDeps): Hono {
   const r = new Hono();
   const { db, service } = deps;
+
+  r.post(
+    "/netdrive/upload-preflight",
+    kqValidator(
+      "json",
+      NetDriveUploadUrlRequestSchema.pick({ path: true, size: true }).strict(),
+      "Invalid upload preflight body",
+    ),
+    async (c) => {
+      const { ownerId } = requireNetDriveActor(c);
+      const { path, size } = c.req.valid("json");
+      await service.preflightUpload(ownerId, path, size);
+      return c.json({ success: true });
+    },
+  );
 
   r.post(
     "/netdrive/upload-url",

@@ -1,7 +1,6 @@
 import type { EffectiveSandboxPolicy, SandboxPolicyOverlay } from "@kuintessence/shared/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -18,6 +17,8 @@ import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { PageHeader } from "../ui/page";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
+import { usePolicyDraft } from "./use-policy-draft";
 
 interface AgentEffectivePolicy {
   agentId: string;
@@ -29,13 +30,6 @@ export function SandboxSecurityPanel({ readiness }: { readiness?: "critical" | "
   const { t } = useTranslation();
   const mobileReadOnly = useMobileMutationBlocked("/sandbox/policies/platform");
   const queryClient = useQueryClient();
-  const [policy, setPolicy] = useState({
-    sandboxEnabled: true,
-    impersonationEnabled: false,
-    degradedImpersonationAllowed: false,
-    sharedServiceAllowed: false,
-    runtimePrecacheRequired: false,
-  });
   const overlaysQuery = useQuery({
     enabled: !readiness,
     queryKey: ["sandbox-policy-overlays"],
@@ -70,16 +64,14 @@ export function SandboxSecurityPanel({ readiness }: { readiness?: "critical" | "
   });
   const platformOverlay = overlaysQuery.data?.find((row) => row.scope === "platform")?.policy;
 
-  useEffect(() => {
-    if (!platformOverlay) return;
-    setPolicy({
-      sandboxEnabled: platformOverlay.sandboxEnabled ?? true,
-      impersonationEnabled: platformOverlay.impersonationEnabled ?? false,
-      degradedImpersonationAllowed: platformOverlay.degradedImpersonationAllowed ?? false,
-      sharedServiceAllowed: platformOverlay.sharedServiceAllowed ?? false,
-      runtimePrecacheRequired: platformOverlay.runtimePrecacheRequired ?? false,
-    });
-  }, [platformOverlay]);
+  const savedPolicy = {
+    sandboxEnabled: platformOverlay?.sandboxEnabled ?? true,
+    impersonationEnabled: platformOverlay?.impersonationEnabled ?? false,
+    degradedImpersonationAllowed: platformOverlay?.degradedImpersonationAllowed ?? false,
+    sharedServiceAllowed: platformOverlay?.sharedServiceAllowed ?? false,
+    runtimePrecacheRequired: platformOverlay?.runtimePrecacheRequired ?? false,
+  };
+  const { draft: policy, dirty, update: updatePolicy, reset } = usePolicyDraft(savedPolicy);
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -87,8 +79,9 @@ export function SandboxSecurityPanel({ readiness }: { readiness?: "critical" | "
         ...(platformOverlay ?? {}),
         ...policy,
       } satisfies SandboxPolicyOverlay),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["sandbox-policy-overlays"] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["sandbox-policy-overlays"] });
+      reset();
       void queryClient.invalidateQueries({ queryKey: ["sandbox-effective-policies"] });
       toast.success(t("sandbox.security.saved"));
     },
@@ -119,6 +112,11 @@ export function SandboxSecurityPanel({ readiness }: { readiness?: "critical" | "
       <CardContent className="grid gap-5">
         {!readiness && (
           <>
+            <UnsavedChangesDialog
+              title={t("sandbox.security.title")}
+              changed={() => saveMutation.isPending || dirty}
+              saving={saveMutation.isPending}
+            />
             <p className="text-xs leading-5 text-muted-foreground">
               {t("sandbox.security.subtitle")}
             </p>
@@ -138,37 +136,27 @@ export function SandboxSecurityPanel({ readiness }: { readiness?: "critical" | "
                 <PolicyToggle
                   checked={policy.sandboxEnabled}
                   label={t("sandbox.security.sandboxEnabled")}
-                  onChange={(checked) =>
-                    setPolicy((current) => ({ ...current, sandboxEnabled: checked }))
-                  }
+                  onChange={(checked) => updatePolicy("sandboxEnabled", checked)}
                 />
                 <PolicyToggle
                   checked={policy.impersonationEnabled}
                   label={t("sandbox.security.impersonation")}
-                  onChange={(checked) =>
-                    setPolicy((current) => ({ ...current, impersonationEnabled: checked }))
-                  }
+                  onChange={(checked) => updatePolicy("impersonationEnabled", checked)}
                 />
                 <PolicyToggle
                   checked={policy.degradedImpersonationAllowed}
                   label={t("sandbox.security.degraded")}
-                  onChange={(checked) =>
-                    setPolicy((current) => ({ ...current, degradedImpersonationAllowed: checked }))
-                  }
+                  onChange={(checked) => updatePolicy("degradedImpersonationAllowed", checked)}
                 />
                 <PolicyToggle
                   checked={policy.sharedServiceAllowed}
                   label={t("sandbox.security.shared")}
-                  onChange={(checked) =>
-                    setPolicy((current) => ({ ...current, sharedServiceAllowed: checked }))
-                  }
+                  onChange={(checked) => updatePolicy("sharedServiceAllowed", checked)}
                 />
                 <PolicyToggle
                   checked={policy.runtimePrecacheRequired}
                   label={t("sandbox.security.precache")}
-                  onChange={(checked) =>
-                    setPolicy((current) => ({ ...current, runtimePrecacheRequired: checked }))
-                  }
+                  onChange={(checked) => updatePolicy("runtimePrecacheRequired", checked)}
                 />
               </div>
               <div className="flex justify-end">

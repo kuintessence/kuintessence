@@ -8,7 +8,7 @@ import {
 } from "@kuintessence/shared/federation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { type ReactNode, useContext, useId, useState } from "react";
+import { type ReactNode, useContext, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { api } from "../../lib/api-client";
@@ -36,6 +36,7 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { RefreshButton } from "../ui/refresh-button";
+import { UnsavedChangesDialog } from "../ui/unsaved-changes-dialog";
 
 const root = "/admin/federation/input-reconciliation";
 const queryKey = ["federation", "input-reconciliation"] as const;
@@ -85,10 +86,16 @@ function StoragePanel() {
     refetchOnReconnect: false,
   });
   const [busy, setBusy] = useState(false);
+  const [edited, setEdited] = useState(false);
   const plan = detail.data;
   const date = (value: string) => new Date(value).toLocaleString(i18n.language);
   return (
     <Card data-testid="federation-storage-panel" aria-label={t("federation.storage.title")}>
+      <UnsavedChangesDialog
+        title={t("federation.storage.attest")}
+        changed={() => busy || edited}
+        saving={busy}
+      />
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
         <FederationSectionTitle title={t("federation.storage.title")} />
         <RefreshButton
@@ -111,7 +118,14 @@ function StoragePanel() {
           <p role="alert">{t("federation.loadFailed")}</p>
         ) : selected ? (
           <>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setSelected(null)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                if (!edited || window.confirm(t("common.discardConfirm"))) setSelected(null);
+              }}
+            >
               <ArrowLeft className="h-4 w-4" />
               {t("federation.storage.back")}
             </Button>
@@ -211,6 +225,7 @@ function StoragePanel() {
                     plan={plan}
                     disabled={detail.isFetching || detail.isError || list.isError}
                     onBusy={setBusy}
+                    onEdited={setEdited}
                     onSaved={() => client.invalidateQueries({ queryKey })}
                   />
                 )}
@@ -309,11 +324,13 @@ function ReconciliationForm({
   plan,
   disabled,
   onBusy,
+  onEdited,
   onSaved,
 }: {
   plan: FederationInputReconciliationPlan;
   disabled: boolean;
   onBusy: (value: boolean) => void;
+  onEdited: (value: boolean) => void;
   onSaved: () => Promise<void>;
 }) {
   const { t } = useTranslation();
@@ -325,12 +342,23 @@ function ReconciliationForm({
   const [allWritersStopped, setWritersStopped] = useState(false);
   const [storageRequestsDrained, setDrained] = useState(false);
   const [invalid, setInvalid] = useState(false);
+  const edited =
+    !!incidentId || !!evidenceDigest || !!stoppedAt || allWritersStopped || storageRequestsDrained;
+  useEffect(() => {
+    onEdited(edited);
+    return () => onEdited(false);
+  }, [edited, onEdited]);
   const [decision, setDecision] = useState<FederationStorageReconciliation | null>(null);
   const change = useMutation({
     mutationFn: (input: FederationStorageReconciliation) =>
       api.post(`${root}/${plan.generation}`, input),
     onSuccess: async () => {
       setDecision(null);
+      setIncidentId("");
+      setEvidenceDigest("");
+      setStoppedAt("");
+      setWritersStopped(false);
+      setDrained(false);
       await onSaved();
     },
     onSettled: () => onBusy(false),

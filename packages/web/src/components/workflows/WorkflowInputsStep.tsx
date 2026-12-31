@@ -52,6 +52,7 @@ import {
 } from "../data-market/dataset-reference";
 import { type PathPickerSelection, PathPickerSheet } from "../files/PathPickerSheet";
 import { fmtBytes } from "../files/path-picker-utils";
+import { uploadFailure } from "../files/transfer-errors";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -352,6 +353,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
     const [cloudPickerOpen, setCloudPickerOpen] = useState(false);
     const [cloudRequirementKey, setCloudRequirementKey] = useState<string | null>(null);
     const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
+    const [uploadError, setUploadError] = useState<{ id: string; message: string } | null>(null);
     const assignedIds = useMemo(
       () => new Set(Object.values(bindings).flatMap((files) => files.map((file) => file.id))),
       [bindings],
@@ -493,6 +495,7 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
     }
 
     async function confirmAssociations(): Promise<Record<string, WorkflowFileCandidate[]> | null> {
+      setUploadError(null);
       const missingRequired = model.files.filter(
         (requirement) =>
           !requirement.optional &&
@@ -558,7 +561,11 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
         }
       } catch (error) {
         const failed = pending.find((candidate) => !replacements.has(candidate.id));
-        toast.error(toUserFacingError(error, t("common.error")), { description: failed?.path });
+        const message = failed?.localFile
+          ? uploadFailure(error, failed.localFile, t).message
+          : toUserFacingError(error, t("common.error"));
+        if (failed) setUploadError({ id: failed.id, message: `${failed.path} · ${message}` });
+        toast.error(message, { description: failed?.path });
       } finally {
         setUploadProgress(null);
       }
@@ -762,6 +769,14 @@ export const WorkflowInputsStep = forwardRef<WorkflowInputsStepHandle, WorkflowI
                 </Button>
               </div>
             </CardHeader>
+            {uploadError && assignedIds.has(uploadError.id) && (
+              <p
+                role="alert"
+                className="px-4 pb-3 text-sm text-status-failed [overflow-wrap:anywhere]"
+              >
+                {uploadError.message}
+              </p>
+            )}
             <CardContent className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
               <section
                 aria-label={t("workflows.creation.inputs.candidateFiles")}

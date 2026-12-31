@@ -27,7 +27,7 @@ import { JobLogsTab } from "./JobLogsTab";
 import { JobOverviewTab } from "./JobOverviewTab";
 import { JobResourceMap } from "./JobResourceMap";
 import { JobResourcesTab } from "./JobResourcesTab";
-import type { JobDetail } from "./types";
+import { canCancelJob, isActiveJobStatus, type JobDetail } from "./types";
 
 const REFRESH_MS = 5_000;
 
@@ -59,10 +59,9 @@ export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetail
     // open. Polling is kept as a safety net for non-terminal states in case
     // the WS layer is unreachable (e.g. middleboxes blocking upgrade) — the
     // hook also invalidates this query when the server closes the WebSocket.
-    refetchInterval: (q) => {
-      const status = q.state.data?.status?.toUpperCase();
-      if (status === "PENDING" || status === "QUEUED" || status === "RUNNING") return REFRESH_MS;
-      return false;
+    refetchInterval: (query) => {
+      const job = query.state.data;
+      return job && isActiveJobStatus(job.status) ? REFRESH_MS : false;
     },
   });
 
@@ -113,10 +112,6 @@ export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetail
     hasTrace,
   );
   const visibleJob = detailQ.isSuccess ? detailQ.data : undefined;
-  const status = visibleJob?.status.toUpperCase();
-  const canCancel =
-    visibleJob?.canCancel !== false &&
-    (status === "PENDING" || status === "QUEUED" || status === "RUNNING");
 
   const errorBlock = detailQ.error
     ? (() => {
@@ -196,7 +191,7 @@ export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetail
             {visibleJob?.accessScope ? (
               <Badge variant="outline">{t(`jobs.scope.${visibleJob.accessScope}`)}</Badge>
             ) : null}
-            {canCancel ? (
+            {visibleJob && canCancelJob(visibleJob) ? (
               <Button
                 type="button"
                 variant="outline"
@@ -204,10 +199,7 @@ export function JobDetailSheet({ jobId, open, onOpenChange, onReuse }: JobDetail
                 size="sm"
                 disabled={cancelJob.isPending}
                 onClick={() => {
-                  if (
-                    jobId &&
-                    window.confirm(t("jobs.cancelConfirm", { name: visibleJob?.name }))
-                  ) {
+                  if (jobId && window.confirm(t("jobs.cancelConfirm", { name: visibleJob.name }))) {
                     cancelJob.mutate(jobId);
                   }
                 }}

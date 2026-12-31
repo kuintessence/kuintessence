@@ -8,6 +8,10 @@ const { toastSuccess, toastError, translate } = vi.hoisted(() => ({
   translate: (key: string, values?: { version?: number }) =>
     values?.version ? `${key}:${values.version}` : key,
 }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useBlocker: () => ({ status: "idle" }),
+}));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: translate }),
 }));

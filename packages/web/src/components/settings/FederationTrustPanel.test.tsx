@@ -8,6 +8,10 @@ import en from "../../locales/federation.en.json";
 import zh from "../../locales/federation.zh.json";
 import { FederationTrustPanel } from "./FederationTrustPanel";
 
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useBlocker: () => ({ status: "idle" }),
+}));
 vi.mock("../../lib/api-client", () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
 const device = vi.hoisted(() => ({ readOnly: false }));
 vi.mock("../../lib/use-mobile-mutation-blocked", () => ({

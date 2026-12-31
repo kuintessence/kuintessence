@@ -427,7 +427,9 @@ export function MeteringPage({
       ) : null}
       {overview}
 
-      {showWebhooks ? <MeteringWebhooks organizationId={activeOrganizationId} /> : null}
+      {showWebhooks ? (
+        <MeteringWebhooks key={activeOrganizationId} organizationId={activeOrganizationId} />
+      ) : null}
     </div>
   );
 }

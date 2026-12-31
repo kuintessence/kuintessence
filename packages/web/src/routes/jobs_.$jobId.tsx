@@ -9,7 +9,7 @@ import { JobLogsTab } from "../components/jobs/JobLogsTab";
 import { JobOverviewTab } from "../components/jobs/JobOverviewTab";
 import { JobResourceMap } from "../components/jobs/JobResourceMap";
 import { JobResourcesTab } from "../components/jobs/JobResourcesTab";
-import type { JobDetail } from "../components/jobs/types";
+import { canCancelJob, isActiveJobStatus, type JobDetail } from "../components/jobs/types";
 import { ProtectedRoute } from "../components/ProtectedRoute";
 import { PlacementPipelineView } from "../components/scheduler";
 import { Badge } from "../components/ui/badge";
@@ -38,10 +38,8 @@ export function JobDetailPage({
     queryFn: () => api.get<JobDetail>(`/jobs/${jobId}`),
     retry: false,
     refetchInterval: (query) => {
-      const status = query.state.data?.status.toUpperCase();
-      return status === "PENDING" || status === "QUEUED" || status === "RUNNING"
-        ? REFRESH_MS
-        : false;
+      const job = query.state.data;
+      return job && isActiveJobStatus(job.status) ? REFRESH_MS : false;
     },
   });
   const traceQ = useQuery({
@@ -96,8 +94,6 @@ export function JobDetailPage({
   }
   const job = detailQ.data;
   if (!job) return null;
-  const status = job.status.toUpperCase();
-  const canCancel = status === "PENDING" || status === "QUEUED" || status === "RUNNING";
 
   return (
     <PageShell data-testid="job-detail-page">
@@ -117,7 +113,7 @@ export function JobDetailPage({
           </>
         }
         actions={
-          canCancel ? (
+          canCancelJob(job) ? (
             <Button
               type="button"
               variant="outline"

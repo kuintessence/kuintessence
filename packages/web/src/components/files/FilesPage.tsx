@@ -46,6 +46,7 @@ import {
 } from "./path-picker-utils";
 import { StorageQuotaRequestDialog } from "./StorageQuotaRequestDialog";
 import { TransfersTray } from "./TransfersTray";
+import { uploadFailure } from "./transfer-errors";
 
 interface ClusterResp {
   entries: ClusterEntry[];
@@ -141,6 +142,7 @@ export function FilesPage({
       prefix: string;
       path: string;
       message: string;
+      retryable: boolean;
       toastId: string | number;
       current: () => boolean;
     }>
@@ -311,12 +313,12 @@ export function FilesPage({
           toast.success(t("files.uploadSucceeded", { name: uploaded.path }));
         } catch (err) {
           if (!isCurrentView()) return;
-          const message = toUserFacingError(err, t("files.uploadFailed", { name: file.name }));
+          const failure = uploadFailure(err, file, t);
           dismissUpload(path);
-          const toastId = toast.error(message);
+          const toastId = toast.error(failure.message);
           setFailedUploads((previous) => [
             ...previous.filter((entry) => entry.current()),
-            { file, prefix, path, message, toastId, current: isCurrentView },
+            { file, prefix, path, ...failure, toastId, current: isCurrentView },
           ]);
         }
       }
@@ -712,15 +714,19 @@ export function FilesPage({
             <div className="min-w-0 flex-1 basis-56 [overflow-wrap:anywhere]">
               <strong>{entry.path}</strong>
               <p>{entry.message}</p>
-              <p className="text-muted-foreground">{t("files.retryUploadHint")}</p>
+              {entry.retryable && (
+                <p className="text-muted-foreground">{t("files.retryUploadHint")}</p>
+              )}
             </div>
-            <Button
-              variant="outline"
-              disabled={cloudActionsDisabled || uploadProgress !== null || cloudQ.isFetching}
-              onClick={() => void retryUpload(entry)}
-            >
-              {t("common.retry")}
-            </Button>
+            {entry.retryable && (
+              <Button
+                variant="outline"
+                disabled={cloudActionsDisabled || uploadProgress !== null || cloudQ.isFetching}
+                onClick={() => void retryUpload(entry)}
+              >
+                {t("common.retry")}
+              </Button>
+            )}
             <Button variant="ghost" onClick={() => dismissUpload(entry.path)}>
               {t("common.close")}
             </Button>
