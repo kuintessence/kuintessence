@@ -5,6 +5,7 @@ import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
 import { getAuthState } from "../../lib/auth";
 import { parseVisibleQueues, queueEligibility } from "../../lib/queue-selection";
+import { toUserFacingError } from "../../lib/user-facing-error";
 import { NativeSelect } from "../ui/native-select";
 
 type Node = Extract<workflowDsl.WorkflowNode, { type: "SoftwareUsecaseComputing" }>;
@@ -97,7 +98,7 @@ export function QueueEnvironmentFields({
         </label>
       )}
       {(queues.error || current.error) && (
-        <p role="alert">{(queues.error ?? current.error)?.message}</p>
+        <p role="alert">{toUserFacingError(queues.error ?? current.error)}</p>
       )}
     </fieldset>
   );

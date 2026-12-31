@@ -10,7 +10,7 @@ import {
 } from "../../lib/active-organization";
 import { confirmOrganizationChange } from "../../lib/organization-change-guard";
 import { refreshOrganizationScope } from "../../lib/organization-query-scope";
-import { useOrganizationContext } from "../../lib/use-organization-name";
+import { useOrganizationContext, useOrganizationName } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Button } from "../ui/button";
 import { ResourceSelectField } from "../ui/resource-select-field";
@@ -18,8 +18,10 @@ import { ResourceSelectField } from "../ui/resource-select-field";
 const CP_ROLES = new Set(["owner", "admin", "operator", "platform_admin", "super_admin"]);
 export function ProviderOrganizationSelector({
   publication,
+  memberIds,
   disabled = false,
 }: {
+  memberIds?: readonly string[];
   publication?: {
     organizationId: string | null;
     onChange: (organizationId: string | null) => void;
@@ -41,19 +43,27 @@ export function ProviderOrganizationSelector({
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, [queryClient]);
+  const consumer = memberIds !== undefined;
   const context = useOrganizationContext();
+  const organizationName = useOrganizationName();
   const update = useMutation({
     mutationFn: setActiveOrganization,
     onSuccess: (_data, organizationId) => refreshOrganizationScope(queryClient, organizationId),
   });
   const organizations = (context.data?.organizations ?? []).filter((item) =>
-    CP_ROLES.has(item.role),
+    memberIds ? memberIds.includes(item.orgId) : CP_ROLES.has(item.role),
   );
+  const membershipKey = memberIds?.toSorted().join(",");
+  useEffect(() => {
+    if (membershipKey) {
+      void queryClient.invalidateQueries({ queryKey: ["me", "active-organization"] });
+    }
+  }, [membershipKey, queryClient]);
 
-  if (context.isLoading || (!context.error && !publication && organizations.length === 0))
-    return null;
+  if (context.isLoading) return consumer ? <p role="status">{t("common.loading")}</p> : null;
+  if (!context.error && !publication && !consumer && organizations.length === 0) return null;
 
-  if (context.error) {
+  if (context.error || (consumer && organizations.length === 0)) {
     return (
       <div
         className="flex max-w-full flex-wrap items-start gap-2 text-xs text-status-failed"
@@ -84,23 +94,28 @@ export function ProviderOrganizationSelector({
       </p>
     );
   }
-  const label = publication
-    ? t("software.manage.publishTo")
-    : t("cp.organizationSelector.ariaLabel");
-  const emptyOption = requireOrganization
-    ? t("software.manage.selectPublishingOrganization")
-    : publication?.allowPlatform
-      ? t("software.manage.platformScope")
-      : t("cp.organizationSelector.allOrganizations");
+  const label = consumer
+    ? t("workspace.currentOrganization")
+    : publication
+      ? t("software.manage.publishTo")
+      : t("cp.organizationSelector.ariaLabel");
+  const emptyOption = consumer
+    ? t("workspace.chooseOrganization")
+    : requireOrganization
+      ? t("software.manage.selectPublishingOrganization")
+      : publication?.allowPlatform
+        ? t("software.manage.platformScope")
+        : t("cp.organizationSelector.allOrganizations");
   return (
     <label className="grid w-full min-w-0 gap-2 text-sm" data-testid="cp-organization-selector">
-      {publication ? (
+      {publication || consumer ? (
         <span className="kq-field-label">{label}</span>
       ) : (
         <span className="sr-only">{t("cp.organizationSelector.label")}</span>
       )}
       <ResourceSelectField
         resourceType="organizations"
+        required={consumer}
         recent
         expandable
         aria-label={label}
@@ -117,7 +132,7 @@ export function ProviderOrganizationSelector({
         <option value="">{emptyOption}</option>
         {organizations.map((organization) => (
           <option key={organization.orgId} value={organization.orgId}>
-            {organization.name}
+            {organizationName(organization.orgId)}
           </option>
         ))}
       </ResourceSelectField>

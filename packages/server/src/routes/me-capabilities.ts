@@ -109,13 +109,15 @@ export function deriveMeCapabilities(
   const activeOrganizationContext = principal.orgId
     ? organizationContexts.find((context) => context.organizationId === principal.orgId)
     : undefined;
+  const singleOrganization =
+    organizationContexts.length === 1 ? organizationContexts[0] : undefined;
   const activeContextId =
     activeOrganizationContext?.id ??
     (capabilities.has("workspace.platform.view")
       ? "platform"
       : capabilities.has("workspace.audit.view")
         ? "audit"
-        : (organizationContexts[0]?.id ?? "personal"));
+        : (singleOrganization?.id ?? "personal"));
 
   return MeCapabilitiesSchema.parse({
     principal: {

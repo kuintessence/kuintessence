@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { useActiveOrganizationId } from "../../lib/active-organization";
 import { api } from "../../lib/api-client";
@@ -9,6 +10,7 @@ import { toCapabilitySet, useMeCapabilities } from "../../lib/platform-capabilit
 import { parseVisibleQueues, queueTargetLabel } from "../../lib/queue-selection";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { ListPageHeader } from "../ListPageHeader";
+import { SchedulingOrganizationRequired } from "../SchedulingOrganization";
 import { CollectionView } from "../ui/collection-view";
 import { PageShell } from "../ui/page";
 import { AgentCard, type AgentRow } from "./AgentCard";
@@ -31,13 +33,14 @@ export function AgentsPage() {
   const organization = useActiveOrganizationId();
   // Monitoring a provider and submitting to one of its queues are independent permissions.
   const canUseWorkspace = !local && capabilities.has("workspace.personal.access");
+  const organizationRequired = useContext(SchedulingOrganizationRequired);
   const queues = useQuery({
     queryKey: ["queues-visible", organization, auth.email],
     queryFn: async () => parseVisibleQueues(await api.get<unknown>("/queues/visible")),
-    enabled: canUseWorkspace && agentsQ.isSuccess && agents.length === 0,
+    enabled: canUseWorkspace && !organizationRequired && agentsQ.isSuccess && agents.length === 0,
     retry: false,
   });
-  const visibleQueues = queues.isSuccess ? queues.data : [];
+  const visibleQueues = !organizationRequired && queues.isSuccess ? queues.data : [];
   const onlineCount = agents.filter((a) => a.status.toLowerCase() === "online").length;
 
   return (
@@ -74,7 +77,7 @@ export function AgentsPage() {
           emptyActions={
             canUseWorkspace ? (
               <div className="flex flex-wrap items-center justify-center gap-3">
-                {queues.isError ? (
+                {!organizationRequired && queues.isError ? (
                   <button
                     type="button"
                     className="text-sm text-brand underline underline-offset-4"

@@ -1,7 +1,7 @@
 import { type JobSubmit, JobSubmitSchema, LocalJobFileSchema } from "@kuintessence/shared/browser";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileJson, Loader2, Upload } from "lucide-react";
-import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -11,6 +11,7 @@ import { parseVisibleQueues, queueEligibility } from "../../lib/queue-selection"
 import { useJobSubmission } from "../../lib/use-job-submission";
 import { useWorkspaceGuard } from "../../lib/use-workspace-guard";
 import { jobSubmissionError } from "../../lib/user-facing-error";
+import { SchedulingOrganizationRequired } from "../SchedulingOrganization";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -91,6 +92,7 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
   const { t } = useTranslation();
   const isCurrentView = useWorkspaceGuard();
   const sendJob = useJobSubmission();
+  const organizationRequired = useContext(SchedulingOrganizationRequired);
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const selectionRevisionRef = useRef(0);
@@ -103,7 +105,7 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
   const queuesQuery = useQuery({
     queryKey: ["queues-visible", activeOrganizationId, "import-json"],
     queryFn: async () => parseVisibleQueues(await api.get<unknown>("/queues/visible")),
-    enabled: open && Boolean(importedJob?.job.schedulingStrategy?.queueId),
+    enabled: open && !organizationRequired && Boolean(importedJob?.job.schedulingStrategy?.queueId),
     retry: false,
   });
 
@@ -192,7 +194,7 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
   };
 
   const submit = async () => {
-    if (!importedJob || submitting || checkingQueue || importedQueueBlocked) return;
+    if (!importedJob || submitDisabled) return;
     setSubmitError(null);
     setSubmitting(true);
     const revision = selectionRevisionRef.current;
@@ -231,6 +233,8 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
       (!queuesQuery.isLoading && !importedQueue) ||
       importedQueueEligibility?.state === "blocked");
   const checkingQueue = Boolean(importedQueueId) && queuesQuery.isFetching;
+  const submitDisabled =
+    organizationRequired || !importedJob || submitting || checkingQueue || importedQueueBlocked;
   const advancedFields = job ? advancedFieldsOf(job) : [];
 
   return (
@@ -409,13 +413,13 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
             </section>
           ) : null}
         </DialogBody>
-        {submitError ? (
+        {organizationRequired || submitError ? (
           <p
             role="alert"
             className="shrink-0 border-t border-border px-4 py-2 text-sm text-status-failed [overflow-wrap:anywhere] sm:px-5"
             data-testid="import-job-json-submit-error"
           >
-            {submitError}
+            {organizationRequired ? t("workspace.chooseSchedulingOrganization") : submitError}
           </p>
         ) : null}
         <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end fluent:sm:[&>button]:flex-initial">
@@ -425,7 +429,7 @@ export function ImportJobJsonDialog({ open, onOpenChange, onImported }: ImportJo
           <Button
             type="button"
             onClick={submit}
-            disabled={!importedJob || submitting || checkingQueue || importedQueueBlocked}
+            disabled={submitDisabled}
             data-testid="import-job-json-submit"
           >
             {submitting ? <Loader2 className="animate-spin" /> : null}

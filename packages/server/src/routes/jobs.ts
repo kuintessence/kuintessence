@@ -36,7 +36,11 @@ import type { FederationClusterQueueService } from "../federation/cluster-queues
 import type { FederationJobService } from "../federation/jobs";
 import { CpRbacError, deriveCpScope } from "../middleware/cp-rbac";
 import { applyDesensitizationToBody } from "../middleware/desensitize";
-import { type BoundPrincipal, schedulingOrganizationId } from "../middleware/principal-binder";
+import {
+  type BoundPrincipal,
+  schedulingOrganizationContext,
+  schedulingOrganizationId,
+} from "../middleware/principal-binder";
 import { parseUuidParam } from "../middleware/uuid-param";
 import { kqValidator } from "../middleware/validator";
 import { PgDataPrerequisiteRepository } from "../services/data-prerequisite-repository-drizzle";
@@ -251,6 +255,7 @@ export function createJobRoutes(
 
   routes.post(
     "/jobs",
+    schedulingOrganizationContext,
     kqValidator("json", JobSubmitSchema, "Invalid job submission body"),
     async (c) => {
       const data = c.req.valid("json");
@@ -287,6 +292,7 @@ export function createJobRoutes(
 
   routes.get(
     "/jobs/usecase/:id/dataset-options",
+    schedulingOrganizationContext,
     kqValidator("query", DatasetOptionsQuerySchema, "Invalid Dataset options query"),
     async (c) => {
       const query = c.req.valid("query");
@@ -298,6 +304,7 @@ export function createJobRoutes(
 
   routes.post(
     "/jobs/usecase/:id/dataset-options/validate",
+    schedulingOrganizationContext,
     kqValidator("json", DatasetOptionValidationSchema, "Invalid Dataset validation body"),
     async (c) => {
       const body = c.req.valid("json");
@@ -313,6 +320,7 @@ export function createJobRoutes(
 
   routes.post(
     "/jobs/usecase/materialize",
+    schedulingOrganizationContext,
     kqValidator("json", JobUsecaseSubmitSchema, "Invalid usecase job body"),
     async (c) => {
       const body = c.req.valid("json");
@@ -330,6 +338,7 @@ export function createJobRoutes(
 
   routes.post(
     "/jobs/usecase/preview-placement",
+    schedulingOrganizationContext,
     kqValidator("json", JobUsecaseSubmitSchema, "Invalid usecase job body"),
     async (c) => {
       const body = c.req.valid("json");
@@ -370,6 +379,7 @@ export function createJobRoutes(
 
   routes.post(
     "/jobs/usecase",
+    schedulingOrganizationContext,
     kqValidator("json", JobUsecaseSubmitSchema, "Invalid usecase job body"),
     async (c) => {
       const body = c.req.valid("json");

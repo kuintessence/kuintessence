@@ -25,6 +25,7 @@ import {
 import {
   type FormEvent,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -50,6 +51,7 @@ import {
   netDriveFilesKey,
   unavailableFileFields,
 } from "../../lib/netdrive-client";
+import { useOrganizationChangeGuard } from "../../lib/organization-change-guard";
 import {
   buildSchedulingStrategy,
   type PlacementSelection,
@@ -66,6 +68,7 @@ import { jobSubmissionError, toUserFacingError } from "../../lib/user-facing-err
 import { DatasetLabels, DatasetReference } from "../data-market/dataset-reference";
 import { type PathPickerSelection, PathPickerSheet } from "../files/PathPickerSheet";
 import { fmtBytes } from "../files/path-picker-utils";
+import { SchedulingOrganizationRequired } from "../SchedulingOrganization";
 import { PlacementPreviewPanel } from "../scheduler";
 import { softwareSummary } from "../software/spack-spec";
 import { Badge } from "../ui/badge";
@@ -457,7 +460,9 @@ function SubmitJobForm({
     !usecasesQ.isFetching &&
     !!name.trim() &&
     usecaseInputsValid;
+  const organizationRequired = useContext(SchedulingOrganizationRequired);
   const canPreview =
+    !organizationRequired &&
     validResources &&
     (mode === "command" ? canSubmitCommand : canSubmitUsecase) &&
     !explicitPlacementBlocked;
@@ -573,6 +578,11 @@ function SubmitJobForm({
     gpuInput === "0" &&
     nodeInput === "1" &&
     !wallInput;
+
+  useOrganizationChangeGuard(
+    () => edited && !emptyDraft,
+    () => busy,
+  );
 
   const saveDraft = useCallback(() => {
     if (
@@ -700,8 +710,8 @@ function SubmitJobForm({
     const payload = usecasePayload();
     if (!payload) return null;
     const materialized = await api.post<MaterializeResp>("/jobs/usecase/materialize", payload);
-    return materialized.job;
-  }, [getCommandJobSpec, mode, usecasePayload, verifyCurrentFiles]);
+    return isCurrentView() ? materialized.job : null;
+  }, [getCommandJobSpec, isCurrentView, mode, usecasePayload, verifyCurrentFiles]);
 
   function setTextInput(descriptor: string, value: string) {
     setUsecaseInputs((current) => ({ ...current, [descriptor]: value }));
@@ -750,7 +760,14 @@ function SubmitJobForm({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (submissionPending.current || previewStatus || !validResources || !filesVerified) return;
+    if (
+      organizationRequired ||
+      submissionPending.current ||
+      previewStatus ||
+      !validResources ||
+      !filesVerified
+    )
+      return;
     if (!name.trim()) {
       toast.error(t("jobs.nameRequired"));
       return;
@@ -899,6 +916,7 @@ function SubmitJobForm({
   ) : null;
 
   function previewPrompt() {
+    if (organizationRequired) return { message: t("workspace.chooseSchedulingOrganization") };
     if (mode === "usecase" && usecasesQ.isError) {
       return { message: t("software.unreachable"), target: "submit-job-usecase-retry" };
     }
@@ -2156,6 +2174,7 @@ function SubmitJobForm({
                   selectedUsecaseId,
                   selectedVersion,
                   filesVerified,
+                  organizationRequired,
                   placementSelection,
                 ])}
                 getJobSpec={getJobSpec}

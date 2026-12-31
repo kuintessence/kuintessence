@@ -11,7 +11,11 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AuthzService } from "../authz/service";
-import { type BoundPrincipal, schedulingOrganizationId } from "../middleware/principal-binder";
+import {
+  type BoundPrincipal,
+  schedulingOrganizationContext,
+  schedulingOrganizationId,
+} from "../middleware/principal-binder";
 import { parseUuidParam } from "../middleware/uuid-param";
 import type { PlacementPlanService } from "../services/placement-plan";
 import { registerWorkflowAuthorization } from "../services/workflow-authorization";
@@ -161,7 +165,7 @@ export function createWorkflowRoutes(deps: WorkflowRouteDeps) {
 
   // Canonical submit. Returns immediately with a runId; clients should use
   // GET /workflows/:runId and the workflow WS stream for progress.
-  r.post("/workflows", async (c) => {
+  r.post("/workflows", schedulingOrganizationContext, async (c) => {
     try {
       const { submittedBy, role, principal } = await resolveSubmitter(c);
       const { yaml, placementConfig } = await readSubmit(c);
@@ -191,7 +195,7 @@ export function createWorkflowRoutes(deps: WorkflowRouteDeps) {
   });
 
   // Production requires an explicit opt-in for synchronous debugging.
-  r.post("/workflows/run", async (c) => {
+  r.post("/workflows/run", schedulingOrganizationContext, async (c) => {
     if (!syncRunEnabled) {
       return c.json({ error: "Workflow synchronous run endpoint is disabled" }, 404);
     }

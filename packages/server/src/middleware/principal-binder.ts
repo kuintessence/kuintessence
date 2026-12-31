@@ -74,6 +74,28 @@ export function schedulingOrganizationId(
   );
 }
 
+// Queue reads can be filtered by membership. Placement and submission must
+// use the bound session and never reinterpret a stale form under a different org.
+export const schedulingOrganizationContext: MiddlewareHandler = async (c, next) => {
+  const principal = c.get("principal" as never) as BoundPrincipal | undefined;
+  if (principal?.userId) {
+    const expected = c.req.header("x-kq-active-organization");
+    const current = schedulingOrganizationId(principal);
+    if (expected !== undefined && expected !== current) {
+      return c.json({ error: { code: "ORGANIZATION_CONTEXT_CHANGED" } }, 409);
+    }
+    if (
+      principal.sessionId &&
+      !current &&
+      principal.orgIds.length > 1 &&
+      !PLATFORM_ROLES.has(principal.role)
+    ) {
+      return c.json({ error: { code: "SCHEDULING_ORGANIZATION_REQUIRED" } }, 409);
+    }
+  }
+  await next();
+};
+
 export function principalBinder(db: PgDb): MiddlewareHandler {
   return async (c, next) => {
     const automation = c.get("automation");

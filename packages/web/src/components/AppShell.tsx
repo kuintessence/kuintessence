@@ -21,6 +21,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Toaster } from "sonner";
+import { useActiveOrganizationId } from "../lib/active-organization";
 import { refreshAuthSession } from "../lib/api-client";
 import {
   clearAuth,
@@ -49,6 +50,10 @@ import { canCreateWorkflow } from "../lib/workflow-access";
 import { CapabilityLoadingOverlay } from "./CapabilityLoadingOverlay";
 import { FederationContext } from "./federation/FederationLayout";
 import { NotificationBell } from "./NotificationBell";
+import {
+  SchedulingOrganizationRequired,
+  SchedulingOrganizationSelector,
+} from "./SchedulingOrganization";
 import { useTheme } from "./ThemeProvider";
 import { Button } from "./ui/button";
 import {
@@ -181,6 +186,20 @@ export function AppShell() {
     auth.isAuthenticated && !local && matchPath !== "/login",
   );
   const serverCapabilities = toCapabilitySet(capabilityState.data);
+  const organizationId = useActiveOrganizationId();
+  const memberships =
+    capabilityState.data?.contexts?.filter((item) => item.type === "organization") ?? [];
+  const multipleOrganizations =
+    serverCapabilities.has("workspace.consumer.access") &&
+    !serverCapabilities.has("workspace.platform.operate") &&
+    memberships.length > 1;
+  const pagePath = matchPath.replace(/\/+$/, "");
+  const schedulingPage =
+    ["/jobs", "/jobs/new", "/workflows", "/workflows/new", "/agents"].includes(pagePath) ||
+    (pagePath === "/settings" && matchHash === "personal/execution-accounts");
+  const selectionRequired =
+    multipleOrganizations &&
+    (!organizationId || capabilityState.data?.activeContextId !== `organization:${organizationId}`);
   const availableIdentities = WORKSPACE_IDENTITIES.filter((identity) =>
     canUseWorkspaceIdentity(identity, auth.role, local, capabilities, serverCapabilities),
   );
@@ -359,7 +378,20 @@ export function AppShell() {
         >
           <FederationContext.Provider value={capabilityState.data}>
             <PlatformBrandingContext.Provider value={platformBranding}>
-              <Outlet />
+              <SchedulingOrganizationRequired.Provider
+                value={
+                  selectionRequired ||
+                  capabilityState.status === "loading" ||
+                  capabilityState.status === "error"
+                }
+              >
+                {multipleOrganizations && schedulingPage && (
+                  <SchedulingOrganizationSelector
+                    memberIds={memberships.map((membership) => membership.organizationId)}
+                  />
+                )}
+                <Outlet />
+              </SchedulingOrganizationRequired.Provider>
             </PlatformBrandingContext.Provider>
           </FederationContext.Provider>
         </main>

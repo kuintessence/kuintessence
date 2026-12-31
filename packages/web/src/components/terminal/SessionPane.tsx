@@ -1,11 +1,12 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import type { TerminalSession } from "@kuintessence/shared/browser";
+import { apiErrorReason, type TerminalSession } from "@kuintessence/shared/browser";
+import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, ScrollText, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "../../lib/api-client";
+import { ApiError, api } from "../../lib/api-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
@@ -27,6 +28,7 @@ interface ExecResp {
 
 export function SessionPane({ session, closing, onClose }: SessionPaneProps) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -80,6 +82,11 @@ export function SessionPane({ session, closing, onClose }: SessionPaneProps) {
         busyRef.current = true;
         runExec(session, `${cmd}\n`, (out) => term.write(out.replace(/\n/g, "\r\n")))
           .catch((err) => {
+            if (err instanceof ApiError && apiErrorReason(err) === "TERMINAL_MAPPING_UNAVAILABLE") {
+              term.writeln(t("terminal.mappingEnded"));
+              void queryClient.invalidateQueries({ queryKey: ["terminal-sessions"] });
+              return;
+            }
             term.write(
               `\r\n\x1b[31m${toUserFacingError(err, t("terminal.commandFailed"))}\x1b[0m\r\n`,
             );

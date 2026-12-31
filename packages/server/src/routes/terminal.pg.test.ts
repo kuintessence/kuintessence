@@ -1,6 +1,14 @@
-import { afterAll, describe, expect, test } from "bun:test";
-import { createPgDb } from "@kuintessence/db";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  agents,
+  clusterExecutionAccounts,
+  createPgDb,
+  orgs,
+  userClusterAccountMappings,
+  users,
+} from "@kuintessence/db";
 import { AppError, ErrorCode } from "@kuintessence/shared";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import pino from "pino";
 import type { AuthzCheck, AuthzService, ShadowCheckInput } from "../authz/service";
@@ -14,7 +22,49 @@ const url = process.env.DATABASE_URL;
 if (!url || !/^\/kuintessence_unit_[a-z0-9_]+$/.test(new URL(url).pathname))
   throw new Error("Terminal tests require an isolated unit database");
 const db = createPgDb(url, { max: 3 });
-afterAll(() => db.$client.end());
+const terminalUserId = crypto.randomUUID();
+const providerOrgId = crypto.randomUUID();
+const agentAId = "terminal-agent-a";
+const agentBId = "terminal-agent-b";
+const secondMappingId = crypto.randomUUID();
+
+beforeAll(async () => {
+  await db.insert(orgs).values({ id: providerOrgId, name: "Terminal provider" });
+  await db.insert(users).values({ id: terminalUserId, email: "terminal@example.test" });
+  for (const agentId of [agentAId, agentBId]) {
+    await db.insert(agents).values({
+      agentId,
+      providerOrgId,
+      siteName: agentId,
+      schedulerType: "slurm",
+      schedulerVersion: "23.11",
+    });
+    const accountId = crypto.randomUUID();
+    await db.insert(clusterExecutionAccounts).values({
+      id: accountId,
+      providerOrgId,
+      agentId,
+      displayName: "Terminal account",
+      backendType: "unix",
+      username: "me",
+      uid: 2101,
+      gid: 2101,
+    });
+    await db.insert(userClusterAccountMappings).values({
+      id: agentId === agentBId ? secondMappingId : crypto.randomUUID(),
+      accountId,
+      userId: terminalUserId,
+      status: "approved",
+    });
+  }
+});
+
+afterAll(async () => {
+  await db.delete(agents).where(eq(agents.providerOrgId, providerOrgId));
+  await db.delete(users).where(eq(users.id, terminalUserId));
+  await db.delete(orgs).where(eq(orgs.id, providerOrgId));
+  await db.$client.end();
+});
 const terminal = () => new TerminalService(db, "test-terminal-cipher-key-at-least-32-chars", 7);
 const silent = pino({ level: "silent" });
 
@@ -48,8 +98,7 @@ function makeApp(
       sub: userEmail,
       email: principalEmail,
       role: principalRole,
-      userId:
-        options.principalUserId === undefined ? "user-terminal-admin" : options.principalUserId,
+      userId: options.principalUserId === undefined ? terminalUserId : options.principalUserId,
       orgId: options.principalOrgId ?? null,
       orgIds: options.principalOrgIds ?? [],
       memberships: [],
@@ -63,7 +112,7 @@ function makeApp(
       dispatcher,
       shellExecRegistry,
       authz,
-      resolveAgentProviderOrg: options.resolveAgentProviderOrg ?? (async () => "provider-terminal"),
+      resolveAgentProviderOrg: options.resolveAgentProviderOrg ?? (async () => providerOrgId),
       shellExecTimeoutMs: options.shellExecTimeoutMs,
     }),
   );
@@ -90,7 +139,7 @@ describe("terminal routes", () => {
     const dispatcher = new AgentDispatcher();
     const shellExecRegistry = new ShellExecRegistry();
     const service = terminal();
-    dispatcher.register("agent-a", {
+    dispatcher.register(agentAId, {
       push: (message) => {
         if (message.payload.case === "shellExecRequest") {
           shellExecRegistry.resolve(message.payload.value.requestId, {
@@ -111,7 +160,7 @@ describe("terminal routes", () => {
           sub: email,
           email,
           role: "platform_admin",
-          userId: "canonical-terminal-user",
+          userId: terminalUserId,
           orgId: null,
           orgIds: [],
           memberships: [],
@@ -124,7 +173,7 @@ describe("terminal routes", () => {
         createTerminalRoutes(service, {
           dispatcher,
           shellExecRegistry,
-          resolveAgentProviderOrg: async () => "provider-terminal",
+          resolveAgentProviderOrg: async () => providerOrgId,
         }),
       );
       return app;
@@ -135,14 +184,14 @@ describe("terminal routes", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         siteId: "site-a",
-        agentId: "agent-a",
+        agentId: agentAId,
         remoteUser: "me",
         authMethod: "key",
       }),
     });
     expect(created.status).toBe(201);
     const session = (await created.json()) as { id: string; userId: string };
-    expect(session.userId).toBe("canonical-terminal-user");
+    expect(session.userId).toBe(terminalUserId);
 
     const exec = await createApp("new-email@terminal.test").request(
       `/api/terminal/sessions/${session.id}/exec`,
@@ -182,8 +231,8 @@ describe("terminal routes", () => {
       },
       close: () => {},
     };
-    dispatcher.register("agent-a", agentA);
-    dispatcher.register("agent-b", agentB);
+    dispatcher.register(agentAId, agentA);
+    dispatcher.register(agentBId, agentB);
     const app = makeApp(dispatcher, shellExecRegistry);
 
     const created = await app.request("/api/terminal/sessions", {
@@ -191,7 +240,8 @@ describe("terminal routes", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         siteId: "site-b",
-        agentId: "agent-b",
+        agentId: agentBId,
+        mappingId: secondMappingId,
         remoteUser: "me",
         authMethod: "key",
       }),
@@ -210,6 +260,27 @@ describe("terminal routes", () => {
     expect(agentBPushes).toBe(1);
     const body = (await exec.json()) as { output: string };
     expect(body.output).toContain("from selected agent");
+
+    await db
+      .update(userClusterAccountMappings)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(userClusterAccountMappings.id, secondMappingId));
+    await expect(terminal().admitExec(terminalUserId, session.id, "pwd")).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    const expired = await app.request(`/api/terminal/sessions/${session.id}/exec`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ input: "pwd\n" }),
+    });
+    expect(expired.status).toBe(403);
+    expect(agentBPushes).toBe(1);
+    expect(await terminal().get(terminalUserId, session.id)).toMatchObject({
+      state: "closed",
+      reason: "TERMINAL_MAPPING_UNAVAILABLE",
+    });
+    const frames = await terminal().audit(terminalUserId, session.id);
+    expect(frames.map((frame) => frame.kind)).toEqual(["stdout", "stdin", "stdout", "exit"]);
   });
 
   test("create rejects when SpiceDB denies agent operate", async () => {
@@ -228,7 +299,7 @@ describe("terminal routes", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         siteId: "site-a",
-        agentId: "agent-a",
+        agentId: agentAId,
         remoteUser: "me",
         authMethod: "key",
       }),
@@ -236,9 +307,9 @@ describe("terminal routes", () => {
 
     expect(res.status).toBe(403);
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.resource).toEqual({ type: "agent", id: "agent-a" });
+    expect(calls[0]?.resource).toEqual({ type: "agent", id: agentAId });
     expect(calls[0]?.permission).toBe("operate");
-    expect(calls[0]?.subject.id).toBe("user-terminal-admin");
+    expect(calls[0]?.subject.id).toBe(terminalUserId);
     expect(calls[0]?.actorEmail).toBe("bound-terminal@terminal.test");
     expect(calls[0]?.context?.source).toBe("terminal-session-create");
   });
@@ -253,7 +324,7 @@ describe("terminal routes", () => {
       shadowCheck: async () => undefined,
     } as unknown as AuthzService;
     const dispatcher = new AgentDispatcher();
-    dispatcher.register("agent-a", noopChannel());
+    dispatcher.register(agentAId, noopChannel());
     const app = makeApp(dispatcher, new ShellExecRegistry(), authz, {
       principalRole: null,
     });
@@ -263,7 +334,7 @@ describe("terminal routes", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         siteId: "site-a",
-        agentId: "agent-a",
+        agentId: agentAId,
         remoteUser: "me",
         authMethod: "key",
       }),
@@ -285,7 +356,7 @@ describe("terminal routes", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         siteId: "site-a",
-        agentId: "agent-a",
+        agentId: agentAId,
         remoteUser: "me",
         authMethod: "key",
       }),
@@ -315,7 +386,7 @@ describe("terminal routes", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         siteId: "site-a",
-        agentId: "agent-a",
+        agentId: agentAId,
         remoteUser: "me",
         authMethod: "key",
       }),
@@ -334,7 +405,7 @@ describe("terminal routes", () => {
       }
     });
     const dispatcher = new AgentDispatcher();
-    dispatcher.register("agent-a", noopChannel());
+    dispatcher.register(agentAId, noopChannel());
     const app = makeApp(dispatcher, new ShellExecRegistry(), authz, {
       principalEmail: "bound-terminal@terminal.test",
       userEmail: "stale-token-terminal@terminal.test",
@@ -344,7 +415,7 @@ describe("terminal routes", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         siteId: "site-a",
-        agentId: "agent-a",
+        agentId: agentAId,
         remoteUser: "me",
         authMethod: "key",
       }),
@@ -376,21 +447,21 @@ describe("terminal routes", () => {
     });
     const dispatcher = new AgentDispatcher();
     const channel = noopChannel();
-    dispatcher.register("agent-a", channel);
+    dispatcher.register(agentAId, channel);
     const app = makeApp(dispatcher, new ShellExecRegistry(), authz);
     const created = await app.request("/api/terminal/sessions", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         siteId: "site-a",
-        agentId: "agent-a",
+        agentId: agentAId,
         remoteUser: "me",
         authMethod: "key",
       }),
     });
     expect(created.status).toBe(201);
     const session = (await created.json()) as { id: string };
-    dispatcher.unregister("agent-a", channel);
+    dispatcher.unregister(agentAId, channel);
 
     const exec = await app.request(`/api/terminal/sessions/${session.id}/exec`, {
       method: "POST",
@@ -407,11 +478,11 @@ describe("terminal routes", () => {
 
   test("off mode denies an ordinary user before creating a command session", async () => {
     const dispatcher = new AgentDispatcher();
-    dispatcher.register("agent-a", noopChannel());
+    dispatcher.register(agentAId, noopChannel());
     const app = makeApp(dispatcher, new ShellExecRegistry(), undefined, {
       principalRole: "user",
-      principalOrgId: "provider-terminal",
-      principalOrgIds: ["provider-terminal"],
+      principalOrgId: providerOrgId,
+      principalOrgIds: [providerOrgId],
     });
 
     const res = await app.request("/api/terminal/sessions", {
@@ -419,7 +490,7 @@ describe("terminal routes", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         siteId: "site-a",
-        agentId: "agent-a",
+        agentId: agentAId,
         remoteUser: "me",
         authMethod: "key",
       }),
@@ -430,11 +501,11 @@ describe("terminal routes", () => {
 
   test("off mode allows only an administrator of the Agent provider organization", async () => {
     const dispatcher = new AgentDispatcher();
-    dispatcher.register("agent-a", noopChannel());
+    dispatcher.register(agentAId, noopChannel());
     const matching = makeApp(dispatcher, new ShellExecRegistry(), undefined, {
       principalRole: "org_admin",
-      principalOrgId: "provider-terminal",
-      principalOrgIds: ["provider-terminal"],
+      principalOrgId: providerOrgId,
+      principalOrgIds: [providerOrgId],
     });
     const other = makeApp(dispatcher, new ShellExecRegistry(), undefined, {
       principalRole: "org_admin",
@@ -443,7 +514,7 @@ describe("terminal routes", () => {
     });
     const body = JSON.stringify({
       siteId: "site-a",
-      agentId: "agent-a",
+      agentId: agentAId,
       remoteUser: "me",
       authMethod: "key",
     });
@@ -474,7 +545,7 @@ describe("terminal routes", () => {
       requirePermission: async () => undefined,
     } as unknown as AuthzService;
     const dispatcher = new AgentDispatcher();
-    dispatcher.register("agent-a", noopChannel());
+    dispatcher.register(agentAId, noopChannel());
     const app = makeApp(dispatcher, new ShellExecRegistry(), authz, {
       principalRole: "org_admin",
       principalOrgId: "other-provider",
@@ -486,7 +557,7 @@ describe("terminal routes", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         siteId: "site-a",
-        agentId: "agent-a",
+        agentId: agentAId,
         remoteUser: "me",
         authMethod: "key",
       }),
@@ -499,7 +570,7 @@ describe("terminal routes", () => {
 
   test("exec timeout returns AGENT_OFFLINE instead of simulated output", async () => {
     const dispatcher = new AgentDispatcher();
-    dispatcher.register("agent-a", noopChannel());
+    dispatcher.register(agentAId, noopChannel());
     const app = makeApp(dispatcher, new ShellExecRegistry(), undefined, {
       shellExecTimeoutMs: 5,
     });
@@ -508,7 +579,7 @@ describe("terminal routes", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         siteId: "site-a",
-        agentId: "agent-a",
+        agentId: agentAId,
         remoteUser: "me",
         authMethod: "key",
       }),
@@ -533,10 +604,10 @@ describe("terminal routes", () => {
 test("another Server reads the encrypted audit, closes admission, and records an already admitted reply", async () => {
   const first = terminal(),
     second = terminal();
-  const owner = crypto.randomUUID();
+  const owner = terminalUserId;
   const session = await first.create(owner, {
     siteId: "site-a",
-    agentId: "agent-a",
+    agentId: agentAId,
     remoteUser: "me",
     authMethod: "key",
   });

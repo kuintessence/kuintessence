@@ -54,6 +54,7 @@ function resolveQueueContext(c: Context): QueueAccessContext {
       ErrorCode.VALIDATION_ERROR,
       "Select an active organization before reading queues",
       409,
+      { reason: "SCHEDULING_ORGANIZATION_REQUIRED" },
     );
   }
   const orgIds = activeOrgId ? [activeOrgId] : isPlatformWide ? [] : principal.orgIds;

@@ -1,9 +1,11 @@
 import { Button as FluentButton } from "@fluentui/react-components";
 import { Check, ChevronDown, Plus, ShieldCheck, Upload } from "lucide-react";
+import { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { statusLabel } from "../../lib/format";
 import { isLocalMode } from "../../lib/local-mode";
 import { cn } from "../../lib/utils";
+import { SchedulingOrganizationRequired } from "../SchedulingOrganization";
 import { useFluentAppearance } from "../ThemeProvider";
 import { Button } from "../ui/button";
 import {
@@ -152,6 +154,7 @@ export function JobActions({
 }: JobActionsProps) {
   const { t } = useTranslation();
   const fluent = useFluentAppearance();
+  const organizationRequired = useContext(SchedulingOrganizationRequired);
   return (
     <>
       {fluent ? (
@@ -194,7 +197,11 @@ export function JobActions({
         <DropdownMenuContent align="end">
           <DropdownMenuLabel>{t("jobs.moreOptions")}</DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={onImportJson} data-testid="jobs-submit-upload">
+          <DropdownMenuItem
+            disabled={organizationRequired}
+            onSelect={onImportJson}
+            data-testid="jobs-submit-upload"
+          >
             <Upload />
             {t("jobs.uploadJson")}
           </DropdownMenuItem>

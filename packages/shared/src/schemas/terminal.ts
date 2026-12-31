@@ -3,7 +3,15 @@ import { z } from "zod";
 export const TerminalAuthMethodEnum = z.enum(["password", "key", "kerberos"]);
 export const TerminalSessionStateEnum = z.enum(["opening", "open", "closed", "errored"]);
 
+// Older clients send just the Unix username. Stored sessions before mapping pinning
+// remain readable for history and audit.
+const mappingFields = {
+  mappingId: z.uuid().optional(),
+  mappingRequestedAt: z.iso.datetime().optional(),
+};
+
 export const TerminalSessionCreateSchema = z.object({
+  ...mappingFields,
   siteId: z.string().min(1).max(255),
   agentId: z.string().min(1).max(255),
   remoteUser: z
@@ -26,6 +34,7 @@ export const TerminalResizeSchema = z.object({
 });
 
 export const TerminalSessionSchema = z.object({
+  ...mappingFields,
   id: z.string().uuid(),
   userId: z.string(),
   siteId: z.string(),

@@ -4,7 +4,11 @@ import { FederationError } from "@kuintessence/shared/federation";
 import { Hono } from "hono";
 import type { AuthzCheck, AuthzService } from "../authz/service";
 import type { FederationClusterQueueService } from "../federation/cluster-queues";
-import { type BoundPrincipal, schedulingOrganizationId } from "../middleware/principal-binder";
+import {
+  type BoundPrincipal,
+  schedulingOrganizationContext,
+  schedulingOrganizationId,
+} from "../middleware/principal-binder";
 import { kqValidator } from "../middleware/validator";
 import type { PlacementOrchestrator } from "../services/placement-orchestrator";
 
@@ -38,6 +42,7 @@ export function createSchedulerRoutes(
 
   routes.post(
     "/scheduler/preview-placement",
+    schedulingOrganizationContext,
     kqValidator("json", JobSubmitSchema, "Invalid job preview body"),
     async (c) => {
       const data = c.req.valid("json");

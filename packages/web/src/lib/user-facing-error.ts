@@ -343,6 +343,19 @@ export function toUserFacingError(error: unknown, fallback?: string): string {
       ? "脚本修订与内容摘要不符，无法发布。请让作者重新保存脚本并提交审核。"
       : "The script revision failed its content check. Ask the author to save the script again and resubmit it for review.";
   }
+  if (
+    status === 409 &&
+    (code === "SCHEDULING_ORGANIZATION_REQUIRED" || reason === "SCHEDULING_ORGANIZATION_REQUIRED")
+  ) {
+    return lang === "zh"
+      ? "请先在页面上方选择当前机构，再查看可用队列或提交。"
+      : "Select an organization at the top of the page before viewing queues or submitting.";
+  }
+  if (status === 409 && code === "ORGANIZATION_CONTEXT_CHANGED") {
+    return lang === "zh"
+      ? "当前机构或登录账号已变更。请刷新页面，核对机构后重试。"
+      : "Your organization or account changed. Refresh the page and verify the organization before trying again.";
+  }
   if (status === 409 && reason === "ACCOUNT_MAPPING_CHANGED") {
     return lang === "zh"
       ? "申请已更新，请刷新后核对最新状态。"

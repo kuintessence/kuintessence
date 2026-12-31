@@ -15,7 +15,7 @@ import {
   Save,
   Send,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -50,6 +50,7 @@ import { parseWorkflowYaml } from "../../lib/workflow-parser";
 import { graphToYaml, workflowConnectionCount, yamlToGraph } from "../../lib/yaml-graph-sync";
 import type { AgentRow } from "../agents/AgentCard";
 import { DatasetLabels } from "../data-market/dataset-reference";
+import { SchedulingOrganizationRequired } from "../SchedulingOrganization";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -194,6 +195,7 @@ function WorkflowForm() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const activeOrganizationId = useActiveOrganizationId();
+  const organizationRequired = useContext(SchedulingOrganizationRequired);
   const [resourceNodeId, setResourceNodeId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const [initialDraft] = useState(() => {
@@ -583,6 +585,7 @@ function WorkflowForm() {
   }
   const inputIssue = inputBlocker();
   function submissionBlocker() {
+    if (organizationRequired) return t("workspace.chooseSchedulingOrganization");
     if (draftLoading || draftLoadError || checkingInputs)
       return t("workflows.creation.readinessChecking");
     if (!workflowName.trim()) return t("workflows.creation.nameRequired");

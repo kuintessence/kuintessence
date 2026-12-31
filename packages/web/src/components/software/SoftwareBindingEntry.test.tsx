@@ -168,7 +168,11 @@ async function settledCapabilities() {
 test("SoftwarePage permits platform binding writes without granting publication", async () => {
   render(<SoftwarePage />, { wrapper });
   await screen.findByTestId("spack-install-binding-editor");
-  expect(apiClient.api.get).toHaveBeenCalledWith("/me/capabilities");
+  expect(apiClient.api.get).toHaveBeenCalledWith(
+    "/me/capabilities",
+    undefined,
+    expect.any(AbortSignal),
+  );
   expect(screen.queryByTestId("software-create-spack-package-link")).toBeNull();
   expect(screen.queryByLabelText("Material manifest (JSON)")).toBeNull();
   expect(screen.queryByRole("tab", { name: "Lifecycle" })).toBeNull();

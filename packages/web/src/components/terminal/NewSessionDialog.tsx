@@ -1,9 +1,9 @@
-import type { TerminalSession } from "@kuintessence/shared/browser";
+import { apiErrorReason, type TerminalSession } from "@kuintessence/shared/browser";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "../../lib/api-client";
+import { ApiError, api } from "../../lib/api-client";
 import { listSandboxAccountMappings } from "../../lib/sandbox-client";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import type { AgentRow } from "../agents/AgentCard";
@@ -59,7 +59,9 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
     return (
       mapping.status === "approved" &&
       unexpired &&
+      !mapping.revokedAt &&
       account.enabled &&
+      !account.sharedService &&
       account.backendType === "unix" &&
       account.agentId === selectedAgent?.agentId &&
       Boolean(account.username)
@@ -100,13 +102,20 @@ export function NewSessionDialog({ open, onOpenChange, onCreated }: NewSessionDi
       const session = await api.post<TerminalSession>("/terminal/sessions", {
         siteId: selectedAgent.siteName,
         agentId: selectedAgent.agentId,
+        mappingId: selectedMapping.mapping.id,
+        mappingRequestedAt: selectedMapping.mapping.requestedAt,
         remoteUser: selectedMapping.account.username,
         authMethod: "key",
       });
       onCreated(session);
       close();
     } catch (err) {
-      setError(toUserFacingError(err, t("terminal.openFailed")));
+      if (err instanceof ApiError && apiErrorReason(err) === "TERMINAL_MAPPING_UNAVAILABLE") {
+        setError(t("terminal.accountUnavailable"));
+        void mappingsQ.refetch();
+      } else {
+        setError(toUserFacingError(err, t("terminal.openFailed")));
+      }
     } finally {
       setBusy(false);
     }
