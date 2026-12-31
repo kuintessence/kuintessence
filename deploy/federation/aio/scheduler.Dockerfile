@@ -1,6 +1,12 @@
 ARG KQ_SERVER_IMAGE
 ARG KQ_SCHEDULER_IMAGE
 FROM ${KQ_SERVER_IMAGE} AS tools
+# Only the registration tool needs the CLI dependencies.
+WORKDIR /app
+COPY bun.lock ./
+COPY packages/cli/package.json ./packages/cli/
+RUN --mount=type=bind,source=.npmrc,target=/app/.npmrc \
+    bun install --production --frozen-lockfile --ignore-scripts --filter @kuintessence/cli
 COPY packages/agent /app/packages/agent
 COPY packages/cli /app/packages/cli
 RUN bun build --compile --target=bun-linux-x64 /app/packages/cli/src/agent-registration-entry.ts --outfile=/out/kq-agent-admin

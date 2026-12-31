@@ -38,12 +38,7 @@ function writeManifest(directory, revision, agentVersion, bunVersion) {
   return manifest;
 }
 
-if (require.main === module) {
-  const [directory, revision] = process.argv.slice(2);
-  if (!directory || !/^(?:[a-f0-9]{40}|unknown)$/.test(revision ?? "")) {
-    throw new Error("Usage: bun scripts/build-agent-bundle.cjs <output-directory> <revision>");
-  }
-  mkdirSync(directory, { recursive: true });
+function compileBinaries(directory) {
   for (const target of TARGETS) {
     const result = spawnSync(
       process.execPath,
@@ -62,8 +57,25 @@ if (require.main === module) {
     if (result.error) throw result.error;
     if (result.status !== 0) throw new Error(`Agent compilation failed for ${target}`);
   }
-  const agent = JSON.parse(readFileSync(join(root, "packages/agent/package.json"), "utf8"));
-  writeManifest(directory, revision, agent.version, Bun.version);
+}
+
+if (require.main === module) {
+  const [directory, revision, mode] = process.argv.slice(2);
+  if (
+    !directory ||
+    !/^(?:[a-f0-9]{40}|unknown)$/.test(revision ?? "") ||
+    (mode && mode !== "--compile-only" && mode !== "--manifest-only")
+  ) {
+    throw new Error(
+      "Usage: bun scripts/build-agent-bundle.cjs <output-directory> <revision> [--compile-only | --manifest-only]",
+    );
+  }
+  mkdirSync(directory, { recursive: true });
+  if (mode !== "--manifest-only") compileBinaries(directory);
+  if (mode !== "--compile-only") {
+    const agent = JSON.parse(readFileSync(join(root, "packages/agent/package.json"), "utf8"));
+    writeManifest(directory, revision, agent.version, Bun.version);
+  }
 }
 
 module.exports = { TARGETS, writeManifest };

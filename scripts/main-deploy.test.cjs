@@ -24,6 +24,24 @@ function deploy(options = {}) {
   const bin = join(directory, "bin");
   for (const path of [remote, runner, source, bin]) mkdirSync(path);
   writeFileSync(join(source, "remote.sh"), script);
+  writeFileSync(join(source, "receive.sh"), readFileSync(join(root, "deploy/main/receive.sh")));
+  writeFileSync(
+    join(bin, "gh"),
+    '#!/bin/sh\nif [ "$STALE_MAIN" = true ]; then echo stale; else echo "$GITHUB_SHA"; fi\n',
+    { mode: 0o700 },
+  );
+  // Registry transfer is exercised end to end in relay-ci.sh.
+  writeFileSync(
+    join(source, "copy-image.sh"),
+    `set -eu
+if [ "$FAIL_RELAY_PUSH" = true ]; then exit 1; fi
+digest=$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)
+repository=$(echo "$1" | sed -e 's@^ghcr.io/@@' -e 's/:main$//')
+printf '%s linux/amd64 %s https://github.com/example/kuintessence ["sha256:%s"]\\n' "$1" "$GITHUB_SHA" "$digest" >> "$3/images.identities"
+echo "$1 $repository@sha256:$digest" >> "$3/digests"
+echo 1000000 >> "$3/expanded"
+`,
+  );
   if (!options.missingCompose) writeFileSync(join(source, "compose.yml"), "new compose");
   if (!options.noExample) writeFileSync(join(source, "env.example"), "new example");
   writeFileSync(join(remote, "compose.yml"), "old compose");
@@ -44,6 +62,11 @@ fs.writeFileSync(process.env.CALL_FILE, JSON.stringify({
 }));
 if (args.includes("-M")) {
   if (process.env.FAIL_TUNNEL === "true") process.exit(255);
+  if (process.env.RESET_ONCE === "true" && !fs.existsSync(process.env.RESET_FILE)) {
+    fs.writeFileSync(process.env.RESET_FILE, "reset");
+    console.error("Connection reset by peer");
+    process.exit(255);
+  }
   const socket = args[args.indexOf("-S") + 1];
   require("node:net").createServer().listen(socket, () => process.exit(0));
   return;
@@ -80,9 +103,13 @@ fs.appendFileSync(process.env.DOCKER_CALLS, JSON.stringify({ remote, args }) + "
 if (args[0] === "run") { process.stdout.write("relay-registry"); process.exit(0); }
 if (args[0] === "port") { process.stdout.write("127.0.0.1:51234"); process.exit(0); }
 if (args[0] === "exec") { process.stdout.write("10000 /var/lib/registry"); process.exit(0); }
-if (args[0] === "push") process.exit(process.env.FAIL_RELAY_PUSH === "true" ? 1 : 0);
 if (args[0] === "rm") { fs.writeFileSync(process.env.REGISTRY_REMOVED, "removed"); process.exit(0); }
 if (args[0] === "tag" || (args[0] === "image" && args[1] === "rm")) process.exit(0);
+if (remote && args[0] === "pull" && process.env.RESET_PULL === "true" && !fs.existsSync(process.env.RESET_FILE)) {
+  fs.writeFileSync(process.env.RESET_FILE, "reset");
+  console.error("Connection reset by peer");
+  process.exit(1);
+}
 if (args[0] === "pull") process.exit((remote ? process.env.FAIL_REMOTE_PULL : process.env.FAIL_PULL) === "true" ? 1 : 0);
 if (args[0] === "save") {
   if (process.env.FAIL_SAVE === "true") process.exit(1);
@@ -96,7 +123,7 @@ if (args[0] === "save") {
 } else if (args[0] === "image" && args[1] === "inspect") {
   if (!remote && process.env.FAIL_IMAGE_INSPECT === "true") process.exit(1);
   if (args[3] === "{{.Size}}") { process.stdout.write("1000000"); process.exit(0); }
-  const image = args.at(-1).replace(new RegExp("^127[.]0[.]0[.]1:[0-9]+/(.+):sha-[a-f0-9]{40}$"), "ghcr.io/$1:main");
+  const image = args.at(-1).replace(new RegExp("^127[.]0[.]0[.]1:[0-9]+/(.+)@sha256:[a-f0-9]{64}$"), "ghcr.io/$1:main");
   const digest = createHash("sha256").update(image).digest("hex");
   const layers = JSON.stringify(["sha256:" + (remote && process.env.WRONG_IMAGE_LAYERS === "true" ? "b".repeat(64) : digest)]);
   if (args[3] === "{{.Id}}") {
@@ -142,6 +169,8 @@ if (args[0] === "save") {
         DOCKER_CALLS: join(directory, "docker-calls"),
         REGISTRY_REMOVED: join(directory, "registry-removed"),
         TUNNEL_CLOSED: join(directory, "tunnel-closed"),
+        FAIL_RELAY_PUSH: "false",
+        RESET_FILE: join(directory, "reset"),
         SPACE_FILE: join(directory, "space-check"),
         ...options.env,
       },
@@ -190,6 +219,29 @@ describe("main SSH deployment", () => {
     expect(result.temporaryFiles).toEqual([]);
   });
 
+  test("a transient initial reset can recover before preparing images", () => {
+    const result = deploy({ env: { MAIN_IMAGE_TRANSPORT: "relay", RESET_ONCE: "true" } });
+    expect(result.status).toBe(0);
+    expect(result.files["deployed-args"]).toBe(`deploy --expected-revision ${revision}`);
+    expect(result.dockerCalls.filter((call) => call.args[0] === "run")).toHaveLength(1);
+  }, 15000);
+
+  test("a reset during prefetch retries before activation and reuses the relay", () => {
+    const result = deploy({ env: { MAIN_IMAGE_TRANSPORT: "relay", RESET_PULL: "true" } });
+    expect(result.status).toBe(0);
+    expect(result.dockerCalls.filter((call) => call.args[0] === "run")).toHaveLength(1);
+    expect(result.dockerCalls.filter((call) => call.args[0] === "pull")).toHaveLength(5);
+    expect(result.dockerCalls.filter((call) => call.args[0] === "tag")).toHaveLength(4);
+    expect(result.files.deployed).toBe(result.remote);
+  }, 15000);
+
+  test("a stale revision stops before connecting or retagging", () => {
+    const result = deploy({ env: { MAIN_IMAGE_TRANSPORT: "relay", STALE_MAIN: "true" } });
+    expect(result.status).not.toBe(0);
+    expect(result.call).toBeUndefined();
+    expect(result.dockerCalls).toHaveLength(0);
+  });
+
   test.each([
     "FAIL_TUNNEL",
     "FAIL_RELAY_PUSH",
@@ -202,7 +254,8 @@ describe("main SSH deployment", () => {
     expect(result.status).not.toBe(0);
     expect(result.files["compose.yml"]).toBe("old compose");
     expect(result.files.deployed).toBeUndefined();
-    expect(result.registryRemoved).toBe(true);
+    expect(result.registryRemoved).toBe(name !== "FAIL_TUNNEL");
+    if (name === "FAIL_TUNNEL") expect(result.dockerCalls).toHaveLength(0);
     expect(result.temporaryFiles).toEqual([]);
   });
 

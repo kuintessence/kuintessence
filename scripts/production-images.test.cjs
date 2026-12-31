@@ -35,6 +35,55 @@ test("AIO CI builds an opt-in offline artifact without publication or deployment
   ).toBe("error");
 });
 
+test("only a complete documentation diff from a successful main deployment can skip images", async () => {
+  const script = workflow.jobs.plan.steps.find((step) => step.id === "scope").with.script;
+  const baseline = "b".repeat(40);
+  const docs = { filename: "packages/server/AGENTS.md" };
+  async function publish(files, state = "success", eventName = "push") {
+    const outputs = {};
+    const repos = {
+      listDeployments: () => ({ data: [{ id: 1, task: "deploy", sha: baseline }] }),
+      listDeploymentStatuses: () => ({
+        data: [{ state, log_url: "https://github.com/example/repo/actions/runs/1/job/2" }],
+      }),
+      compareCommitsWithBasehead: ({ basehead }) => {
+        expect(basehead).toBe(`${baseline}...${revision}`);
+        return { data: { status: "ahead", files } };
+      },
+    };
+    const actions = {
+      getJobForWorkflowRun: () => ({
+        data: {
+          name: "Deploy main via SSH",
+          head_branch: "main",
+          head_sha: baseline,
+          workflow_name: workflow.name,
+          conclusion: "success",
+        },
+      }),
+    };
+    await runInNewContext(`(async () => { ${script} })()`, {
+      context: { eventName, workflow: workflow.name, sha: revision, repo: {} },
+      github: { rest: { repos, actions } },
+      core: {
+        setOutput: (name, value) => {
+          outputs[name] = value;
+        },
+        summary: { addRaw: () => ({ write() {} }) },
+      },
+    });
+    return outputs.publish;
+  }
+  expect(job.needs).toBe("plan");
+  expect(job.if).toBe("needs.plan.outputs.publish == 'true'");
+  expect(await publish([docs, { filename: "docs/ui-components.md" }])).toBe("false");
+  expect(await publish([docs, { filename: "packages/server/src/index.ts" }])).toBe("true");
+  expect(await publish([{ ...docs, previous_filename: "bun.lock" }])).toBe("true");
+  expect(await publish(Array(300).fill(docs))).toBe("true");
+  expect(await publish([docs], "failure")).toBe("true");
+  expect(await publish([docs], "success", "release")).toBe("true");
+});
+
 async function tags(eventName, ref, payload = {}, component = "server") {
   const outputs = {};
   await runInNewContext(`(async () => { ${resolver.with.script} })()`, {

@@ -10651,7 +10651,8 @@ async function disclosureExchangeFixture(kind: "disclosure-policy" | "disclosure
           f.source.signing.siteId,
           f.provider.signing.siteId,
         ]),
-      );
+      )
+      .orderBy(federationCommercialSubmissions.id);
   cleanup.push(async () => {
     await db.delete(auditLog).where(
       inArray(
@@ -12415,7 +12416,8 @@ async function casePublicationExchangeFixture() {
           f.source.signing.siteId,
           f.provider.signing.siteId,
         ]),
-      );
+      )
+      .orderBy(federationCommercialSubmissions.id);
   cleanup.push(async () => {
     await db.delete(auditLog).where(
       inArray(
