@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { type ApiOrganizationScope, api } from "../../lib/api-client";
-import { federationReadFailed } from "../../lib/federation-query-state";
+import { federationReadFailed, isGovernanceRejection } from "../../lib/federation-query-state";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -235,7 +235,9 @@ function PolicyPanel({
       setImportText("");
       void list.refetch();
     },
-    onError: () => setUnknown(true),
+    onError: (error) => {
+      if (!isGovernanceRejection(error)) setUnknown(true);
+    },
   });
   const { confirmDiscard } = useFederationNavigation();
   useFederationDraft(
@@ -486,14 +488,7 @@ function PolicyPanel({
           if (!open && !mutation.isPending && !unknown) setIntent(null);
         }}
       >
-        <DialogContent
-          onEscapeKeyDown={(event) => {
-            if (unknown || mutation.isPending) event.preventDefault();
-          }}
-          onInteractOutside={(event) => {
-            if (unknown || mutation.isPending) event.preventDefault();
-          }}
-        >
+        <DialogContent dismissible={!mutation.isPending && !unknown}>
           <DialogHeader>
             <DialogTitle>{t(`federation.governance.${intent?.action ?? "approve"}`)}</DialogTitle>
             <DialogDescription>
@@ -506,7 +501,11 @@ function PolicyPanel({
                 payload={intent.action === "approve" ? intent.payload : intent.row.payload}
               />
             ) : null}
-            {mutation.isError ? <p role="alert">{t("federation.saveFailed")}</p> : null}
+            {mutation.isError && mutation.variables === intent && !unknown ? (
+              <p role="alert" className="text-sm text-status-failed">
+                {t("federation.governance.rejected")}
+              </p>
+            ) : null}
           </DialogBody>
           <DialogFooter>
             <Button

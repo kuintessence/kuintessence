@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { type ApiOrganizationScope, api } from "../../lib/api-client";
-import { federationReadFailed } from "../../lib/federation-query-state";
+import { federationReadFailed, isGovernanceRejection } from "../../lib/federation-query-state";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -153,7 +153,9 @@ export function EvidenceCaseDetail({
       if (result) onClosed(result);
       else void materials.refetch();
     },
-    onError: () => setUnknown(true),
+    onError: (error) => {
+      if (!isGovernanceRejection(error)) setUnknown(true);
+    },
   });
   const refreshing = busy || mutation.isPending || read.isPending || materials.isFetching;
   const blocked = refreshing || materials.isError;
@@ -329,7 +331,7 @@ export function EvidenceCaseDetail({
           if (!open && !mutation.isPending && !unknown) setIntent(null);
         }}
       >
-        <DialogContent>
+        <DialogContent dismissible={!mutation.isPending && !unknown}>
           <DialogHeader>
             <DialogTitle>
               {t(intent === "close" ? "federation.evidence.close" : "federation.evidence.import")}
@@ -346,7 +348,15 @@ export function EvidenceCaseDetail({
           </DialogHeader>
           <DialogBody>
             <p className="break-all text-sm">{intent === "close" ? row.caseId : intent?.grantId}</p>
-            {mutation.isError ? <p role="alert">{t("federation.saveFailed")}</p> : null}
+            {mutation.isError && !unknown ? (
+              <p role="alert" className="text-sm text-status-failed">
+                {t(
+                  intent === "close"
+                    ? "federation.governance.rejected"
+                    : "federation.evidence.importRejected",
+                )}
+              </p>
+            ) : null}
           </DialogBody>
           <DialogFooter>
             <Button

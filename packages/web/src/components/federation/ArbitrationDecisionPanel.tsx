@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { type ApiOrganizationScope, api } from "../../lib/api-client";
+import { isGovernanceRejection } from "../../lib/federation-query-state";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -336,7 +337,9 @@ export function ArbitrationDecisionPanel({
       setUnknown(false);
       refresh();
     },
-    onError: () => setUnknown(true),
+    onError: (error) => {
+      if (!isGovernanceRejection(error)) setUnknown(true);
+    },
   });
   const decisionChanged =
     !!review &&
@@ -609,7 +612,7 @@ export function ArbitrationDecisionPanel({
           if (!open && !mutation.isPending && !unknown) setIntent(null);
         }}
       >
-        <DialogContent>
+        <DialogContent dismissible={!mutation.isPending && !unknown}>
           <DialogHeader>
             <DialogTitle>
               {t(
@@ -657,6 +660,11 @@ export function ArbitrationDecisionPanel({
                 {JSON.stringify(intent && "payload" in intent ? intent.payload : intent, null, 2)}
               </pre>
             </details>
+            {mutation.isError && mutation.variables === intent && !unknown ? (
+              <p role="alert" className="text-sm text-status-failed">
+                {t("federation.governance.rejected")}
+              </p>
+            ) : null}
           </DialogBody>
           <DialogFooter>
             <Button
