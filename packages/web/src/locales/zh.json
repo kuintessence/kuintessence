@@ -2068,6 +2068,7 @@
       "subtitle": "定义脚本输入和输出，在集群上试运行。",
       "back": "返回脚本库",
       "save": "保存草稿",
+      "saveAsDraft": "另存为私有草稿",
       "newRevision": "保存新修订",
       "saved": "脚本已保存",
       "delete": "删除脚本",

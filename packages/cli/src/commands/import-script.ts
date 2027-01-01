@@ -89,7 +89,10 @@ export function registerScriptImport(sw: Command): void {
   sw.command("import-script <repository> <commit> <path>")
     .description("Import a pinned Git file into the Sandbox script catalog")
     .requiredOption("--definition <file>", "Script metadata and I/O contract (JSON)")
-    .option("--asset <uuid>", "Append a revision to an existing script")
+    .option(
+      "--asset <uuid>",
+      "Append to a draft or save a separate private draft from a published script",
+    )
     .action(
       async (
         repository: string,

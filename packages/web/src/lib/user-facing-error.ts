@@ -338,6 +338,11 @@ export function toUserFacingError(error: unknown, fallback?: string): string {
       ? "没有满足条件的执行节点。请检查执行账号、队列和数据位置，并确认集群已安装所选运行环境。"
       : "No execution target matches. Check the execution account, queue and data location, and confirm that the selected runtime is installed on the cluster.";
   }
+  if (status === 422 && reason === "SCRIPT_VERSION_PUBLISHED") {
+    return lang === "zh"
+      ? "已有同名同版本的官方脚本。请在私有草稿中修改版本号，保存后重新提交审核。"
+      : "An official script with this name and version already exists. Change the version in a private draft, save it, and resubmit for review.";
+  }
   if (status === 422 && reason === "SCRIPT_REVISION_INVALID") {
     return lang === "zh"
       ? "脚本修订与内容摘要不符，无法发布。请让作者重新保存脚本并提交审核。"

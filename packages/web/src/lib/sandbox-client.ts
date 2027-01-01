@@ -45,6 +45,7 @@ export interface SandboxScriptRevision {
 }
 
 export interface SandboxScriptDetail {
+  canSave?: boolean;
   asset: SandboxScriptAsset;
   revisions: SandboxScriptRevision[];
   attestations: ScriptAttestation[];

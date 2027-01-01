@@ -1,4 +1,5 @@
-import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ApiError, type PlatformCapability } from "@kuintessence/shared/browser";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -9,8 +10,20 @@ vi.mock("./api-client", () => ({ api: { get: apiGet } }));
 
 import { setMobileManagementPolicy } from "./mobile-management-policy";
 import { useMeCapabilities } from "./platform-capabilities";
+import { createQueryClient } from "./query-client";
 
-function capabilities(values: Array<"workspace.provider.manage" | "workspace.provider.view">) {
+const organizationA = "00000000-0000-4000-8000-00000000000a";
+const organizationB = "00000000-0000-4000-8000-00000000000b";
+
+function capabilities(values: PlatformCapability[], organizationId?: string) {
+  const context = organizationId
+    ? {
+        id: `organization:${organizationId}`,
+        type: "organization",
+        organizationId,
+        membershipRole: values.includes("workspace.provider.manage") ? "admin" : "operator",
+      }
+    : { id: "personal", type: "personal" };
   return {
     principal: {
       userId: "00000000-0000-4000-8000-000000000001",
@@ -18,8 +31,8 @@ function capabilities(values: Array<"workspace.provider.manage" | "workspace.pro
       role: "user",
     },
     capabilities: values,
-    contexts: [{ id: "personal", type: "personal" }],
-    activeContextId: "personal",
+    contexts: [context],
+    activeContextId: context.id,
     devicePolicy: {
       highRiskMutations: "desktop-only",
       mobileMode: "observe-approve",
@@ -27,10 +40,7 @@ function capabilities(values: Array<"workspace.provider.manage" | "workspace.pro
   } as const;
 }
 
-function wrapper() {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0, refetchOnWindowFocus: false } },
-  });
+function wrapper(client = createQueryClient()) {
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -106,28 +116,82 @@ describe("useMeCapabilities", () => {
     localStorage.setItem("kq_email", "provider@test.local");
     localStorage.setItem("kq_session", "cookie");
     localStorage.setItem("kq_auth_revision", "session-1");
-    localStorage.setItem("kq_active_organization_id", "org-a");
+    localStorage.setItem("kq_active_organization_id", organizationA);
 
     let resolveOperator: ((value: unknown) => void) | undefined;
     const operatorResponse = new Promise((resolve) => {
       resolveOperator = resolve;
     });
     apiGet
-      .mockResolvedValueOnce(capabilities(["workspace.provider.view", "workspace.provider.manage"]))
+      .mockResolvedValueOnce(
+        capabilities(["workspace.provider.view", "workspace.provider.manage"], organizationA),
+      )
       .mockReturnValue(operatorResponse);
 
     const { result } = renderHook(() => useMeCapabilities(true), { wrapper: wrapper() });
     await waitFor(() => expect(result.current.status).toBe("ready"));
     expect(result.current.data?.capabilities).toContain("workspace.provider.manage");
 
-    localStorage.setItem("kq_active_organization_id", "org-b");
+    localStorage.setItem("kq_active_organization_id", organizationB);
     window.dispatchEvent(new Event("kq:active-organization-change"));
 
     await waitFor(() => expect(result.current.status).toBe("loading"));
     expect(result.current.data).toBeNull();
 
-    resolveOperator?.(capabilities(["workspace.provider.view"]));
+    resolveOperator?.(capabilities(["workspace.provider.view"], organizationB));
     await waitFor(() => expect(result.current.status).toBe("ready"));
     expect(result.current.data?.capabilities).not.toContain("workspace.provider.manage");
+  });
+
+  test("rechecks a 403 and drops a removed organization even if management survives elsewhere", async () => {
+    localStorage.setItem("kq_active_organization_id", organizationA);
+    const grants: PlatformCapability[] = ["workspace.provider.view", "workspace.provider.manage"];
+    apiGet.mockResolvedValue(capabilities(grants, organizationA));
+    const client = createQueryClient();
+    const { result, unmount } = renderHook(() => useMeCapabilities(true), {
+      wrapper: wrapper(client),
+    });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(localStorage.getItem("kq_active_organization_id")).toBe(organizationA);
+
+    apiGet.mockResolvedValue(capabilities(grants, organizationB));
+    const denied = new ApiError(403, "ACTIVE_ORGANIZATION_FORBIDDEN", "Membership removed");
+    const listAgents = vi.fn().mockRejectedValue(denied);
+    await act(async () => {
+      await expect(
+        client.fetchQuery({ queryKey: ["cp", "agents", organizationA], queryFn: listAgents }),
+      ).rejects.toBe(denied);
+    });
+    await waitFor(() => expect(localStorage.getItem("kq_active_organization_id")).toBeNull());
+    expect(listAgents).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(result.current.data?.activeContextId).toBe(`organization:${organizationB}`),
+    );
+    unmount();
+  });
+
+  test("a resource denial cannot remove a platform operator's valid organization selection", async () => {
+    localStorage.setItem("kq_active_organization_id", organizationA);
+    apiGet.mockResolvedValue({
+      ...capabilities(["workspace.platform.view", "workspace.platform.operate"]),
+      contexts: [{ id: "platform", type: "platform" }],
+      activeContextId: "platform",
+    });
+    const client = createQueryClient();
+    const { result, unmount } = renderHook(() => useMeCapabilities(true), {
+      wrapper: wrapper(client),
+    });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const denied = new ApiError(403, "FORBIDDEN", "Resource unavailable");
+    await expect(
+      client.fetchQuery({
+        queryKey: ["cp", "agents", organizationA],
+        queryFn: () => Promise.reject(denied),
+      }),
+    ).rejects.toBe(denied);
+    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
+    expect(result.current.status).toBe("ready");
+    expect(localStorage.getItem("kq_active_organization_id")).toBe(organizationA);
+    unmount();
   });
 });

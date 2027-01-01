@@ -53,12 +53,14 @@ function findCall(
 }
 
 beforeEach(() => {
+  vi.setSystemTime(new Date("2026-07-08T00:01:00.000Z"));
   localStorage.setItem("kq_token", "test-token");
   toastSuccess.mockReset();
   toastError.mockReset();
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
 });

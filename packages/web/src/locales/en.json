@@ -2085,6 +2085,7 @@
       "subtitle": "Define script inputs and outputs, then run a test on the cluster.",
       "back": "Back to scripts",
       "save": "Save draft",
+      "saveAsDraft": "Save as private draft",
       "newRevision": "Save revision",
       "saved": "Script saved",
       "delete": "Delete script",
