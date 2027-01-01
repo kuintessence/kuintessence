@@ -498,7 +498,12 @@ function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string 
     const operationOrganizationId = activeOrganizationId;
     setReviewingRequestId(request.id);
     try {
-      await dataMarketClient.reviewCpAccessRequest(request.id, decision);
+      if (decision.decision === "revoke") {
+        if (mobileReadOnly) return;
+        await dataMarketClient.revokeCpAccess(request.id, decision.reason);
+      } else {
+        await dataMarketClient.reviewCpAccessRequest(request.id, decision);
+      }
       await Promise.all([
         cache.invalidateQueries({
           queryKey: ["cp-data", operationOrganizationId, "access-requests"],
@@ -508,6 +513,9 @@ function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string 
           refetchType: requestStatus === "pending" ? "none" : "active",
         }),
       ]);
+      if (decision.decision === "revoke" && isCurrentView()) {
+        toast.success(t("cp.data.grantRevoked"));
+      }
       if (requestStatus === "pending" && isCurrentView()) {
         if (document.activeElement === document.body) requestsTitle.current?.focus();
         toast.success(t("cp.data.reviewed"));
@@ -957,9 +965,10 @@ function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string 
               <AccessRequestRow
                 key={`${activeOrganizationId}:${request.id}`}
                 organizationId={activeOrganizationId}
-                assetName={assetNames.get(request.assetId)}
+                assetName={request.assetName || assetNames.get(request.assetId)}
                 request={request}
                 onReview={review}
+                canRevoke={!mobileReadOnly}
                 disabled={reviewingRequestId !== null}
               />
             ))
@@ -1441,24 +1450,28 @@ function ImportList({
   );
 }
 
-type AccessDecision = Parameters<typeof dataMarketClient.reviewCpAccessRequest>[1];
+type AccessDecision =
+  | Parameters<typeof dataMarketClient.reviewCpAccessRequest>[1]
+  | { decision: "revoke"; reason: string };
 
 function AccessRequestRow({
   organizationId,
   assetName,
   request,
   onReview,
+  canRevoke,
   disabled,
 }: {
   organizationId: string;
   assetName?: string;
   request: DataAccessRequest;
+  canRevoke: boolean;
   onReview: (request: DataAccessRequest, decision: AccessDecision) => Promise<void>;
   disabled: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);
-  const [decision, setDecision] = useState<"approve" | "reject" | null>(null);
+  const [decision, setDecision] = useState<AccessDecision["decision"] | null>(null);
   const [reason, setReason] = useState("");
   const [expiry, setExpiry] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -1470,13 +1483,28 @@ function AccessRequestRow({
     enabled: expanded,
     queryKey: ["cp-data", organizationId, "access-request", request.id],
     queryFn: () => dataMarketClient.cpAccessRequest(request.id),
+    refetchInterval: ({ state }) => (state.data?.grant?.status === "active" ? 15_000 : false),
+    retry: false,
   });
   const capability = t(`cp.data.capability.${request.capability}`);
   const subject = t(`cp.data.subject.${request.subjectKind}`, { id: request.subjectId });
   const pending = request.status === "pending";
+  const grant = details.isSuccess ? details.data.grant : undefined;
+  const revocable =
+    canRevoke && expanded && grant?.status === "active" && request.status === "approved";
+
+  function grantLabel(approval: DataAccessRequest) {
+    if (!grant) return t("cp.data.grantInactive");
+    if (grant.status === "revoked") return t("cp.data.grantRevoked");
+    if (grant.status === "expired") return t("cp.data.grantExpired");
+    if (!approval.expiresAt) return t("dataMarket.noExpiry");
+    return t("dataMarket.expiresAt", {
+      time: new Date(approval.expiresAt).toLocaleString(i18n?.language),
+    });
+  }
 
   useEffect(() => {
-    if (decision === "reject") note.current?.focus();
+    if (decision === "reject" || decision === "revoke") note.current?.focus();
     if (decision === "approve") deadline.current?.focus();
   }, [decision]);
   useEffect(() => {
@@ -1495,7 +1523,9 @@ function AccessRequestRow({
   }
 
   async function confirm() {
-    if (!decision || disabled || !pending) return;
+    if (!decision || disabled) return;
+    if (decision === "revoke" && (!revocable || !reason.trim())) return;
+    if (decision !== "revoke" && !pending) return;
     const end = expiry ? new Date(expiry) : null;
     if (decision === "approve" && end && !(end.getTime() > Date.now())) {
       setError(t("cp.data.invalidExpiry"));
@@ -1503,17 +1533,26 @@ function AccessRequestRow({
     }
     setError(null);
     try {
-      await onReview(request, {
-        decision,
-        ...(decision === "approve" && end ? { expiresAt: end.toISOString() } : {}),
-        ...(decision === "reject" && reason.trim() ? { reason: reason.trim() } : {}),
-      });
+      if (decision === "revoke") {
+        await onReview(request, { decision, reason: reason.trim() });
+      } else {
+        await onReview(request, {
+          decision,
+          ...(decision === "approve" && end ? { expiresAt: end.toISOString() } : {}),
+          ...(decision === "reject" && reason.trim() ? { reason: reason.trim() } : {}),
+        });
+      }
       finish();
     } catch (cause) {
       setError(toUserFacingError(cause, t("cp.data.reviewFailed")));
     }
   }
 
+  const confirmationLabels = {
+    approve: "cp.data.confirmApprove",
+    reject: "cp.data.confirmReject",
+    revoke: "cp.data.confirmRevoke",
+  };
   return (
     <article
       className="space-y-2 py-4 text-sm [overflow-wrap:anywhere]"
@@ -1547,7 +1586,7 @@ function AccessRequestRow({
           data-testid="cp-data-access-request-detail"
         >
           <QueryFeedback query={details} onRetry={() => void details.refetch()} />
-          {details.data && (
+          {details.isSuccess && (
             <>
               <p>{t("cp.data.requestAsset", { id: details.data.assetId })}</p>
               <p>
@@ -1559,15 +1598,7 @@ function AccessRequestRow({
               {details.data.decisionReason && (
                 <p>{t("cp.data.requestDecision", { decision: details.data.decisionReason })}</p>
               )}
-              {details.data.status === "approved" && (
-                <p>
-                  {details.data.expiresAt
-                    ? t("dataMarket.expiresAt", {
-                        time: new Date(details.data.expiresAt).toLocaleString(i18n?.language),
-                      })
-                    : t("dataMarket.noExpiry")}
-                </p>
-              )}
+              {details.data.status === "approved" && <p>{grantLabel(details.data)}</p>}
             </>
           )}
         </div>
@@ -1587,7 +1618,17 @@ function AccessRequestRow({
           </Button>
         </div>
       )}
-      {pending && decision && (
+      {revocable && !decision && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => setDecision("revoke")}
+        >
+          {t("cp.data.revokeGrant")}
+        </Button>
+      )}
+      {decision && (decision === "revoke" ? revocable : pending) && (
         <form
           className="space-y-2"
           onSubmit={(event) => {
@@ -1617,9 +1658,10 @@ function AccessRequestRow({
             </label>
           ) : (
             <label className="grid gap-1 font-medium">
-              {t("cp.data.applicantReason")}
+              {t(decision === "revoke" ? "cp.data.revocationReason" : "cp.data.applicantReason")}
               <Textarea
                 ref={note}
+                required={decision === "revoke"}
                 maxLength={2000}
                 value={reason}
                 disabled={disabled}
@@ -1630,14 +1672,21 @@ function AccessRequestRow({
               />
             </label>
           )}
+          {decision === "revoke" && (
+            <p>{t("cp.data.revocationImpact", { subject, asset: assetName || request.assetId })}</p>
+          )}
           {error && (
             <p role="alert" ref={feedback} tabIndex={-1} className="text-status-failed">
               {error}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm" disabled={disabled}>
-              {t(decision === "approve" ? "cp.data.confirmApprove" : "cp.data.confirmReject")}
+            <Button
+              type="submit"
+              size="sm"
+              disabled={disabled || (decision === "revoke" && !reason.trim())}
+            >
+              {t(confirmationLabels[decision])}
             </Button>
             <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={finish}>
               {t("common.cancel")}

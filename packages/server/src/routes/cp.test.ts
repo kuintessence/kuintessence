@@ -2343,6 +2343,11 @@ describe("CP software operation routes", () => {
           return { requests: [], total: 0, limit: input.limit, offset: input.offset };
         },
         getProviderAccessRequest: async () => accessRequest,
+        revokeProviderAccess: async (actor, requestId, reason) => {
+          expect(actor.orgId).toBe("00000000-0000-4000-8000-000000000001");
+          expect(requestId).toBe("00000000-0000-4000-8000-000000000011");
+          expect(reason).toBe("end of project");
+        },
         reviewProviderAccessRequest: async (_actor, requestId, review) => {
           reviews.push({ requestId, review });
           return {
@@ -2366,6 +2371,14 @@ describe("CP software operation routes", () => {
         expiresAt: "2026-08-01T00:00:00.000Z",
       }),
     });
+    const revoke = (reason: string) =>
+      app.request("/api/cp/data/access-requests/00000000-0000-4000-8000-000000000011/revoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+      });
+    expect((await revoke("  ")).status).toBe(400);
+    expect((await revoke(" end of project ")).status).toBe(200);
     const invalid = await app.request("/api/cp/data/access-requests/request-1/review", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

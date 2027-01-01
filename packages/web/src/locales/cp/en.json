@@ -1060,6 +1060,13 @@
       "reject": "Return",
       "noReason": "No reason provided",
       "requestDecision": "Review note: {{decision}}",
+      "grantRevoked": "This grant was revoked",
+      "grantExpired": "This grant expired",
+      "grantInactive": "No current grant for this approval",
+      "revokeGrant": "Revoke access",
+      "revocationReason": "Reason for revocation (required, internal only)",
+      "revocationImpact": "Revoking this grant for {{subject}} on “{{asset}}” will cancel queued and running jobs that depend on it.",
+      "confirmRevoke": "Confirm revocation",
       "applicantReason": "Reason for return (optional, visible to applicant)",
       "confirmReject": "Confirm rejection",
       "importUnavailable": "Import service unavailable. Check the import list for progress.",
@@ -1135,7 +1142,7 @@
         "expired": "Expired"
       },
       "assets": "Data assets",
-      "desktopOnly": "You can view assets and review requests here. Use a computer to import data or manage assets and replicas.",
+      "desktopOnly": "You can view assets and review requests here. Use a computer to revoke access, import data, or manage assets and replicas.",
       "assetSearch": "Search by asset name or ID",
       "reviewStatus": "Review status",
       "reviewed": "Request reviewed"

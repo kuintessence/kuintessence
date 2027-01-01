@@ -12,12 +12,15 @@ export async function testKeys(siteId: string = crypto.randomUUID()) {
   const pair = await generateKeyPair("RS256");
   const keyId = `test-${siteId}`;
   const signing: FederationSigningKey = { siteId, keyId, privateKey: pair.privateKey };
+  // Some suites inject testNow while others verify freshly signed messages on the system clock.
+  const validUntil = new Date(Math.max(testNow.getTime(), Date.now()));
+  validUntil.setUTCFullYear(validUntil.getUTCFullYear() + 1);
   const verification: FederationVerificationKey = {
     siteId,
     keyId,
     publicKey: pair.publicKey,
     validFrom: new Date("2025-01-01T00:00:00.000Z"),
-    validUntil: new Date("2027-01-01T00:00:00.000Z"),
+    validUntil,
     revoked: false,
     allowedKinds: ["agreement", "delegation", "acceptance"],
   };

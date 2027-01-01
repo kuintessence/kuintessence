@@ -1,6 +1,8 @@
+import { ApiError } from "@kuintessence/shared/browser";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { nativeControl } from "../../lib/test-resource-field";
 import { LicenseEntitlementPanel, RuntimeAndMaterialPanel } from "./EcosystemGovernancePanels";
@@ -88,7 +90,7 @@ beforeEach(() => {
 vi.mock("../../lib/software-client", () => softwareClient);
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -130,10 +132,20 @@ test("submits a metadata-only consumer entitlement claim", async () => {
   fireEvent.change(nativeControl(screen.getByLabelText("software.license.evidenceSummary")), {
     target: { value: "Institutional entitlement confirmed" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "software.license.submitClaim" }));
+  const expiry = screen.getByLabelText("software.license.expiresAt");
+  fireEvent.change(expiry, { target: { value: "2000-01-01T10:00" } });
+  const submit = screen.getByRole("button", { name: "software.license.submitClaim" });
+  fireEvent.click(submit);
+  expect(document.activeElement).toBe(expiry);
+  expect(softwareClient.submitLicenseEntitlementClaim).not.toHaveBeenCalled();
+  const future = "2099-01-01T12:30";
+  fireEvent.change(expiry, { target: { value: future } });
+  fireEvent.click(submit);
+  fireEvent.click(submit);
   await waitFor(() =>
     expect(softwareClient.submitLicenseEntitlementClaim).toHaveBeenCalledWith(
       expect.objectContaining({
+        expiresAt: new Date(future).toISOString(),
         claimantId: "org-1",
         entitlement: "consumer-use",
         assetId: "12b8e2e3-2f8d-419f-b656-ce6a1ba8dce1",
@@ -141,6 +153,82 @@ test("submits a metadata-only consumer entitlement claim", async () => {
       expect.anything(),
     ),
   );
+  expect(softwareClient.submitLicenseEntitlementClaim).toHaveBeenCalledTimes(1);
+});
+
+test("reviews the selected evidence once and refreshes a conflicting decision", async () => {
+  const pending = {
+    id: "claim-1",
+    status: "pending",
+    assetId: "asset-1",
+    assetName: "Solver",
+    assetVersion: "1.0",
+    licenseSubject: "Solver license",
+    entitlement: "consumer-use",
+    claimantKind: "org",
+    claimantId: "org-1",
+    claimantOrgName: "Research",
+    submittedBy: "applicant",
+    submittedAt: "2026-01-01T00:00:00Z",
+    evidenceReference: "ticket-1",
+    evidenceSummary: "First agreement",
+    expiresAt: null,
+  };
+  const other = {
+    ...pending,
+    id: "claim-2",
+    evidenceReference: "ticket-2",
+    evidenceSummary: "Second agreement",
+    expiresAt: "2000-01-01T12:00:00Z",
+  };
+  const revoked = {
+    ...pending,
+    status: "revoked",
+    reviewedBy: "reviewer",
+    reviewedAt: "2026-01-02T00:00:00Z",
+    decisionReason: "Original approval",
+    revokedAt: "2026-01-03T00:00:00Z",
+    revokedBy: "manager",
+    revocationReason: "Agreement ended",
+  };
+  softwareClient.listLicenseEntitlementClaims
+    .mockResolvedValueOnce([pending, other])
+    .mockResolvedValue([revoked, other]);
+  softwareClient.decideLicenseEntitlementClaim.mockRejectedValue(
+    new ApiError(409, "VALIDATION_ERROR", "Conflict"),
+  );
+  render(<LicenseEntitlementPanel canReview canSubmit={false} />, { wrapper: wrapper() });
+  const [first, second] = await screen.findAllByRole("button", {
+    name: "software.license.viewClaim",
+  });
+  if (!first || !second) throw new Error("Both evidence records should be visible");
+  fireEvent.click(second);
+  expect(await screen.findByText("Second agreement")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "software.license.approve" })).toBeNull();
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent.click(first);
+  expect(await screen.findByText("First agreement")).toBeTruthy();
+  expect(screen.getByRole("dialog").textContent).toContain("Solver · 1.0");
+  fireEvent.change(screen.getByLabelText("software.license.reviewReason"), {
+    target: { value: " Verified scope " },
+  });
+  const approve = screen.getByRole("button", { name: "software.license.approve" });
+  fireEvent.click(approve);
+  fireEvent.click(approve);
+  await screen.findByText("software.license.status.revoked");
+  expect(softwareClient.decideLicenseEntitlementClaim).toHaveBeenCalledTimes(1);
+  expect(softwareClient.decideLicenseEntitlementClaim).toHaveBeenCalledWith(
+    "claim-1",
+    "approved",
+    "Verified scope",
+  );
+  expect(toast.error).toHaveBeenCalledWith("software.license.claimChanged");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(first);
+  expect(await screen.findByText("Original approval")).toBeTruthy();
+  expect(screen.getByText("Agreement ended")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "software.license.approve" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "software.license.revoke" })).toBeNull();
 });
 
 test("registers VASP metadata without accepting material bytes", async () => {

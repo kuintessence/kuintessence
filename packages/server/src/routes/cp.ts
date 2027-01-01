@@ -505,6 +505,20 @@ export function buildCpRouter(deps: CpRoutesDeps) {
     return c.json({ success: true, data });
   });
 
+  r.post("/data/access-requests/:requestId/revoke", async (c) => {
+    const scope = c.get("cpScope") as CpScope;
+    requireCpDataMutationOrganization(scope);
+    const { reason } = z
+      .strictObject({ reason: z.string().trim().min(1).max(2000) })
+      .parse(await c.req.json());
+    await requireDataMarket(deps).revokeProviderAccess(
+      cpDataActor(c, scope),
+      z.uuid().parse(c.req.param("requestId")),
+      reason,
+    );
+    return c.json({ success: true, data: null });
+  });
+
   r.get("/software/policies", async (c) => {
     const scope = c.get("cpScope") as CpScope;
     const items = await deps.consoleService.listSoftwarePolicies(scope);
@@ -1877,13 +1891,24 @@ function cpDataActor(c: Context, scope: CpScope) {
   if (!principal?.userId) {
     throw new AppError(ErrorCode.FORBIDDEN, "Authorization principal is not bound", 403);
   }
+  // A multi-organization scope may include operator-only memberships.
+  const role = principal.role as RoleName;
+  const managerOrgIds = hasRole(role, "org_admin")
+    ? scope.orgIds
+    : scope.orgIds.filter((orgId) =>
+        principal.memberships?.some(
+          (membership) =>
+            membership.orgId === orgId &&
+            (membership.role === "admin" || membership.role === "owner"),
+        ),
+      );
   return {
     userId: principal.userId,
-    role: principal.role as RoleName,
+    role,
     orgId:
       scope.activeOrganizationId ?? (scope.orgIds.length === 1 ? (scope.orgIds[0] ?? null) : null),
-    orgIds: scope.orgIds,
-    providerManagerOrgIds: scope.canManage ? scope.orgIds : [],
+    orgIds: managerOrgIds,
+    providerManagerOrgIds: managerOrgIds,
   };
 }
 

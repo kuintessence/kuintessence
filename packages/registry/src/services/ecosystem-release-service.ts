@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import {
   assertSpackMaterialReleasesAvailable,
+  auditLog,
   authzOutbox,
   dataAssets,
   dataAssetVersions,
@@ -8,6 +9,7 @@ import {
   ecosystemReleases,
   licensedMaterialMappings,
   licenseEntitlementClaims,
+  orgs,
   type PgDb,
   sandboxRuntimeContractBindings,
   sandboxRuntimeProfiles,
@@ -15,6 +17,7 @@ import {
   softwareAssets,
   usecasePackageRevisions,
   usecasePackages,
+  users,
   workflowTemplates,
 } from "@kuintessence/db";
 import {
@@ -38,7 +41,18 @@ import {
   usecase,
   workflowDsl,
 } from "@kuintessence/shared";
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import type { EcosystemOciReader, EcosystemOciReference } from "./ecosystem-oci-reader";
@@ -110,8 +124,8 @@ export const EntitlementClaimInputSchema = z.strictObject({
   claimantKind: z.enum(["org", "user"]),
   claimantId: z.string().min(1).max(255),
   providerOrgId: z.string().uuid().optional(),
-  evidenceReference: z.string().min(1).max(2048),
-  evidenceSummary: z.string().min(1).max(10_000),
+  evidenceReference: z.string().trim().min(1).max(2048),
+  evidenceSummary: z.string().trim().min(1).max(10_000),
   expiresAt: z.string().datetime().optional(),
 });
 export type EntitlementClaimInput = z.infer<typeof EntitlementClaimInputSchema>;
@@ -763,27 +777,89 @@ export class EcosystemReleaseService {
         403,
       );
     }
-    const [row] = await this.db
-      .insert(licenseEntitlementClaims)
-      .values({
-        ...parsed,
-        licenseSubject,
-        providerOrgId: parsed.providerOrgId ?? null,
-        expiresAt: parsed.expiresAt ? new Date(parsed.expiresAt) : null,
-        submittedBy: actor,
-      })
-      .returning();
-    if (!row)
-      throw new AppError(ErrorCode.INTERNAL_ERROR, "Entitlement claim creation failed", 500);
-    return row;
+    const claims = licenseEntitlementClaims;
+    const expiresAt = parsed.expiresAt ? new Date(parsed.expiresAt) : null;
+    return this.db.transaction(async (tx) => {
+      // Separate requests can refer to different evidence for the same entitlement.
+      const lockKey = `license-claim:${parsed.assetId.toLowerCase()}:${parsed.entitlement}:${parsed.claimantId}`;
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+      if (expiresAt && expiresAt.getTime() <= Date.now()) {
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Claim expiry must be in the future", 422, {
+          reason: "ENTITLEMENT_EXPIRY_INVALID",
+        });
+      }
+      const [duplicate] = await tx
+        .select({ id: claims.id })
+        .from(claims)
+        .where(
+          and(
+            eq(claims.assetId, parsed.assetId),
+            eq(claims.licenseSubject, licenseSubject),
+            eq(claims.entitlement, parsed.entitlement),
+            eq(claims.claimantKind, parsed.claimantKind),
+            eq(claims.claimantId, parsed.claimantId),
+            eq(claims.evidenceReference, parsed.evidenceReference),
+            eq(claims.evidenceSummary, parsed.evidenceSummary),
+            expiresAt ? eq(claims.expiresAt, expiresAt) : isNull(claims.expiresAt),
+            inArray(claims.status, ["pending", "approved"]),
+          ),
+        )
+        .limit(1);
+      if (duplicate) {
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Entitlement claim already exists", 409, {
+          reason: "ENTITLEMENT_CLAIM_DUPLICATE",
+        });
+      }
+      const [row] = await tx
+        .insert(claims)
+        .values({
+          ...parsed,
+          licenseSubject,
+          providerOrgId: parsed.providerOrgId ?? null,
+          expiresAt,
+          submittedBy: actor,
+        })
+        .returning();
+      if (!row)
+        throw new AppError(ErrorCode.INTERNAL_ERROR, "Entitlement claim creation failed", 500);
+      await tx.insert(auditLog).values({
+        actor,
+        action: "software.license_claim.submitted",
+        target: row.id,
+        diff: { after: { status: row.status, assetId: row.assetId, entitlement: row.entitlement } },
+      });
+      return row;
+    });
   }
 
   async listEntitlementClaims(status?: string) {
+    const claims = licenseEntitlementClaims;
     return this.db
-      .select()
-      .from(licenseEntitlementClaims)
-      .where(status ? eq(licenseEntitlementClaims.status, status) : undefined)
-      .orderBy(desc(licenseEntitlementClaims.submittedAt));
+      .select({
+        ...getTableColumns(claims),
+        assetName: softwareAssets.name,
+        assetVersion: softwareAssets.version,
+        claimantOrgName: orgs.name,
+        submittedByName: users.displayName,
+        revokedBy: auditLog.actor,
+        revocationReason: sql<string | null>`${auditLog.diff}->'after'->>'reason'`,
+      })
+      .from(claims)
+      .leftJoin(softwareAssets, eq(softwareAssets.id, claims.assetId))
+      .leftJoin(
+        orgs,
+        and(eq(claims.claimantKind, "org"), sql`${orgs.id}::text = ${claims.claimantId}`),
+      )
+      .leftJoin(users, sql`${users.id}::text = ${claims.submittedBy}`)
+      .leftJoin(
+        auditLog,
+        and(
+          eq(auditLog.action, "software.license_claim.revoked"),
+          sql`${auditLog.target} = ${claims.id}::text`,
+        ),
+      )
+      .where(status ? eq(claims.status, status) : undefined)
+      .orderBy(desc(claims.submittedAt));
   }
 
   async decideEntitlementClaim(
@@ -792,19 +868,51 @@ export class EcosystemReleaseService {
     actor: string,
     reason?: string,
   ) {
-    const [row] = await this.db
-      .update(licenseEntitlementClaims)
-      .set({
-        status,
-        reviewedBy: actor,
-        reviewedAt: sql`now()`,
-        decisionReason: reason ?? null,
-        revokedAt: status === "revoked" ? sql`now()` : null,
-      })
-      .where(eq(licenseEntitlementClaims.id, id))
-      .returning();
-    if (!row) throw new AppError(ErrorCode.NOT_FOUND, "Entitlement claim not found", 404);
-    return row;
+    const claims = licenseEntitlementClaims;
+    const expectedStatus = status === "revoked" ? "approved" : "pending";
+    const decisionReason = reason?.trim() || null;
+    return this.db.transaction(async (tx) => {
+      // Revocation has its own audit entry. Keep the original approval intact.
+      const [row] = await tx
+        .update(claims)
+        .set(
+          status === "revoked"
+            ? { status, revokedAt: sql`clock_timestamp()` }
+            : { status, reviewedBy: actor, reviewedAt: sql`clock_timestamp()`, decisionReason },
+        )
+        .where(
+          and(
+            eq(claims.id, id),
+            eq(claims.status, expectedStatus),
+            isNull(claims.revokedAt),
+            status === "approved" ? isNotNull(claims.assetId) : undefined,
+            status === "approved"
+              ? or(isNull(claims.expiresAt), gt(claims.expiresAt, sql`clock_timestamp()`))
+              : undefined,
+          ),
+        )
+        .returning();
+      if (!row) {
+        const [existing] = await tx.select({ id: claims.id }).from(claims).where(eq(claims.id, id));
+        if (!existing) throw new AppError(ErrorCode.NOT_FOUND, "Entitlement claim not found", 404);
+        throw new AppError(
+          ErrorCode.VALIDATION_ERROR,
+          "Claim changed or expired. Review the latest record.",
+          409,
+          {
+            reason: "ENTITLEMENT_CLAIM_CONFLICT",
+          },
+        );
+      }
+      await tx.insert(auditLog).values({
+        actor,
+        action: `software.license_claim.${status}`,
+        target: row.id,
+        createdAt: sql`clock_timestamp()`,
+        diff: { before: { status: expectedStatus }, after: { status, reason: decisionReason } },
+      });
+      return row;
+    });
   }
 
   async bindRuntimeContract(input: RuntimeContractBindingInput, actor: string) {

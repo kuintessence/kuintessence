@@ -545,8 +545,15 @@ Registry 普通 API 写入资产时，在同一事务内更新权限 outbox；�
 Registry 正式入口为 `POST /api/license-entitlement-claims`（经 Server 代理时加 `/software`），
 请求包含 `assetId`、`entitlement`、`claimantKind`、`claimantId`、证据引用和说明，建议设置
 `expiresAt`。算力中心 claim 还应填写 `providerOrgId`，并由对应组织管理员提交。
-平台管理员通过 `POST /api/license-entitlement-claims/<id>/approved` 审批，body 可含 `reason`；
-撤销用同一路径的 `/revoked`。审批按资产和主体匹配，不改变 signed policy；
+`expiresAt` 使用 UTC 时间，填写时须晚于当前时间。相同软件许可、主体、用途、证据与期限的
+待审或已批准声明重复提交返回 HTTP 409，不同证据独立记录。
+
+平台管理员通过 `GET /api/license-entitlement-claims` 核对软件版本、申请主体、提交人、
+期限和证据。使用 `POST /api/license-entitlement-claims/<id>/approved` 批准待审声明，
+同一路径的 `/rejected` 拒绝待审声明，`/revoked` 撤销已批准声明。请求体可含非敏感的
+`reason`。撤销保留原审核人、时间与意见，列表另返回撤销时间、撤销人和原因。
+状态冲突或批准已到期的声明返回 HTTP 409，客户端应重新读取记录。不存在的记录返回 HTTP 404。
+审批按资产和主体匹配，不改变 signed policy；
 `autoInstall: denied` 不能通过 entitlement 绕过。
 
 审批也不替代资产安装权限、Agent operate 权限、安装策略、受信 release、精确材料 binding

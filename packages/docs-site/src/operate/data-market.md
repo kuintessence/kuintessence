@@ -8,6 +8,8 @@ Compute Center 的数据管理员通过 `/cp/data` 管理 provider 数据资产�
 - `DataAssetVersion` 由 object commit 或 CP-local scan 产生，状态必须为可用才能投入调度。
 - location/replica 固定绑定 `agentId`、`siteId`、`clusterId`。调度时只选择 digest 一致、`verifiedAt` 距今不超过 24 小时的 `available` replica 所在中心。多个副本可增加候选中心，但仍受数据策略限制。
 - access request 按 capability 和 subject 审批。算力中心可在 `/cp/data` 查看详情并 approve/reject；审批会写入 grant 与授权投影。
+- 提供方管理员在电脑上打开当前机构的“访问权限审批”，筛选“已批准”，展开记录。确认资产、授权对象和有效期，点击“撤销授权”，填写内部原因并确认。系统保留已批准记录，单独显示授权状态，并取消依赖该授权的待执行和运行中作业。仅当前审批对应的有效授权可以撤销，重新批准后旧记录不能撤销新授权。其他用户的授权及独立的版本复制许可不变。
+- 启用 SpiceDB 强制授权时，已发布公开申请类资产的目录摘要沿用平台成员检查（`platform:root#software_view`）。公开发布不会为此类资产添加公共 `viewer` 或 `user` 关系。重新批准失效授权时恢复对应的主体关系。
 
 ## 三来源严格导入
 
@@ -75,9 +77,10 @@ GET /api/cp/data/imports
 GET /api/cp/data/access-requests
 GET /api/cp/data/access-requests/:requestId
 POST /api/cp/data/access-requests/:requestId/review
+POST /api/cp/data/access-requests/:requestId/revoke
 ```
 
-`review` 的 `decision` 只能为 `approve` 或 `reject`。下载、使用、派生和跨中心复制应按 request capability、资产 policy 和审计记录处理。
+`review` 的 `decision` 只能为 `approve` 或 `reject`。`revoke` 需要填写 `reason`（1 至 2000 个字符），按审批记录定位当前资产授权，不能通过旧审批撤销续批的授权。下载、使用、派生和跨中心复制应按 request capability、资产 policy 和审计记录处理。
 
 private `licensed-material` 的 owner 仍需单独申请 `use` 授权：
 

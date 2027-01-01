@@ -1059,6 +1059,13 @@
       "reject": "退回",
       "noReason": "未填写理由",
       "requestDecision": "审核意见：{{decision}}",
+      "grantRevoked": "本次授权已撤销",
+      "grantExpired": "本次授权已到期",
+      "grantInactive": "本次审批已无对应授权",
+      "revokeGrant": "撤销授权",
+      "revocationReason": "撤销原因（必填，仅供内部记录）",
+      "revocationImpact": "{{subject}}。撤销「{{asset}}」的本次授权后，系统将取消依赖此授权的待执行和运行中作业。",
+      "confirmRevoke": "确认撤销授权",
       "applicantReason": "退回原因（申请人可见，选填）",
       "confirmReject": "确认退回",
       "importUnavailable": "导入服务不可用。可在导入任务中查看进度。",
@@ -1134,7 +1141,7 @@
         "expired": "已过期"
       },
       "assets": "数据资产",
-      "desktopOnly": "手机可查看资产和审批申请。导入数据、管理资产和副本请用电脑。",
+      "desktopOnly": "手机可查看资产和审批申请。导入数据、管理资产和副本、撤销授权请用电脑。",
       "assetSearch": "搜索资产名称或编号",
       "reviewStatus": "审批状态",
       "reviewed": "申请已处理"

@@ -397,11 +397,11 @@ export class PgDataMarketRepository implements DataMarketRepository {
       : providerFilter;
     const [rows, totalRows] = await Promise.all([
       this.db
-        .select({ row: dataAccessRequests })
+        .select({ row: dataAccessRequests, assetName: dataAssets.name })
         .from(dataAccessRequests)
         .innerJoin(dataAssets, eq(dataAccessRequests.dataAssetId, dataAssets.id))
         .where(filter)
-        .orderBy(desc(dataAccessRequests.createdAt))
+        .orderBy(desc(dataAccessRequests.createdAt), desc(dataAccessRequests.id))
         .limit(input.limit)
         .offset(input.offset),
       this.db
@@ -411,7 +411,7 @@ export class PgDataMarketRepository implements DataMarketRepository {
         .where(filter),
     ]);
     return {
-      requests: rows.map(({ row }) => toAccessRequest(row)),
+      requests: rows.map(({ row, assetName }) => ({ ...toAccessRequest(row), assetName })),
       total: totalRows[0]?.total ?? 0,
     };
   }
@@ -528,11 +528,47 @@ export class PgDataMarketRepository implements DataMarketRepository {
 
   async getAccessRequest(requestId: string): Promise<DataAccessRequest | null> {
     const [row] = await this.db
-      .select()
+      .select({ request: dataAccessRequests, grant: dataGrants })
       .from(dataAccessRequests)
+      // Grant IDs are reused on reapproval. Never attach a later grant to an old receipt.
+      .leftJoin(
+        dataGrants,
+        and(
+          eq(dataAccessRequests.status, "approved"),
+          eq(dataGrants.dataAssetId, dataAccessRequests.dataAssetId),
+          isNull(dataAccessRequests.dataAssetVersionId),
+          isNull(dataGrants.dataAssetVersionId),
+          eq(dataGrants.subjectKind, dataAccessRequests.subjectKind),
+          eq(dataGrants.subjectId, dataAccessRequests.subjectId),
+          // Legacy renewals kept the initial start date.
+          sql`${dataGrants.startsAt} <= ${dataAccessRequests.decidedAt}`,
+          sql`${dataGrants.grantedBy} is not distinct from ${dataAccessRequests.decidedBy}`,
+          sql`${dataGrants.expiresAt} is not distinct from ${dataAccessRequests.expiresAt}`,
+          sql`not exists (
+            select 1 from ${dataAccessRequests} as later
+            where later.data_asset_id = ${dataAccessRequests.dataAssetId}
+              and later.data_asset_version_id is null
+              and later.subject_kind = ${dataAccessRequests.subjectKind}
+              and later.subject_id = ${dataAccessRequests.subjectId}
+              and later.status = 'approved'
+              and later.decided_at > ${dataAccessRequests.decidedAt}
+          )`,
+          sql`${dataGrants.capabilities} = jsonb_build_array(${dataAccessRequests.capability})`,
+        ),
+      )
       .where(eq(dataAccessRequests.id, requestId))
       .limit(1);
-    return row ? toAccessRequest(row) : null;
+    if (!row) return null;
+    const request = toAccessRequest(row.request);
+    if (row.grant) {
+      const { id, status, expiresAt } = toGrant(row.grant);
+      request.grant = {
+        id,
+        startsAt: row.grant.startsAt,
+        status: status === "active" && expiresAt && expiresAt <= new Date() ? "expired" : status,
+      };
+    }
+    return request;
   }
 
   async getAccessGrant(grantId: string): Promise<DataAccessGrant | null> {
@@ -634,7 +670,16 @@ export class PgDataMarketRepository implements DataMarketRepository {
         request.subjectKind,
         request.subjectId,
       );
-      const previousCapabilities = existingGrant?.capabilities ?? [];
+      if (input.review.expiresAt && input.review.expiresAt <= decidedAt) {
+        throw new AppError(
+          ErrorCode.VALIDATION_ERROR,
+          "Grant expiration must be in the future",
+          400,
+        );
+      }
+      // Expired and revoked rows have already lost their SpiceDB relationships.
+      const previousCapabilities =
+        existingGrant?.status === "active" ? existingGrant.capabilities : [];
       const grant = existingGrant
         ? await updateDataGrant(
             tx,
@@ -642,6 +687,7 @@ export class PgDataMarketRepository implements DataMarketRepository {
             request.capability,
             input.review,
             input.reviewedBy,
+            decidedAt,
           )
         : await createDataGrant(tx, request, input.review, input.reviewedBy, decidedAt);
       const capabilityChange = {
@@ -1305,7 +1351,7 @@ export class PgDataMarketRepository implements DataMarketRepository {
             eq(dataAccessRequests.status, "pending"),
           ),
         )
-        .orderBy(desc(dataAccessRequests.createdAt))
+        .orderBy(desc(dataAccessRequests.createdAt), desc(dataAccessRequests.id))
         .limit(1);
       if (pending) return toAccessRequest(pending);
       const [row] = await tx
@@ -1476,6 +1522,7 @@ async function findDataGrant(
         eq(dataGrants.subjectId, subjectId),
       ),
     )
+    .for("update")
     .limit(1);
   return row ? toGrant(row) : null;
 }
@@ -1512,10 +1559,12 @@ async function updateDataGrant(
   capability: string,
   review: DataAccessReviewInput,
   reviewedBy: string,
+  startsAt: Date,
 ): Promise<DataAccessGrant> {
   const [row] = await tx
     .update(dataGrants)
     .set({
+      startsAt,
       capabilities: [capability],
       status: "active",
       reason: review.reason ?? null,

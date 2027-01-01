@@ -1,6 +1,7 @@
+import { ApiError, apiErrorReason } from "@kuintessence/shared/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, FileKey2, ShieldAlert, Undo2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { FileKey2 } from "lucide-react";
+import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { useActiveOrganizationId } from "../../lib/active-organization";
@@ -10,10 +11,7 @@ import {
 } from "../../lib/sandbox-client";
 import {
   bindRuntimeContract,
-  decideLicenseEntitlementClaim,
-  type LicenseEntitlementClaim,
   listLicensedMaterialMappings,
-  listLicenseEntitlementClaims,
   listRuntimeContractBindings,
   listSpackCatalog,
   registerLicensedMaterialMapping,
@@ -24,10 +22,13 @@ import { useOrganizationContext } from "../../lib/use-organization-name";
 import { toUserFacingError } from "../../lib/user-facing-error";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { FormField } from "../ui/form-field";
 import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { PaginationControls } from "../ui/pagination-controls";
 import { ResourceSelectField } from "../ui/resource-select-field";
+import { ClaimReviewList, licenseClaimsKey } from "./ClaimReviewList";
+import { useSoftwareMutation } from "./use-software-mutation";
 
 interface LicenseEntitlementPanelProps {
   mapAction?: React.ReactNode;
@@ -71,13 +72,10 @@ export function LicenseEntitlementPanel({
   );
   const [evidenceReference, setEvidenceReference] = useState("");
   const [evidenceSummary, setEvidenceSummary] = useState("");
-  const claimsQ = useQuery({
-    queryKey: ["ecosystem-license-entitlement-claims"],
-    queryFn: listLicenseEntitlementClaims,
-    enabled: canReview,
-    retry: false,
-  });
-  const submit = useMutation({
+  const expiryInput = useRef<HTMLInputElement>(null);
+  const [expiryError, setExpiryError] = useState(false);
+  const [expiresAt, setExpiresAt] = useState("");
+  const submit = useSoftwareMutation({
     mutationFn: submitLicenseEntitlementClaim,
     onSuccess: () => {
       toast.success(t("software.license.claimSubmitted"));
@@ -85,22 +83,22 @@ export function LicenseEntitlementPanel({
       setAttempted(false);
       setEvidenceReference("");
       setEvidenceSummary("");
-      void client.invalidateQueries({ queryKey: ["ecosystem-license-entitlement-claims"] });
+      setExpiresAt("");
     },
-    onError: (error) =>
-      toast.error(toUserFacingError(error, t("software.governance.actionFailed"))),
-  });
-  const decide = useMutation({
-    mutationFn: ({ id, decision }: { id: string; decision: "approved" | "rejected" | "revoked" }) =>
-      decideLicenseEntitlementClaim(
-        id,
-        decision,
-        `Decision recorded in the platform governance workspace: ${decision}`,
-      ),
-    onSuccess: () =>
-      void client.invalidateQueries({ queryKey: ["ecosystem-license-entitlement-claims"] }),
-    onError: (error) =>
-      toast.error(toUserFacingError(error, t("software.governance.actionFailed"))),
+    onError: (error) => {
+      if (error instanceof ApiError && apiErrorReason(error) === "ENTITLEMENT_EXPIRY_INVALID") {
+        setExpiryError(true);
+      } else if (error instanceof ApiError && error.status === 409) {
+        toast.error(t("software.license.duplicateClaim"));
+      } else {
+        toast.error(toUserFacingError(error, t("software.governance.actionFailed")));
+      }
+    },
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: licenseClaimsKey }),
+        client.invalidateQueries({ queryKey: ["dashboard", "audit"] }),
+      ]),
   });
 
   const missing =
@@ -121,7 +119,15 @@ export function LicenseEntitlementPanel({
       document.getElementById(`claim-${missing}`)?.focus();
       return;
     }
+    // A partially entered date can have an empty value; never send that as indefinite.
+    const expiry = expiresAt ? new Date(expiresAt) : null;
+    if (expiryInput.current?.validity.badInput || (expiry && !(expiry.getTime() > Date.now()))) {
+      setExpiryError(true);
+      expiryInput.current?.focus();
+      return;
+    }
     submit.mutate({
+      ...(expiry ? { expiresAt: expiry.toISOString() } : {}),
       assetId,
       entitlement,
       claimantKind: "org",
@@ -281,7 +287,25 @@ export function LicenseEntitlementPanel({
                 aria-label={t("software.license.evidenceSummary")}
               />
             </label>
-            <div className="lg:col-span-2 flex flex-wrap items-center justify-end gap-2">
+            <FormField
+              label={t("software.license.expiresAt")}
+              description={t("software.license.expiryHint")}
+              error={expiryError && t("software.license.invalidExpiry")}
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  type="datetime-local"
+                  ref={expiryInput}
+                  value={expiresAt}
+                  onChange={(event) => {
+                    setExpiresAt(event.target.value);
+                    setExpiryError(false);
+                  }}
+                />
+              )}
+            </FormField>
+            <div className="flex flex-wrap items-center justify-end gap-2 lg:self-end">
               {directory.isError || organizations.isError ? (
                 <>
                   <span role="alert">{t("software.license.loadFailed")}</span>
@@ -305,7 +329,11 @@ export function LicenseEntitlementPanel({
                 type="submit"
                 size="sm"
                 disabled={
-                  !assets.length || !choices.length || directory.isError || organizations.isError
+                  submit.isPending ||
+                  !assets.length ||
+                  !choices.length ||
+                  directory.isError ||
+                  organizations.isError
                 }
               >
                 <FileKey2 />
@@ -315,96 +343,8 @@ export function LicenseEntitlementPanel({
           </fieldset>
         </form>
       ) : null}
-      {canReview ? (
-        <ClaimReviewList
-          claims={claimsQ.data ?? []}
-          loading={claimsQ.isLoading}
-          decide={decide.mutate}
-        />
-      ) : null}
+      {canReview && open ? <ClaimReviewList /> : null}
     </section>
-  );
-}
-
-function ClaimReviewList({
-  claims,
-  loading,
-  decide,
-}: {
-  claims: LicenseEntitlementClaim[];
-  loading: boolean;
-  decide: (input: { id: string; decision: "approved" | "rejected" | "revoked" }) => void;
-}) {
-  const { t } = useTranslation();
-  const readOnly = useMobileMutationBlocked("/software");
-  if (loading) return <p className="text-xs text-muted-foreground">{t("common.loading")}</p>;
-  if (claims.length === 0)
-    return (
-      <p data-flow-target="g18.n2" tabIndex={-1} className="text-xs text-muted-foreground">
-        {t("software.license.noClaims")}
-      </p>
-    );
-  return (
-    <div data-flow-target="g18.n2" tabIndex={-1} className="grid gap-2">
-      {claims.map((claim) => (
-        <article
-          key={claim.id}
-          className="flex flex-wrap items-center justify-between gap-2 border-border p-3"
-        >
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs">{claim.licenseSubject}</span>
-              <Badge
-                variant={
-                  claim.status === "approved"
-                    ? "succeeded"
-                    : claim.status === "pending"
-                      ? "outline"
-                      : "failed"
-                }
-              >
-                {claim.status}
-              </Badge>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {claim.entitlement}, {claim.claimantKind}:{claim.claimantId}
-            </p>
-          </div>
-          {readOnly ? null : claim.status === "pending" ? (
-            <div className="flex gap-1">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => decide({ id: claim.id, decision: "approved" })}
-              >
-                <Check />
-                {t("software.license.approve")}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => decide({ id: claim.id, decision: "rejected" })}
-              >
-                <ShieldAlert />
-                {t("software.license.reject")}
-              </Button>
-            </div>
-          ) : claim.status === "approved" ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => decide({ id: claim.id, decision: "revoked" })}
-            >
-              <Undo2 />
-              {t("software.license.revoke")}
-            </Button>
-          ) : null}
-        </article>
-      ))}
-    </div>
   );
 }
 

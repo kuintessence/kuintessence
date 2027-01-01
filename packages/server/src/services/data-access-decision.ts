@@ -5,7 +5,7 @@ import {
   type PgDb,
   type PgTransaction,
 } from "@kuintessence/db";
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, or } from "drizzle-orm";
 import { dataAssetGrantTuples } from "../authz/projection";
 import type { AuthzTuple } from "../authz/service";
 import { datasetSourceAuthority } from "../federation/dataset-authority";
@@ -89,37 +89,7 @@ export async function evaluateActiveDataAccess(
         ),
       );
 
-    const expiredGrants = grants.filter(
-      (grant) => grant.expiresAt !== null && grant.expiresAt <= now,
-    );
-    for (const grant of expiredGrants) {
-      await tx.update(dataGrants).set({ status: "expired" }).where(eq(dataGrants.id, grant.id));
-      await enqueueDeletes(
-        tx,
-        grant.dataAssetId,
-        grant.subjectKind,
-        grant.subjectId,
-        grant.capabilities,
-      );
-    }
-    const expiredPolicies = policies.filter(
-      (policy) => policy.expiresAt !== null && policy.expiresAt <= now,
-    );
-    for (const policy of expiredPolicies) {
-      await tx
-        .update(dataAccessPolicies)
-        .set({ status: "disabled", updatedAt: now })
-        .where(eq(dataAccessPolicies.id, policy.id));
-      if (policy.effect === "allow") {
-        await enqueueDeletes(
-          tx,
-          policy.dataAssetId,
-          policy.subjectKind,
-          policy.subjectId,
-          policy.capabilities,
-        );
-      }
-    }
+    await expireAccessRows(tx, grants, policies, now);
 
     const activePolicies = policies.filter(
       (policy) => policy.expiresAt === null || policy.expiresAt > now,
@@ -167,26 +137,63 @@ function allows(capabilities: string[], requested: "view" | "use"): boolean {
   );
 }
 
-type DbTransaction = Parameters<Parameters<PgDb["transaction"]>[0]>[0];
+type ExpiringRow = { id: string; expiresAt: Date | null };
 
-async function enqueueDeletes(
-  tx: DbTransaction,
-  assetId: string,
-  subjectKind: string,
-  subjectId: string,
-  capabilities: string[],
+export async function expireAccessRows(
+  tx: PgTransaction,
+  grants: readonly ExpiringRow[],
+  policies: readonly ExpiringRow[],
+  now: Date,
 ): Promise<void> {
-  const tuples = dataAssetGrantTuples({
-    assetId,
-    subjectKind,
-    subjectId,
-    capabilities,
-    operation: "delete",
-  });
+  const expired = (row: ExpiringRow) => row.expiresAt !== null && row.expiresAt <= now;
+  const grantIds = grants.filter(expired).map((grant) => grant.id);
+  const policyIds = policies.filter(expired).map((policy) => policy.id);
+  if (!grantIds.length && !policyIds.length) return;
+
+  // A renewal can reuse the row between the access check and this update.
+  // Only remove relationships for rows actually expired by this transaction.
+  const expiredGrants = grantIds.length
+    ? await tx
+        .update(dataGrants)
+        .set({ status: "expired" })
+        .where(
+          and(
+            inArray(dataGrants.id, grantIds),
+            eq(dataGrants.status, "active"),
+            lte(dataGrants.expiresAt, now),
+          ),
+        )
+        .returning()
+    : [];
+  const expiredPolicies = policyIds.length
+    ? await tx
+        .update(dataAccessPolicies)
+        .set({ status: "disabled", updatedAt: now })
+        .where(
+          and(
+            inArray(dataAccessPolicies.id, policyIds),
+            eq(dataAccessPolicies.status, "active"),
+            lte(dataAccessPolicies.expiresAt, now),
+          ),
+        )
+        .returning()
+    : [];
+  const expiredAllows = expiredPolicies.filter((policy) => policy.effect === "allow");
+  const tuples = [...expiredGrants, ...expiredAllows]
+    .filter((row) => row.dataAssetVersionId === null)
+    .flatMap((row) =>
+      dataAssetGrantTuples({
+        assetId: row.dataAssetId,
+        subjectKind: row.subjectKind,
+        subjectId: row.subjectId,
+        capabilities: row.capabilities,
+        operation: "delete",
+      }),
+    );
   await insertOutbox(tx, tuples);
 }
 
-async function insertOutbox(tx: DbTransaction, tuples: AuthzTuple[]): Promise<void> {
+async function insertOutbox(tx: PgTransaction, tuples: AuthzTuple[]): Promise<void> {
   if (tuples.length === 0) return;
   await tx.insert(authzOutbox).values(
     tuples.map((tuple) => ({

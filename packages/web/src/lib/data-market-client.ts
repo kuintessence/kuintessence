@@ -49,6 +49,20 @@ export interface DataAssetSummary {
   updatedAt: string;
 }
 
+export type DataCatalogAsset = Partial<DataAssetSummary> &
+  Pick<
+    DataAssetSummary,
+    | "id"
+    | "kind"
+    | "name"
+    | "description"
+    | "visibility"
+    | "lifecycle"
+    | "accessMode"
+    | "sensitivity"
+    | "tags"
+  >;
+
 export interface DataManifest {
   checksum: string;
   sizeBytes: number;
@@ -107,6 +121,8 @@ export interface DataAssetImport {
 }
 
 export interface DataAccessRequest {
+  assetName?: string;
+  grant?: { id: string; status: "active" | "revoked" | "expired" };
   id: string;
   assetId: string;
   requesterUserId: string;
@@ -296,7 +312,7 @@ export const dataMarketClient = {
     for (const [key, value] of Object.entries(query)) {
       if (value !== undefined) params.set(key, String(value));
     }
-    return request<{ assets: DataAssetSummary[]; limit: number; offset: number; total: number }>(
+    return request<{ assets: DataCatalogAsset[]; limit: number; offset: number; total: number }>(
       `/data-market/catalog${params.size ? `?${params.toString()}` : ""}`,
     );
   },
@@ -469,6 +485,11 @@ export const dataMarketClient = {
       { body: JSON.stringify(review), method: "POST" },
       idempotencyKey(),
     ),
+  revokeCpAccess: (requestId: string, reason: string) =>
+    request<null>(`/cp/data/access-requests/${requestId}/revoke`, {
+      body: JSON.stringify({ reason }),
+      method: "POST",
+    }),
   requestAccess: (assetId: string, reason: string | null) =>
     request<DataAccessRequest>(
       `/data-market/assets/${assetId}/access-requests`,
