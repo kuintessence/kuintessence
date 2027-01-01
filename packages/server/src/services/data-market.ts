@@ -56,6 +56,7 @@ export interface DataAsset {
   privateReadyVersions?: string[];
   matchingPrivateVersions?: string[];
   readyVersionCount?: number;
+  publicationReturn?: { feedback: string | null };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -149,6 +150,7 @@ export interface DataGrantCapabilityChange {
 }
 
 export interface PublicAssetReviewInput {
+  applicantFeedback?: string;
   decision: "approve" | "reject";
   reason: string;
 }

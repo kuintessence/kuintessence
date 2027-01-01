@@ -1,4 +1,7 @@
+import en from "../locales/en.json";
+import zh from "../locales/zh.json";
 import { isLocalMode } from "./local-runtime";
+import { softwareLicenseReasonKey } from "./software-availability-reason";
 
 type ErrorShape = {
   status?: unknown;
@@ -67,27 +70,6 @@ const softwarePrerequisites = new Map<string, Record<Language, string>>([
     {
       zh: "无法核对该软件版本的许可策略。请联系软件管理员检查已发布版本和许可策略，或更换用例。",
       en: "The license policy for this revision is unavailable. Ask the software administrator to check the published revision and policy, or choose a different use case.",
-    },
-  ],
-  [
-    "LICENSE_PROVIDER_ENTITLEMENT_REQUIRED",
-    {
-      zh: "算力中心缺少软件来源或安装授权。请联系算力中心管理员核实。",
-      en: "Ask the provider administrator to verify the software source and installation entitlements.",
-    },
-  ],
-  [
-    "LICENSE_CONSUMER_ENTITLEMENT_REQUIRED",
-    {
-      zh: "需要软件使用授权。请在软件生态的授权与发布管理中申请。",
-      en: "Request permission to use the software under Access and publishing management in the Software Center.",
-    },
-  ],
-  [
-    "LICENSE_ACCEPTANCE_REQUIRED",
-    {
-      zh: "使用该软件前需要确认许可条款。请在软件生态核对授权。",
-      en: "Review the software terms and confirm license acceptance in the Software Center.",
     },
   ],
   [
@@ -317,6 +299,11 @@ export function toUserFacingError(error: unknown, fallback?: string): string {
   if (status === 403 && reason) {
     const specific = softwarePrerequisites.get(reason);
     if (specific) return specific[lang];
+    const licenseKey = softwareLicenseReasonKey(reason);
+    if (licenseKey) {
+      const translations = lang === "en" ? en : zh;
+      return translations.software.availabilityReason[licenseKey];
+    }
   }
   if (effectiveCode === "MOBILE_HIGH_RISK_MUTATION_BLOCKED") return copy.desktopRequired;
   if (

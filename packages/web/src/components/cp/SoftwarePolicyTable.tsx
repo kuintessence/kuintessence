@@ -12,7 +12,7 @@ import type {
   SoftwareAvailabilityNode,
   SoftwareAvailabilityPreview,
 } from "../../lib/cp-client";
-import { softwareAvailabilityReason } from "../../lib/software-availability-reason";
+import { softwareAvailabilityReasons } from "../../lib/software-availability-reason";
 import {
   useCpSaveAgentSoftwarePolicy,
   useCpSaveClusterSoftwarePolicy,
@@ -861,13 +861,13 @@ function AvailabilityColumn({
       </div>
       <div className="space-y-2">
         {nodes.slice(0, 8).map((node) => (
-          <div key={node.agentId} className=" p-2 text-xs">
+          <div key={node.agentId} className="min-w-0 p-2 text-xs [overflow-wrap:anywhere]">
             <div className="font-mono">{node.agentId}</div>
             <div className="text-muted-foreground">{node.siteName}</div>
             {node.reasons.length > 0 ? (
-              <ul className="mt-1 list-inside list-disc text-status-failed">
-                {node.reasons.map((reason) => (
-                  <li key={reason}>{softwareAvailabilityReason(reason, t)}</li>
+              <ul className="mt-1 list-disc space-y-1 ps-4 text-status-failed">
+                {softwareAvailabilityReasons(node.reasons, t).map((label) => (
+                  <li key={label}>{label}</li>
                 ))}
               </ul>
             ) : null}

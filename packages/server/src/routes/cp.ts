@@ -45,7 +45,6 @@ import {
 import type {
   CpDataImportInput,
   DataAccessReviewInput,
-  DataAssetInput,
   DataMarketService,
 } from "../services/data-market";
 import type { ModuleInventoryService } from "../services/module-inventory";
@@ -248,6 +247,12 @@ const AgentCertRevokeSchema = z.object({
   reason: z.string().trim().min(1).max(500).optional(),
 });
 
+// A platform administrator can also submit through the provider review queue.
+// The caller cannot choose a published lifecycle or place a non-public asset in that queue.
+const CpDataAssetInputSchema = DataMarketAssetInputSchema.extend({
+  lifecycle: z.literal("reviewing").optional(),
+}).refine((asset) => !asset.lifecycle || asset.visibility === "public");
+
 const CpDataPageQuerySchema = z
   .object({
     limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -348,7 +353,7 @@ export function buildCpRouter(deps: CpRoutesDeps) {
   r.post("/data/assets", async (c) => {
     const service = requireDataMarket(deps);
     const scope = c.get("cpScope") as CpScope;
-    const body = DataMarketAssetInputSchema.parse(await c.req.json());
+    const body = CpDataAssetInputSchema.parse(await c.req.json());
     const providerOrgId = requireCpDataMutationOrganization(scope);
     if (body.providerOrgId && body.providerOrgId !== providerOrgId) {
       throw new AppError(
@@ -362,7 +367,7 @@ export function buildCpRouter(deps: CpRoutesDeps) {
       {
         ...body,
         providerOrgId,
-      } as DataAssetInput,
+      },
       requireCpIdempotencyKey(c),
     );
     return c.json({ success: true, data: asset }, 201);

@@ -85,7 +85,7 @@ export function DataMarketPage({
     if (!input) return;
     function revealCatalog(event: Event) {
       const step = (event as CustomEvent<string>).detail;
-      if (!["g04.n1", "g04.n2", "g04.n3"].includes(step)) return;
+      if (!["g04.n1", "g04.n2", "g04.n3", "g09.n5"].includes(step)) return;
       setScope("catalog");
       setPage(0);
       setSelectedId(null);
@@ -934,6 +934,7 @@ function DataAssetDetail({
     setRequestError(null);
     try {
       await onRequest(reason.trim());
+      setReason("");
     } catch (error) {
       setRequestError(toUserFacingError(error, t("dataMarket.requestFailed")));
     }
@@ -1169,6 +1170,9 @@ function DataAssetDetail({
           <div className="space-y-2">
             <FormField
               label={t(rejected ? "dataMarket.supplementReason" : "dataMarket.accessReason")}
+              description={
+                asset.visibility === "public" ? t("dataMarket.personalAccess") : undefined
+              }
             >
               {(field) => (
                 <Textarea

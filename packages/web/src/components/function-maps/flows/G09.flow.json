@@ -8,9 +8,15 @@
   "steps": [
     {
       "id": "g09.n2",
-      "label": "数据资产",
-      "description": "新建或选择所属资产",
-      "href": "/cp/data"
+      "label": "资产与范围",
+      "description": "新建时选择发布范围",
+      "href": "/cp/data#data-assets"
+    },
+    {
+      "id": "g09.n4",
+      "label": "公开审核",
+      "description": "由平台审核目录发布",
+      "href": "/operations#governance"
     },
     {
       "id": "g09.n1",
@@ -25,23 +31,33 @@
       "href": "/cp/data"
     },
     {
-      "id": "g09.n4",
-      "label": "发布与审批",
-      "description": "设置范围并审核申请",
-      "href": "/cp/data#data-requests"
+      "id": "g09.n5",
+      "label": "数据目录",
+      "description": "查找资产并申请使用",
+      "href": "/data-market"
     },
     {
-      "id": "g09.n5",
-      "label": "消费目录",
-      "description": "查看目标机构可见版本",
-      "href": "/data-market"
+      "id": "g09.n6",
+      "label": "访问审批",
+      "description": "处理申请或撤销授权",
+      "href": "/cp/data#data-requests"
     }
   ],
   "paths": [
     {
       "from": "g09.n2",
+      "to": "g09.n4",
+      "label": "申请公开"
+    },
+    {
+      "from": "g09.n4",
       "to": "g09.n1",
-      "label": "选定资产"
+      "label": "审核通过"
+    },
+    {
+      "from": "g09.n2",
+      "to": "g09.n1",
+      "label": "组织内"
     },
     {
       "from": "g09.n1",
@@ -50,13 +66,13 @@
     },
     {
       "from": "g09.n3",
-      "to": "g09.n4",
-      "label": "发布"
+      "to": "g09.n5",
+      "label": "核对目录"
     },
     {
-      "from": "g09.n4",
-      "to": "g09.n5",
-      "label": "可见"
+      "from": "g09.n5",
+      "to": "g09.n6",
+      "label": "提交申请"
     }
   ]
 }

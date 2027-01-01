@@ -9,13 +9,13 @@
     {
       "id": "g04.n1",
       "label": "发现数据",
-      "description": "按名称查找数据版本",
+      "description": "按名称或编号查找资产",
       "href": "/data-market"
     },
     {
       "id": "g04.n2",
       "label": "申请访问",
-      "description": "选定版本，填写用途",
+      "description": "选择资产，填写用途",
       "href": "/data-market"
     },
     {

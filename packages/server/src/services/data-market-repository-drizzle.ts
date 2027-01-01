@@ -170,7 +170,28 @@ export class PgDataMarketRepository implements DataMarketRepository {
         .offset(query.offset),
       this.db.select({ total: count() }).from(dataAssets).where(filter),
     ]);
-    return { assets: rows.map(toAsset), total: totalRows[0]?.total ?? 0 };
+    const assets = rows.map((row) => {
+      const asset = toAsset(row);
+      const review = row.metadata.publicationReview;
+      // Keep internal reasons and reviewer identities out of both the catalog and provider UI.
+      if (
+        row.visibility === "public" &&
+        row.lifecycle === "draft" &&
+        review &&
+        typeof review === "object" &&
+        "decision" in review &&
+        review.decision === "reject"
+      ) {
+        asset.publicationReturn = {
+          feedback:
+            "applicantFeedback" in review && typeof review.applicantFeedback === "string"
+              ? review.applicantFeedback
+              : null,
+        };
+      }
+      return asset;
+    });
+    return { assets, total: totalRows[0]?.total ?? 0 };
   }
 
   async readyVersionSummaries(assetIds: string[]) {
@@ -790,7 +811,7 @@ export class PgDataMarketRepository implements DataMarketRepository {
         .select()
         .from(dataAssets)
         .where(filter)
-        .orderBy(desc(dataAssets.updatedAt))
+        .orderBy(desc(dataAssets.updatedAt), desc(dataAssets.id))
         .limit(query.limit)
         .offset(query.offset),
       this.db.select({ total: count() }).from(dataAssets).where(filter),
@@ -843,6 +864,10 @@ export class PgDataMarketRepository implements DataMarketRepository {
             ...asset.metadata,
             publicationReview: {
               decision: input.review.decision,
+              applicantFeedback:
+                input.review.decision === "reject"
+                  ? (input.review.applicantFeedback ?? null)
+                  : null,
               reason: input.review.reason,
               reviewedBy: input.reviewedBy,
               reviewedAt: reviewedAt.toISOString(),

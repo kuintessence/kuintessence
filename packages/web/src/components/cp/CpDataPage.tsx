@@ -24,6 +24,7 @@ import { FunctionMaps } from "../function-maps/FunctionMaps";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { CardContent, CardHeader } from "../ui/card";
+import { FormField } from "../ui/form-field";
 import { Input, Textarea } from "../ui/input";
 import { NativeSelect } from "../ui/native-select";
 import { PageHeader } from "../ui/page";
@@ -82,6 +83,9 @@ export function CpDataPage() {
 
 function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string | null }) {
   const [name, setName] = useState("");
+  const [visibility, setVisibility] = useState<"organization" | "public">("organization");
+  const [description, setDescription] = useState("");
+  const createAttempt = useRef<{ binding: string; key: string } | null>(null);
   const { t } = useTranslation();
   const cache = useQueryClient();
   const isCurrentView = useWorkspaceGuard();
@@ -151,6 +155,8 @@ function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string 
     queryKey: ["cp-data", activeOrganizationId, "assets", assetQuery, assetPage],
     queryFn: () =>
       dataMarketClient.cpAssets({ ...pageBounds(assetPage), query: assetQuery || undefined }),
+    refetchInterval: ({ state }) =>
+      state.data?.assets.some((item) => item.lifecycle === "reviewing") ? 15_000 : false,
   });
   const asset = assets.isSuccess
     ? assets.data.assets.find((item) => item.id === assetId)
@@ -293,15 +299,41 @@ function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string 
   }
 
   async function createAsset(): Promise<void> {
-    if (!name.trim() || !activeOrganizationId || assets.isError || isCreatingAsset) return;
+    if (
+      !name.trim() ||
+      !activeOrganizationId ||
+      assets.isError ||
+      isCreatingAsset ||
+      isImporting ||
+      mobileReadOnly ||
+      !isCurrentView()
+    )
+      return;
     if (!confirmAssetChange()) return;
     const operationOrganizationId = activeOrganizationId;
     setIsCreatingAsset(true);
     try {
-      const created = await dataMarketClient.createCpAsset({
+      const input = {
         name: name.trim(),
-        visibility: "organization",
-      });
+        visibility,
+        providerOrgId: operationOrganizationId,
+        accessMode: "request" as const,
+        ...(visibility === "public" && {
+          lifecycle: "reviewing" as const,
+          description: description.trim() || null,
+        }),
+      };
+      const binding = JSON.stringify(input);
+      if (createAttempt.current?.binding !== binding) {
+        createAttempt.current = { binding, key: crypto.randomUUID() };
+      }
+      const created = await dataMarketClient.createCpAsset(input, createAttempt.current.key);
+      createAttempt.current = null;
+      void cache.invalidateQueries({ queryKey: ["data-market", "catalog"] });
+      if (created.lifecycle === "reviewing") {
+        void cache.invalidateQueries({ queryKey: ["data-market", "review-publications"] });
+        void cache.invalidateQueries({ queryKey: ["platform-operations-attention"] });
+      }
       await cache.invalidateQueries({ queryKey: ["cp-data", operationOrganizationId, "assets"] });
       if (!isCurrentView()) return;
       setAssetSearch("");
@@ -309,7 +341,11 @@ function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string 
       setAssetPage(0);
       selectAsset(created.id);
       setName("");
-      toast.success(t("cp.data.created"));
+      setVisibility("organization");
+      setDescription("");
+      toast.success(
+        t(created.lifecycle === "reviewing" ? "cp.data.reviewSubmitted" : "cp.data.created"),
+      );
     } catch (error) {
       if (isCurrentView()) {
         toast.error(toUserFacingError(error, t("cp.data.failed")));
@@ -520,6 +556,17 @@ function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string 
         if (document.activeElement === document.body) requestsTitle.current?.focus();
         toast.success(t("cp.data.reviewed"));
       }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409 && isCurrentView()) {
+        toast.error(t("cp.data.reviewChanged"));
+        await Promise.all([
+          accessRequests.refetch(),
+          cache.invalidateQueries({
+            queryKey: ["cp-data", operationOrganizationId, "access-request", request.id],
+          }),
+        ]);
+      }
+      throw error;
     } finally {
       setReviewingRequestId(null);
     }
@@ -535,25 +582,72 @@ function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string 
   const assetPanel = (
     <div key="assets" className="min-w-0 space-y-5">
       <section>
-        <CardHeader className="pt-0">
+        <CardHeader className="flex-row items-center justify-between pt-0">
           <h2
             tabIndex={-1}
-            data-flow-target="g09.n2"
+            id="data-assets"
+            data-flow-target="g09.n2 g09.n4"
             data-flow-fallback="g09.n1 g09.n3"
             className="kq-section-title flex min-h-9 items-center gap-2 text-base font-semibold [&_svg]:size-5"
           >
             <Database /> {t("cp.data.assets")}
           </h2>
+          {assets.isSuccess && (
+            <RefreshButton
+              label={t("cp.data.refreshAssets")}
+              disabled={assets.isFetching || isCreatingAsset || isImporting}
+              onClick={() => void assets.refetch()}
+            />
+          )}
         </CardHeader>
         <CardContent className="space-y-3">
           {!mobileReadOnly && (
-            <div className="flex items-center gap-2">
-              <Input
-                aria-label={t("dataMarket.name")}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder={t("dataMarket.name")}
-              />
+            <fieldset className="min-w-0 space-y-3" disabled={isCreatingAsset || isImporting}>
+              <div className="kq-field-grid sm:grid-cols-2">
+                <FormField label={t("dataMarket.name")}>
+                  {(field) => (
+                    <Input
+                      {...field}
+                      value={name}
+                      maxLength={255}
+                      onChange={(event) => setName(event.target.value)}
+                      placeholder={t("dataMarket.name")}
+                    />
+                  )}
+                </FormField>
+                <FormField label={t("cp.data.newVisibility")}>
+                  {(field) => (
+                    <NativeSelect
+                      {...field}
+                      value={visibility}
+                      onChange={(event) =>
+                        setVisibility(event.target.value === "public" ? "public" : "organization")
+                      }
+                    >
+                      <option value="organization">
+                        {t("dataMarket.visibility.organization")}
+                      </option>
+                      <option value="public">{t("cp.data.publicRequest")}</option>
+                    </NativeSelect>
+                  )}
+                </FormField>
+              </div>
+              {visibility === "public" && (
+                <FormField
+                  label={t("cp.data.catalogDescription")}
+                  description={t("cp.data.publicHint")}
+                >
+                  {(field) => (
+                    <Textarea
+                      {...field}
+                      value={description}
+                      rows={2}
+                      maxLength={10000}
+                      onChange={(event) => setDescription(event.target.value)}
+                    />
+                  )}
+                </FormField>
+              )}
               <Button
                 disabled={
                   !name.trim() ||
@@ -564,9 +658,9 @@ function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string 
                 }
                 onClick={() => void createAsset()}
               >
-                {t("cp.data.create")}
+                {t(visibility === "public" ? "cp.data.submitPublication" : "cp.data.create")}
               </Button>
-            </div>
+            </fieldset>
           )}
           {Boolean(assets.data?.total || assetSearch || assetQuery) && (
             <Input
@@ -610,6 +704,7 @@ function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string 
               }}
             />
           ) : null}
+          {asset && <PublicationStatus asset={asset} />}
         </CardContent>
       </section>
       {!mobileReadOnly && (
@@ -821,6 +916,7 @@ function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string 
               <p className="text-sm text-muted-foreground">
                 {t("cp.data.publishScope", {
                   scope: t(`dataMarket.visibility.${asset.visibility}`),
+                  status: t(`dataMarket.lifecycleLabels.${asset.lifecycle}`),
                 })}
               </p>
             )}
@@ -925,26 +1021,35 @@ function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2
             id="data-requests"
-            data-flow-target="g04.n3 g09.n4"
+            data-flow-target="g04.n3 g09.n6"
             tabIndex={-1}
             ref={requestsTitle}
             className="kq-section-title flex min-h-9 scroll-mt-20 items-center gap-2 text-base font-semibold [&_svg]:size-5"
           >
             <ShieldCheck /> {t("cp.data.permissions")}
           </h2>
-          <NativeSelect
-            aria-label={t("cp.data.reviewStatus")}
-            value={requestStatus ?? ""}
-            onChange={(event) => filterRequests(event.target.value)}
-            disabled={Boolean(reviewingRequestId)}
-          >
-            <option value="">{t("common.all")}</option>
-            {requestStatuses.map((status) => (
-              <option value={status} key={status}>
-                {t(`cp.data.status.${status}`)}
-              </option>
-            ))}
-          </NativeSelect>
+          <div className="flex min-w-0 items-center gap-2">
+            <NativeSelect
+              aria-label={t("cp.data.reviewStatus")}
+              value={requestStatus ?? ""}
+              onChange={(event) => filterRequests(event.target.value)}
+              disabled={Boolean(reviewingRequestId)}
+            >
+              <option value="">{t("common.all")}</option>
+              {requestStatuses.map((status) => (
+                <option value={status} key={status}>
+                  {t(`cp.data.status.${status}`)}
+                </option>
+              ))}
+            </NativeSelect>
+            {accessRequests.isSuccess && (
+              <RefreshButton
+                label={t("cp.data.refreshRequests")}
+                disabled={accessRequests.isFetching || !!reviewingRequestId}
+                onClick={() => void accessRequests.refetch()}
+              />
+            )}
+          </div>
         </div>
         <DataPagination
           label={t("cp.data.permissions")}
@@ -982,7 +1087,13 @@ function DataWorkspace({ activeOrganizationId }: { activeOrganizationId: string 
     <div className="min-w-0 space-y-5" data-testid="cp-data-page">
       <UnsavedChangesDialog
         title={t("cp.data.title")}
-        changed={() => saving || !!name.trim() || importEdited.current || policyEdited.current}
+        changed={() =>
+          saving ||
+          !!name.trim() ||
+          !!description.trim() ||
+          importEdited.current ||
+          policyEdited.current
+        }
         saving={saving}
       />
       <PageHeader mapAction={<FunctionMaps ids={["G09"]} />} title={t("cp.data.title")} />
@@ -1117,6 +1228,39 @@ function QueryFeedback({
   );
 }
 
+function PublicationStatus({ asset }: { asset: DataAssetSummary }) {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="status"
+      className="space-y-1 border-l-2 border-brand pl-3 text-sm [overflow-wrap:anywhere]"
+    >
+      <p className="font-medium">{asset.name}</p>
+      <p className="select-all font-mono text-xs text-muted-foreground">{asset.id}</p>
+      {asset.visibility === "organization" && <p>{t("cp.data.organizationHint")}</p>}
+      {asset.visibility === "public" && asset.description && (
+        <p className="whitespace-pre-line">{asset.description}</p>
+      )}
+      {asset.visibility === "public" && asset.lifecycle === "reviewing" && (
+        <p>{t("cp.data.publicPending")}</p>
+      )}
+      {asset.publicationReturn && (
+        <>
+          <p className="whitespace-pre-line">
+            {asset.publicationReturn.feedback
+              ? t("dataMarket.returnReason", { reason: asset.publicationReturn.feedback })
+              : t("dataMarket.noReturnReason")}
+          </p>
+          <p>{t("cp.data.returnedHint")}</p>
+        </>
+      )}
+      {asset.visibility === "public" &&
+        asset.lifecycle === "published" &&
+        asset.accessMode === "request" && <p>{t("cp.data.publicPublished")}</p>}
+    </div>
+  );
+}
+
 function AssetList({
   assets,
   selected,
@@ -1143,17 +1287,27 @@ function AssetList({
         >
           <span className="min-w-0 [overflow-wrap:anywhere]">
             <span>{asset.name}</span>
-            <span className="block font-mono text-muted-foreground" title={asset.id}>
-              {asset.id.slice(-8)}
+            <span className="block text-muted-foreground">
+              <span className="font-mono" title={asset.id}>
+                {asset.id.slice(-8)}
+              </span>
+              {" · "}
+              {t(`dataMarket.visibility.${asset.visibility}`)}
+              {asset.visibility === "public" && (
+                <> · {t(`dataMarket.accessLabels.${asset.accessMode}`)}</>
+              )}
             </span>
           </span>
-          <span className="shrink-0">
+          <span className="max-w-[48%] shrink-0 text-right">
             {selected === asset.id && <>{t("cp.data.selected")} · </>}
-            {asset.lifecycle === "published" && asset.readyVersionCount === 0
-              ? t("cp.data.awaitingVersion")
+            {asset.publicationReturn
+              ? t("cp.data.publicReturned")
               : t(`dataMarket.lifecycleLabels.${asset.lifecycle}`, {
                   defaultValue: asset.lifecycle,
                 })}
+            {asset.lifecycle === "published" && asset.readyVersionCount === 0 && (
+              <span className="block text-muted-foreground">{t("cp.data.awaitingVersion")}</span>
+            )}
           </span>
         </button>
       ))}

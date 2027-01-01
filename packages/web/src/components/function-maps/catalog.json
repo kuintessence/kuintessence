@@ -1922,8 +1922,8 @@
   {
     "id": "G04",
     "summary": {
-      "zh": "数据版本、访问申请与实际材料准备分别处理。",
-      "en": "Use the graph to inspect find and request a dataset."
+      "zh": "在数据目录申请个人使用权，获批后选择就绪版本。",
+      "en": "Request personal access from the catalog and choose a ready version after approval."
     },
     "type": "process",
     "host": "/data-market",
@@ -1937,16 +1937,16 @@
       "en": "Dataset consumers and authorized provider reviewers"
     },
     "start": {
-      "zh": "在目录中选定数据资产与版本",
-      "en": "A dataset asset and version selected in the catalog"
+      "zh": "按名称或编号在目录中查找数据资产",
+      "en": "Find a dataset in the catalog by name or ID"
     },
     "end": {
-      "zh": "核实 activeUse 和实际可用材料；拒绝或未生效时返回原申请核查",
-      "en": "Verify activeUse and actual available materials; inspect the original request if rejected or inactive"
+      "zh": "核对有效使用权和就绪版本。退回或授权失效时可在原条目重新申请。",
+      "en": "Check current access and ready versions. Reapply on the same listing if access lapses or the request is declined."
     },
     "caution": {
       "zh": "目录可见不表示已获下载或计算使用权。",
-      "en": "Use the existing form and server checks. Execution, delivery, accounting and evidence are independent."
+      "en": "Catalog visibility alone does not grant download or use rights."
     },
     "sources": [
       "packages/web/src/routes/data-market.tsx",
@@ -1957,7 +1957,7 @@
     "details": {
       "g04.n1": {
         "labelEn": "Discover",
-        "descriptionEn": "Search by name",
+        "descriptionEn": "Search by name or ID",
         "section": {
           "zh": "数据目录",
           "en": "Catalog"
@@ -1965,29 +1965,29 @@
         "lane": "user",
         "symbol": "task",
         "prerequisites": {
-          "zh": "确认当前机构和要使用的数据版本。",
-          "en": "Check the current organization and the required version."
+          "zh": "确认当前机构。授权前可按名称或资产编号查看公开目录摘要。",
+          "en": "Check the organization. Search by name or ID to find a public summary before approval."
         },
         "input": {
           "zh": "名称或关键词",
           "en": "Name or keyword"
         },
         "output": {
-          "zh": "数据资产和可见版本",
-          "en": "Datasets and visible versions"
+          "zh": "数据资产和目录摘要",
+          "en": "Datasets and catalog summaries"
         },
         "icon": "search"
       },
       "g04.n2": {
         "labelEn": "Request access",
-        "descriptionEn": "Specify version & use",
+        "descriptionEn": "Explain intended use",
         "purpose": {
-          "zh": "选择数据版本并填写使用目的。在原申请中查看审核意见。",
-          "en": "Choose a version, explain its use and check the review on the original request."
+          "zh": "选择数据资产并填写用途，在原条目查看审核结果和当前使用权。",
+          "en": "Choose a dataset, describe its use and check the decision and current access on the same listing."
         },
         "section": {
           "zh": "数据详情",
-          "en": "Version details"
+          "en": "Dataset details"
         },
         "lane": "user",
         "symbol": "task",
@@ -1996,8 +1996,8 @@
           "en": "Check existing use rights and request status; wait while pending. Private licensed materials use owner entitlement; other assets use the existing access request."
         },
         "input": {
-          "zh": "数据版本和用途",
-          "en": "Version and intended use"
+          "zh": "数据资产和用途",
+          "en": "Dataset and intended use"
         },
         "output": {
           "zh": "申请记录和审批进度",
@@ -2034,15 +2034,15 @@
           },
           "section": {
             "zh": "数据详情 · 申请状态",
-            "en": "Version details · Request status"
+            "en": "Dataset details · Request status"
           },
           "purpose": {
             "zh": "在申请记录里查看审批意见和当前使用权。",
             "en": "Check the decision and current access in your request history."
           },
           "prerequisites": {
-            "zh": "选择申请过的数据版本。审批通过后还要确认使用权已生效。",
-            "en": "Select the requested version and verify that access has taken effect."
+            "zh": "选择申请过的资产。审批通过后还要确认使用权已生效。",
+            "en": "Select the requested dataset and verify that access has taken effect."
           },
           "summary": {
             "zh": "查看审批意见和使用权",
@@ -2817,8 +2817,8 @@
   {
     "id": "G09",
     "summary": {
-      "zh": "资产、不可变版本、发布范围和访问审批构成数据管理关系。",
-      "en": "Use the graph to inspect publish and govern a dataset."
+      "zh": "创建资产时确定发布范围。公开目录由平台审核，个人使用申请由提供方审批。",
+      "en": "Choose visibility when creating a dataset. Platform administrators review publication and providers review individual access."
     },
     "type": "process",
     "host": "/cp/data",
@@ -2836,8 +2836,8 @@
       "en": "Authorized source files and provider data administration permission"
     },
     "end": {
-      "zh": "登记不可变版本并配置发布范围，访问审批独立处理",
-      "en": "Register an immutable version and configure publication scope; handle access approvals separately"
+      "zh": "核对目录和就绪版本，按个人申请批准、退回或撤销使用权。",
+      "en": "Check the listing and ready versions, review individual requests and revoke access as needed."
     },
     "caution": {
       "zh": "",
@@ -2845,7 +2845,8 @@
     },
     "sources": [
       "packages/web/src/components/cp/CpDataPage.tsx",
-      "packages/web/src/lib/data-market-client.ts"
+      "packages/web/src/lib/data-market-client.ts",
+      "packages/web/src/components/settings/DataReviewQueues.tsx"
     ],
     "titleEn": "Publish and govern a dataset",
     "details": {
@@ -2876,11 +2877,11 @@
         "icon": "folder"
       },
       "g09.n2": {
-        "labelEn": "Dataset asset",
-        "descriptionEn": "Pick or add a dataset",
+        "labelEn": "Visibility",
+        "descriptionEn": "Set scope at creation",
         "purpose": {
-          "zh": "先创建或选择数据资产，再为它导入版本。",
-          "en": "Create or select a dataset before importing its first or next version."
+          "zh": "默认组织内可见。需要跨机构共享时，新建“公开目录（使用需申请）”资产。",
+          "en": "The default is organization only. For cross-organization requests, create a separate public catalog entry."
         },
         "section": {
           "labelKey": "cp.data.assets"
@@ -2888,12 +2889,12 @@
         "lane": "user",
         "symbol": "task",
         "prerequisites": {
-          "zh": "导入新版本前，先创建或选择所属资产。",
-          "en": "Create or select the dataset before importing a version."
+          "zh": "确认当前机构和准许共享的内容。已有组织内资产保留原范围。",
+          "en": "Check the provider and approved content. Existing organization-only datasets keep their original scope."
         },
         "input": {
-          "zh": "名称、说明和所属机构",
-          "en": "Name, description and organization"
+          "zh": "名称、所属机构、发布范围和公开说明",
+          "en": "Name, provider, visibility and public description"
         },
         "output": {
           "zh": "资产编号",
@@ -2928,67 +2929,118 @@
         "icon": "layers"
       },
       "g09.n4": {
-        "labelEn": "Publish and review",
-        "descriptionEn": "Review requests",
+        "labelEn": "Publication",
+        "descriptionEn": "Platform review",
         "section": {
-          "labelKey": "cp.data.permissions"
+          "labelKey": "dataMarket.publicReviews"
+        },
+        "lane": "partner",
+        "symbol": "wait",
+        "prerequisites": {
+          "zh": "提供方创建资产时申请公开，由平台管理员审核。组织内发布无需此步骤。",
+          "en": "Platform administrators review public entries submitted at creation. Organization-only datasets skip this step."
+        },
+        "input": {
+          "zh": "资产、机构、说明和申请方式",
+          "en": "Dataset, provider, description and access mode"
+        },
+        "output": {
+          "zh": "通过后公开目录摘要，退回后保留草稿",
+          "en": "Approval lists the summary. Rejection leaves a draft."
+        },
+        "icon": "approval",
+        "reviewStatus": {
+          "route": "/cp/data#data-assets",
+          "name": {
+            "zh": "公开进度",
+            "en": "Publication status"
+          },
+          "section": {
+            "labelKey": "cp.data.assets"
+          },
+          "purpose": {
+            "zh": "按名称或编号查找资产，核对平台审核结果。",
+            "en": "Find the dataset by name or ID and check the platform decision."
+          },
+          "prerequisites": {
+            "zh": "新建公开资产时提交申请。组织内资产无需平台审核。",
+            "en": "Submit at creation for public listing. Organization-only datasets skip review."
+          },
+          "summary": {
+            "zh": "核对平台审核结果",
+            "en": "Check review status"
+          }
+        }
+      },
+      "g09.n5": {
+        "labelEn": "Data catalog",
+        "descriptionEn": "Find and apply",
+        "section": {
+          "labelKey": "dataMarket.catalog"
         },
         "lane": "user",
         "symbol": "task",
         "prerequisites": {
-          "zh": "发布范围与访问批准独立；撤回可见性不等于删除已分发副本。",
-          "en": "Publication scope and access approval are separate. Revoking visibility is not deletion of distributed copies."
+          "zh": "公开审核通过后，使用其他机构的账号查询。获得使用权后再核对版本。",
+          "en": "After approval, search from another organization. Check ready versions once access is granted."
         },
         "input": {
-          "zh": "版本、可见范围和访问申请",
-          "en": "Version, visibility and requests"
+          "zh": "资产名称或编号",
+          "en": "Dataset name or ID"
         },
         "output": {
-          "zh": "发布范围和申请处理结果",
-          "en": "Published scope and review decision"
+          "zh": "目录摘要和个人申请记录",
+          "en": "Catalog summary and personal request"
         },
-        "icon": "approval"
+        "icon": "database"
       },
-      "g09.n5": {
-        "labelEn": "Data catalog",
-        "descriptionEn": "Check visibility",
+      "g09.n6": {
+        "labelEn": "Access review",
+        "descriptionEn": "Grant or revoke use",
         "section": {
-          "zh": "",
-          "en": ""
+          "labelKey": "cp.data.permissions"
         },
         "lane": "user",
         "symbol": "end",
         "prerequisites": {
-          "zh": "用目标机构的身份核对目录可见范围。",
-          "en": "Check visibility from the intended organization."
+          "zh": "核对申请人、资产、用途和期限。撤销时展开已批准记录，确认授权仍有效。",
+          "en": "Check the applicant, dataset, purpose and deadline. To revoke access, expand an approved request with an active grant."
         },
         "input": {
-          "zh": "已发布的资产和版本",
-          "en": "Published dataset and version"
+          "zh": "个人使用申请，按需填写有效期",
+          "en": "Individual request and optional expiry"
         },
         "output": {
-          "zh": "用户可见的目录条目",
-          "en": "Listing visible to consumers"
+          "zh": "审批结果和当前使用权",
+          "en": "Decision and current access"
         },
-        "icon": "database"
+        "icon": "approval"
       }
     },
     "conditions": {
-      "选定资产": {
-        "en": "Select asset",
+      "申请公开": {
+        "en": "Public",
+        "kind": "flow"
+      },
+      "审核通过": {
+        "en": "Approved",
+        "kind": "flow"
+      },
+      "组织内": {
+        "en": "Organization",
         "kind": "flow"
       },
       "导入": {
         "en": "Import",
         "kind": "flow"
       },
-      "发布": {
-        "en": "Publish",
-        "kind": "flow"
-      },
-      "可见": {
-        "en": "Visible",
+      "核对目录": {
+        "en": "Check listing",
         "kind": "navigation"
+      },
+      "提交申请": {
+        "en": "Apply",
+        "kind": "flow"
       }
     }
   },

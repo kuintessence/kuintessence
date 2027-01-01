@@ -15,12 +15,12 @@
 | G01 计算任务：选择、提交与跟踪<br>`/jobs` | 本地集群与获准合作集群共用选择入口，实际执行按目标分派。 | 业务流程图 | `packages/web/src/components/jobs/JobsPage.tsx`、`packages/web/src/components/jobs/SubmitJobPage.tsx`、`packages/web/src/lib/queue-selection.ts` |
 | G02 工作流：模板、编排与运行<br>`/workflows` | 输入映射与步骤关系属于工作流，运行许可仍由后端独立检查。 | 业务流程图 | `packages/web/src/components/workflows/NewWorkflowPage.tsx`、`packages/web/src/components/workflows/WorkflowRunGraph.tsx` |
 | G03 文件空间：云盘、集群与传输<br>`/files` | 文件位置和传输任务是不同实体；传输授权、进度和审计分开观察。 | 资源依赖图 | `packages/web/src/components/files/FilesPage.tsx`、`packages/web/src/components/files/NewTransferSheet.tsx`、`packages/web/src/components/files/TransfersTray.tsx` |
-| G04 数据市场：发现、许可与使用<br>`/data-market` | 数据版本、访问申请与实际材料准备分别处理。 | 业务流程图 | `packages/web/src/routes/data-market.tsx`、`packages/web/src/components/cp/CpDataPage.tsx` |
+| G04 数据市场：发现、许可与使用<br>`/data-market` | 在数据目录申请个人使用权，获批后选择就绪版本。 | 业务流程图 | `packages/web/src/routes/data-market.tsx`、`packages/web/src/components/cp/CpDataPage.tsx`、`packages/web/src/components/data-market/DataMarketPage.tsx` |
 | G05 基础设施：集群、Agent 与连接<br>`/cp/infrastructure` | 集群包含接入代理，调度与互联状态分别观察。 | 运行状态图 | `packages/web/src/components/cp/CpInfrastructurePage.tsx`、`packages/web/src/components/cp/CpAgentsTable.tsx`、`packages/web/src/components/cp/AgentRegistrationPage.tsx` |
 | G06 调度资源：队列、账号与软件<br>`/cp/queues` | 队列、账号和软件共同决定可运行条件，不相互替代。 | 资源依赖图 | `packages/web/src/components/cp/CpQueuesPage.tsx`、`packages/web/src/components/cp/CpAccountsPage.tsx`、`packages/web/src/components/cp/SoftwarePolicyTable.tsx` |
 | G07 提供方授权：用户与执行身份<br>`/cp/users` | 平台用户、组织成员和集群执行账号属于不同层次。 | 资源依赖图 | `packages/web/src/components/cp/UsersTable.tsx`、`packages/web/src/components/cp/CpAccountsPage.tsx`、`packages/web/src/components/cp/SandboxMappingReviewPanel.tsx` |
 | G08 集群软件：策略、材料与运行<br>`/cp/software` | 目录资产经过材料和运行环境准备，才能在目标集群运行。 | 业务流程图 | `packages/web/src/components/cp/SoftwarePolicyTable.tsx`、`packages/web/src/components/software/EcosystemGovernancePanels.tsx` |
-| G09 提供方数据：版本、发布与访问<br>`/cp/data` | 资产、不可变版本、发布范围和访问审批构成数据管理关系。 | 业务流程图 | `packages/web/src/components/cp/CpDataPage.tsx`、`packages/web/src/lib/data-market-client.ts` |
+| G09 提供方数据：版本、发布与访问<br>`/cp/data` | 创建资产时确定发布范围。公开目录由平台审核，个人使用申请由提供方审批。 | 业务流程图 | `packages/web/src/components/cp/CpDataPage.tsx`、`packages/web/src/lib/data-market-client.ts`、`packages/web/src/components/settings/DataReviewQueues.tsx` |
 | G10 提供方计量：用量、额度与通知<br>`/cp/metering` | 计量查询、配额治理和 Webhook 是相关但独立的功能。 | 资源依赖图 | `packages/web/src/components/cp/MeteringPage.tsx`、`packages/web/src/components/cp/MeteringWebhooks.tsx`、`packages/web/src/components/cp/UsersTable.tsx` |
 | G11 平台资源：机构、集群与全局范围<br>`/interconnect` | 机构范围影响资源、账号和软件的可见性。 | 资源依赖图 | `packages/web/src/components/settings/OperationsResources.tsx`、`packages/web/src/components/interconnect/InterconnectDashboard.tsx` |
 | G12 组织与授权：身份到资源权限<br>`/settings#security/authz` | 组织成员关系经授权同步进入判定层，再决定页面与资源访问。 | 资源依赖图 | `packages/web/src/components/settings/AuthzAdminPanel.tsx`、`packages/web/src/components/settings/OrganizationMembershipPanel.tsx`、`packages/web/src/components/settings/AuditCapabilityPanel.tsx` |
@@ -57,7 +57,7 @@
 - 节点详情的“入口位置”沿用目标页的名称。跳到固定页签、标题或按钮时，`section.labelKey` 使用该控件的翻译键。需要交代多级路径或区分申请人和审批人时，保留对应的中英文路径。
 - `access.ts` 按当前组织、导航权限和联邦能力过滤节点及相连边，不补造跨越隐藏节点的连线。`ProcessFlow.tsx` 将可见步骤和关系交给 `InlineHelpfulFlow`。组件只负责选中步骤，打开实际入口仍由 `FunctionMaps.tsx` 处理，以保留组织与页面上下文。
 - `FunctionMapView.tsx` 复用节点详情弹窗。资源依赖图和运行状态图沿用 Dagre 与 SVG，节点保留可读字号，较窄的弹窗可改用纵向布局。运行节点额外保留状态摘要高度。Dagre 排版时为关系文字预留位置，SVG 边界包含最外侧的连线拐点。作业资源图和可编辑工作流画布各自保留原有交互。
-- 231 个配置节点和运行时节点通过 `icons.tsx` 使用现有 Lucide 图标。图标表示业务类型，状态另用文字显示。
+- 232 个配置节点和运行时节点通过 `icons.tsx` 使用现有 Lucide 图标。图标表示业务类型，状态另用文字显示。
 - `runtime.ts` 是纯数据适配层。基础设施页把现有查询结果传入，授权页把现有手动刷新快照传入；绘图组件不判断业务操作是否成功，不触发安装、提交、授权、撤销、重建或入账。
 - `function-maps.css` 沿用应用的主题变量。业务流程使用 `layout="wrap"`，每张图通过 DSL 的 `targetHeight` 指定折行目标。弹窗中的目标高度至少为 520px，为两行节点和条件留出空间。弹窗正文可以滚动，按文字和连线的实际尺寸展示。单独内嵌时才使用 360px 与视口高度 46% 中较小的值作为上限。
 

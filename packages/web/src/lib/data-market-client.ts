@@ -45,6 +45,7 @@ export interface DataAssetSummary {
   privateReadyVersions?: string[];
   matchingPrivateVersions?: string[];
   readyVersionCount?: number;
+  publicationReturn?: { feedback: string | null };
   createdAt: string;
   updatedAt: string;
 }
@@ -345,7 +346,7 @@ export const dataMarketClient = {
       },
       key,
     ),
-  createCpAsset: (input: DataAssetInput) =>
+  createCpAsset: (input: DataAssetInput & { lifecycle?: "reviewing" }, key = idempotencyKey()) =>
     request<DataAssetSummary>(
       "/cp/data/assets",
       {
@@ -358,7 +359,7 @@ export const dataMarketClient = {
         }),
         method: "POST",
       },
-      idempotencyKey(),
+      key,
     ),
   createUploadSession: (
     assetId: string,
