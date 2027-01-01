@@ -59,10 +59,12 @@ function certList(certs = [{ revokedAt: null as string | null }]) {
 }
 
 beforeEach(() => {
+  vi.setSystemTime(new Date("2026-07-08T00:01:00.000Z"));
   toastSuccess.mockReset();
   toastError.mockReset();
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   sessionStorage.clear();
 });

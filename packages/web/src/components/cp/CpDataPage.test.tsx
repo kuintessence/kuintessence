@@ -43,6 +43,7 @@ vi.mock("../../lib/data-market-client", () => ({
     cpReplicas: vi.fn().mockResolvedValue({ replicas: [] }),
     cpVersions: vi.fn().mockResolvedValue({ versions: [] }),
     reviewCpAccessRequest: vi.fn(),
+    revokeCpAccess: vi.fn(),
     startCpImport: vi.fn(),
     uploadAssetFileWithSession: vi.fn(),
   },
@@ -707,6 +708,37 @@ describe("CpDataPage", () => {
 
     await waitFor(() => expect(client.cpAccessRequests).toHaveBeenCalledTimes(2));
     expect(notifications.success).not.toHaveBeenCalled();
+  });
+
+  test("revokes the current grant from the approved record and keeps the decision", async () => {
+    const approved: DataAccessRequest = {
+      ...accessRequest(),
+      status: "approved",
+      capability: "use",
+    };
+    client.cpAccessRequests.mockResolvedValue({
+      limit: 25,
+      offset: 0,
+      requests: [approved],
+      total: 1,
+    });
+    client.cpAccessRequest
+      .mockResolvedValueOnce({ ...approved, grant: { id: "grant-a", status: "active" } })
+      .mockResolvedValueOnce({ ...approved, grant: { id: "grant-a", status: "revoked" } });
+    client.revokeCpAccess.mockResolvedValue(null);
+    render(<CpDataPage />, { wrapper });
+    fireEvent.click(await screen.findByText("cp.data.capability.use"));
+    fireEvent.click(await screen.findByText("cp.data.revokeGrant"));
+    const confirm = screen.getByRole("button", { name: "cp.data.confirmRevoke" });
+    expect(confirm.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(nativeControl(screen.getByLabelText("cp.data.revocationReason")), {
+      target: { value: " End of project " },
+    });
+    fireEvent.click(confirm);
+    expect(await screen.findByText("cp.data.grantRevoked")).toBeTruthy();
+    expect(client.revokeCpAccess).toHaveBeenCalledWith(approved.id, "End of project");
+    expect(screen.queryByText("cp.data.revokeGrant")).toBeNull();
+    expect(screen.getAllByText("cp.data.status.approved").length).toBeGreaterThan(1);
   });
 
   test("refreshes the selected access-request detail after an approval", async () => {

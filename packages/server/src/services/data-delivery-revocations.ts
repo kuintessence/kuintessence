@@ -74,7 +74,7 @@ export class DataGrantRevocationCoordinator {
     private readonly outbox: Pick<DataDeliveryRevocationOutbox, "redeliver">,
   ) {}
 
-  async revoke(input: { grantId: string; reason: string }): Promise<{
+  async revoke(input: { grantId: string; reason: string; expectedStartsAt?: Date }): Promise<{
     grant: {
       id: string;
       assetId: string;
@@ -102,6 +102,9 @@ export class DataGrantRevocationCoordinator {
         .for("update")
         .limit(1);
       if (!grant) throw new AppError(ErrorCode.NOT_FOUND, "Data access grant not found", 404);
+      if (input.expectedStartsAt && input.expectedStartsAt.getTime() !== grant.startsAt.getTime()) {
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "This approval has been replaced", 409);
+      }
       if (grant.status === "revoked")
         return {
           grant: mapGrant(grant),
@@ -113,7 +116,7 @@ export class DataGrantRevocationCoordinator {
           idempotent: true,
           agentIds: [],
         };
-      if (grant.status !== "active") {
+      if (grant.status !== "active" || (grant.expiresAt && grant.expiresAt <= new Date())) {
         throw new AppError(ErrorCode.VALIDATION_ERROR, "Data access grant is not active", 409);
       }
       const revokedAt = new Date();

@@ -33,6 +33,7 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
+      const activeOrganizationId = new Headers(init?.headers).get("X-KQ-Active-Organization");
       if (url.endsWith("/me/capabilities"))
         return response({
           principal: { userId: orgA, email: "member@example.test", role: "user" },
@@ -41,13 +42,22 @@ beforeEach(() => {
             "workspace.ecosystem.view",
             "workspace.personal.access",
           ],
-          contexts: [],
-          activeContextId: "personal",
+          contexts: [
+            { id: "personal", type: "personal" },
+            ...[orgA, orgB].map((organizationId) => ({
+              id: `organization:${organizationId}`,
+              type: "organization",
+              organizationId,
+              membershipRole: "member",
+            })),
+          ],
+          activeContextId: activeOrganizationId
+            ? `organization:${activeOrganizationId}`
+            : "personal",
           devicePolicy: { highRiskMutations: "desktop-only", mobileMode: "observe-approve" },
         });
       if (url.endsWith("/federation/capabilities")) {
-        const org = (init?.headers as Record<string, string>)?.["X-KQ-Active-Organization"];
-        if (org === orgB)
+        if (activeOrganizationId === orgB)
           return new Promise<Response>((resolve) => {
             delayedB = resolve;
           });
@@ -116,7 +126,7 @@ test("opens an existing form callback without navigation or production mutation"
   ).toBe(true);
 });
 test("replaces selection immediately on organization change and waits for that organization's grants", async () => {
-  mount(["G21"]);
+  const { client } = mount(["G21"]);
   await expandMap();
   const nodes = await screen.findAllByRole("button", { name: /提交委派/ });
   fireEvent.click(nodes[0] as HTMLElement);
@@ -132,6 +142,8 @@ test("replaces selection immediately on organization change and waits for that o
       response({ data: { orgId: orgB, userId: orgA, grants: [], effectiveCapabilities: [] } }),
     );
   });
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(localStorage.getItem(ACTIVE_ORGANIZATION_STORAGE_KEY)).toBe(orgB);
   expect(screen.queryByRole("button", { name: /提交委派/ })).toBeNull();
 });
 test("removes revoked nodes and their explanation after a permission refresh fails", async () => {
@@ -139,6 +151,7 @@ test("removes revoked nodes and their explanation after a permission refresh fai
   await expandMap();
   const nodes = await screen.findAllByRole("button", { name: /取回云盘/ });
   fireEvent.click(nodes[0] as HTMLElement);
+  expect(screen.getByRole("heading", { name: "取回云盘" })).toBeTruthy();
   vi.mocked(fetch).mockImplementation(async (input) => {
     if (String(input).endsWith("/federation/capabilities"))
       return new Response(JSON.stringify({ error: { code: "FORBIDDEN", message: "denied" } }), {

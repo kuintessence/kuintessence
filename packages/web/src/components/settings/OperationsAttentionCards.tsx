@@ -18,6 +18,7 @@ import {
 interface PlatformAttentionSnapshot {
   pendingSoftwareRequests: number | null;
   pendingStorageRequests: number | null;
+  pendingPublications: number | null;
   pendingAccountMappings: number | null;
   sandboxAgents: SandboxAgentSecurityView[] | null;
   authorizationQueue: AuthzReadinessResponse["data"]["outbox"] | null;
@@ -63,6 +64,7 @@ async function getPlatformAttentionSnapshot(
     return {
       pendingSoftwareRequests: null,
       pendingStorageRequests: null,
+      pendingPublications: null,
       pendingAccountMappings: accountMappings?.length ?? null,
       sandboxAgents: sandboxAgents ?? null,
       authorizationQueue: null,
@@ -77,28 +79,31 @@ async function getPlatformAttentionSnapshot(
       "/admin/storage/quota-requests?scope=cloud&scopeId=global",
     ),
     listSandboxMappingReviewQueue(),
+    api.get<{ data: { total: number } }>("/admin/data-market/assets/reviewing?limit=1"),
     listSandboxAgentSecurityViews(),
     api.get<AuthzReadinessResponse>("/admin/authz/readiness"),
   ]);
   const softwareRequests = settledValue(results[0]);
   const storageRequests = settledValue(results[1]);
   const accountMappings = settledValue(results[2]);
-  const allAgents = settledValue(results[3]);
+  const publications = settledValue(results[3]);
+  const allAgents = settledValue(results[4]);
   const sandboxAgents = organizationId
     ? allAgents?.filter((agent) => agent.providerOrgId === organizationId)
     : allAgents;
-  const authz = settledValue(results[4]);
+  const authz = settledValue(results[5]);
 
   return {
     pendingSoftwareRequests: softwareRequests?.length ?? null,
+    pendingPublications: publications?.data.total ?? null,
     pendingStorageRequests:
       storageRequests?.requests.filter((request) => request.status === "pending").length ?? null,
     pendingAccountMappings: accountMappings?.length ?? null,
     sandboxAgents: sandboxAgents ?? null,
     authorizationQueue: authz?.data.outbox ?? null,
     authorizationDiffs: authz?.data.shadowDiffs ?? null,
-    approvalsPartialFailure: results.slice(0, 3).some((result) => result.status === "rejected"),
-    alertsPartialFailure: results.slice(3).some((result) => result.status === "rejected"),
+    approvalsPartialFailure: results.slice(0, 4).some((result) => result.status === "rejected"),
+    alertsPartialFailure: results.slice(4).some((result) => result.status === "rejected"),
   };
 }
 
@@ -136,6 +141,12 @@ export function OperationsAttentionCards() {
       label: t("sandbox.accounts.reviewTitle"),
       count: snapshot?.pendingAccountMappings ?? null,
       href: "/operations?review=accounts#accounts",
+    },
+    {
+      key: "publications",
+      label: t("dataMarket.publicReviews"),
+      count: snapshot?.pendingPublications ?? null,
+      href: "/operations?review=publication#governance",
     },
   ];
   function sandboxAlert(readiness: "critical" | "degraded") {

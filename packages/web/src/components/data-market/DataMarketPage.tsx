@@ -8,8 +8,8 @@ import { useActiveOrganizationId } from "../../lib/active-organization";
 import { getAuthState } from "../../lib/auth";
 import { cloudHistoryScope, type DatasetLookup } from "../../lib/cloud-browser-history";
 import {
-  type DataAssetSummary,
   type DataAssetVersion,
+  type DataCatalogAsset,
   dataMarketClient,
   type MyDataAccessRequest,
 } from "../../lib/data-market-client";
@@ -36,10 +36,10 @@ const PAGE_SIZE = 25;
 // from a matching private item. A name is a hint, never the upload target.
 async function privateNameMatches(
   name: string,
-  kind: DataAssetSummary["kind"],
+  kind: DataCatalogAsset["kind"],
   current: () => boolean,
 ) {
-  const matches: DataAssetSummary[] = [];
+  const matches: DataCatalogAsset[] = [];
   let offset = 0;
   do {
     const result = await dataMarketClient.catalog({
@@ -85,7 +85,7 @@ export function DataMarketPage({
     if (!input) return;
     function revealCatalog(event: Event) {
       const step = (event as CustomEvent<string>).detail;
-      if (!["g04.n1", "g04.n2", "g04.n3"].includes(step)) return;
+      if (!["g04.n1", "g04.n2", "g04.n3", "g09.n5"].includes(step)) return;
       setScope("catalog");
       setPage(0);
       setSelectedId(null);
@@ -126,8 +126,8 @@ export function DataMarketPage({
     window.history.replaceState({ ...window.history.state, datasetLookup }, "");
   }, [query, scope, page, selectedId]);
   const isCurrentView = useWorkspaceGuard();
-  const [versionTarget, setVersionTarget] = useState<DataAssetSummary | null>(null);
-  const [sameName, setSameName] = useState<DataAssetSummary[]>([]);
+  const [versionTarget, setVersionTarget] = useState<DataCatalogAsset | null>(null);
+  const [sameName, setSameName] = useState<DataCatalogAsset[]>([]);
   const conflictHeading = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     const heading = conflictHeading.current;
@@ -180,7 +180,13 @@ export function DataMarketPage({
   const catalogAssetIds = selected ? [selected.id] : [];
   const myAccessRequests = useQuery({
     enabled: catalogAssetIds.length > 0,
-    refetchInterval: 15_000,
+    gcTime: 0,
+    refetchInterval: ({ state }) => {
+      const expiry = selected && state.data?.activeUseExpiresAt?.[selected.id];
+      const remaining = expiry ? Date.parse(expiry) - Date.now() : 0;
+      return remaining > 0 ? Math.min(remaining, 15_000) : 15_000;
+    },
+    retry: false,
     queryKey: ["data-market", "access-requests", "mine", revision, organizationId, catalogAssetIds],
     queryFn: () => dataMarketClient.myAccessRequests(catalogAssetIds),
   });
@@ -219,7 +225,7 @@ export function DataMarketPage({
     }
   }
 
-  function changeTarget(target: DataAssetSummary | null, keepFile = false) {
+  function changeTarget(target: DataCatalogAsset | null, keepFile = false) {
     if (uploadInFlight.current) return;
     setVersionTarget(target);
     setSameName([]);
@@ -316,7 +322,7 @@ export function DataMarketPage({
     }
   }
 
-  async function requestAccess(asset: DataAssetSummary, reason: string): Promise<void> {
+  async function requestAccess(asset: DataCatalogAsset, reason: string): Promise<void> {
     if (requestingAssetId || catalog.isError || !myAccessRequests.isSuccess) return;
     setRequestingAssetId(asset.id);
     try {
@@ -368,7 +374,9 @@ export function DataMarketPage({
           : undefined
       }
       uploadedVersion={lastUpload?.assetId === selected.id ? lastUpload : null}
-      activeUse={myAccessRequests.data?.activeUseAssetIds.includes(selected.id) ?? false}
+      activeUse={
+        myAccessRequests.isSuccess && myAccessRequests.data.activeUseAssetIds.includes(selected.id)
+      }
       readyVersions={myAccessRequests.data?.readyVersions?.[selected.id]}
       directUse={myAccessRequests.data?.directUseAssetIds?.includes(selected.id) ?? false}
       activeUntil={myAccessRequests.data?.activeUseExpiresAt?.[selected.id]}
@@ -546,8 +554,9 @@ export function DataMarketPage({
                           ? asset.privateVersions.slice(0, expanded ? undefined : 3).join(" · ")
                           : t("dataMarket.noVersion")}
                         {!expanded && asset.privateVersions.length > 3 ? " …" : ""} ·{" "}
-                        {new Date(asset.updatedAt).toLocaleString(i18n?.language)} ·{" "}
-                        {asset.id.slice(-8)}
+                        {asset.updatedAt &&
+                          new Date(asset.updatedAt).toLocaleString(i18n?.language)}{" "}
+                        · {asset.id.slice(-8)}
                       </span>
                     )}
                     {!expanded && asset.description?.trim() && (
@@ -816,7 +825,8 @@ export function DataMarketPage({
                       <div key={asset.id} className="space-y-1 py-1">
                         <p>
                           {asset.name} · {asset.id.slice(-8)} ·{" "}
-                          {new Date(asset.updatedAt).toLocaleString(i18n?.language)}
+                          {asset.updatedAt &&
+                            new Date(asset.updatedAt).toLocaleString(i18n?.language)}
                         </p>
                         <p>{asset.privateVersions?.join(" · ") || t("dataMarket.noVersion")}</p>
                         {asset.kind === "scientific-dataset" && (
@@ -895,7 +905,7 @@ function DataAssetDetail({
   onRequest,
   onWithdraw,
 }: {
-  asset: DataAssetSummary;
+  asset: DataCatalogAsset;
   onOpenPrivate?: () => void;
   onAddVersion?: () => void;
   uploadedVersion: DataAssetVersion | null;
@@ -924,6 +934,7 @@ function DataAssetDetail({
     setRequestError(null);
     try {
       await onRequest(reason.trim());
+      setReason("");
     } catch (error) {
       setRequestError(toUserFacingError(error, t("dataMarket.requestFailed")));
     }
@@ -993,6 +1004,9 @@ function DataAssetDetail({
                 }),
               })}
             </Badge>
+          )}
+          {asset.visibility === "public" && asset.sensitivity && (
+            <Badge variant="outline">{t(`dataMarket.sensitivity.${asset.sensitivity}`)}</Badge>
           )}
           {!privateOwnerAccess && !activeUse && !requestPending && (
             <Badge variant="outline">
@@ -1152,10 +1166,13 @@ function DataAssetDetail({
                 : t("dataMarket.requestOwnerEntitlement")}
             </Button>
           </div>
-        ) : (
+        ) : asset.lifecycle !== "published" || asset.accessMode === "open" ? null : (
           <div className="space-y-2">
             <FormField
               label={t(rejected ? "dataMarket.supplementReason" : "dataMarket.accessReason")}
+              description={
+                asset.visibility === "public" ? t("dataMarket.personalAccess") : undefined
+              }
             >
               {(field) => (
                 <Textarea
@@ -1176,7 +1193,7 @@ function DataAssetDetail({
             >
               {requesting
                 ? t("dataMarket.requestSubmitting")
-                : t("dataMarket.requestAccess", { context: rejected ? "retry" : undefined })}
+                : t("dataMarket.requestAccess", { context: request ? "retry" : undefined })}
             </Button>
           </div>
         )}
@@ -1189,7 +1206,7 @@ function PrivateVersionFiles({
   asset,
   uploadedVersion,
 }: {
-  asset: DataAssetSummary;
+  asset: DataCatalogAsset;
   uploadedVersion: DataAssetVersion | null;
 }) {
   const { t, i18n } = useTranslation();

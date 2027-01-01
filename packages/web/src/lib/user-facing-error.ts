@@ -1,4 +1,7 @@
+import en from "../locales/en.json";
+import zh from "../locales/zh.json";
 import { isLocalMode } from "./local-runtime";
+import { softwareLicenseReasonKey } from "./software-availability-reason";
 
 type ErrorShape = {
   status?: unknown;
@@ -67,27 +70,6 @@ const softwarePrerequisites = new Map<string, Record<Language, string>>([
     {
       zh: "无法核对该软件版本的许可策略。请联系软件管理员检查已发布版本和许可策略，或更换用例。",
       en: "The license policy for this revision is unavailable. Ask the software administrator to check the published revision and policy, or choose a different use case.",
-    },
-  ],
-  [
-    "LICENSE_PROVIDER_ENTITLEMENT_REQUIRED",
-    {
-      zh: "算力中心缺少软件来源或安装授权。请联系算力中心管理员核实。",
-      en: "Ask the provider administrator to verify the software source and installation entitlements.",
-    },
-  ],
-  [
-    "LICENSE_CONSUMER_ENTITLEMENT_REQUIRED",
-    {
-      zh: "需要软件使用授权。请在软件生态的授权与发布管理中申请。",
-      en: "Request permission to use the software under Access and publishing management in the Software Center.",
-    },
-  ],
-  [
-    "LICENSE_ACCEPTANCE_REQUIRED",
-    {
-      zh: "使用该软件前需要确认许可条款。请在软件生态核对授权。",
-      en: "Review the software terms and confirm license acceptance in the Software Center.",
     },
   ],
   [
@@ -317,6 +299,11 @@ export function toUserFacingError(error: unknown, fallback?: string): string {
   if (status === 403 && reason) {
     const specific = softwarePrerequisites.get(reason);
     if (specific) return specific[lang];
+    const licenseKey = softwareLicenseReasonKey(reason);
+    if (licenseKey) {
+      const translations = lang === "en" ? en : zh;
+      return translations.software.availabilityReason[licenseKey];
+    }
   }
   if (effectiveCode === "MOBILE_HIGH_RISK_MUTATION_BLOCKED") return copy.desktopRequired;
   if (
@@ -337,6 +324,11 @@ export function toUserFacingError(error: unknown, fallback?: string): string {
     return lang === "zh"
       ? "没有满足条件的执行节点。请检查执行账号、队列和数据位置，并确认集群已安装所选运行环境。"
       : "No execution target matches. Check the execution account, queue and data location, and confirm that the selected runtime is installed on the cluster.";
+  }
+  if (status === 422 && reason === "SCRIPT_VERSION_PUBLISHED") {
+    return lang === "zh"
+      ? "已有同名同版本的官方脚本。请在私有草稿中修改版本号，保存后重新提交审核。"
+      : "An official script with this name and version already exists. Change the version in a private draft, save it, and resubmit for review.";
   }
   if (status === 422 && reason === "SCRIPT_REVISION_INVALID") {
     return lang === "zh"

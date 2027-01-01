@@ -366,9 +366,20 @@ export interface LicenseEntitlementClaim {
   evidenceReference: string;
   evidenceSummary: string;
   status: "pending" | "approved" | "rejected" | "revoked" | "expired";
+  submittedBy: string;
   submittedAt: string;
   expiresAt: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
   decisionReason: string | null;
+  revokedAt: string | null;
+  // Expanded by the platform review list, not by mutation responses.
+  assetName?: string | null;
+  assetVersion?: string | null;
+  claimantOrgName?: string | null;
+  submittedByName?: string | null;
+  revokedBy?: string | null;
+  revocationReason?: string | null;
 }
 
 export interface RuntimeContractBinding {

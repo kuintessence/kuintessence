@@ -58,6 +58,12 @@ function storeActiveOrganizationId(organizationId: string | null): void {
   }
 }
 
+export function clearRevokedOrganization(organizationId: string, revision: string | null): void {
+  if (getAuthState().revision !== revision || getStoredActiveOrganizationId() !== organizationId)
+    return;
+  storeActiveOrganizationId(null);
+}
+
 export function useActiveOrganizationId(enabled = true): string | null {
   return useSyncExternalStore(
     enabled ? subscribeToActiveOrganization : () => () => undefined,

@@ -5,7 +5,7 @@ import {
 } from "@kuintessence/shared/browser";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
-import { useActiveOrganizationId } from "./active-organization";
+import { clearRevokedOrganization, useActiveOrganizationId } from "./active-organization";
 import { api } from "./api-client";
 import { getAuthState, syncAuthRole } from "./auth";
 import { isLocalMode } from "./local-mode";
@@ -37,7 +37,23 @@ export function useMeCapabilities(enabled: boolean, report = false) {
         ? AbortSignal.any([signal, AbortSignal.timeout(REPORT_ACCESS_MAX_AGE_MS)])
         : signal;
       const response = await api.get<unknown>("/me/capabilities", undefined, requestSignal);
-      return MeCapabilitiesSchema.parse(response);
+      const data = MeCapabilitiesSchema.parse(response);
+      // Grants may now describe a remaining organization. Drop the old scope
+      // before those grants can expose its cached pages. Platform operators
+      // can select organizations without being members.
+      if (
+        activeOrganizationId &&
+        data.principal.userId &&
+        !data.contexts.some(
+          (context) =>
+            context.type === "platform" ||
+            (context.type === "organization" && context.organizationId === activeOrganizationId),
+        )
+      ) {
+        requestSignal.throwIfAborted();
+        clearRevokedOrganization(activeOrganizationId, auth.revision);
+      }
+      return data;
     },
     enabled,
     retry: false,

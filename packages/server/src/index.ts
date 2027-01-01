@@ -2733,6 +2733,16 @@ const dataMarketService = new DataMarketService({
     },
   },
   authz: {
+    async checkPublicCatalog(actor) {
+      if (authzService.mode === "off") return true;
+      // Same platform membership as public open assets, without a data_asset viewer tuple.
+      const member = await authzService.check({
+        resource: { type: "platform", id: "root" },
+        permission: "software_view",
+        subject: { type: "user", id: actor.userId },
+      });
+      return authzService.mode !== "enforce" || member;
+    },
     async check({ actor, asset, permission, localAllowed }) {
       if (authzService.mode === "off") return localAllowed;
       const spiceAllowed = await authzService.check({

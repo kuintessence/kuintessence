@@ -647,6 +647,9 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
     const asset = await loadAsset(db, c.req.param("assetId"));
     await assertCanSubmitAsset(db, asset, principal);
     await checkSoftwareAssetPermission(c, deps.authz, principal, asset.id, "manage", true);
+    if (asset.lifecycle === "draft") {
+      await assertOfficialScriptVersionAvailable(db, asset, "submit");
+    }
     const [updated] = await db
       .update(softwareAssets)
       .set({
@@ -750,6 +753,7 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
       const existing = await findOfficialFork(transaction, source.id);
       if (existing) return c.json({ success: true, data: assetSummary(existing), reused: true });
       assertReviewState(source, ["approved"], expectedUpdatedAt);
+      await assertOfficialScriptVersionAvailable(transaction, source, "publish");
       const [fork] = await transaction
         .insert(softwareAssets)
         .values({
@@ -870,6 +874,13 @@ export function createSoftwareRoutes(deps: SoftwareRoutesDeps): Hono {
         assertReviewState(asset, ["submitted", "approved"], body.expectedUpdatedAt);
       }
       const visibility = body.visibility ?? lifecycleVisibility(body.lifecycle);
+      if (
+        asset.source === "platform-fork" &&
+        asset.lifecycle !== "published" &&
+        body.lifecycle === "published"
+      ) {
+        await assertOfficialScriptVersionAvailable(transaction, asset, "publish");
+      }
       if (isGovernedSupersededUpstreamAsset(asset)) {
         if (body.lifecycle === "archived" && visibility === "hidden") {
           return c.json({ success: true, data: assetSummary(asset) });
@@ -1165,6 +1176,38 @@ function canManageGrants(asset: SoftwareAssetRow, principal: BoundPrincipal): bo
   if (asset.ownerOrgId && principal.orgIds.includes(asset.ownerOrgId)) return true;
   if (asset.providerOrgId && principal.orgIds.includes(asset.providerOrgId)) return true;
   return false;
+}
+
+async function assertOfficialScriptVersionAvailable(
+  db: Pick<PgDb, "select" | "execute">,
+  asset: SoftwareAssetRow,
+  phase: "submit" | "publish",
+) {
+  if (asset.kind !== "sandbox-script") return;
+  // Different drafts can be approved concurrently. A named workflow reference must stay unique.
+  if (phase === "publish") {
+    const selector = JSON.stringify(["sandbox-script", "platform-fork", asset.name, asset.version]);
+    await db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${selector}, 0))`);
+  }
+  const [published] = await db
+    .select({ id: softwareAssets.id })
+    .from(softwareAssets)
+    .where(
+      and(
+        eq(softwareAssets.kind, "sandbox-script"),
+        eq(softwareAssets.source, "platform-fork"),
+        eq(softwareAssets.lifecycle, "published"),
+        eq(softwareAssets.name, asset.name),
+        eq(softwareAssets.version, asset.version),
+        phase === "submit" ? eq(softwareAssets.visibility, "platform-public") : undefined,
+      ),
+    )
+    .limit(1);
+  if (published) {
+    throw new AppError(ErrorCode.VALIDATION_ERROR, "Script version already published", 422, {
+      reason: "SCRIPT_VERSION_PUBLISHED",
+    });
+  }
 }
 
 async function findOfficialFork(

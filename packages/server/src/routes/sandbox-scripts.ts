@@ -168,6 +168,8 @@ function canView(asset: AssetRow, grants: readonly GrantRow[], value: BoundPrinc
   );
 }
 
+const editableScriptStates = new Set(["draft", "submitted", "approved", "forked", "published"]);
+
 function canEdit(asset: AssetRow, value: BoundPrincipal): boolean {
   if (isPlatform(value) || asset.ownerUserId === value.userId) return true;
   return Boolean(
@@ -275,6 +277,81 @@ function runtimeView(row: typeof sandboxRuntimeProfiles.$inferSelect) {
   return { ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 
+async function createScriptDraft(
+  tx: PgTransaction,
+  authz: AuthzService | undefined,
+  value: CanonicalPrincipal,
+  body: z.infer<typeof RevisionBodySchema>,
+  sourceAssetId?: string,
+) {
+  const revisionPayload = payload(body);
+  const provenance = {
+    ...scriptProvenance(body),
+    ...(sourceAssetId ? { derivedFromAssetId: sourceAssetId } : {}),
+  };
+  await requireScriptRuntime(tx, body);
+  const [asset] = await tx
+    .insert(softwareAssets)
+    .values({
+      kind: "sandbox-script",
+      name: body.name,
+      version: body.version,
+      source: isPlatform(value) ? "platform-fork" : "sp-draft",
+      lifecycle: "draft",
+      visibility: "private",
+      ownerUserId: value.userId,
+      ownerOrgId: value.orgId,
+      payload: revisionPayload,
+      provenance: { ...provenance, frozenAt: new Date().toISOString() },
+      createdBy: value.userId,
+    })
+    .returning();
+  if (!asset) throw new AppError(ErrorCode.INTERNAL_ERROR, "Script asset insert failed", 500);
+  const [revision] = await tx
+    .insert(softwareAssetRevisions)
+    .values({
+      assetId: asset.id,
+      revision: 1,
+      payload: revisionPayload,
+      provenance: { ...provenance, changelog: body.changelog },
+      contentSha256: revisionPayload.sha256,
+      createdBy: value.userId,
+    })
+    .returning();
+  if (!revision) throw new AppError(ErrorCode.INTERNAL_ERROR, "Script revision insert failed", 500);
+  await tx.insert(softwareAssetGrants).values({
+    assetId: asset.id,
+    subjectKind: "user",
+    subjectId: value.userId,
+    capabilities: ["view", "use", "edit", "publish", "admin"],
+    reason: "script owner",
+    createdBy: value.userId,
+  });
+  const tuples: AuthzTuple[] = [
+    softwareAssetPlatformTuple(asset.id),
+    softwareAssetOwnerTuple({ assetId: asset.id, userId: value.userId }),
+  ];
+  if (value.orgId) {
+    tuples.push(softwareAssetOwnerOrgTuple({ assetId: asset.id, orgId: value.orgId }));
+  }
+  await authz?.enqueueMany(tuples, tx);
+  await writeAudit(tx, {
+    actor: value.userId,
+    action: "sandbox.script.create",
+    target: asset.id,
+    diff: {
+      after: {
+        sourceAssetId,
+        name: asset.name,
+        version: asset.version,
+        revision: revision.revision,
+        sha256: revision.contentSha256,
+      },
+    },
+  });
+  return { asset, revision };
+}
+
 export function createSandboxScriptRoutes(deps: SandboxScriptRoutesDeps): Hono {
   const r = new Hono();
   const { db } = deps;
@@ -380,61 +457,7 @@ export function createSandboxScriptRoutes(deps: SandboxScriptRoutesDeps): Hono {
   r.post("/sandbox/scripts", async (c) => {
     const value = principal(c);
     const body = ScriptBodySchema.parse(await c.req.json());
-    const revisionPayload = payload(body);
-    const provenance = scriptProvenance(body);
-    const result = await db.transaction(async (tx) => {
-      await requireScriptRuntime(tx, body);
-      const [asset] = await tx
-        .insert(softwareAssets)
-        .values({
-          kind: "sandbox-script",
-          name: body.name,
-          version: body.version,
-          source: isPlatform(value) ? "platform-fork" : "sp-draft",
-          lifecycle: "draft",
-          visibility: "private",
-          ownerUserId: value.userId,
-          ownerOrgId: value.orgId,
-          payload: revisionPayload,
-          provenance: { ...provenance, frozenAt: new Date().toISOString() },
-          createdBy: value.userId,
-        })
-        .returning();
-      if (!asset) throw new AppError(ErrorCode.INTERNAL_ERROR, "Script asset insert failed", 500);
-      const [revision] = await tx
-        .insert(softwareAssetRevisions)
-        .values({
-          assetId: asset.id,
-          revision: 1,
-          payload: revisionPayload,
-          provenance,
-          contentSha256: revisionPayload.sha256,
-          createdBy: value.userId,
-        })
-        .returning();
-      await tx.insert(softwareAssetGrants).values({
-        assetId: asset.id,
-        subjectKind: "user",
-        subjectId: value.userId,
-        capabilities: ["view", "use", "edit", "publish", "admin"],
-        reason: "script owner",
-        createdBy: value.userId,
-      });
-      return { asset, revision };
-    });
-    const tuples: AuthzTuple[] = [
-      softwareAssetPlatformTuple(result.asset.id),
-      softwareAssetOwnerTuple({ assetId: result.asset.id, userId: value.userId }),
-    ];
-    if (value.orgId) {
-      tuples.push(softwareAssetOwnerOrgTuple({ assetId: result.asset.id, orgId: value.orgId }));
-    }
-    await deps.authz?.enqueueMany(tuples);
-    await writeAudit(db, {
-      actor: value.userId,
-      action: "sandbox.script.create",
-      target: result.asset.id,
-    });
+    const result = await db.transaction((tx) => createScriptDraft(tx, deps.authz, value, body));
     return c.json({ success: true, data: result }, 201);
   });
 
@@ -457,16 +480,15 @@ export function createSandboxScriptRoutes(deps: SandboxScriptRoutesDeps): Hono {
         .from(scriptAttestations)
         .where(inArray(scriptAttestations.assetRevisionId, revisionIds)),
     ]);
-    return c.json({ success: true, data: { asset, revisions, attestations } });
+    const canSave = canEdit(asset, value) && editableScriptStates.has(asset.lifecycle);
+    return c.json({ success: true, data: { asset, revisions, attestations, canSave } });
   });
 
   r.post("/sandbox/scripts/:id/revisions", async (c) => {
     const value = principal(c);
     const assetId = c.req.param("id");
     const body = RevisionBodySchema.parse(await c.req.json());
-    const revisionPayload = payload(body);
-    const provenance = scriptProvenance(body);
-    const { asset, revision } = await db.transaction(async (tx) => {
+    const revision = await db.transaction(async (tx) => {
       const [asset] = await tx
         .select()
         .from(softwareAssets)
@@ -475,6 +497,16 @@ export function createSandboxScriptRoutes(deps: SandboxScriptRoutesDeps): Hono {
       if (!asset) throw new AppError(ErrorCode.NOT_FOUND, "Sandbox script not found", 404);
       if (!canEdit(asset, value))
         throw new AppError(ErrorCode.FORBIDDEN, "Script edit denied", 403);
+      if (!editableScriptStates.has(asset.lifecycle)) {
+        throw new AppError(ErrorCode.VALIDATION_ERROR, "Script is no longer editable", 409);
+      }
+      // Publication, grants and workflow pins belong to the asset, not the latest revision.
+      if (asset.lifecycle !== "draft") {
+        const draft = await createScriptDraft(tx, deps.authz, value, body, asset.id);
+        return draft.revision;
+      }
+      const revisionPayload = payload(body);
+      const provenance = scriptProvenance(body);
       await requireScriptRuntime(tx, body);
       const [latest] = await tx
         .select()
@@ -509,21 +541,21 @@ export function createSandboxScriptRoutes(deps: SandboxScriptRoutesDeps): Hono {
           updatedAt: sql`now()`,
         })
         .where(eq(softwareAssets.id, asset.id));
-      return { asset, revision: created };
-    });
-    await writeAudit(db, {
-      actor: value.userId,
-      action: "sandbox.script.revision.create",
-      target: asset.id,
-      diff: {
-        before: { name: asset.name, version: asset.version },
-        after: {
-          name: body.name,
-          version: body.version,
-          revision: revision.revision,
-          sha256: revisionPayload.sha256,
+      await writeAudit(tx, {
+        actor: value.userId,
+        action: "sandbox.script.revision.create",
+        target: asset.id,
+        diff: {
+          before: { name: asset.name, version: asset.version },
+          after: {
+            name: body.name,
+            version: body.version,
+            revision: created.revision,
+            sha256: revisionPayload.sha256,
+          },
         },
-      },
+      });
+      return created;
     });
     return c.json({ success: true, data: revision }, 201);
   });
@@ -541,7 +573,12 @@ export function createSandboxScriptRoutes(deps: SandboxScriptRoutesDeps): Hono {
       );
     }
     const grants = await loadGrants(db, [asset.id]);
-    await db.delete(softwareAssets).where(eq(softwareAssets.id, asset.id));
+    const [deleted] = await db
+      .delete(softwareAssets)
+      .where(and(eq(softwareAssets.id, asset.id), eq(softwareAssets.lifecycle, "draft")))
+      .returning({ id: softwareAssets.id });
+    if (!deleted)
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "Script is no longer a draft", 409);
     const tuples: AuthzTuple[] = [
       { ...softwareAssetPlatformTuple(asset.id), operation: "delete" },
       ...(asset.ownerUserId

@@ -125,8 +125,9 @@ describeSpiceDb("SpiceDB authorization integration", () => {
     try {
       await service.writeSchemaFromDisk();
       await service.writeRelationships(tuples);
-      await expect(
-        service.checkBulk([
+      // Bun 1.4.5 can stall gRPC callbacks inside .resolves. Await the RPCs directly.
+      expect(
+        await service.checkBulk([
           {
             resource: { type: "job", id: jobId },
             permission: "view",
@@ -148,16 +149,16 @@ describeSpiceDb("SpiceDB authorization integration", () => {
             subject: { type: "user", id: strangerId },
           },
         ]),
-      ).resolves.toEqual([true, true, false, false]);
-      await expect(
-        service.check({
+      ).toEqual([true, true, false, false]);
+      expect(
+        await service.check({
           resource: { type: "platform", id: "root" },
           permission: "manage",
           subject: { type: "user", id: platformAdminId },
         }),
-      ).resolves.toBe(true);
-      await expect(
-        service.checkBulk([
+      ).toBe(true);
+      expect(
+        await service.checkBulk([
           {
             resource: { type: "platform", id: "root" },
             permission: "view",
@@ -209,30 +210,30 @@ describeSpiceDb("SpiceDB authorization integration", () => {
             subject: { type: "user", id: platformOperatorId },
           },
         ]),
-      ).resolves.toEqual([true, true, false, true, true, true, true, false, true, true]);
-      await expect(
-        service.check({
+      ).toEqual([true, true, false, true, true, true, true, false, true, true]);
+      expect(
+        await service.check({
           resource: { type: "queue", id: queueId },
           permission: "submit",
           subject: { type: "user", id: userId },
         }),
-      ).resolves.toBe(true);
-      await expect(
-        service.check({
+      ).toBe(true);
+      expect(
+        await service.check({
           resource: { type: "queue", id: queueId },
           permission: "submit",
           subject: { type: "user", id: strangerId },
         }),
-      ).resolves.toBe(false);
-      await expect(
-        service.check({
+      ).toBe(false);
+      expect(
+        await service.check({
           resource: { type: "agent", id: orphanAgentId },
           permission: "manage",
           subject: { type: "user", id: platformAdminId },
         }),
-      ).resolves.toBe(true);
-      await expect(
-        service.checkBulk([
+      ).toBe(true);
+      expect(
+        await service.checkBulk([
           {
             resource: { type: "provider", id: orphanProviderId },
             permission: "manage",
@@ -259,9 +260,9 @@ describeSpiceDb("SpiceDB authorization integration", () => {
             subject: { type: "user", id: platformAdminId },
           },
         ]),
-      ).resolves.toEqual([true, true, true, true, true]);
-      await expect(
-        service.checkBulk([
+      ).toEqual([true, true, true, true, true]);
+      expect(
+        await service.checkBulk([
           {
             resource: { type: "job", id: jobId },
             permission: "cancel",
@@ -318,7 +319,7 @@ describeSpiceDb("SpiceDB authorization integration", () => {
             subject: { type: "user", id: userId },
           },
         ]),
-      ).resolves.toEqual([true, true, true, true, true, true, true, true, true, true, true]);
+      ).toEqual([true, true, true, true, true, true, true, true, true, true, true]);
       const resources = await service.lookupResources({
         resourceType: "queue",
         permission: "submit",

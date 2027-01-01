@@ -1,5 +1,4 @@
 import {
-  authzOutbox,
   dataAccessPolicies,
   dataAssets,
   dataAssetVersions,
@@ -11,10 +10,12 @@ import {
   type PgTransaction,
 } from "@kuintessence/db";
 import { and, eq, inArray, or } from "drizzle-orm";
-import { dataAssetGrantTuples } from "../authz/projection";
-import type { AuthzTuple } from "../authz/service";
 import { datasetSourceAuthority, isFederationDataset } from "../federation/dataset-authority";
-import { type DataAccessAuthorization, evaluateActiveDataAccess } from "./data-access-decision";
+import {
+  type DataAccessAuthorization,
+  evaluateActiveDataAccess,
+  expireAccessRows,
+} from "./data-access-decision";
 import type {
   DataCandidateLocation,
   DataPrerequisiteRepository,
@@ -276,7 +277,11 @@ export class PgDataPrerequisiteRepository implements DataPrerequisiteRepository 
         ),
     ]);
     const now = this.now();
-    await expireAccessRows(this.db, grants, policies, now);
+    const expired = (row: { expiresAt: Date | null }) =>
+      row.expiresAt !== null && row.expiresAt <= now;
+    if (grants.some(expired) || policies.some(expired)) {
+      await this.db.transaction((tx) => expireAccessRows(tx, grants, policies, now));
+    }
     const grantsByAssetId = groupByAssetId(grants);
     const policiesByAssetId = groupByAssetId(policies);
     return new Set(
@@ -379,104 +384,6 @@ export class PgDataPrerequisiteRepository implements DataPrerequisiteRepository 
       now: this.now(),
     });
   }
-}
-
-async function expireAccessRows(
-  db: PgDb | PgTransaction,
-  grants: readonly BatchGrant[],
-  policies: readonly BatchPolicy[],
-  now: Date,
-): Promise<void> {
-  const expiredGrants = grants.filter(
-    (grant) => grant.expiresAt !== null && grant.expiresAt <= now,
-  );
-  const expiredPolicies = policies.filter(
-    (policy) => policy.expiresAt !== null && policy.expiresAt <= now,
-  );
-  if (expiredGrants.length === 0 && expiredPolicies.length === 0) return;
-  await db.transaction(async (tx) => {
-    if (expiredGrants.length > 0) {
-      await tx
-        .update(dataGrants)
-        .set({ status: "expired" })
-        .where(
-          inArray(
-            dataGrants.id,
-            expiredGrants.map((grant) => grant.id),
-          ),
-        );
-    }
-    if (expiredPolicies.length > 0) {
-      await tx
-        .update(dataAccessPolicies)
-        .set({ status: "disabled", updatedAt: now })
-        .where(
-          inArray(
-            dataAccessPolicies.id,
-            expiredPolicies.map((policy) => policy.id),
-          ),
-        );
-    }
-    const tuples = [
-      ...expiredGrants.flatMap((grant) => accessDeleteTuples(grant)),
-      ...expiredPolicies.flatMap((policy) =>
-        policy.effect === "allow" ? accessDeleteTuples(policy) : [],
-      ),
-    ];
-    if (tuples.length > 0) {
-      await tx.insert(authzOutbox).values(tuples.map(outboxRow));
-    }
-  });
-}
-
-interface BatchGrant {
-  id: string;
-  assetId: string;
-  versionId: string | null;
-  subjectKind: string;
-  subjectId: string;
-  capabilities: string[];
-  startsAt: Date;
-  expiresAt: Date | null;
-}
-
-interface BatchPolicy {
-  id: string;
-  assetId: string;
-  versionId: string | null;
-  subjectKind: string;
-  subjectId: string;
-  effect: string;
-  capabilities: string[];
-  expiresAt: Date | null;
-}
-
-function accessDeleteTuples(row: {
-  assetId: string;
-  subjectKind: string;
-  subjectId: string;
-  capabilities: string[];
-}): AuthzTuple[] {
-  return dataAssetGrantTuples({
-    assetId: row.assetId,
-    subjectKind: row.subjectKind,
-    subjectId: row.subjectId,
-    capabilities: row.capabilities,
-    operation: "delete",
-  });
-}
-
-function outboxRow(tuple: AuthzTuple) {
-  return {
-    operation: tuple.operation,
-    resourceType: tuple.resource.type,
-    resourceId: tuple.resource.id,
-    relation: tuple.relation,
-    subjectType: tuple.subject.type,
-    subjectId: tuple.subject.id,
-    subjectRelation: tuple.subject.relation ?? null,
-    payload: tuple.payload ?? {},
-  };
 }
 
 function groupByAssetId<T extends { assetId: string }>(rows: readonly T[]): Map<string, T[]> {

@@ -9,12 +9,12 @@ Data Market 用于登记科学数据资产、管理版本和授权，用户入�
 - location：版本的实际位置，可为 `platform-object`、`user-private-object` 或 `cp-local`。
 - replica：某版本在特定 `agentId/siteId/clusterId` 上的可用副本，用于确定数据 affinity 和可运行中心。其他中心不能因此下载该版本。
 
-`public` 资产可能处于 `reviewing`：审核完成前可在目录中查看，但不能作为运行输入。`private` 资产仅属于创建用户，不能从用户页直接共享或发布。
+`public` 资产在审核中（`reviewing`）时只有原本有查看权限的用户可以看到。审核通过并发布后，其他机构的登录用户可以在目录中找到需要申请的数据。`private` 资产仅属于创建用户，不能从用户页直接共享或发布。
 
 ## 浏览与申请
 
-1. 在 `/data-market` 搜索目录，阅读 lifecycle、access mode、敏感级别和中心限制。
-2. 对 request/entitlement 资产提交 access request；状态会显示为 `pending`、`approved`、`rejected`、`canceled` 或 `expired`。
+1. 在 `/data-market` 按名称或标签搜索并展开资产。公开的 `request` 和 `entitlement` 数据在授权前仅提供目录摘要，包括名称、类型、说明、标签、可见性、发布状态、申请方式、敏感级别和资产编号。查看版本、文件清单和使用数据仍需相应权限。
+2. 核对当前机构后填写使用说明，点击“申请访问”。申请针对本人。审核中可撤回，被退回后可查看原因并补充说明。获批后在原条目查看有效期及就绪版本。授权到期或被撤销后，若没有其他有效使用权，版本列表会收起，可从原条目重新申请。
 3. 创建 Job 软件用例时，强类型 `Dataset` 输入只列出当前账号有 `use` 权限、至少存在一个可交付 location 且符合 descriptor 约束的 immutable version。可按资产名称或版本搜索并加载更多。选择后，Server 返回完整的 `assetId`、`versionId` 与 `manifestDigest`，浏览器将该引用绑定到对应 descriptor。
 4. required Dataset 必须选择后才能预览或提交，optional Dataset 可留空。已选版本被撤回或暂时无法验证时，页面保留选择并显示原因，同时阻止提交。切换软件用例会清除原绑定。
 5. Workflow 按节点选择 Dataset，同名 descriptor 可在不同节点绑定不同 immutable version。引用写入节点的 `inputSlots.contents`，保存草稿和重新载入时均保留。

@@ -336,14 +336,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
       const payload = writePayload();
       if (!scriptId) return createSandboxScript(payload);
       return createSandboxScriptRevision(scriptId, {
-        name: payload.name,
-        version: payload.version,
-        language: payload.language,
-        runtimeProfileId: payload.runtimeProfileId,
-        entrypoint: payload.entrypoint,
-        content: payload.content,
-        inputs: payload.inputs,
-        outputs: payload.outputs,
+        ...payload,
         ...(draft.changelog.trim() ? { changelog: draft.changelog.trim() } : {}),
       });
     },
@@ -352,18 +345,21 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
       dirty.current = false;
       toast.success(t("sandbox.studio.saved"));
       void queryClient.invalidateQueries({ queryKey: ["sandbox-scripts"] });
-      if (!scriptId && "asset" in result) {
+      const savedAssetId = "asset" in result ? result.asset.id : result.assetId;
+      if ("asset" in result) {
         queryClient.setQueryData(["sandbox-script", result.asset.id], {
           asset: result.asset,
           revisions: [result.revision],
           attestations: [],
         });
+      }
+      if (savedAssetId !== scriptId) {
         await navigate({
           to: "/software/scripts/$scriptId",
           state: carryListReturn,
-          params: { scriptId: result.asset.id },
+          params: { scriptId: savedAssetId },
         });
-      } else if (scriptId) {
+      } else {
         await queryClient.invalidateQueries({ queryKey: ["sandbox-script", scriptId] });
       }
     },
@@ -553,6 +549,14 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
     );
   }
 
+  const canSave = canPublish && detailQuery.data?.canSave !== false;
+  const saveAsDraft = scriptId && detailQuery.data?.asset.lifecycle !== "draft";
+  const saveLabel = saveAsDraft
+    ? t("sandbox.studio.saveAsDraft")
+    : scriptId
+      ? t("sandbox.studio.newRevision")
+      : t("sandbox.studio.save");
+
   return (
     <PageShell data-testid="sandbox-script-studio">
       <UnsavedChangesDialog
@@ -584,7 +588,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                 {t("sandbox.studio.back")}
               </Link>
             </Button>
-            {canPublish && scriptId && detailQuery.data?.asset.lifecycle === "draft" ? (
+            {canSave && scriptId && detailQuery.data?.asset.lifecycle === "draft" ? (
               <>
                 <Button
                   size="sm"
@@ -604,7 +608,7 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                 </Button>
               </>
             ) : null}
-            {canPublish ? (
+            {canSave ? (
               <Button
                 size="sm"
                 onClick={() => {
@@ -618,19 +622,19 @@ export function SandboxScriptStudio({ scriptId }: { scriptId?: string }) {
                 }
               >
                 <Save />
-                {scriptId ? t("sandbox.studio.newRevision") : t("sandbox.studio.save")}
+                {saveLabel}
               </Button>
             ) : null}
           </>
         }
       />
 
-      {canPublish && dirty.current && (
+      {canSave && dirty.current && (
         <p role="status" className="text-xs text-muted-foreground">
           {t("software.manage.sessionDraft")}
         </p>
       )}
-      {canPublish && runtimeStatus && !runtimesQuery.isPending && (
+      {canSave && runtimeStatus && !runtimesQuery.isPending && (
         <div
           role="status"
           className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"

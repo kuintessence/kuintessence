@@ -39,7 +39,7 @@ import { toast } from "sonner";
 import { resolveSoftwareAvailability } from "../../lib/api-client";
 import { isLocalMode } from "../../lib/local-mode";
 import { usePlatformCapability } from "../../lib/platform-capabilities";
-import { softwareAvailabilityReason } from "../../lib/software-availability-reason";
+import { softwareAvailabilityReasons } from "../../lib/software-availability-reason";
 import {
   getUsecasePackage,
   getWorkflowTemplate,
@@ -1018,9 +1018,7 @@ function AvailabilityColumn({
               ) : null}
               {item.reasons.length > 0 ? (
                 <ul className="list-disc space-y-1 ps-4 text-xs">
-                  {[
-                    ...new Set(item.reasons.map((reason) => softwareAvailabilityReason(reason, t))),
-                  ].map((label) => (
+                  {softwareAvailabilityReasons(item.reasons, t).map((label) => (
                     <li key={label}>{label}</li>
                   ))}
                 </ul>

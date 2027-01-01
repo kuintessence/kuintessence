@@ -860,6 +860,72 @@ describe("DataMarketService", () => {
     expect(localAllowed).toBe(true);
   });
 
+  test("public applications are discoverable before pagination without granting view or use", async () => {
+    const repository = new MemoryRepository();
+    const asset = repository.assets[0];
+    if (!asset) throw new Error("Missing asset");
+    repository.assets.push(
+      { ...asset, id: "reviewing", lifecycle: "reviewing", accessMode: "request" },
+      { ...asset, id: "organization", visibility: "organization", accessMode: "request" },
+      { ...asset, id: "closed", lifecycle: "revoked", accessMode: "request" },
+      {
+        ...asset,
+        id: "application",
+        accessMode: "request",
+        privateVersions: ["hidden"],
+        readyVersionCount: 1,
+      },
+      { ...asset, id: "entitlement", accessMode: "entitlement" },
+    );
+    let member = true;
+    const service = new DataMarketService({
+      repository,
+      uploadPort,
+      authz: {
+        check: async ({ asset }) => asset.accessMode === "open",
+        checkPublicCatalog: async () => member,
+      },
+    });
+    const page = { limit: 1, offset: 1 };
+    const result = await service.listCatalog(actor(), page);
+    expect(result.total).toBe(3);
+    expect(result.assets).toEqual([
+      {
+        id: "application",
+        name: asset.name,
+        description: asset.description,
+        kind: asset.kind,
+        accessMode: "request",
+        tags: asset.tags,
+        visibility: "public",
+        sensitivity: asset.sensitivity,
+        lifecycle: "published",
+      },
+    ]);
+    expect((await service.listCatalog(actor(), { ...page, scope: "private" })).total).toBe(0);
+    for (const id of ["reviewing", "organization", "closed"]) {
+      await expect(service.requestAccess(actor(), id, null, id)).rejects.toThrow("not available");
+    }
+    await expect(service.getVersion(actor(), "application", "v1")).rejects.toThrow(
+      "Not authorized",
+    );
+    await expect(service.listFiles(actor(), "application", "v1")).rejects.toThrow("Not authorized");
+    const request = await service.requestAccess(actor(), "application", null, "first");
+    expect(request).toMatchObject({ requesterOrgId: "consumer-org", subjectId: "consumer" });
+    await expect(
+      service.cancelAccessRequest(actor({ userId: "other" }), request.id),
+    ).rejects.toThrow("requester");
+    await service.cancelAccessRequest(actor(), request.id);
+    expect((await service.getMyAccessState(actor(), ["application"])).requests[0]?.status).toBe(
+      "canceled",
+    );
+    member = false;
+    expect((await service.listCatalog(actor(), page)).total).toBe(1);
+    await expect(service.requestAccess(actor(), "application", null, "again")).rejects.toThrow(
+      "not available",
+    );
+  });
+
   test("published request assets require an active unexpired grant", async () => {
     const repository = new MemoryRepository();
     const publicAsset = repository.assets[0];
@@ -888,11 +954,16 @@ describe("DataMarketService", () => {
       expiresAt: new Date("2026-07-23T00:00:00.000Z"),
     });
     await expect(service.getAsset(actor(), "public-asset")).rejects.toThrow("Not authorized");
-    repository.accessGrants.set("runtime-grant", {
-      ...activeGrant,
-      status: "revoked",
-    });
-    await expect(service.getAsset(actor(), "public-asset")).rejects.toThrow("Not authorized");
+    for (const status of ["expired", "revoked"] as const) {
+      repository.accessGrants.set("runtime-grant", { ...activeGrant, status });
+      await expect(service.getAsset(actor(), "public-asset")).rejects.toThrow("Not authorized");
+      expect((await service.getMyAccessState(actor(), ["public-asset"])).readyVersions).toEqual({});
+      const catalog = await service.listCatalog(actor(), { limit: 1, offset: 0, query: "public" });
+      expect(catalog.assets).toMatchObject([{ id: "public-asset", accessMode: "request" }]);
+      expect(await service.requestAccess(actor(), "public-asset", "renew", status)).toMatchObject({
+        status: "pending",
+      });
+    }
   });
 
   test("enforce mode flushes creation tuples before the new asset is managed", async () => {
@@ -1058,6 +1129,72 @@ describe("DataMarketService", () => {
     await expect(
       service.reviewProviderAccessRequest(provider, "access-request-1", { decision: "reject" }),
     ).rejects.toThrow("already reviewed");
+  });
+
+  test("only the managing provider can revoke the grant attached to an approval", async () => {
+    const repository = new MemoryRepository();
+    const request = repository.accessRequests.get("access-request-1");
+    if (!request) throw new Error("Missing access request");
+    const approvals: unknown[] = [];
+    const audits: unknown[] = [];
+    const service = new DataMarketService({
+      repository,
+      uploadPort,
+      audit: { record: async (record) => void audits.push(record) },
+      grantRevocationCoordinator: {
+        async revoke(input) {
+          approvals.push(input);
+          return {
+            grant: {
+              id: input.grantId,
+              assetId: request.assetId,
+              versionId: null,
+              subjectKind: "user",
+              subjectId: request.subjectId,
+              capabilities: ["use"],
+              status: "revoked",
+              expiresAt: null,
+              revokedAt: now,
+              reason: input.reason,
+            },
+            capabilityChange: {
+              previousCapabilities: ["use"],
+              nextCapabilities: [],
+              outboxEnqueued: true,
+            },
+            idempotent: false,
+          };
+        },
+      },
+    });
+    const provider = actor({
+      userId: "admin",
+      orgIds: ["provider-org"],
+      orgId: "provider-org",
+      providerManagerOrgIds: ["provider-org"],
+    });
+    const revoke = (subject: typeof provider) =>
+      service.revokeProviderAccess(subject, request.id, "project closed");
+    await expect(revoke(provider)).rejects.toMatchObject({ statusCode: 409 });
+    repository.accessRequests.set(request.id, {
+      ...request,
+      status: "approved",
+      reviewedAt: now,
+      grant: { id: "grant-1", startsAt: now, status: "active" },
+    });
+    await expect(revoke(actor())).rejects.toMatchObject({ statusCode: 403 });
+    await expect(revoke(actor({ role: "org_admin" }))).rejects.toMatchObject({ statusCode: 403 });
+    await expect(revoke({ ...provider, providerManagerOrgIds: [] })).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    await revoke(provider);
+    expect(approvals).toEqual([
+      { grantId: "grant-1", expectedStartsAt: now, reason: "project closed" },
+    ]);
+    expect(audits).toMatchObject([
+      { action: "data_market.access_grant_revoked", actor: "admin", target: request.assetId },
+    ]);
+    expect(repository.accessRequests.get(request.id)?.status).toBe("approved");
   });
 
   test("CP capability replacement removes stale SpiceDB tuples before granting the next capability", async () => {

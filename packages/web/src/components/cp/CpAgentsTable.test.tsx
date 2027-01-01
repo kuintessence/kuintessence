@@ -234,11 +234,13 @@ function installRootsErrorFetch() {
 }
 
 beforeEach(() => {
+  vi.setSystemTime(new Date("2026-07-08T00:01:00.000Z"));
   auth.role = "platform_admin";
   toastSuccess.mockReset();
   toastError.mockReset();
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 

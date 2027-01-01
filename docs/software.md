@@ -297,7 +297,7 @@ kq software import-script https://git.example.org/team/tools.git "$COMMIT" scrip
 
 `COMMIT` 填写完整的 40 位或 64 位小写 Git 对象 ID。仓库参数也接受本地仓库目录，可用于离线导入或已经通过 SSH 获取的仓库。CLI 从提交树读取一个至多 1,000,000 字节的 UTF-8 普通文件。HTTPS 仓库使用本机 Git 凭据助手，URL 中不能包含凭据或查询参数。
 
-命令返回资产 ID、修订号和脚本内容的 SHA-256。加上 `--asset "$ASSET_ID"` 可向已有资产追加私有草稿修订。Server 校验上传字节的 Git blob ID，保存 CLI 提供的提交、仓内路径及远端仓库 URL（如有）。发布与共享账号签署沿用脚本工作室流程。运行时读取该修订保存的脚本内容。
+命令返回资产 ID、修订号和脚本内容的 SHA-256。加上 `--asset "$ASSET_ID"` 可向草稿追加修订。指定已发布脚本时，命令另存为私有草稿。继续编辑请使用返回的新资产 ID。Server 校验上传字节的 Git blob ID，保存 CLI 提供的提交、仓内路径及远端仓库 URL（如有）。发布与共享账号签署沿用脚本工作室流程。运行时读取该修订保存的脚本内容。
 
 ### DSL 与执行契约
 
@@ -449,8 +449,9 @@ Checkpoint 可先供同站任务使用。工作流在完成前会等待持久化
 
 `/software/scripts` 提供目录、draft 和 revision 编辑。
 脚本私有草稿仅向所有者、所属机构管理员和平台管理员开放。普通成员在目录、详情、工作流选择器中均需有可见的已发布版本。编辑内容只保留在当前页面，退出登录（包括在其他标签页退出）会清除未保存的内容。
-保存新 revision 与更新资产在同一 transaction；draft 删除需 owner/组织/平台权限，
-非 draft 不硬删。test run 使用已保存 revision 与正式身份/调度/审计链路。
+草稿可在原资产上追加修订。编辑已发布、审核中、已批准或已完成官方派生的脚本时，选择“另存为私有草稿”，编辑器会打开新资产的修订 1。新草稿不继承原授权、信任状态或共享账号签署。API 调用方请使用 `POST /api/sandbox/scripts/:id/revisions` 返回的 `data.assetId` 继续编辑。已下架、弃用、撤销或归档的脚本不能通过保存修订恢复。
+
+发布同名脚本的新版本前，请更改版本号。送审和创建官方派生时会核对已发布版本，避免工作流中的名称和版本匹配多个官方脚本。旧版链接和固定修订继续指向原资产，脚本撤销后普通用户不能再查看或运行该版。只有草稿可由所有者、所属机构管理员或平台管理员删除。隔离测试使用已保存的最新修订，沿用正式的身份、调度和审计流程。
 当前 Prompt 功能只生成文本，不调用 LLM。
 非 restricted Data Market Sandbox mount 未实现时，placement 会拒绝请求，不会带空 mount 执行。
 
@@ -545,8 +546,15 @@ Registry 普通 API 写入资产时，在同一事务内更新权限 outbox；�
 Registry 正式入口为 `POST /api/license-entitlement-claims`（经 Server 代理时加 `/software`），
 请求包含 `assetId`、`entitlement`、`claimantKind`、`claimantId`、证据引用和说明，建议设置
 `expiresAt`。算力中心 claim 还应填写 `providerOrgId`，并由对应组织管理员提交。
-平台管理员通过 `POST /api/license-entitlement-claims/<id>/approved` 审批，body 可含 `reason`；
-撤销用同一路径的 `/revoked`。审批按资产和主体匹配，不改变 signed policy；
+`expiresAt` 使用 UTC 时间，填写时须晚于当前时间。相同软件许可、主体、用途、证据与期限的
+待审或已批准声明重复提交返回 HTTP 409，不同证据独立记录。
+
+平台管理员通过 `GET /api/license-entitlement-claims` 核对软件版本、申请主体、提交人、
+期限和证据。使用 `POST /api/license-entitlement-claims/<id>/approved` 批准待审声明，
+同一路径的 `/rejected` 拒绝待审声明，`/revoked` 撤销已批准声明。请求体可含非敏感的
+`reason`。撤销保留原审核人、时间与意见，列表另返回撤销时间、撤销人和原因。
+状态冲突或批准已到期的声明返回 HTTP 409，客户端应重新读取记录。不存在的记录返回 HTTP 404。
+审批按资产和主体匹配，不改变 signed policy；
 `autoInstall: denied` 不能通过 entitlement 绕过。
 
 审批也不替代资产安装权限、Agent operate 权限、安装策略、受信 release、精确材料 binding

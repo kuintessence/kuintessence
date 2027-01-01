@@ -56,6 +56,7 @@ export interface DataAsset {
   privateReadyVersions?: string[];
   matchingPrivateVersions?: string[];
   readyVersionCount?: number;
+  publicationReturn?: { feedback: string | null };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -104,6 +105,7 @@ export interface DataAssetReplica {
 }
 
 export interface DataAccessRequest {
+  grant?: Pick<DataAccessGrant, "id" | "status"> & { startsAt: Date };
   id: string;
   assetId: string;
   requesterUserId: string;
@@ -148,6 +150,7 @@ export interface DataGrantCapabilityChange {
 }
 
 export interface PublicAssetReviewInput {
+  applicantFeedback?: string;
   decision: "approve" | "reject";
   reason: string;
 }
@@ -373,6 +376,7 @@ export interface DataUploadPort {
 }
 
 export interface DataMarketAuthzHook {
+  checkPublicCatalog?(actor: DataMarketActor): Promise<boolean>;
   check(input: {
     actor: DataMarketActor;
     asset: DataAsset;
@@ -432,15 +436,35 @@ export class DataMarketService {
       tag: query.tag,
       privateOwnerId,
     });
-    const visible = await filterAsync(candidates, async (asset) => {
-      if (
-        privateOwnerId &&
-        (asset.visibility !== "private" || asset.ownerUserId !== privateOwnerId)
-      ) {
-        return false;
-      }
-      return this.authorize(actor, asset, "view");
-    });
+    const publicCatalog =
+      !privateOwnerId &&
+      candidates.some(isPublicApplication) &&
+      (await this.canBrowsePublicCatalog(actor));
+    const entries = await Promise.all(
+      candidates.map(async (asset) => {
+        if (
+          privateOwnerId &&
+          (asset.visibility !== "private" || asset.ownerUserId !== privateOwnerId)
+        ) {
+          return null;
+        }
+        if (await this.authorize(actor, asset, "view")) return asset;
+        if (!publicCatalog || !isPublicApplication(asset)) return null;
+        // Discovery never carries ownership, version, file or entitlement details.
+        return {
+          id: asset.id,
+          kind: asset.kind,
+          name: asset.name,
+          description: asset.description,
+          tags: asset.tags,
+          visibility: asset.visibility,
+          lifecycle: asset.lifecycle,
+          accessMode: asset.accessMode,
+          sensitivity: asset.sensitivity,
+        };
+      }),
+    );
+    const visible = entries.filter((entry) => entry !== null);
     return {
       assets: visible.slice(query.offset, query.offset + query.limit),
       total: visible.length,
@@ -745,7 +769,53 @@ export class DataMarketService {
       review,
     });
     await this.projectGrantChange(result.grant, result.capabilityChange, result.idempotent);
+    if (!result.idempotent) {
+      await this.deps.audit?.record({
+        actor: actor.userId,
+        action: "data_market.access_request_reviewed",
+        target: existing.assetId,
+        before: { requestId, status: existing.status },
+        after: {
+          requestId,
+          status: result.request.status,
+          subjectId: existing.subjectId,
+          grantId: result.grant?.id,
+          expiresAt: result.request.expiresAt,
+        },
+      });
+    }
     return result;
+  }
+
+  async revokeProviderAccess(actor: DataMarketActor, requestId: string, reason: string) {
+    const request = await this.getProviderAccessRequest(actor, requestId);
+    if (!request.grant || !request.reviewedAt || request.status !== "approved") {
+      throw new AppError(ErrorCode.VALIDATION_ERROR, "No current grant for this approval", 409);
+    }
+    // Only the coordinator can revoke delivery for the affected subject and jobs.
+    if (!this.deps.grantRevocationCoordinator) {
+      throw new AppError(ErrorCode.INTERNAL_ERROR, "Data grant revocation unavailable", 503);
+    }
+    const result = await this.deps.grantRevocationCoordinator.revoke({
+      grantId: request.grant.id,
+      expectedStartsAt: request.grant.startsAt,
+      reason,
+    });
+    if (!result.idempotent) {
+      await this.deps.audit?.record({
+        actor: actor.userId,
+        action: "data_market.access_grant_revoked",
+        target: request.assetId,
+        before: { requestId, grantId: request.grant.id, status: "active" },
+        after: {
+          requestId,
+          grantId: request.grant.id,
+          status: "revoked",
+          subjectId: request.subjectId,
+          reason,
+        },
+      });
+    }
   }
 
   async requestOwnerEntitlement(
@@ -1064,6 +1134,14 @@ export class DataMarketService {
           403,
         );
     }
+    if (
+      asset.lifecycle !== "published" ||
+      asset.accessMode === "open" ||
+      (!(isPublicApplication(asset) && (await this.canBrowsePublicCatalog(actor))) &&
+        !(await this.authorize(actor, asset, "view")))
+    ) {
+      throw new AppError(ErrorCode.FORBIDDEN, "Data asset is not available for requests", 403);
+    }
     if (await this.authorize(actor, asset, "use")) {
       throw new AppError(ErrorCode.VALIDATION_ERROR, "Data access is already granted", 400);
     }
@@ -1162,6 +1240,11 @@ export class DataMarketService {
       );
     }
     return asset;
+  }
+
+  private async canBrowsePublicCatalog(actor: DataMarketActor) {
+    if (!this.deps.authz) return true;
+    return this.deps.authz.checkPublicCatalog?.(actor) ?? false;
   }
 
   private async authorize(
@@ -1287,6 +1370,14 @@ export async function localPermission(
     orgIds: actor.orgIds,
     capability: permission,
   });
+}
+
+function isPublicApplication(asset: DataAsset): boolean {
+  return (
+    asset.visibility === "public" &&
+    asset.lifecycle === "published" &&
+    (asset.accessMode === "request" || asset.accessMode === "entitlement")
+  );
 }
 
 function requiresActiveEntitlementUse(asset: DataAsset): boolean {

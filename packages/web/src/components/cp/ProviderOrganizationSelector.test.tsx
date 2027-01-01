@@ -109,13 +109,16 @@ describe("ProviderOrganizationSelector", () => {
   });
 
   test("finishes a live organization switch with mounted capability consumers", async () => {
-    localStorage.setItem("kq_active_organization_id", "org-a");
+    const organizationA = "00000000-0000-4000-8000-00000000000a";
+    const organizationB = "00000000-0000-4000-8000-00000000000b";
+    const organizations = [
+      { orgId: organizationA, name: "Provider A", role: "admin" },
+      { orgId: organizationB, name: "Provider B", role: "operator" },
+    ];
+    localStorage.setItem("kq_active_organization_id", organizationA);
     activeOrganization.get.mockResolvedValue({
-      activeOrganizationId: "org-a",
-      organizations: [
-        { orgId: "org-a", name: "Provider A", role: "admin" },
-        { orgId: "org-b", name: "Provider B", role: "operator" },
-      ],
+      activeOrganizationId: organizationA,
+      organizations,
     });
     activeOrganization.set.mockImplementation(async (id: string) => {
       localStorage.setItem("kq_active_organization_id", id);
@@ -130,11 +133,16 @@ describe("ProviderOrganizationSelector", () => {
           role: "user",
         },
         capabilities:
-          getStoredActiveOrganizationId() === "org-a"
+          getStoredActiveOrganizationId() === organizationA
             ? ["workspace.provider.view", "workspace.provider.manage"]
             : ["workspace.provider.view"],
-        contexts: [{ id: "personal", type: "personal" }],
-        activeContextId: "personal",
+        contexts: organizations.map(({ orgId, role }) => ({
+          id: `organization:${orgId}`,
+          type: "organization",
+          organizationId: orgId,
+          membershipRole: role,
+        })),
+        activeContextId: `organization:${getStoredActiveOrganizationId()}`,
         devicePolicy: { highRiskMutations: "desktop-only", mobileMode: "observe-approve" },
       };
     });
@@ -155,7 +163,7 @@ describe("ProviderOrganizationSelector", () => {
     fireEvent.change(
       nativeControl(await screen.findByLabelText("cp.organizationSelector.ariaLabel")),
       {
-        target: { value: "org-b" },
+        target: { value: organizationB },
       },
     );
     await waitFor(() =>

@@ -16,7 +16,7 @@ import { AuthzAdminPanel } from "./AuthzAdminPanel";
 import { CloudStorageGovernancePanel } from "./CloudStorageGovernancePanel";
 import { ClusterFileRootsPanel } from "./ClusterFileRootsPanel";
 import { CostRatesForm } from "./CostRatesForm";
-import { DataReviewQueues } from "./DataReviewQueues";
+import { DataReviewQueues, PublicDatasetReviewQueue } from "./DataReviewQueues";
 import { FileTransferAuditConfigPanel } from "./FileTransferAuditConfigPanel";
 import { OperationsAttentionCards } from "./OperationsAttentionCards";
 import { isOperationsResourceArea, OperationsResources } from "./OperationsResources";
@@ -105,7 +105,8 @@ export function OperationsPage() {
   const quota = activeArea === "metering" && review === "storage";
   const sandbox = activeArea === "security" && (review === "critical" || review === "degraded");
   const authorization = activeArea === "security" && (review === "dead" || review === "diffs");
-  if (quota || sandbox || authorization) {
+  const publication = area === "governance" && review === "publication";
+  if (quota || sandbox || authorization || publication) {
     return (
       <PageShell data-testid="operations-page">
         <Button asChild size="sm" variant="ghost" className="self-start">
@@ -116,6 +117,7 @@ export function OperationsPage() {
         </Button>
         {role === "platform_admin" || role === "super_admin" ? (
           <>
+            {publication && <PublicDatasetReviewQueue />}
             {quota && <CloudStorageGovernancePanel reviewOnly />}
             {sandbox && <SandboxSecurityPanel readiness={review} />}
             {authorization && <AuthzAdminPanel alert={review} />}

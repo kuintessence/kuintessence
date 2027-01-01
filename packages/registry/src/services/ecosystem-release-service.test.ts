@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import {
+  auditLog,
   authzOutbox,
   createPgDb,
   dataAssets,
   dataAssetVersions,
   ecosystemReleaseAssets,
   ecosystemReleases,
+  licenseEntitlementClaims,
   type PgDb,
   softwareAssetRevisions,
   softwareAssets,
@@ -465,6 +467,7 @@ describe("Ecosystem release executable catalog materialization", () => {
   const workflowName = "Ecosystem materialized workflow";
   const reuseWorkflowName = "Ecosystem reused workflow";
   const scriptName = "Ecosystem materialized script";
+  const claimReleaseKey = "ecosystem-license-claims";
   const projectionReleaseKey = "ecosystem-authz-projection-aba-test";
   const isolatedReleaseKeys = ["ecosystem-isolation-a-test", "ecosystem-isolation-b-test"];
   const isolatedDataReleaseKeys = [
@@ -536,7 +539,12 @@ describe("Ecosystem release executable catalog materialization", () => {
     await db
       .delete(ecosystemReleases)
       .where(
-        inArray(ecosystemReleases.releaseKey, [releaseKey, reuseReleaseKey, projectionReleaseKey]),
+        inArray(ecosystemReleases.releaseKey, [
+          releaseKey,
+          reuseReleaseKey,
+          projectionReleaseKey,
+          claimReleaseKey,
+        ]),
       );
     await db
       .delete(ecosystemReleases)
@@ -896,6 +904,117 @@ describe("Ecosystem release executable catalog materialization", () => {
     expect(
       projectionRows.filter((row) => row.relation === "user").map((row) => row.operation),
     ).toEqual(["delete", "create", "delete"]);
+  });
+
+  test("serializes identical claims and prevents stale decisions from rewriting approval and revocation", async () => {
+    const manifest = {
+      ...smallManifest(),
+      releaseKey: claimReleaseKey,
+      assets: [spackAsset("Ecosystem materialized solver", "solver", "1.0.0")],
+    };
+    const keys = generateKeyPairSync("ed25519");
+    const signature = sign(null, Buffer.from(canonicalJson(manifest)), keys.privateKey).toString(
+      "base64",
+    );
+    const publicKey = keys.publicKey.export({ format: "der", type: "spki" }).toString("base64");
+    const service = new EcosystemReleaseService(db, { "test-key": publicKey });
+    const staged = await service.stage({ manifest, signature, signingKeyId: "test-key" }, "test");
+    await service.activate(staged.id, "test");
+    const assetId = (await service.status(claimReleaseKey))?.assets[0]?.assetId;
+    if (!assetId) throw new Error("Missing licensed asset");
+    const claim = {
+      assetId,
+      entitlement: "consumer-use",
+      claimantKind: "user",
+      claimantId: "applicant",
+      evidenceReference: "ticket-1",
+      evidenceSummary: "Approved use",
+    } as const;
+    const secondConnection = createPgDb(TEST_DB_URL);
+    const other = new EcosystemReleaseService(secondConnection, {});
+    try {
+      const submissions = await Promise.allSettled([
+        service.submitEntitlementClaim(claim, "applicant"),
+        other.submitEntitlementClaim(claim, "applicant"),
+      ]);
+      expect(submissions.find((result) => result.status === "rejected")?.reason).toMatchObject({
+        statusCode: 409,
+      });
+      const submitted = submissions.find((result) => result.status === "fulfilled")?.value;
+      if (!submitted) throw new Error("No claim submitted");
+      const expired = await other.submitEntitlementClaim(
+        { ...claim, evidenceReference: "ticket-2" },
+        "applicant",
+      );
+      await expect(
+        service.submitEntitlementClaim(
+          { ...claim, expiresAt: new Date(0).toISOString() },
+          "applicant",
+        ),
+      ).rejects.toMatchObject({ statusCode: 422 });
+      const approvals = await Promise.allSettled([
+        service.decideEntitlementClaim(submitted.id, "approved", "reviewer-1", "Checked"),
+        other.decideEntitlementClaim(submitted.id, "approved", "reviewer-2", "Checked"),
+      ]);
+      expect(approvals.find((result) => result.status === "rejected")?.reason).toMatchObject({
+        statusCode: 409,
+      });
+      const approved = approvals.find((result) => result.status === "fulfilled")?.value;
+      if (!approved) throw new Error("No claim approved");
+      await expect(
+        other.decideEntitlementClaim(submitted.id, "rejected", "late"),
+      ).rejects.toMatchObject({ statusCode: 409 });
+      const revoked = await service.decideEntitlementClaim(
+        submitted.id,
+        "revoked",
+        "manager",
+        "Ended",
+      );
+      for (const decision of ["approved", "rejected", "revoked"] as const) {
+        await expect(
+          other.decideEntitlementClaim(submitted.id, decision, "late"),
+        ).rejects.toMatchObject({ statusCode: 409 });
+      }
+      const records = await service.listEntitlementClaims("revoked");
+      expect(records.find((row) => row.id === submitted.id)).toMatchObject({
+        ...claim,
+        assetName: "Ecosystem materialized solver",
+        assetVersion: "1.0.0",
+        status: "revoked",
+        reviewedBy: approved.reviewedBy,
+        reviewedAt: approved.reviewedAt,
+        decisionReason: "Checked",
+        revokedAt: revoked.revokedAt,
+        revokedBy: "manager",
+        revocationReason: "Ended",
+      });
+      const events = await db.select().from(auditLog).where(eq(auditLog.target, submitted.id));
+      expect(events).toHaveLength(3);
+      expect(JSON.stringify(events)).not.toContain(claim.evidenceReference);
+      await db
+        .update(licenseEntitlementClaims)
+        .set({ expiresAt: new Date(0) })
+        .where(eq(licenseEntitlementClaims.id, expired.id));
+      await expect(
+        service.decideEntitlementClaim(expired.id, "approved", "late"),
+      ).rejects.toMatchObject({ statusCode: 409 });
+      await service.decideEntitlementClaim(expired.id, "rejected", "reviewer");
+      await expect(
+        service.decideEntitlementClaim(expired.id, "approved", "late"),
+      ).rejects.toMatchObject({ statusCode: 409 });
+    } finally {
+      await secondConnection.$client.end();
+      const submitted = await db
+        .delete(licenseEntitlementClaims)
+        .where(eq(licenseEntitlementClaims.assetId, assetId))
+        .returning({ id: licenseEntitlementClaims.id });
+      await db.delete(auditLog).where(
+        inArray(
+          auditLog.target,
+          submitted.map((row) => row.id),
+        ),
+      );
+    }
   });
 
   test("isolates software identities by release key and rejects kind drift", async () => {

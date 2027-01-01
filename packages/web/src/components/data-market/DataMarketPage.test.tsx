@@ -7,6 +7,7 @@ import { DataMarketPage } from "./DataMarketPage";
 
 const {
   catalog,
+  cancelAccessRequest,
   files,
   createPrivateAsset,
   myAccessRequests,
@@ -15,6 +16,7 @@ const {
   uploadAssetFile,
 } = vi.hoisted(() => ({
   catalog: vi.fn(),
+  cancelAccessRequest: vi.fn(),
   files: vi.fn(),
   createPrivateAsset: vi.fn(),
   myAccessRequests: vi.fn(),
@@ -38,6 +40,7 @@ vi.mock("react-i18next", () => ({
 vi.mock("../../lib/data-market-client", () => ({
   dataMarketClient: {
     catalog,
+    cancelAccessRequest,
     files,
     createPrivateAsset,
     myAccessRequests,
@@ -80,16 +83,15 @@ describe("DataMarketPage", () => {
     catalog.mockResolvedValue({
       assets: [
         {
-          createdAt: "2026-07-24T00:00:00.000Z",
           description: "受控数据集",
           id: "asset-1",
+          kind: "scientific-dataset",
           name: "测试数据",
-          ownerUserId: "user-1",
-          providerOrgId: "org-1",
-          status: "published",
+          lifecycle: "published",
           tags: [],
-          updatedAt: "2026-07-24T00:00:00.000Z",
-          visibility: "organization",
+          accessMode: "request",
+          sensitivity: "internal",
+          visibility: "public",
         },
       ],
       limit: 25,
@@ -125,6 +127,19 @@ describe("DataMarketPage", () => {
       "dataMarket.requestStatus:pending",
     );
     expect(requestAccess).toHaveBeenCalledWith("asset-1", null);
+    myAccessRequests.mockResolvedValueOnce({
+      activeUseAssetIds: [],
+      requests: [{ assetId: "asset-1", id: "request-1", status: "canceled" }],
+    });
+    vi.stubGlobal("confirm", () => true);
+    try {
+      fireEvent.click(screen.getByText("dataMarket.withdraw"));
+      expect(await screen.findByText("dataMarket.requestStatus:canceled")).toBeTruthy();
+      expect(cancelAccessRequest).toHaveBeenCalledWith("request-1");
+      expect(screen.getByText("dataMarket.requestAccess")).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   test("checks the selected asset and explains access granted by membership", async () => {
@@ -597,7 +612,7 @@ describe("DataMarketPage", () => {
     expect(await screen.findByText("dataMarket.requestAccess")).toBeTruthy();
   });
 
-  test.each(["rejected", "approved"])(
+  test.each(["rejected", "approved", "expired"])(
     "allows an ordinary request asset to be requested again after %s without active use",
     async (status) => {
       catalog.mockResolvedValue({

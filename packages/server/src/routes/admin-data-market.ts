@@ -13,6 +13,7 @@ const ReviewQuerySchema = z
 
 const ReviewSchema = z
   .object({
+    applicantFeedback: z.string().trim().min(1).max(2_000).optional(),
     decision: z.enum(["approve", "reject"]),
     reason: z.string().trim().min(1).max(2000),
   })
